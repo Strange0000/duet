@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 
+const CACHE_KEY_VERSION = 'lyrics-v2';
 const trackField = z.string().trim().min(1).max(200);
 export const lyricsQuery = z.object({
   title: trackField,
@@ -9,7 +10,9 @@ export const lyricsQuery = z.object({
 });
 
 function normalize(value) {
-  return value.normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase();
+  return value.normalize('NFC').toLowerCase()
+    .replace(/[^\p{L}\p{Nd}\s]/gu, '')
+    .trim().replace(/\s+/g, ' ');
 }
 
 function result(record) {
@@ -19,7 +22,10 @@ function result(record) {
 export function createLyricsService(prisma, fetchLyrics = globalThis.fetch) {
   return async ({ title, artist, duration }) => {
     const seconds = Math.round(duration);
-    const signature = JSON.stringify([normalize(title), normalize(artist), seconds]);
+    const normalizedTitle = normalize(title);
+    const normalizedArtist = normalize(artist);
+    if (!normalizedTitle || !normalizedArtist) return { lrc: null };
+    const signature = JSON.stringify([CACHE_KEY_VERSION, normalizedTitle, normalizedArtist, seconds]);
     const trackKey = createHash('sha256').update(signature).digest('hex');
     const where = { trackKey };
     const cached = await prisma.lyricsCache.findUnique({ where });
@@ -43,8 +49,8 @@ export function createLyricsService(prisma, fetchLyrics = globalThis.fetch) {
         if (!response.ok) throw new Error('Lyrics provider unavailable');
         const track = await response.json();
         if (!track.instrumental &&
-            normalize(track.trackName ?? '') === normalize(title) &&
-            normalize(track.artistName ?? '') === normalize(artist) &&
+            normalize(track.trackName ?? '') === normalizedTitle &&
+            normalize(track.artistName ?? '') === normalizedArtist &&
             Number.isFinite(track.duration) && Math.abs(track.duration - seconds) <= 2 &&
             typeof track.syncedLyrics === 'string' && track.syncedLyrics.length <= 64000 &&
             /^\s*(?:\[\d{1,3}:[0-5]\d(?:\.\d{1,3})?\])+[^\S\r\n]*[^\s[]/m.test(track.syncedLyrics)) {

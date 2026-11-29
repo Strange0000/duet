@@ -13,8 +13,7 @@ describe('GET /api/lyrics', () => {
   let cleanupInterval;
   let fetchLyrics;
 
-  function start(response) {
-    const cache = new Map();
+  function start(response, cache = new Map()) {
     const lyricsCache = {
       findUnique: async ({ where }) => cache.get(where.trackKey) ?? null,
       create: async ({ data }) => {
@@ -43,6 +42,28 @@ describe('GET /api/lyrics', () => {
     expect(url.searchParams.get('duration')).toBe('180');
   });
 
+  it('matches punctuation variants in the title and artist and reuses the result', async () => {
+    const query = { title: 'Midnight City', artist: 'M83', duration: '244' };
+    start(Response.json({ trackName: 'Midnight City!', artistName: 'M83.', duration: 246, syncedLyrics: lrc }));
+
+    await request(app).get('/api/lyrics').query(query).expect(200, { lrc, source: 'lrclib' });
+    await request(app).get('/api/lyrics').query({ ...query, title: 'Midnight City!', artist: 'M83.' })
+      .expect(200, { lrc, source: 'lrclib' });
+    expect(fetchLyrics).toHaveBeenCalledTimes(1);
+  });
+
+  it('looks up a song again when the old cache key holds a miss', async () => {
+    const oldKey = createHash('sha256').update(JSON.stringify(['midnight city', 'm83', 244])).digest('hex');
+    const cache = new Map([[oldKey, { lrc: null, source: 'lrclib' }]]);
+    const query = { title: 'Midnight City', artist: 'M83', duration: '244' };
+    start(Response.json({ trackName: 'Midnight City', artistName: 'M83.', duration: 244, syncedLyrics: lrc }), cache);
+
+    await request(app).get('/api/lyrics').query(query).expect(200, { lrc, source: 'lrclib' });
+    await request(app).get('/api/lyrics').query(query).expect(200, { lrc, source: 'lrclib' });
+    expect(fetchLyrics).toHaveBeenCalledTimes(1);
+    expect(cache.get(oldKey)).toEqual({ lrc: null, source: 'lrclib' });
+  });
+
   it('caches a missing result and returns a normal unavailable response', async () => {
     start(new Response(null, { status: 404 }));
     await request(app).get('/api/lyrics').query(track).expect(200, { lrc: null });
@@ -52,7 +73,8 @@ describe('GET /api/lyrics', () => {
 
   it.each([
     { trackName: 'Different recording', artistName: track.artist, duration: 180, syncedLyrics: lrc },
-    { trackName: track.title, artistName: track.artist, duration: 215, syncedLyrics: lrc },
+    { trackName: track.title, artistName: track.artist, duration: 183, syncedLyrics: lrc },
+    { trackName: track.title, artistName: 'Other Artist.', duration: 180, syncedLyrics: lrc },
     { trackName: track.title, artistName: track.artist, duration: 180, syncedLyrics: 'Untimed text' },
   ])('does not return mismatched or unsynced lyrics', async (record) => {
     start(Response.json(record));
@@ -71,11 +93,11 @@ describe('GET /api/lyrics', () => {
 
 it.runIf(process.env.RUN_POSTGRES_TESTS === '1')('shares a single LRClib lookup across concurrent cache misses', async () => {
   const prisma = new PrismaClient();
-  const title = `Lyrics integration ${randomUUID()}`;
+  const title = `Lyrics integration ${randomUUID().replaceAll('-', '')}`;
   const artist = track.artist;
   const duration = 180;
   const trackKey = createHash('sha256')
-    .update(JSON.stringify([title.toLowerCase(), artist.toLowerCase(), duration])).digest('hex');
+    .update(JSON.stringify(['lyrics-v2', title.toLowerCase(), artist.toLowerCase(), duration])).digest('hex');
   const fetchLyrics = vi.fn(async () => {
     await new Promise((resolve) => setTimeout(resolve, 50));
     return Response.json({ trackName: title, artistName: artist, duration, syncedLyrics: lrc });
