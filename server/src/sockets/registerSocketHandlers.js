@@ -179,18 +179,27 @@ export function registerSocketHandlers(io, store, env) {
         v.data.source = 'youtube';
       }
 
-      const created = store.createRoom(v.data);
+      const startedAt = performance.now();
+      const created = store.createRoom(v.data, { deferSave: Boolean(store.persistence) });
       if (store.persistence) {
         try {
-          await store.persistence.flush();
-        } catch {
-          store.closeRoom(created.room.code);
+          await store.persistence.createRoom(created.room);
+        } catch (error) {
+          store.closeRoom(created.room.code, { discard: true });
+          console.error(JSON.stringify({
+            event: 'room:create', outcome: 'save_failed',
+            elapsedMs: Math.round(performance.now() - startedAt),
+            databaseCode: typeof error?.code === 'string' && /^P\d{4}$/.test(error.code) ? error.code : undefined,
+          }));
           return reply(ack, { ok: false, error: 'Could not save the room. Please try again.' });
         }
         if (!socket.connected) {
           store.markDisconnected(created.room.code, created.participantId);
           return;
         }
+        console.log(JSON.stringify({
+          event: 'room:create', outcome: 'saved', elapsedMs: Math.round(performance.now() - startedAt),
+        }));
       }
       socket.data.roomCode = created.room.code;
       socket.data.participantId = created.participantId;

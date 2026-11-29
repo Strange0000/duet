@@ -78,6 +78,21 @@ export class RoomPersistence {
     return this.prisma.room.findMany({ include: includeRoomState });
   }
 
+  async createRoom(room) {
+    const saved = snapshot(room, room.playback.anchorPositionMs, room.createdAtMs);
+    // A new room must be durable before its code is sent, but must never wait
+    // for unrelated rooms in the background write queue.
+    await this.prisma.$transaction(async (transaction) => {
+      await transaction.room.create({
+        data: {
+          ...saved.room,
+          members: { create: saved.members },
+          queue: { create: saved.queue },
+        },
+      });
+    }, { maxWait: 3000, timeout: 8000 });
+  }
+
   save(room, positionMs, now) {
     this.pending.set(room.code, snapshot(room, positionMs, now));
     this.schedule();

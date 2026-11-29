@@ -6,6 +6,7 @@ import { io } from 'socket.io-client';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { RoomPersistence } from '../src/stores/roomPersistence.js';
 import { RoomStore } from '../src/stores/roomStore.js';
+import { createApp } from '../src/index.js';
 
 const track = {
   id: 'persistence-test',
@@ -44,6 +45,44 @@ it('retries on the next save after a failed write and becomes ready again', asyn
     expect(upsert.mock.lastCall[0].update.settings.requireApproval).toBe(true);
   } finally {
     log.mockRestore();
+  }
+});
+
+it('creates a durable room while an unrelated background room save is still waiting', async () => {
+  let releaseBackground;
+  const background = new Promise((resolve) => { releaseBackground = resolve; });
+  const create = vi.fn().mockResolvedValue({});
+  const prisma = {
+    $transaction: (work) => typeof work === 'function' ? work({ room: { create } }) : background,
+    room: { upsert() {} },
+    roomMember: { deleteMany() {}, createMany() {} },
+    queueItem: { deleteMany() {}, createMany() {} },
+  };
+  const persistence = new RoomPersistence(prisma);
+  const store = new RoomStore({ persistence });
+  store.createRoom({ name: 'Existing room' });
+  const backend = createApp({ store, persistence });
+  backend.server.listen(0, '127.0.0.1');
+  await once(backend.server, 'listening');
+  const client = io(`http://127.0.0.1:${backend.server.address().port}`, { transports: ['websocket'] });
+
+  try {
+    await once(client, 'connect');
+    const result = await client.timeout(1000).emitWithAck('room:create', { initialTracks: [track] });
+    expect(result.ok).toBe(true);
+    expect(create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        code: result.roomCode,
+        members: { create: [expect.objectContaining({ id: result.participantId })] },
+        queue: { create: [expect.objectContaining({ trackId: track.id, addedOrder: 0, votes: [] })] },
+      }),
+    });
+  } finally {
+    releaseBackground();
+    client.disconnect();
+    clearInterval(backend.cleanupInterval);
+    clearInterval(backend.snapshotInterval);
+    await new Promise((resolve) => backend.io.close(resolve));
   }
 });
 
