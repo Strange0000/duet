@@ -1,3 +1,4 @@
+import { ListenerDot } from './ListenerProfile';
 import React from 'react';
 import { Copy, Crown, Share2, UserRound } from 'lucide-react';
 import RoomSwitch from './RoomSwitch';
@@ -11,6 +12,7 @@ const SOURCE_LABELS = {
 
 export default function RoomLobby({
   participants,
+  onEditProfile,
   pendingJoins,
   canManage,
   approvalRequired,
@@ -97,7 +99,12 @@ export default function RoomLobby({
                 <span className="room-lobby-avatar"><UserRound size={18} aria-hidden="true" /></span>
               )}
               <div>
-                <p>{participant.name} {participant.isSelf && <span>(you)</span>}</p>
+                <p>
+                  <ListenerDot color={participant.color} />
+                  {participant.isSelf && onEditProfile ? (
+                    <button type="button" className="room-button min-h-12" onClick={onEditProfile}>{participant.name} (you)</button>
+                  ) : <>{participant.name} {participant.isSelf && <span>(you)</span>}</>}
+                </p>
                 <span>
                   {participant.role === 'host' ? 'Host' : 'Guest'} · {SOURCE_LABELS[participant.source] || participant.source}
                 </span>

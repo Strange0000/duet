@@ -25,6 +25,7 @@ model Room {
   emptySince             DateTime?
   members                RoomMember[]
   queue                  QueueItem[]
+  scheduledParty         ScheduledParty?
 
   @@index([emptySince])
 }
@@ -33,6 +34,7 @@ model RoomMember {
   roomId      String
   id          String
   displayName String
+  color       String?
   role        String
   source      String
   sessionHash String
@@ -54,6 +56,7 @@ model QueueItem {
   thumbnail    String?
   addedBy      String
   addedByName  String
+  addedByColor String?
   addedAt      DateTime
   addedOrder   Int
   votes        String[] @default([])
@@ -69,4 +72,91 @@ model LyricsCache {
   lrc       String?
   source    String
   fetchedAt DateTime @default(now())
+}
+
+model Session {
+  id          String   @id
+  roomCode    String
+  roomName    String
+  startedAt   DateTime
+  endedAt     DateTime
+  memberNames String[]
+  memberColors Json   @default("{}")
+  deviceKeys  String[]
+  plays       Play[]
+
+  @@index([startedAt])
+}
+
+model Play {
+  id              String   @id
+  sessionId       String
+  source          String
+  trackId         String
+  title           String
+  artist          String
+  playedAt        DateTime
+  secondsListened Int
+  listenerCount   Int?
+  finished        Boolean
+  track           Json
+  deviceKeys      String[]
+  session         Session  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId, playedAt])
+}
+
+model SpotifyTrackMatch {
+  spotifyId   String @id
+  metadataKey String
+  track       Json
+
+  @@index([metadataKey])
+}
+
+model SimilarTrackCache {
+  trackKey String @id
+  similar  Json
+  matches  Json?
+  tracks   Json?
+}
+
+model ScheduledParty {
+  roomId            String   @id
+  title             String
+  note              String
+  startsAt          DateTime
+  createdBy         String
+  invitees          String[]
+  reminder15Sent    Boolean  @default(false)
+  reminderStartSent Boolean  @default(false)
+  room              Room     @relation(fields: [roomId], references: [code], onDelete: Cascade)
+  reminders         PartyReminder[]
+
+  @@index([startsAt])
+}
+
+model PartyReminder {
+  roomId       String
+  deviceKey    String
+  subscription Json?
+  party        ScheduledParty @relation(fields: [roomId], references: [roomId], onDelete: Cascade)
+
+  @@id([roomId, deviceKey])
+}
+
+model SongNote {
+  id          String   @id @default(cuid())
+  roomId      String
+  sessionId   String
+  trackKey    String
+  second      Int
+  text        String
+  authorId    String
+  authorName  String
+  authorColor String?
+  createdAt   DateTime @default(now())
+
+  @@index([roomId, trackKey])
+  @@index([sessionId])
 }

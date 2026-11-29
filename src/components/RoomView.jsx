@@ -1,3 +1,10 @@
+import ListenerProfile, { ListenerDot } from './ListenerProfile';
+import { listenerColours } from '../utils/listenerProfile';
+import { SongNoteForm, SongNoteList, SongNotePopups, useSongNotes } from './SongNotes';
+import ChatSongRequest from './ChatSongRequest';
+import PlaylistImport from './PlaylistImport';
+import RoomVoice from './RoomVoice';
+import SleepTimer from './SleepTimer';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
@@ -265,6 +272,11 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
     initPlayerForSource,
     unlockAudio,
     startYouTubeFromGesture,
+    sleepTimer,
+    setVoiceDucking,
+    locallySleeping,
+    changeSleepTimer,
+    resumeLocalPlayback,
     runClockSync,
     getPlaybackLeadMs,
     sendCommand,
@@ -475,7 +487,7 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
   const canPlay = canControlPlayback && Boolean(currentTrack);
   const canStep = roomConnected && (hasRoomControl || isDj) && Boolean(currentTrack) && queue.length > 1;
   const skipVote = roomState?.skipVote;
-  const skipVoterNames = skipVote?.voterIds.map((id) => roomState.participants.find((member) => member.id === id)?.name).filter(Boolean) ?? [];
+  const skipVoters = skipVote?.voterIds.map((id) => roomState.participants.find((member) => member.id === id)).filter(Boolean) ?? [];
   const djOffer = !isDemo && session && roomState?.djOffer?.targetId === session.participantId ? roomState.djOffer : null;
   const currentQueueItemId = isDemo
     ? `demo-${demoIdx}`
@@ -772,6 +784,7 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
   };
 
   const handlePlayPause = async () => {
+    if (locallySleeping) return resumeLocalPlayback();
     if (!canPlay) return;
     if (isDemo) {
       setDemoPlaying((p) => !p);
@@ -1123,13 +1136,28 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
       : partnerParticipant ? roomState?.lifecycleState || connectionStatus : 'Waiting for partner';
   const activityTitle = { queue: 'Queue', search: 'Add a song', chat: 'Chat', lobby: 'Lobby', lyrics: 'Lyrics' }[activeTab];
   const showDesktopLyrics = !isDemo && !isMobileLayout;
+  const noteVersion = roomState?.playback?.trackVersion;
+  const notes = useSongNotes(isDemo ? null : session, noteVersion);
+  const noteDialog = useRef(null);
+  const profileDialog = useRef(null);
+  const [noteDraft, setNoteDraft] = useState({ second: 0, version: null });
+  const openNote = () => {
+    setNoteDraft({
+      second: Math.max(0, Math.floor((getSyncedPositionMs?.(roomState?.playback) ?? currentSec * 1000) / 1000)),
+      version: noteVersion,
+    });
+    noteDialog.current.showModal();
+  };
   const lyrics = (
-    <RoomLyrics
-      track={roomState?.playback?.trackId === currentTrack?.id ? currentTrack : null}
-      duration={durationKnown ? durationSec : 0}
-      playback={roomState?.playback}
-      getSyncedPositionMs={getSyncedPositionMs}
-    />
+    <>
+      <RoomLyrics
+        track={roomState?.playback?.trackId === currentTrack?.id ? currentTrack : null}
+        duration={durationKnown ? durationSec : 0}
+        playback={roomState?.playback}
+        getSyncedPositionMs={getSyncedPositionMs}
+      />
+      <SongNoteList notes={notes} session={session} isHost={isHost} version={noteVersion} />
+    </>
   );
   const pendingJoins = roomState?.pendingJoins || [];
   const badgeCount = { chat: unreadChatCount, lobby: pendingJoins.length };
@@ -1150,6 +1178,7 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
     id: session?.participantId || 'self',
     name: isDemo ? (isHost ? 'Demo host' : 'Demo guest') : myParticipant?.name || (isHost ? 'Host' : 'Guest'),
     role: isHost ? 'host' : 'guest',
+    color: myParticipant?.color,
     source: mySource,
     isSelf: true,
     connected: isDemo || connectionStatus === 'connected',
@@ -1592,12 +1621,13 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                   <div className="room-settings-group">
                     {[
                       ['allowGuestQueue', 'Allow guest to add songs'],
+                      ['allowSongRequests', 'Allow song requests in chat'],
                       ['allowGuestControl', 'Allow guest full control'],
                       ['requireApproval', 'Require approval to join'],
-                    ].map(([setting, label]) => (
+                    ].filter(([setting]) => setting !== 'allowSongRequests' || isHost).map(([setting, label]) => (
                       <RoomSwitch
                         key={setting}
-                        checked={Boolean(roomState?.settings?.[setting])}
+                        checked={setting === 'allowSongRequests' ? roomState?.settings?.[setting] !== false : Boolean(roomState?.settings?.[setting])}
                         disabled={!roomConnected}
                         onChange={(enabled) => sendCommand('room:settings', { [setting]: enabled })}
                       >
@@ -1621,6 +1651,10 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                   <RoomSwitch checked={glass} onChange={toggleGlass} className="room-glass-toggle">
                     <Layers2 size={15} aria-hidden="true" /> Glass appearance
                   </RoomSwitch>
+                  {!isDemo && myParticipant && <button type="button" className="room-button" onClick={() => {
+                    setShowSettings(false);
+                    profileDialog.current.showModal();
+                  }}>Edit name and colour</button>}
                   <button type="button" onClick={() => setShowPrivacy(true)} className="room-button">
                     <Shield size={15} aria-hidden="true" /> Privacy
                   </button>
@@ -1643,6 +1677,19 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
         )}
       </header>
 
+      {!isDemo && myParticipant && (
+        <dialog className="room-sleep-dialog" ref={profileDialog} aria-label="Edit listener profile">
+          <ListenerProfile initial={myParticipant}
+            available={Object.keys(listenerColours).filter((color) => !(roomState?.participants ?? []).some((person) =>
+              person.id !== myParticipant.id && person.color === color))}
+            onCancel={() => profileDialog.current.close()}
+            onSave={async (profile) => {
+              const result = await sendCommand('participant:update', profile);
+              if (!result?.ok) throw new Error(result?.error || 'Could not save your profile.');
+              profileDialog.current.close();
+            }} />
+        </dialog>
+      )}
       <main className="room-main relative z-10 mx-auto max-w-7xl px-3 py-4 sm:px-8 sm:py-8">
         {/* Errors */}
         {(roomError || playerError) && (
@@ -1986,6 +2033,7 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
               {/* Scrubber */}
               {currentTrack && (
                 <div className="room-progress mt-6">
+                  <div className="relative">
                   <input
                     type="range"
                     min={0}
@@ -2005,11 +2053,22 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                       background: `linear-gradient(to right, ${themeConfig.accent} ${progressPct}%, var(--room-edge) ${progressPct}%)`,
                     }}
                   />
+                    {durationKnown && notes.map((note) => (
+                      <span key={note.id} className="room-note-marker" aria-hidden="true"
+                        style={{ left: `${Math.min(100, note.second / durationSec * 100)}%` }} />
+                    ))}
+                  </div>
                   <div className="mt-2 flex justify-between font-mono text-xs font-medium text-zinc-500">
                     <span>{formatTime(displaySec)}</span>
                     <span>{durationKnown ? formatTime(durationSec) : '–:––'}</span>
                   </div>
                 </div>
+              )}
+
+              {!isDemo && session?.sessionToken && currentTrack && (
+                <SongNotePopups notes={notes} playback={roomState?.playback} getPosition={getSyncedPositionMs}
+                  maySeek={roomConnected && (isDj || (!djId && isHost))}
+                  onSeek={(second) => sendCommand('player:seek', { positionMs: second * 1000 })} />
               )}
 
               {/* Transport */}
@@ -2043,6 +2102,21 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                 </div>
               </div>
 
+              {!isDemo && changeSleepTimer && (
+                <SleepTimer timer={sleepTimer} sleeping={locallySleeping}
+                  onChange={changeSleepTimer} onResume={resumeLocalPlayback}
+                  onAddNote={currentTrack && session?.sessionToken ? openNote : undefined} />
+              )}
+              {!isDemo && session?.sessionToken && setVoiceDucking && (
+                <RoomVoice key={session.roomCode} session={session} participants={roomState?.participants ?? []}
+                  onDucking={setVoiceDucking} />
+              )}
+              {!isDemo && session?.sessionToken && currentTrack && (
+                <>
+                  <button type="button" className="room-button min-h-12" onClick={openNote}>Add Note</button>
+                  <SongNoteForm dialog={noteDialog} session={session} version={noteDraft.version} second={noteDraft.second} />
+                </>
+              )}
               {/* M3: Duet volume control (works for host and guest) + m3 loading note */}
               <div className="room-volume mt-4 flex items-center gap-3">
                 <button
@@ -2079,7 +2153,7 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                   >
                     Vote to Skip {skipVote.voterIds.length}/{skipVote.required}
                   </button>
-                  {skipVoterNames.length > 0 && <span className="min-w-0 break-words text-xs">Voted: {skipVoterNames.join(', ')}</span>}
+                  {skipVoters.length > 0 && <span className="min-w-0 break-words text-xs">Voted: {skipVoters.map((person, index) => <React.Fragment key={person.id}>{index > 0 && ', '}<ListenerDot color={person.color} />{person.name}</React.Fragment>)}</span>}
                 </div>
               )}
 
@@ -2088,6 +2162,7 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                 onReaction={isDemo ? sendDemoReaction : sendReaction}
                 lastReceivedReaction={lastReceivedReaction}
                 senderName={lastReactionSender ?? lastReceivedReaction?.senderName}
+                senderColor={roomState?.participants?.find(({ id }) => id === lastReceivedReaction?.senderId)?.color}
               />
             </div>
 
@@ -2191,6 +2266,7 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
               {activeTab === 'lobby' && (
                 <RoomLobby
                   participants={lobbyParticipants}
+                  onEditProfile={!isDemo && roomConnected ? () => profileDialog.current.showModal() : undefined}
                   pendingJoins={pendingJoins}
                   canManage={canControl}
                   djId={djId}
@@ -2312,6 +2388,11 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
 
               {activeTab === 'queue' && (
                 <div className="room-queue mt-4 space-y-2 overflow-y-auto pr-1">
+                  {!isDemo && <div className="flex flex-wrap gap-2">
+                    {queue.length > 0 && <button type="button" className="room-button min-h-12" onClick={() => navigateRoom('search')}>Add song</button>}
+                    <PlaylistImport disabled={!canAddTracks} onAdd={(tracks) => sendCommand('queue:import', { tracks })}
+                      onDone={(count) => showToast(`Added ${count} ${count === 1 ? 'song' : 'songs'} to queue`)} />
+                  </div>}
                   {queue.length === 0 && (
                     <div className="room-empty-copy">
                       <p>The queue is empty.</p>
@@ -2374,7 +2455,11 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                             {item.queueItemId === nextUp && <span className="block text-xs font-semibold">Next up</span>}
                             <span className={`block truncate text-xs ${isCurr ? 'text-zinc-600' : 'text-zinc-500'}`}>
                               {track.artist} • {track.durationSec > 0 ? formatTime(track.durationSec) : '–:––'}
-                              {item.addedByName ? ` • by ${item.addedByName}` : ''}
+                              {track.autoDj ? ' · Auto-DJ pick' : item.addedByName && <>
+                                {' · by '}<ListenerDot color={roomState?.participants?.find(({ id }) => id === item.addedBy)?.color ?? item.addedByColor} />
+                                {roomState?.participants?.find(({ id }) => id === item.addedBy)?.name ?? item.addedByName}
+                              </>}
+                              {track.requestedByName && ` · requested by ${track.requestedByName}`}
                             </span>
                           </span>
                         </button>
@@ -2434,6 +2519,22 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                       </div>
                     );
                   })}
+                  {!isDemo && (
+                    <div className="space-y-2 pt-3">
+                      <RoomSwitch checked={Boolean(roomState?.autoDjAvailable && roomState?.settings?.autoDj)}
+                        disabled={!roomConnected || (!isHost && !isDj) || !roomState?.autoDjAvailable}
+                        onChange={(autoDj) => sendCommand('room:settings', { autoDj })}>
+                        Auto-DJ: keep similar songs playing when the queue ends
+                      </RoomSwitch>
+                      {!roomState?.autoDjAvailable && <p role="status">Auto-DJ is unavailable.</p>}
+                      {roomState?.autoDjNotice && <p role="status">{roomState.autoDjNotice}</p>}
+                      {queue.some((item) => item.queueItemId !== currentQueueItemId && item.track.autoDj) && (
+                        <p>Next Auto-DJ picks: {[...queue.slice(currentQueueIndex + 1), ...queue.slice(0, currentQueueIndex)]
+                          .filter((item) => item.track.autoDj).slice(0, 2).map((item) => item.track.title).join(', ')}</p>
+                      )}
+                    </div>
+                  )}
+
                 </div>
               )}
 
@@ -2464,7 +2565,8 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                       return (
                         <div key={msg.id} className={`flex flex-col ${mine ? 'items-end' : 'items-start'}`}>
                           <span className="mb-1 text-[10px] font-semibold text-zinc-500">
-                            {msg.senderName}
+                            <ListenerDot color={roomState?.participants?.find(({ id }) => id === msg.senderId)?.color ?? msg.senderColor} />
+                            {roomState?.participants?.find(({ id }) => id === msg.senderId)?.name ?? msg.senderName}
                             {msgTime ? ` • ${new Date(msgTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : ''}
                           </span>
                           <div
@@ -2474,6 +2576,10 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                           >
                             {msg.text}
                           </div>
+                          <ChatSongRequest request={roomState?.songRequests?.[msg.id]}
+                            guestControls={Boolean(roomState?.settings?.allowGuestControl)}
+                            canAdd={roomConnected && (isHost || isDj || roomState?.settings?.allowGuestControl)}
+                            onAdd={() => sendCommand('chat:request-add', { messageId: msg.id })} />
                         </div>
                       );
                     })}
@@ -2490,6 +2596,9 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                       </div>
                     )}
                   </div>
+                  {!isDemo && roomState?.settings?.allowSongRequests !== false && (
+                    <p className="mt-2 text-xs">Type /request followed by a song name.</p>
+                  )}
                   <form onSubmit={handleSendChat} className="room-composer mt-3 flex items-center gap-2">
                     <input
                       type="text"

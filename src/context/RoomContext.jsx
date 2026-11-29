@@ -12,6 +12,7 @@ import { LocalAudioPlayer } from '../players/LocalAudioPlayer';
 import { SpotifyPlayer } from '../players/SpotifyPlayer';
 import { preloadYouTubeAPI, usesAppleMobilePlayback, YouTubePlayer } from '../players/YouTubePlayer';
 import { emitAck, generateCommandId, getSocket } from '../services/socketClient';
+import { getHistoryKey } from '../services/historyClient';
 import { backgroundAudio } from '../utils/backgroundAudio';
 import { ClockSync } from '../utils/clockSync';
 import { computeExpectedPositionMs, computePlaybackSignature, evaluateDriftCorrection, playerHasStarted, resolveNowPlayingDurationSec, resolvePlaybackStatus, shouldReapplyPlayback, shouldReportRealDuration } from '../utils/playbackSync';
@@ -261,6 +262,89 @@ export function RoomProvider({ children }) {
   }, [roomState, session, syncMetrics.driftMs, syncMetrics.reportedPositionMs, playerState, presenceTickMs]);
 
   // M3: volume / mute controls (UI subagent renders the slider).
+  const [sleepTimer, setSleepTimer] = useState(null);
+  const [locallySleeping, setLocallySleeping] = useState(false);
+  const sleepTimerRef = useRef(null);
+  const sleepFadeRef = useRef(null);
+  const sleepingRef = useRef(false);
+  const gainRef = useRef(1);
+  const voiceGainRef = useRef(1);
+
+  const applySleepGain = useCallback((gain) => {
+    gainRef.current = gain;
+    playerRef.current?.setVolume?.(volumeRef.current * gain * voiceGainRef.current)?.catch?.(() => {});
+  }, []);
+
+  const setVoiceDucking = useCallback((speaking) => {
+    voiceGainRef.current = speaking ? 0.3 : 1;
+    applySleepGain(gainRef.current);
+  }, [applySleepGain]);
+
+  const changeSleepTimer = useCallback((option) => {
+    clearInterval(sleepFadeRef.current);
+    sleepFadeRef.current = null;
+    applySleepGain(1);
+    const timer = option === 'end' ? { option, trackVersion: roomStateRef.current?.playback?.trackVersion }
+      : option ? { option, deadline: Date.now() + option * 60000 } : null;
+    sleepTimerRef.current = timer;
+    setSleepTimer(timer);
+  }, [applySleepGain]);
+
+  const sleepLocally = useCallback(() => {
+    if (!sleepTimerRef.current || sleepingRef.current) return;
+    clearInterval(sleepFadeRef.current);
+    sleepFadeRef.current = null;
+    sleepTimerRef.current = null;
+    setSleepTimer(null);
+    sleepingRef.current = true;
+    setLocallySleeping(true);
+    // Send the yield before pausing. The server only honors it from the driver.
+    emitAck('player:status', { sleepYield: true }).catch(() => {});
+    for (const timer of [scheduledPlayTimerRef, playWatchdogTimerRef]) {
+      clearTimeout(timer.current);
+      timer.current = null;
+    }
+    const player = playerRef.current;
+    void Promise.resolve(player?.pause()).catch(() => {}).finally(() => applySleepGain(1));
+    backgroundAudio.setPlaying(false);
+  }, [applySleepGain]);
+
+  useEffect(() => {
+    if (!sleepTimer?.deadline) return;
+    const timeout = setTimeout(() => {
+      const fadeStart = Date.now();
+      applySleepGain(1);
+      sleepFadeRef.current = setInterval(() => {
+        const gain = Math.max(0, 1 - (Date.now() - fadeStart) / 5000);
+        applySleepGain(gain);
+        if (gain === 0) sleepLocally();
+      }, 100);
+    }, Math.max(0, sleepTimer.deadline - Date.now()));
+    return () => {
+      clearTimeout(timeout);
+      clearInterval(sleepFadeRef.current);
+    };
+  }, [applySleepGain, sleepLocally, sleepTimer]);
+
+  useEffect(() => {
+    if (sleepTimer?.option !== 'end') return;
+    const updateGain = () => {
+      if (sleepTimerRef.current !== sleepTimer) return;
+      const room = roomStateRef.current;
+      const playback = room?.playback;
+      if (playback?.playbackState !== 'playing' || !playback.durationMs ||
+          room.queue.at(-1)?.queueItemId !== room.currentQueueItemId) {
+        if (gainRef.current !== 1) applySleepGain(1);
+        return;
+      }
+      const position = computeExpectedPositionMs(playback, clockSyncRef.current.estimateServerNowMs());
+      const gain = Math.min(1, Math.max(0, (playback.durationMs - position) / 5000));
+      if (gainRef.current !== gain) applySleepGain(gain);
+    };
+    const interval = setInterval(updateGain, 100);
+    return () => clearInterval(interval);
+  }, [applySleepGain, sleepTimer]);
+
   const setVolume = useCallback((v) => {
     const clamped = Math.max(0, Math.min(1, Number(v) || 0));
     setVolumeState(clamped);
@@ -270,7 +354,7 @@ export function RoomProvider({ children }) {
     } catch {
       // Ignore storage errors
     }
-    playerRef.current?.setVolume?.(clamped)?.catch?.(() => {});
+    playerRef.current?.setVolume?.(clamped * gainRef.current * voiceGainRef.current)?.catch?.(() => {});
   }, []);
 
   const toggleMute = useCallback(() => {
@@ -406,6 +490,12 @@ export function RoomProvider({ children }) {
   // during a recovery cannot destroy each other's fresh player instance.
   const applyPlaybackToPlayerInner = useCallback(
     async (playback, track) => {
+      if (sleepingRef.current) return;
+      const timer = sleepTimerRef.current;
+      if (timer?.option === 'end' && playback?.endedQueueTrackVersion >= timer.trackVersion) {
+        sleepLocally();
+        return;
+      }
       const player = playerRef.current;
       if (!player || !playback || !track) return;
 
@@ -465,7 +555,7 @@ export function RoomProvider({ children }) {
       playWatchdogAttemptRef.current = 0;
       advancingYoutubeSamplesRef.current = 0;
 
-      const isCurrentPlayback = () => playerRef.current === player &&
+      const isCurrentPlayback = () => !sleepingRef.current && playerRef.current === player &&
         lastAppliedPlaybackRef.current === signature &&
         computePlaybackSignature(track, roomStateRef.current?.playback) === signature;
 
@@ -606,7 +696,7 @@ export function RoomProvider({ children }) {
         }
       }
     },
-    []
+    [sleepLocally]
   );
 
   const applyPlaybackToPlayer = useCallback(
@@ -656,6 +746,10 @@ export function RoomProvider({ children }) {
         },
         onStateChange: (state) => {
           if (!isCurrent()) return;
+          if (sleepingRef.current && state === 'playing') {
+            playerRef.current?.pause().catch(() => {});
+            return;
+          }
           // R4: the local player is the ground truth for the status pill /
           // Play button — record it here (and in the 1s poll) instead of
           // relying on the server's lagging buffering/paused flags.
@@ -685,7 +779,7 @@ export function RoomProvider({ children }) {
           ) {
             // Keep audio playing when the mobile browser is minimized or backgrounded
             setTimeout(() => {
-              if (!isCurrent()) return;
+              if (!isCurrent() || sleepingRef.current) return;
               // N-33: re-check hidden INSIDE the timeout — if the tab is still
               // hidden, do not retry (otherwise this loops while backgrounded).
               if (typeof document !== 'undefined' && document.hidden) return;
@@ -695,19 +789,37 @@ export function RoomProvider({ children }) {
             }, 80);
           }
           if (sessionRef.current) {
-            emitAck('player:status', { buffering: state === 'buffering' }).catch(() => {});
+            const playback = roomStateRef.current?.playback;
+            const trackKey = playback && `${playback.trackId}:${playback.trackVersion}`;
+            const matchingTrack = trackKey && loadedTrackKeyRef.current === trackKey;
+            if (state === 'playing' && matchingTrack) {
+              playerRef.current?.getDuration().then((duration) => {
+                if (duration > 0 && isCurrent() && loadedTrackKeyRef.current === trackKey) {
+                  realDurationRef.current = duration;
+                }
+              }).catch(() => {});
+            }
+            emitAck('player:status', {
+              buffering: state === 'buffering',
+              ...(state === 'playing' && matchingTrack ? { startedTrackVersion: playback.trackVersion } : {}),
+            }).catch(() => {});
           }
         },
         onEnded: () => {
-          if (!isCurrent()) return;
+          if (!isCurrent() || sleepingRef.current) return;
           const st = roomStateRef.current;
           const track = st?.queue.find((item) => item.queueItemId === st.currentQueueItemId)?.track;
-          const isPlaybackLeader = st?.currentDjId
-            ? sessionRef.current?.participantId === st.currentDjId
-            : sessionRef.current?.role === 'host';
-          if (!isPlaybackLeader || !track || st.playback?.playbackState !== 'playing' ||
+          if (!track || st.playback?.playbackState !== 'playing' ||
               loadedTrackKeyRef.current !== `${track.id}:${st.playback.trackVersion}`) return;
-          emitAck('player:status', { endedTrackVersion: st.playback.trackVersion }).catch(() => {});
+          if (sleepTimerRef.current?.option === 'end' && st.queue.at(-1)?.queueItemId === st.currentQueueItemId) {
+            sleepLocally();
+            return;
+          }
+          const duration = Math.round(realDurationRef.current);
+          emitAck('player:status', {
+            endedTrackVersion: st.playback.trackVersion,
+            ...(duration >= 15000 && duration <= 43200000 ? { endedDurationMs: duration } : {}),
+          }).catch(() => {});
         },
         onAutoplayBlocked: () => {
           if (!isCurrent()) return;
@@ -756,7 +868,7 @@ export function RoomProvider({ children }) {
         }
         // M3: apply the stored volume/muted state to the new player.
         try {
-          await adapter.setVolume?.(volumeRef.current);
+          await adapter.setVolume?.(volumeRef.current * gainRef.current * voiceGainRef.current);
           if (mutedRef.current) await adapter.setMuted?.(true);
         } catch {
           // Ignore — volume can be re-applied later via setVolume/toggleMute
@@ -837,6 +949,13 @@ export function RoomProvider({ children }) {
   }, [showReaction]);
 
   const resetRoom = useCallback(() => {
+    clearInterval(sleepFadeRef.current);
+    sleepTimerRef.current = null;
+    sleepingRef.current = false;
+    gainRef.current = 1;
+    voiceGainRef.current = 1;
+    setSleepTimer(null);
+    setLocallySleeping(false);
     adoptedRef.current = false;
     sessionRef.current = null;
     roomStateRef.current = null;
@@ -866,6 +985,12 @@ export function RoomProvider({ children }) {
     setSession(null);
     setRoomState(null);
   }, [clearReactionTimers]);
+
+  useEffect(() => {
+    if (!session || connectionStatus !== 'connected' || !adoptedRef.current) return;
+    const key = getHistoryKey();
+    if (key) getSocket().emit('history:identify', { key });
+  }, [session, connectionStatus]);
 
   // Setup Socket.IO listeners
   useEffect(() => {
@@ -901,6 +1026,7 @@ export function RoomProvider({ children }) {
             setSession(nextSession);
             saveSession(nextSession);
             adoptedRef.current = true;
+            if (sleepingRef.current) emitAck('player:status', { sleepYield: true }).catch(() => {});
             setConnectionStatus('connected');
             setRoomState(result.state);
             seedPositionFromPlayback(result.state?.playback);
@@ -1150,7 +1276,7 @@ export function RoomProvider({ children }) {
     const poll = async () => {
       const player = playerRef.current;
       const st = roomStateRef.current;
-      if (!player || !st?.playback || document.hidden) return;
+      if (!player || !st?.playback || document.hidden || sleepingRef.current) return;
       if (!audioUnlockedRef.current) {
         if (player instanceof YouTubePlayer && await player.getState() === 'buffering' &&
             playerRef.current === player && st.playback.playbackState === 'playing') {
@@ -1254,6 +1380,9 @@ export function RoomProvider({ children }) {
       const isPlaybackLeader = st.currentDjId
         ? sessionRef.current?.participantId === st.currentDjId
         : sessionRef.current?.role === 'host';
+      if (realDurationMs > 0 && (!expectedId || loadedId === expectedId)) {
+        realDurationRef.current = realDurationMs;
+      }
       if (realDurationMs > 0 && isPlaybackLeader && !(player instanceof LocalAudioPlayer)) {
         // Round 4 (a): only report once the player has actually started
         // this track — an errored player's getDuration() returns the
@@ -1352,10 +1481,12 @@ export function RoomProvider({ children }) {
         }));
       }
 
+      const confirmedTrack = curTrack && loadedTrackKeyRef.current === `${curTrack.id}:${st.playback.trackVersion}`;
       reportPosition({
         reportedPositionMs: Math.round(actualMs),
         driftMs: evaluation.driftMs,
         buffering: effectivePlayerState === 'buffering',
+        ...(observedPlayerState === 'playing' && confirmedTrack ? { startedTrackVersion: st.playback.trackVersion } : {}),
       });
     };
     const interval = setInterval(() => {
@@ -1460,6 +1591,7 @@ export function RoomProvider({ children }) {
     name = 'Host',
     source = 'youtube',
     initialTracks = INITIAL_TRACKS.slice(0, 3),
+    replaySessionId,
   } = {}) => {
     if (source === 'youtube') preloadYouTubeAPI().catch(() => {});
     setRoomError(null);
@@ -1475,6 +1607,7 @@ export function RoomProvider({ children }) {
         name,
         source,
         initialTracks,
+        ...(replaySessionId ? { replaySessionId, historyKey: getHistoryKey() ?? undefined } : {}),
       },
       60000
     );
@@ -1508,7 +1641,7 @@ export function RoomProvider({ children }) {
     return res;
   }, [adoptCreatedRoom]);
 
-  const joinRoom = useCallback(async ({ roomCode, name = 'Guest', source = 'youtube', sessionToken }) => {
+  const joinRoom = useCallback(async ({ roomCode, name = 'Guest', color, source = 'youtube', sessionToken }) => {
     if (source === 'youtube') preloadYouTubeAPI().catch(() => {});
     setRoomError(null);
     const socket = getSocket();
@@ -1517,6 +1650,7 @@ export function RoomProvider({ children }) {
     const res = await emitAck('room:join', {
       roomCode: roomCode.trim().toUpperCase(),
       name,
+      ...(color ? { color } : {}),
       source,
       ...(sessionToken ? { sessionToken } : {}),
     }).catch((error) => {
@@ -1582,6 +1716,7 @@ export function RoomProvider({ children }) {
   }, []);
 
   const unlockAudio = useCallback(async ({ restart = false } = {}) => {
+    if (sleepingRef.current) return;
     setAudioUnlocked(true);
     audioUnlockedRef.current = true;
     const player = playerRef.current;
@@ -1611,6 +1746,15 @@ export function RoomProvider({ children }) {
     }
     emitAck('player:ready', { ready: true }).catch(() => {});
   }, [applyPlaybackToPlayer]);
+
+  const resumeLocalPlayback = useCallback(() => {
+    if (!sleepingRef.current) return;
+    sleepingRef.current = false;
+    setLocallySleeping(false);
+    changeSleepTimer(null);
+    emitAck('player:status', { sleepYield: false }).catch(() => {});
+    void unlockAudio();
+  }, [changeSleepTimer, unlockAudio]);
 
   // Round 4: full in-app player reset — what a page reload does, without
   // reloading the page. Called by the error banner's "Reload player"
@@ -1736,6 +1880,7 @@ export function RoomProvider({ children }) {
 
     backgroundAudio.setActionHandlers({
       onPlay: () => {
+        if (sleepingRef.current) return resumeLocalPlayback();
         if (canControlPlayback) {
           sendCommand('player:play', {
             positionMs: syncMetrics.reportedPositionMs || 0,
@@ -1770,6 +1915,7 @@ export function RoomProvider({ children }) {
     getPlaybackLeadMs,
     sendCommand,
     syncMetrics.reportedPositionMs,
+    resumeLocalPlayback,
   ]);
 
   useEffect(() => {
@@ -1777,11 +1923,11 @@ export function RoomProvider({ children }) {
     backgroundAudio.updateMetadata(currentTrack);
     if (roomState?.roomCode) {
       backgroundAudio.setPlaying(
-        Boolean(currentTrack) && roomState?.playback?.playbackState === 'playing' && audioUnlocked,
+        Boolean(currentTrack) && roomState?.playback?.playbackState === 'playing' && audioUnlocked && !locallySleeping,
         myParticipant?.source === 'local'
       );
     }
-  }, [audioUnlocked, currentTrack?.id, myParticipant?.source, roomState?.roomCode, roomState?.playback?.playbackState, roomState?.playback?.trackVersion]);
+  }, [audioUnlocked, locallySleeping, currentTrack?.id, myParticipant?.source, roomState?.roomCode, roomState?.playback?.playbackState, roomState?.playback?.trackVersion]);
 
   useEffect(() => {
     if (!currentTrack || !(roomState?.playback?.durationMs > 0 || currentTrack.durationSec > 0)) return;
@@ -1826,6 +1972,11 @@ export function RoomProvider({ children }) {
     volume,
     muted,
     setVolume,
+    setVoiceDucking,
+    sleepTimer,
+    locallySleeping,
+    changeSleepTimer,
+    resumeLocalPlayback,
     toggleMute,
     getCurrentPositionMs,
     getSyncedPositionMs,

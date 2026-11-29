@@ -11,7 +11,27 @@ import { getGlassAppearance, HOME_THEME_KEY } from '../utils/appearance';
 import heroArtwork from '../assets/duet-headphones.webp';
 import heroArtworkSmall from '../assets/duet-headphones-small.webp';
 import heroArtworkFallback from '../assets/duet-headphones-fallback.jpg?inline';
+import { ComingUp } from './ScheduledParties';
+import { previousMonth, requestRecap } from '../services/historyClient';
 import './LandingPage.css';
+
+function RecapBanner() {
+  const [available, setAvailable] = useState(false);
+  const { value, label } = previousMonth();
+  useEffect(() => {
+    if (new Date().getDate() > 7) return;
+    const controller = new AbortController();
+    requestRecap(value, controller.signal).then((recap) => setAvailable(Boolean(recap))).catch(() => {});
+    return () => controller.abort();
+  }, [value]);
+  return available && (
+    <div className="home-shell">
+      <a className="inline-flex min-h-12 items-center gap-2 font-bold" href="/recap">
+        Your {label} recap is ready <ArrowRight size={16} aria-hidden="true" />
+      </a>
+    </div>
+  );
+}
 
 const DEMO_TRACKS = [0, 1, 4];
 const CREATOR_LINKS = [
@@ -323,6 +343,8 @@ export default function LandingPage({
             <a href="#faq">FAQ</a>
           </nav>
           <div className="home-header-actions">
+            <a href="/history" className="inline-flex min-h-12 items-center px-2">History</a>
+            <a href="/profile" className="inline-flex min-h-12 items-center px-2">Profile</a>
             <button type="button" className="home-icon-button" onClick={toggleHomeTheme} aria-label={`Switch to ${nextTheme} mode`} title={`Switch to ${nextTheme} mode`}>
               {homeTheme === 'dark' ? <Sun size={18} aria-hidden="true" /> : <Moon size={18} aria-hidden="true" />}
             </button>
@@ -353,6 +375,7 @@ export default function LandingPage({
           </div>
         </div>
       </header>
+      <RecapBanner />
 
       <main>
         <section className="home-hero home-shell" aria-labelledby="home-headline">
@@ -454,6 +477,8 @@ export default function LandingPage({
           roomLoading={roomLoading}
           roomError={roomError}
         />
+
+        <ComingUp />
 
         <section id="faq" className="home-section home-shell home-faq">
           <h2>Common questions.</h2>

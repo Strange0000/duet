@@ -224,6 +224,45 @@ describe('RoomStore unit tests', () => {
     expect(group.serializeRoom(room).skipVote.voterIds).toEqual([]);
   });
 
+  it.each([
+    ['host', false, false, false],
+    ['host', true, false, true],
+    ['host', true, true, false],
+    ['DJ', true, false, true],
+  ])('allows natural listener advance with %s driving, sleep %s, resume %s', (role, sleep, resume, advances) => {
+    const group = new RoomStore({ maxParticipants: 3 });
+    const { room, participantId: host } = group.createRoom({ initialTracks: [sampleTrack, secondTrack] });
+    const dj = group.joinRoom({ roomCode: room.code }).participantId;
+    const guest = group.joinRoom({ roomCode: room.code }).participantId;
+    const driver = role === 'DJ' ? dj : host;
+    if (role === 'DJ') {
+      group.transferDj(room.code, host, { action: 'offer', targetId: dj });
+      group.transferDj(room.code, dj, { action: 'accept', offerId: room.djOffer.id });
+    }
+    group.play(room.code, driver, { positionMs: 239000 });
+    const version = room.playback.trackVersion;
+    const report = (id, status) => group.updatePlayerStatus(room.code, id, status);
+    const listener = role === 'DJ' ? host : guest;
+    report(listener, { startedTrackVersion: version });
+    if (sleep) report(driver, { sleepYield: true });
+    if (resume) report(driver, { sleepYield: false });
+    expect(report(listener, { endedTrackVersion: version }).autoAdvanced).toBe(advances);
+    expect(report(guest, { endedTrackVersion: version }).autoAdvanced).toBe(false);
+    expect(room.playback.trackVersion).toBe(version + Number(advances));
+    expect(group.pause(room.code, guest).code).toBe('UNAUTHORIZED');
+  });
+
+  it('handles the listener finishing just before the driver yields at the queue boundary', () => {
+    const { room, participantId: host } = store.createRoom({ initialTracks: [sampleTrack] });
+    const guest = store.joinRoom({ roomCode: room.code }).participantId;
+    store.play(room.code, host, { positionMs: 240000 });
+    const version = room.playback.trackVersion;
+    store.updatePlayerStatus(room.code, guest, { startedTrackVersion: version });
+    expect(store.updatePlayerStatus(room.code, guest, { endedTrackVersion: version }).autoAdvanced).toBe(false);
+    expect(store.updatePlayerStatus(room.code, host, { sleepYield: true }).autoAdvanced).toBe(true);
+    expect(room.playback.endedQueueTrackVersion).toBe(version);
+  });
+
   it('moves playback control only on DJ acceptance, while preserving room and skip permissions', () => {
     const group = new RoomStore({ maxParticipants: 3 });
     const { room, participantId: host } = group.createRoom({ initialTracks: [sampleTrack, secondTrack] });

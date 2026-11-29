@@ -8,7 +8,7 @@ import { emitAck } from '../src/services/socketClient.js';
 import { trackSchema } from '../server/src/validators/events.js';
 
 vi.mock('../src/services/socketClient.js', () => ({
-  getSocket: () => ({ connected: true, on() {}, off() {} }),
+  getSocket: () => ({ connected: true, on() {}, off() {}, emit() {} }),
   generateCommandId: () => 'test-command',
   emitAck: vi.fn(),
 }));

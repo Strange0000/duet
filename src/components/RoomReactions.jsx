@@ -1,3 +1,4 @@
+import { ListenerDot } from './ListenerProfile';
 import React from 'react';
 import './RoomReactions.css';
 
@@ -8,7 +9,7 @@ const REACTIONS = [
   { label: 'Clap', emoji: '👏' },
 ];
 
-export function RoomReactionBar({ disabled, onReaction, lastReceivedReaction, senderName }) {
+export function RoomReactionBar({ disabled, onReaction, lastReceivedReaction, senderName, senderColor }) {
   return (
     <div className="room-reactions" role="group" aria-label="Reactions">
       <div className="room-reaction-status" role="status">
@@ -18,7 +19,7 @@ export function RoomReactionBar({ disabled, onReaction, lastReceivedReaction, se
             className="room-last-reaction"
             style={{ '--reaction-duration': `${lastReceivedReaction.durationMs}ms` }}
           >
-            {lastReceivedReaction.emoji} {senderName}
+            {lastReceivedReaction.emoji} <ListenerDot color={senderColor} />{senderName}
           </span>
         )}
       </div>

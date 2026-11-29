@@ -1,8 +1,13 @@
 import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { RoomProvider, useRoom } from './context/RoomContext';
+import ListenerProfile from './components/ListenerProfile';
+import { availableListenerColours, loadListenerProfile } from './utils/listenerProfile';
 import { getHomeTheme } from './utils/appearance';
 import { canUseSpotify, handleSpotifyCallback } from './utils/spotifyAuth';
 
+const ScheduledParties = lazy(() => import('./components/ScheduledParties'));
+const MonthlyRecap = lazy(() => import('./components/MonthlyRecap'));
+const ListeningHistory = lazy(() => import('./components/ListeningHistory'));
 const LandingPage = lazy(() => import('./components/LandingPage'));
 const loadRoomView = () => import('./components/RoomView');
 const RoomView = lazy(loadRoomView);
@@ -201,6 +206,7 @@ function DuetAppShell() {
   // M9: demo state lives here so leaving/re-entering the demo preserves its
   // paused state, track, queue and chat while the page is open.
   const [demoState, setDemoState] = useState(null);
+  const [joinProfile, setJoinProfile] = useState(null);
   const [roomLoading, setRoomLoading] = useState(false);
   const [spotifyCallbackError, setSpotifyCallbackError] = useState('');
   const [spotifyRoomCode, setSpotifyRoomCode] = useState(null);
@@ -272,7 +278,7 @@ function DuetAppShell() {
     joinAttemptedRef.current = code;
     loadRoomView().catch(() => {});
     setRoomLoading(true);
-    joinRoom({ roomCode: code, name: 'Guest', source: 'youtube', sessionToken: getRoomSessionToken(code) })
+    joinRoom({ roomCode: code, name: loadListenerProfile()?.name || 'Guest', source: 'youtube', sessionToken: getRoomSessionToken(code) })
       .then(() => setRoomNotFound(null))
       .catch((err) => {
         if (/not found|expired|ROOM_NOT_FOUND/i.test(err?.message || '')) {
@@ -316,16 +322,19 @@ function DuetAppShell() {
 
   const handleJoinRoom = async (code, source = 'youtube') => {
     loadRoomView().catch(() => {});
+    const roomCode = code.trim().toUpperCase();
+    const sessionToken = getRoomSessionToken(roomCode);
     setRoomLoading(true);
     setRoomNotFound(null);
     try {
-      const roomCode = code.trim().toUpperCase();
-      await joinRoom({ roomCode, name: 'Guest', source, sessionToken: getRoomSessionToken(roomCode) });
-    } catch (err) {
-      if (/not found|expired|ROOM_NOT_FOUND/i.test(err?.message || '')) {
-        setRoomNotFound(code.trim().toUpperCase());
+      if (sessionToken) await joinRoom({ roomCode, source, sessionToken });
+      else {
+        const available = await availableListenerColours(roomCode, AbortSignal.timeout(12000));
+        setJoinProfile({ roomCode, source, available });
       }
-      // Other errors are handled by roomError
+    } catch (err) {
+      if (/not found|expired|ROOM_NOT_FOUND/i.test(err?.message || '')) setRoomNotFound(roomCode);
+      else setRoomError(err.message);
     } finally {
       setRoomLoading(false);
     }
@@ -376,8 +385,51 @@ function DuetAppShell() {
     );
   }
 
+  if (joinProfile && !pendingApproval) {
+    return <main className="min-h-screen bg-white px-5 py-8 text-zinc-900">
+      <div className="mx-auto max-w-sm">
+        <ListenerProfile available={joinProfile.available} joining onCancel={() => setJoinProfile(null)}
+          onSave={async (profile) => {
+            try {
+              await joinRoom({ roomCode: joinProfile.roomCode, source: joinProfile.source, ...profile });
+              setJoinProfile(null);
+            } catch (failure) {
+              if (/colour is taken/i.test(failure.message)) {
+                const available = await availableListenerColours(joinProfile.roomCode).catch(() => joinProfile.available);
+                setJoinProfile({ ...joinProfile, available });
+              }
+              throw failure;
+            }
+          }} />
+      </div>
+    </main>;
+  }
+
   if (resolvingInvite && !roomNotFound) {
     return <LoadingFallback message="Joining your room…" appearance={homeTheme} />;
+  }
+
+  const page = window.location.pathname;
+  const partyCode = /^\/party\/([A-Z2-9]{6})\/?$/i.exec(page)?.[1]?.toUpperCase();
+  if (partyCode || page === '/scheduled') {
+    return <Suspense fallback={<LoadingFallback />}><ScheduledParties roomId={partyCode} /></Suspense>;
+  }
+  if (page === '/recap') {
+    return <Suspense fallback={<LoadingFallback />}><MonthlyRecap /></Suspense>;
+  }
+  if (page === '/history' || page === '/profile') {
+    return (
+      <Suspense fallback={<LoadingFallback />}>
+        <ListeningHistory
+          settings={page === '/profile'}
+          onBack={() => window.location.assign('/')}
+          onReplay={async (tracks, replaySessionId) => {
+            const result = await createRoom({ name: 'Host', source: 'youtube', initialTracks: tracks, replaySessionId });
+            if (!result?.ok) throw new Error(result?.error || 'Could not replay this session.');
+          }}
+        />
+      </Suspense>
+    );
   }
 
   return (

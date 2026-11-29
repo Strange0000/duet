@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { listenerColor, listenerName } from './listenerProfile.js';
 
 export const roomCodeSchema = z
   .string()
@@ -33,11 +34,14 @@ export const createRoomSchema = z.object({
   name: z.string().trim().min(1).max(40).optional().default('Host'),
   source: sourceSchema.optional().default('youtube'),
   initialTracks: z.array(trackSchema).max(50).optional(),
+  replaySessionId: z.string().max(90).optional(),
+  historyKey: z.string().regex(/^[a-f0-9]{64}$/).optional(),
 });
 
 export const joinRoomSchema = z.object({
   roomCode: roomCodeSchema,
-  name: z.string().trim().min(1).max(40).optional().default('Guest'),
+  name: listenerName.optional().default('Guest'),
+  color: listenerColor.optional(),
   source: sourceSchema.optional().default('youtube'),
   // M4: idempotent rejoin — a returning participant sends the sessionToken
   // from their first join and reuses the same slot instead of hitting ROOM_FULL.
@@ -59,10 +63,13 @@ export const commandBaseSchema = z.object({
 export const commandSchema = commandBaseSchema;
 
 export const playerStatusSchema = z.object({
+  sleepYield: z.boolean().optional(),
+  startedTrackVersion: z.number().int().nonnegative().optional(),
   ready: z.boolean().optional(),
   buffering: z.boolean().optional(),
   reportedPositionMs: z.number().finite().min(0).max(43200000).optional(),
   driftMs: z.number().finite().min(-600000).max(600000).optional(),
+  endedDurationMs: z.number().int().min(15000).max(43200000).optional(),
   endedTrackVersion: z.number().int().nonnegative().optional(),
 });
 
@@ -91,6 +98,10 @@ export const queueAddSchema = commandBaseSchema.extend({
   playNow: z.boolean().optional().default(false),
 });
 
+export const queueImportSchema = z.object({
+  tracks: z.array(trackSchema.refine((track) => /^[A-Za-z0-9_-]{11}$/.test(track.youtubeId ?? ''))).min(1).max(50),
+});
+
 export const queueRemoveSchema = commandBaseSchema.extend({
   queueItemId: z.string().min(1).max(80),
 });
@@ -109,13 +120,16 @@ export const queueSelectSchema = commandBaseSchema.extend({
 });
 
 export const participantUpdateSchema = z.object({
-  name: z.string().trim().min(1).max(40).optional(),
+  name: listenerName.optional(),
+  color: listenerColor.optional(),
   source: sourceSchema.optional(),
 });
 
 export const roomSettingsSchema = commandBaseSchema.extend({
   allowGuestQueue: z.boolean().optional(),
   allowGuestControl: z.boolean().optional(),
+  allowSongRequests: z.boolean().optional(),
+  autoDj: z.boolean().optional(),
   requireApproval: z.boolean().optional(),
   theme: z.enum(['midnight', 'aurora', 'sunset', 'rose', 'ocean', 'minimal']).optional(),
 });
