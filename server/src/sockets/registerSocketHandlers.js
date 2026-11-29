@@ -167,7 +167,7 @@ export function registerSocketHandlers(io, store, env) {
     });
 
     // ——— Room Lifecycle ———
-    socket.on('room:create', (raw, ack) => {
+    socket.on('room:create', async (raw, ack) => {
       if (!checkCreateRateLimit()) return rateLimited(ack, 'rooms created');
       const v = validate(createRoomSchema, raw);
       if (!v.ok) return reply(ack, { ok: false, error: v.error });
@@ -177,6 +177,18 @@ export function registerSocketHandlers(io, store, env) {
       }
 
       const created = store.createRoom(v.data);
+      if (store.persistence) {
+        try {
+          await store.persistence.flush();
+        } catch {
+          store.closeRoom(created.room.code);
+          return reply(ack, { ok: false, error: 'Could not save the room. Please try again.' });
+        }
+        if (!socket.connected) {
+          store.markDisconnected(created.room.code, created.participantId);
+          return;
+        }
+      }
       socket.data.roomCode = created.room.code;
       socket.data.participantId = created.participantId;
       socket.join(created.room.code);
@@ -221,7 +233,7 @@ export function registerSocketHandlers(io, store, env) {
         v.data.sessionToken && targetRoom
           ? store.getParticipantBySessionToken(targetRoom.code, v.data.sessionToken)
           : null;
-      if (targetRoom?.settings?.requireApproval && !returningParticipant) {
+      if (targetRoom?.settings?.requireApproval && store.hasHost(targetRoom) && !returningParticipant) {
         const reqRes = store.requestJoin({ ...v.data, socketId: socket.id });
         if (reqRes.error) {
           socket.emit('room:error', { code: reqRes.code, error: reqRes.error });

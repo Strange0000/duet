@@ -27,10 +27,15 @@ export function generateId(prefix = 'id') {
   return `${prefix}_${crypto.randomBytes(8).toString('hex')}`;
 }
 
+function hashSessionToken(token) {
+  return typeof token === 'string' ? crypto.createHash('sha256').update(token).digest('hex') : null;
+}
+
 export class RoomStore {
-  constructor({ ttlMs = 86400000, maxParticipants = 2, hostGraceMs = 30000, guestGraceMs = 60000 } = {}) {
+  constructor({ ttlMs = 86400000, maxParticipants = 2, hostGraceMs = 30000, guestGraceMs = 60000, persistence } = {}) {
+    this.persistence = persistence;
     this.rooms = new Map();
-    this.tokenIndex = new Map(); // sessionToken -> { roomCode, participantId }
+    this.tokenIndex = new Map(); // session hash -> { roomCode, participantId }
     this.ttlMs = ttlMs;
     this.maxParticipants = maxParticipants;
     this.hostGraceMs = hostGraceMs;
@@ -51,7 +56,7 @@ export class RoomStore {
 
   _computeCurrentPositionMs(room, atServerMs = this._now()) {
     const pb = room.playback;
-    if (pb.playbackState !== 'playing') {
+    if (pb.playbackState !== 'playing' || room.restoredPlayback) {
       return this._clampPositionMs(room, pb.anchorPositionMs);
     }
     const elapsed = Math.max(0, atServerMs - pb.anchorServerTimeMs);
@@ -62,9 +67,14 @@ export class RoomStore {
     return Boolean(participant && (participant.role === 'host' || room.settings.allowGuestControl));
   }
 
+  isExpired(room, now = this._now()) {
+    return now > room.expiresAtMs ||
+      (room.emptySinceMs != null && now - room.emptySinceMs >= 86400000);
+  }
+
   _deriveLifecycleState(room) {
     if (room.closed) return 'Room closed';
-    if (this._now() > room.expiresAtMs) return 'Room expired';
+    if (this.isExpired(room)) return 'Room expired';
 
     const participants = Array.from(room.participants.values());
     const connected = participants.filter((p) => p.connected);
@@ -91,6 +101,86 @@ export class RoomStore {
         room.processedCommands.delete(first);
       }
     }
+    this.saveRoom(room);
+  }
+
+  saveRoom(room) {
+    if (!this.persistence || room.closed) return;
+    const now = this._now();
+    if (!Array.from(room.participants.values()).some((member) => member.connected)) {
+      room.emptySinceMs ??= now;
+    }
+    this.persistence.save(room, this._computeCurrentPositionMs(room, now), now);
+  }
+
+  restoreRooms(records, onHostGraceExpired, onGuestRemoved) {
+    const now = this._now();
+    for (const record of records) {
+      const room = {
+        code: record.code,
+        name: record.name,
+        createdAtMs: record.createdAt.getTime(),
+        updatedAtMs: record.updatedAt.getTime(),
+        expiresAtMs: Number.MAX_SAFE_INTEGER,
+        emptySinceMs: record.emptySince?.getTime() ?? now,
+        closed: false,
+        restoredPlayback: true,
+        hostGraceTimer: null,
+        roomVersion: record.roomVersion,
+        processedCommands: new Set(record.processedCommands),
+        settings: record.settings,
+        pendingJoins: new Map(),
+        participants: new Map(),
+        queue: record.queue.map((item) => ({
+          queueItemId: item.id,
+          addedBy: item.addedBy,
+          addedByName: item.addedByName,
+          addedAtMs: item.addedAt.getTime(),
+          track: item.trackDetails,
+        })),
+        currentQueueItemId: record.currentQueueItemId,
+        playback: { ...record.playback, anchorServerTimeMs: now, effectiveAtServerMs: now },
+        chat: record.chat,
+        lastPlayedTrackVersion: record.lastPlayedTrackVersion,
+        stats: record.stats,
+      };
+      this.rooms.set(room.code, room);
+      for (const member of record.members) {
+        room.participants.set(member.id, {
+          id: member.id,
+          sessionHash: member.sessionHash,
+          name: member.displayName,
+          role: member.role,
+          source: member.source,
+          joinedAtMs: member.joinedAt.getTime(),
+          connected: false,
+          socketId: null,
+          ready: false,
+          buffering: false,
+          reportedPositionMs: 0,
+          driftMs: 0,
+        });
+        this.tokenIndex.set(member.sessionHash, { roomCode: room.code, participantId: member.id });
+      }
+      for (const member of room.participants.values()) {
+        this.markDisconnected(room.code, member.id, onHostGraceExpired, onGuestRemoved, true);
+      }
+      this.saveRoom(room);
+    }
+  }
+
+  resumeRoom(room) {
+    room.emptySinceMs = null;
+    if (room.restoredPlayback) {
+      const now = this._now();
+      room.playback.anchorServerTimeMs = now;
+      room.playback.effectiveAtServerMs = now;
+      room.restoredPlayback = false;
+    }
+  }
+
+  hasHost(room) {
+    return Array.from(room.participants.values()).some((member) => member.role === 'host');
   }
 
   _isDuplicateOrStale(room, commandId, expectedRoomVersion) {
@@ -165,9 +255,11 @@ export class RoomStore {
 
     const room = {
       code,
+      name,
       createdAtMs: now,
       updatedAtMs: now,
-      expiresAtMs: now + this.ttlMs,
+      expiresAtMs: this.persistence ? Number.MAX_SAFE_INTEGER : now + this.ttlMs,
+      emptySinceMs: null,
       closed: false,
       roomVersion: 1,
       hostGraceTimer: null,
@@ -184,7 +276,7 @@ export class RoomStore {
           participantId,
           {
             id: participantId,
-            sessionToken,
+            sessionHash: hashSessionToken(sessionToken),
             name,
             role: 'host',
             source,
@@ -220,7 +312,8 @@ export class RoomStore {
     };
 
     this.rooms.set(code, room);
-    this.tokenIndex.set(sessionToken, { roomCode: code, participantId });
+    this.tokenIndex.set(hashSessionToken(sessionToken), { roomCode: code, participantId });
+    this.saveRoom(room);
 
     return {
       room,
@@ -234,7 +327,7 @@ export class RoomStore {
     const code = String(roomCode || '').trim().toUpperCase();
     const room = this.rooms.get(code);
     if (!room) return null;
-    if (room.closed || this._now() > room.expiresAtMs) {
+    if (room.closed || this.isExpired(room)) {
       this.closeRoom(code);
       return null;
     }
@@ -289,7 +382,7 @@ export class RoomStore {
 
   getParticipantBySessionToken(roomCode, sessionToken) {
     if (!sessionToken) return null;
-    const indexed = this.tokenIndex.get(sessionToken);
+    const indexed = this.tokenIndex.get(hashSessionToken(sessionToken));
     if (!indexed || indexed.roomCode !== String(roomCode || '').toUpperCase()) return null;
     const room = this.getRoom(indexed.roomCode);
     if (!room) return null;
@@ -351,6 +444,7 @@ export class RoomStore {
       const existing = this.getParticipantBySessionToken(room.code, sessionToken);
       if (existing) {
         existing.connected = true;
+        this.resumeRoom(room);
         if (existing.guestGraceTimer) {
           clearTimeout(existing.guestGraceTimer);
           existing.guestGraceTimer = null;
@@ -359,7 +453,7 @@ export class RoomStore {
         return {
           room,
           participantId: existing.id,
-          sessionToken: existing.sessionToken,
+          sessionToken,
           role: existing.role,
           rejoined: true,
         };
@@ -373,12 +467,15 @@ export class RoomStore {
     const now = this._now();
     const participantId = generateId('usr');
     const newSessionToken = generateSessionToken();
+    const role = this.persistence && !this.hasHost(room)
+      ? 'host'
+      : 'guest';
 
     room.participants.set(participantId, {
       id: participantId,
-      sessionToken: newSessionToken,
+      sessionHash: hashSessionToken(newSessionToken),
       name,
-      role: 'guest',
+      role,
       source,
       connected: true,
       socketId: null,
@@ -389,19 +486,20 @@ export class RoomStore {
       joinedAtMs: now,
     });
 
-    this.tokenIndex.set(newSessionToken, { roomCode: room.code, participantId });
+    this.tokenIndex.set(hashSessionToken(newSessionToken), { roomCode: room.code, participantId });
+    this.resumeRoom(room);
     this._bumpVersion(room);
 
     return {
       room,
       participantId,
       sessionToken: newSessionToken,
-      role: 'guest',
+      role,
     };
   }
 
   reconnect({ roomCode, sessionToken }) {
-    const indexed = this.tokenIndex.get(sessionToken);
+    const indexed = this.tokenIndex.get(hashSessionToken(sessionToken));
     if (!indexed || indexed.roomCode !== String(roomCode || '').toUpperCase()) {
       return { error: 'Invalid or expired session token', code: 'INVALID_SESSION' };
     }
@@ -417,6 +515,7 @@ export class RoomStore {
     }
 
     participant.connected = true;
+    this.resumeRoom(room);
     if (participant.role === 'host' && room.hostGraceTimer) {
       clearTimeout(room.hostGraceTimer);
       room.hostGraceTimer = null;
@@ -431,7 +530,7 @@ export class RoomStore {
     return {
       room,
       participantId: participant.id,
-      sessionToken: participant.sessionToken,
+      sessionToken,
       role: participant.role,
     };
   }
@@ -443,6 +542,7 @@ export class RoomStore {
     if (!p) return null;
     p.socketId = socketId;
     p.connected = true;
+    this.resumeRoom(room);
     if (p.role === 'host' && room.hostGraceTimer) {
       clearTimeout(room.hostGraceTimer);
       room.hostGraceTimer = null;
@@ -454,7 +554,7 @@ export class RoomStore {
     return room;
   }
 
-  markDisconnected(roomCode, participantId, onHostGraceExpired, onGuestRemoved) {
+  markDisconnected(roomCode, participantId, onHostGraceExpired, onGuestRemoved, restored = false) {
     const room = this.getRoom(roomCode);
     if (!room) return null;
     const p = room.participants.get(participantId);
@@ -467,6 +567,7 @@ export class RoomStore {
       room.hostGraceTimer = setTimeout(() => {
         const current = this.getRoom(room.code);
         if (!current) return;
+        current.hostGraceTimer = null;
         const host = current.participants.get(participantId);
         if (host && !host.connected) {
           // E-01/I-02: auto-promote the remaining guest to host when the host
@@ -476,8 +577,12 @@ export class RoomStore {
             (pp) => pp.role === 'guest' && pp.connected
           );
           if (guest) {
-            host.role = 'guest';
             guest.role = 'host';
+            host.role = 'guest';
+          }
+          if (this.persistence && (restored || !guest)) {
+            this.tokenIndex.delete(host.sessionHash);
+            current.participants.delete(host.id);
           }
 
           // Pause playback if it was playing
@@ -491,7 +596,8 @@ export class RoomStore {
           this._bumpVersion(current);
           if (onHostGraceExpired) onHostGraceExpired(current);
         }
-      }, this.hostGraceMs);
+      }, restored ? this.guestGraceMs : this.hostGraceMs);
+      room.hostGraceTimer.unref?.();
     }
 
     // N-15: guests get a grace timer too (60s). If they have not reconnected
@@ -504,7 +610,7 @@ export class RoomStore {
         if (!current) return;
         const guest = current.participants.get(participantId);
         if (!guest || guest.connected) return;
-        this.tokenIndex.delete(guest.sessionToken);
+        this.tokenIndex.delete(guest.sessionHash);
         current.participants.delete(participantId);
         this._bumpVersion(current);
         if (onGuestRemoved) onGuestRemoved(current);
@@ -513,7 +619,7 @@ export class RoomStore {
       p.guestGraceTimer.unref?.();
     }
 
-    this._bumpVersion(room);
+    if (!restored) this._bumpVersion(room);
     return room;
   }
 
@@ -527,7 +633,7 @@ export class RoomStore {
       clearTimeout(p.guestGraceTimer);
       p.guestGraceTimer = null;
     }
-    this.tokenIndex.delete(p.sessionToken);
+    this.tokenIndex.delete(p.sessionHash);
     room.participants.delete(participantId);
 
     if (p.role === 'host') {
@@ -558,9 +664,10 @@ export class RoomStore {
         clearTimeout(p.guestGraceTimer);
         p.guestGraceTimer = null;
       }
-      this.tokenIndex.delete(p.sessionToken);
+      this.tokenIndex.delete(p.sessionHash);
     }
     this.rooms.delete(code);
+    this.persistence?.remove(code);
     return room;
   }
 
@@ -588,6 +695,7 @@ export class RoomStore {
     if (currentItem) {
       currentItem.track.durationSec = durationMs / 1000;
     }
+    this.saveRoom(room);
     // Duration metadata must not invalidate a playback command already in flight.
     return { room, changed: true };
   }
@@ -772,7 +880,10 @@ export class RoomStore {
     if (check.skip) return { room, skipped: check.reason };
 
     this._advanceTrackInternal(room, delta);
-    if (commandId) room.processedCommands.add(commandId);
+    if (commandId) {
+      room.processedCommands.add(commandId);
+      this.saveRoom(room);
+    }
     return { room };
   }
 
@@ -946,6 +1057,7 @@ export class RoomStore {
     if (room.chat.length > MAX_CHAT_MESSAGES) {
       room.chat.shift();
     }
+    this.saveRoom(room);
     return { room, message: msg };
   }
 
@@ -953,7 +1065,7 @@ export class RoomStore {
     const now = this._now();
     let removed = 0;
     for (const [code, room] of this.rooms.entries()) {
-      if (room.closed || now > room.expiresAtMs) {
+      if (room.closed || this.isExpired(room, now)) {
         this.closeRoom(code);
         removed += 1;
       }

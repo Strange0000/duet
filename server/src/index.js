@@ -1,15 +1,18 @@
 import http from 'node:http';
+import { pathToFileURL } from 'node:url';
+import { PrismaClient } from '@prisma/client';
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
 import { Server as SocketIOServer } from 'socket.io';
 import { env } from './config/env.js';
+import { RoomPersistence } from './stores/roomPersistence.js';
 import { RoomStore } from './stores/roomStore.js';
 import { registerSocketHandlers } from './sockets/registerSocketHandlers.js';
 import { unifiedSearch, lookupYouTubeVideo, resolveYouTubeTrack } from './services/searchService.js';
 
-export function createApp({ store: customStore } = {}) {
+export function createApp({ store: customStore, persistence } = {}) {
   const app = express();
   const server = http.createServer(app);
 
@@ -19,6 +22,7 @@ export function createApp({ store: customStore } = {}) {
       ttlMs: env.ROOM_TTL_SECONDS * 1000,
       maxParticipants: env.MAX_ROOM_PARTICIPANTS,
       hostGraceMs: env.HOST_GRACE_MS,
+      persistence,
     });
 
   app.use(
@@ -62,10 +66,13 @@ export function createApp({ store: customStore } = {}) {
     });
   });
 
-  app.get('/ready', (_req, res) => {
-    res.json({
-      ready: true,
-      storage: 'in-memory',
+  app.get('/ready', async (_req, res) => {
+    const database = persistence ? await persistence.isReady() : false;
+    const ready = !persistence || database;
+    res.status(ready ? 200 : 503).json({
+      ready,
+      storage: persistence ? 'postgresql' : 'in-memory',
+      database: { connected: database },
       providers: {
         youtube: true,
         youtubeSearchApi: Boolean(env.YOUTUBE_API_KEY),
@@ -183,30 +190,83 @@ export function createApp({ store: customStore } = {}) {
   }, 60 * 1000);
   cleanupInterval.unref?.();
 
-  return { app, server, io, store, cleanupInterval };
+  const savePlayback = () => {
+    for (const room of store.rooms.values()) {
+      if (room.playback.playbackState === 'playing' && room.emptySinceMs == null) {
+        store.saveRoom(room);
+      }
+    }
+    return persistence?.flush();
+  };
+  const snapshotInterval = persistence && setInterval(() => {
+    void savePlayback().catch(() => console.error('Duet could not save playback to Postgres.'));
+  }, 3000);
+  snapshotInterval?.unref?.();
+
+  async function restore() {
+    const broadcast = (room) => {
+      const state = store.serializeRoom(room);
+      io.to(room.code).emit('room:state', state);
+      io.to(room.code).emit('playback:state', state.playback);
+    };
+    store.restoreRooms(await persistence.load(), (room) => {
+      broadcast(room);
+      if (Array.from(room.participants.values()).some((p) => p.connected && p.role === 'host')) {
+        io.to(room.code).emit('host:promoted', {
+          reason: 'The host disconnected. You are now the host.',
+        });
+      }
+    }, broadcast);
+    await persistence.flush();
+  }
+
+  return { app, server, io, store, cleanupInterval, snapshotInterval, restore, savePlayback };
 }
 
-// Start server when run directly
-if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/\\/g, '/'))) {
-  const { server, io, cleanupInterval } = createApp();
+// Start server when run directly.
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  if (!env.DATABASE_URL) {
+    console.error('DATABASE_URL is required to start the Duet backend.');
+    process.exit(1);
+  }
+  const prisma = new PrismaClient({ datasourceUrl: env.DATABASE_URL });
+  const persistence = new RoomPersistence(prisma);
+  const { server, io, cleanupInterval, snapshotInterval, restore, savePlayback } = createApp({ persistence });
+  try {
+    await restore();
+  } catch {
+    console.error('Duet could not load rooms from Postgres. Check DATABASE_URL and apply the migrations.');
+    await prisma.$disconnect();
+    process.exit(1);
+  }
+
   server.listen(env.PORT, () => {
-    console.log(
-      JSON.stringify({
-        level: 'info',
-        msg: 'Duet backend listening',
-        port: env.PORT,
-        origins: env.ALLOWED_ORIGINS,
-        spotifyEnabled: env.ENABLE_SPOTIFY,
-        youtubeApiConfigured: Boolean(env.YOUTUBE_API_KEY),
-      })
-    );
+    console.log(JSON.stringify({
+      level: 'info',
+      msg: 'Duet backend listening',
+      port: env.PORT,
+      origins: env.ALLOWED_ORIGINS,
+      spotifyEnabled: env.ENABLE_SPOTIFY,
+      youtubeApiConfigured: Boolean(env.YOUTUBE_API_KEY),
+    }));
   });
 
-  const shutdown = () => {
+  let stopping = false;
+  const shutdown = async () => {
+    if (stopping) return;
+    stopping = true;
     clearInterval(cleanupInterval);
-    io.close(() => {
-      server.close(() => process.exit(0));
-    });
+    clearInterval(snapshotInterval);
+    try {
+      await Promise.all([savePlayback(), new Promise((resolve) => io.close(resolve))]);
+      await persistence.flush();
+      await prisma.$disconnect();
+      process.exit(0);
+    } catch {
+      console.error('Duet could not save all rooms before shutdown.');
+      await prisma.$disconnect();
+      process.exit(1);
+    }
   };
   process.on('SIGINT', shutdown);
   process.on('SIGTERM', shutdown);

@@ -1,0 +1,243 @@
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { createServer } from 'node:net';
+import { PrismaClient } from '@prisma/client';
+import { io } from 'socket.io-client';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
+import { RoomPersistence } from '../src/stores/roomPersistence.js';
+import { RoomStore } from '../src/stores/roomStore.js';
+
+const track = {
+  id: 'persistence-test',
+  title: 'Sample track',
+  artist: 'Sample artist',
+  durationSec: 180,
+  youtubeId: 'dQw4w9WgXcQ',
+};
+
+const secondTrack = { ...track, id: 'second-track', title: 'Second track' };
+
+it('retries on the next save after a failed write and becomes ready again', async () => {
+  const write = vi.fn().mockRejectedValueOnce(new Error('Temporary database failure')).mockResolvedValue(undefined);
+  const upsert = vi.fn((query) => query);
+  const prisma = {
+    $queryRaw: vi.fn().mockResolvedValue([{ value: 1 }]),
+    $transaction: write,
+    room: { upsert },
+    roomMember: { deleteMany: vi.fn(), createMany: vi.fn() },
+    queueItem: { deleteMany: vi.fn(), createMany: vi.fn() },
+  };
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+  try {
+    const persistence = new RoomPersistence(prisma);
+    const store = new RoomStore({ persistence });
+    const { room, participantId } = store.createRoom();
+
+    await expect.poll(() => log.mock.calls.length).toBe(1);
+    expect(await persistence.isReady()).toBe(false);
+    expect(write).toHaveBeenCalledTimes(1);
+
+    store.updateSettings(room.code, participantId, { requireApproval: true });
+
+    await expect.poll(() => persistence.isReady()).toBe(true);
+    expect(write).toHaveBeenCalledTimes(2);
+    expect(upsert.mock.lastCall[0].update.settings.requireApproval).toBe(true);
+  } finally {
+    log.mockRestore();
+  }
+});
+
+describe.runIf(process.env.RUN_POSTGRES_TESTS === '1')('Postgres room persistence', () => {
+  const prisma = new PrismaClient();
+  const sockets = [];
+  let child;
+  let roomCode;
+
+  async function stopServer(signal = 'SIGTERM') {
+    if (!child || child.exitCode !== null || child.signalCode !== null) return;
+    const stopped = once(child, 'exit');
+    child.kill(signal);
+    const [code] = await stopped;
+    if (signal === 'SIGTERM') expect(code).toBe(0);
+  }
+
+  afterEach(async () => {
+    sockets.splice(0).forEach((socket) => socket.disconnect());
+    await stopServer();
+    if (roomCode) await prisma.room.deleteMany({ where: { code: roomCode } });
+    roomCode = null;
+  });
+
+  afterAll(async () => prisma.$disconnect());
+
+  it('loads the saved queue, current track, position, settings and DJ', async () => {
+    const persistence = new RoomPersistence(prisma);
+    const store = new RoomStore({ persistence, maxParticipants: 6 });
+    const { room, participantId, sessionToken } = store.createRoom({ initialTracks: [track, secondTrack] });
+    roomCode = room.code;
+    store.updateSettings(roomCode, participantId, { requireApproval: true, allowGuestControl: true });
+    store.selectQueueItem(roomCode, participantId, { queueItemId: room.queue[1].queueItemId });
+    store.pause(roomCode, participantId, { positionMs: 12500 });
+    await persistence.flush();
+
+    const record = (await persistence.load()).find((row) => row.code === roomCode);
+    expect(record.currentDjId).toBeNull();
+    expect(record.hostId).toBe(participantId);
+    expect(record.members[0].sessionHash).not.toBe(sessionToken);
+    const restored = new RoomStore({ persistence, maxParticipants: 6 });
+    restored.restoreRooms([record]);
+    const saved = restored.getRoom(roomCode);
+    expect(saved.queue).toEqual(room.queue);
+    expect(saved.currentQueueItemId).toBe(room.currentQueueItemId);
+    expect(saved.playback.trackId).toBe(secondTrack.id);
+    expect(saved.playback.anchorPositionMs).toBe(12500);
+    expect(saved.settings).toEqual(room.settings);
+    expect(saved.participants.get(participantId).connected).toBe(false);
+    expect(restored.reconnect({ roomCode, sessionToken }).role).toBe('host');
+    await persistence.flush();
+  });
+
+  async function freePort() {
+    const listener = createServer().listen(0, '127.0.0.1');
+    await once(listener, 'listening');
+    const { port } = listener.address();
+    await new Promise((resolve) => listener.close(resolve));
+    return port;
+  }
+
+  async function startServer(port) {
+    child = spawn(process.execPath, ['src/index.js'], {
+      env: { ...process.env, PORT: String(port), MAX_ROOM_PARTICIPANTS: '6' },
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
+    await new Promise((resolve, reject) => {
+      const exited = () => reject(new Error('Duet exited before listening'));
+      child.once('exit', exited);
+      child.once('error', reject);
+      child.stdout.on('data', (data) => {
+        if (String(data).includes('Duet backend listening')) {
+          child.off('exit', exited);
+          resolve();
+        }
+      });
+    });
+  }
+
+  async function connect(url) {
+    const socket = io(url, { reconnection: false, forceNew: true });
+    sockets.push(socket);
+    await once(socket, 'connect');
+    return socket;
+  }
+
+  it('survives a process restart and preserves all six seats and approval', async () => {
+    const port = await freePort();
+    const url = `http://127.0.0.1:${port}`;
+    await startServer(port);
+    const host = await connect(url);
+    const create = await host.timeout(3000).emitWithAck('room:create', { initialTracks: [track, secondTrack] });
+    expect(create.ok).toBe(true);
+    roomCode = create.roomCode;
+
+    const guests = [];
+    for (let index = 0; index < 5; index++) {
+      const socket = await connect(url);
+      const joined = await socket.timeout(3000).emitWithAck('room:join', { roomCode, name: `Guest ${index}` });
+      expect(joined.ok).toBe(true);
+      guests.push(joined);
+    }
+    const paused = await host.timeout(3000).emitWithAck('player:pause', { positionMs: 17250 });
+    expect(paused.ok).toBe(true);
+    const settings = await host.timeout(3000).emitWithAck('room:settings', { requireApproval: true });
+    expect(settings.ok).toBe(true);
+
+    await stopServer();
+    await startServer(port);
+    const ready = await fetch(`${url}/ready`);
+    expect((await ready.json()).database.connected).toBe(true);
+    const returning = await connect(url);
+    const rejoined = await returning.timeout(3000).emitWithAck('room:join', {
+      roomCode, sessionToken: create.sessionToken,
+    });
+    expect(rejoined.role).toBe('host');
+    expect(rejoined.state.queue.map((item) => item.track.id)).toEqual([track.id, secondTrack.id]);
+    expect(rejoined.state.playback.trackId).toBe(track.id);
+    expect(rejoined.state.playback.anchorPositionMs).toBe(17250);
+    expect(rejoined.state.settings.requireApproval).toBe(true);
+
+    const guest = await connect(url);
+    expect(await guest.timeout(3000).emitWithAck('room:reconnect', {
+      roomCode, sessionToken: guests[0].sessionToken,
+    })).toMatchObject({ ok: true, participantId: guests[0].participantId });
+    const newcomer = await connect(url);
+    expect(await newcomer.timeout(3000).emitWithAck('room:join', { roomCode })).toMatchObject({
+      ok: false, code: 'ROOM_FULL',
+    });
+  }, 15000);
+
+  it('restores the last playback checkpoint after a crash', async () => {
+    const port = await freePort();
+    const url = `http://127.0.0.1:${port}`;
+    await startServer(port);
+    const host = await connect(url);
+    const created = await host.timeout(3000).emitWithAck('room:create', { initialTracks: [track] });
+    expect(created.ok).toBe(true);
+    roomCode = created.roomCode;
+    expect(await host.timeout(3000).emitWithAck('player:play', { positionMs: 12000 })).toMatchObject({ ok: true });
+
+    let checkpoint;
+    await expect.poll(async () => {
+      checkpoint = (await prisma.room.findUnique({ where: { code: roomCode } }))?.playback;
+      return checkpoint?.anchorPositionMs ?? 0;
+    }, { timeout: 5000 }).toBeGreaterThan(12500);
+
+    await stopServer('SIGKILL');
+    await startServer(port);
+    const restored = await connect(url);
+    const joined = await restored.timeout(3000).emitWithAck('room:reconnect', {
+      roomCode, sessionToken: created.sessionToken,
+    });
+    expect(joined.state.playback.playbackState).toBe('playing');
+    expect(joined.state.playback.anchorPositionMs).toBeGreaterThanOrEqual(checkpoint.anchorPositionMs);
+  }, 15000);
+
+  it('keeps occupied rooms and deletes rooms that have been empty for 24 hours', async () => {
+    const persistence = new RoomPersistence(prisma);
+    const store = new RoomStore({ persistence });
+    const created = store.createRoom();
+    roomCode = created.room.code;
+    await persistence.flush();
+
+    const day = 86400000;
+    store._now = () => Date.now() + day + 100;
+    expect(store.cleanupExpired()).toBe(0);
+    store.markDisconnected(roomCode, created.participantId);
+    const emptySince = created.room.emptySinceMs;
+    store._now = () => emptySince + day;
+    expect(store.cleanupExpired()).toBe(1);
+    await persistence.flush();
+    expect(await prisma.room.findUnique({ where: { code: roomCode } })).toBeNull();
+  });
+
+  it('gives an abandoned room to the next joiner and clears it on explicit host leave', async () => {
+    const persistence = new RoomPersistence(prisma);
+    const store = new RoomStore({ persistence, guestGraceMs: 10 });
+    const { room } = store.createRoom({ initialTracks: [track] });
+    roomCode = room.code;
+    room.settings.requireApproval = true;
+    store.saveRoom(room);
+    await persistence.flush();
+
+    const record = (await persistence.load()).find((row) => row.code === roomCode);
+    const restored = new RoomStore({ persistence, guestGraceMs: 10 });
+    restored.restoreRooms([record]);
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(restored.getRoom(roomCode).participants.size).toBe(0);
+    const newHost = restored.joinRoom({ roomCode, name: 'New host' });
+    expect(newHost.role).toBe('host');
+    expect(newHost.room.settings.requireApproval).toBe(true);
+    expect(restored.leaveRoom(roomCode, newHost.participantId).roomClosed).toBe(true);
+    await persistence.flush();
+    expect(await prisma.room.findUnique({ where: { code: roomCode } })).toBeNull();
+  });
+});

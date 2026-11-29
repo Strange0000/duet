@@ -1,0 +1,63 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Room {
+  code                   String       @id
+  name                   String
+  hostId                 String?
+  currentDjId            String?
+  settings               Json
+  playback               Json
+  currentQueueItemId     String?
+  roomVersion            Int
+  processedCommands      Json
+  chat                   Json
+  stats                  Json
+  lastPlayedTrackVersion Int
+  createdAt              DateTime
+  updatedAt              DateTime
+  emptySince             DateTime?
+  members                RoomMember[]
+  queue                  QueueItem[]
+
+  @@index([emptySince])
+}
+
+model RoomMember {
+  roomId      String
+  id          String
+  displayName String
+  role        String
+  source      String
+  sessionHash String
+  joinedAt    DateTime
+  room        Room     @relation(fields: [roomId], references: [code], onDelete: Cascade)
+
+  @@id([roomId, id])
+}
+
+model QueueItem {
+  roomId       String
+  id           String
+  position     Int
+  source       String
+  trackId      String
+  title        String
+  artist       String
+  durationSec  Float?
+  thumbnail    String?
+  addedBy      String
+  addedByName  String
+  addedAt      DateTime
+  trackDetails Json
+  room         Room     @relation(fields: [roomId], references: [code], onDelete: Cascade)
+
+  @@id([roomId, id])
+  @@unique([roomId, position])
+}
