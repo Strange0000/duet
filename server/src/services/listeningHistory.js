@@ -3,17 +3,50 @@ import { createHash } from 'node:crypto';
 export const isHistoryKey = (value) => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
 export const hashHistoryKey = (key) => createHash('sha256').update(key).digest('hex');
 
+export function summarizeRecap(sessions) {
+  const songs = new Map();
+  const artists = new Map();
+  const names = new Set();
+  const listenerColors = Object.create(null);
+  let songCount = 0;
+  let seconds = 0;
+  let longestSessionSeconds = 0;
+  for (const session of sessions) {
+    const shared = session.plays.filter((play) => (play.listenerCount ?? play.deviceKeys?.length ?? 0) >= 2);
+    if (!shared.length) continue;
+    let sessionSeconds = 0;
+    for (const name of session.memberNames) names.add(name);
+    Object.assign(listenerColors, session.memberColors ?? {});
+    for (const play of shared) {
+      songCount++;
+      sessionSeconds += play.secondsListened;
+      const key = JSON.stringify([play.source, play.trackId]);
+      const song = songs.get(key) ?? { title: play.title, artist: play.artist, count: 0 };
+      song.count++;
+      songs.set(key, song);
+      artists.set(play.artist, (artists.get(play.artist) ?? 0) + 1);
+    }
+    seconds += sessionSeconds;
+    longestSessionSeconds = Math.max(longestSessionSeconds, sessionSeconds);
+  }
+  if (songCount < 5) return null;
+  const [topSong] = Array.from(songs.values()).sort((a, b) => b.count - a.count);
+  const [topArtist] = Array.from(artists.entries()).sort((a, b) => b[1] - a[1]);
+  return { songCount, seconds, longestSessionSeconds, topSong, topArtist: topArtist[0], listeners: [...names], listenerColors };
+}
+
 export function createListeningHistory(prisma) {
   return {
     async record(session, play) {
       await prisma.$transaction(async (transaction) => {
         const deviceKeys = [...new Set(session.deviceKeys)];
         await transaction.$executeRaw`
-          INSERT INTO "Session" ("id", "roomCode", "roomName", "startedAt", "endedAt", "memberNames", "deviceKeys")
+          INSERT INTO "Session" ("id", "roomCode", "roomName", "startedAt", "endedAt", "memberNames", "deviceKeys", "memberColors")
           VALUES (${session.id}, ${session.roomCode}, ${session.roomName}, ${session.startedAt}, ${session.endedAt},
-                  ${session.memberNames}::text[], ${deviceKeys}::text[])
+                  ${session.memberNames}::text[], ${deviceKeys}::text[], ${JSON.stringify(session.memberColors ?? {})}::jsonb)
           ON CONFLICT ("id") DO UPDATE SET
             "endedAt" = GREATEST("Session"."endedAt", EXCLUDED."endedAt"),
+            "memberColors" = "Session"."memberColors" || EXCLUDED."memberColors",
             "memberNames" = ARRAY(SELECT DISTINCT unnest("Session"."memberNames" || EXCLUDED."memberNames")),
             "deviceKeys" = ARRAY(SELECT DISTINCT unnest("Session"."deviceKeys" || EXCLUDED."deviceKeys"))
         `;
@@ -27,7 +60,7 @@ export function createListeningHistory(prisma) {
         where: { deviceKeys: { has: key }, plays: { some: { deviceKeys: { has: key } } } },
         orderBy: [{ startedAt: 'desc' }, { id: 'desc' }],
         select: {
-          id: true, roomName: true, startedAt: true, endedAt: true, memberNames: true,
+          id: true, roomName: true, startedAt: true, endedAt: true, memberNames: true, memberColors: true,
           plays: {
             where: { deviceKeys: { has: key } },
             orderBy: [{ playedAt: 'asc' }, { id: 'asc' }],
@@ -35,6 +68,24 @@ export function createListeningHistory(prisma) {
           },
         },
       });
+    },
+
+    async recap(deviceKey, start, end) {
+      const key = hashHistoryKey(deviceKey);
+      const plays = { deviceKeys: { has: key }, playedAt: { gte: start, lt: end } };
+      const sessions = await prisma.session.findMany({
+        where: { deviceKeys: { has: key }, plays: { some: plays } },
+        orderBy: { id: 'asc' },
+        select: {
+          memberNames: true, memberColors: true,
+          plays: {
+            where: plays,
+            orderBy: { id: 'asc' },
+            select: { source: true, trackId: true, title: true, artist: true, secondsListened: true, listenerCount: true, deviceKeys: true },
+          },
+        },
+      });
+      return summarizeRecap(sessions);
     },
 
     async clear(deviceKey) {

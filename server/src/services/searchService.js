@@ -17,7 +17,7 @@ function youtubeQuotaDayKey() {
   return new Date().toISOString().slice(0, 10);
 }
 
-function consumeYouTubeQuota(units = 1) {
+export function consumeYouTubeQuota(units = 1) {
   const today = youtubeQuotaDayKey();
   if (youtubeQuotaDay !== today) {
     youtubeQuotaDay = today;

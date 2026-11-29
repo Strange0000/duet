@@ -2,6 +2,7 @@ import http from 'node:http';
 import { pathToFileURL } from 'node:url';
 import { PrismaClient } from '@prisma/client';
 import express from 'express';
+import cron from 'node-cron';
 import cors from 'cors';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
@@ -9,12 +10,17 @@ import { Server as SocketIOServer } from 'socket.io';
 import { env } from './config/env.js';
 import { createLyricsService, lyricsQuery } from './services/lyricsService.js';
 import { createListeningHistory, isHistoryKey } from './services/listeningHistory.js';
+import { createPlaylistImporter, parsePlaylistLink } from './services/playlistImport.js';
+import { createAutoDj } from './services/autoDj.js';
+import { createScheduledParties, partyInput } from './services/scheduledParties.js';
+import { createSongNotes, noteTrackKey } from './services/songNotes.js';
+import { createVoiceTokenIssuer } from './services/voiceTokens.js';
 import { RoomPersistence } from './stores/roomPersistence.js';
 import { RoomStore } from './stores/roomStore.js';
 import { registerSocketHandlers } from './sockets/registerSocketHandlers.js';
 import { unifiedSearch, lookupYouTubeVideo, resolveYouTubeTrack } from './services/searchService.js';
 
-export function createApp({ store: customStore, persistence, getLyrics, history } = {}) {
+export function createApp({ store: customStore, persistence, getLyrics, history, searchSongRequests, autoDj, parties, songNotes, playlistImport = createPlaylistImporter(), issueVoiceToken = createVoiceTokenIssuer(env) } = {}) {
   const app = express();
   const server = http.createServer(app);
 
@@ -27,6 +33,7 @@ export function createApp({ store: customStore, persistence, getLyrics, history 
       persistence,
       history,
     });
+  store.autoDjAvailable = Boolean(autoDj);
 
   app.use(
     helmet({
@@ -127,6 +134,125 @@ export function createApp({ store: customStore, persistence, getLyrics, history 
       }
     });
 
+  const partyRoute = (handler, { signed = true } = {}) => async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    if (!parties) return res.status(503).json({ error: 'Scheduled rooms are unavailable.' });
+    const key = req.get('Authorization')?.match(/^Bearer (.+)$/)?.[1];
+    if (signed && !isHistoryKey(key)) return res.status(401).json({ error: 'Device key required.' });
+    try {
+      await handler(req, res, isHistoryKey(key) ? key : undefined);
+    } catch {
+      res.status(503).json({ error: 'Could not update scheduled rooms right now.' });
+    }
+  };
+
+  app.route('/api/parties')
+    .get(partyRoute(async (_req, res, key) => res.json({ parties: await parties.list(key) })))
+    .post(partyRoute(async (req, res, key) => {
+      const parsed = partyInput.safeParse(req.body);
+      if (!parsed.success || parsed.data.startsAt <= new Date()) {
+        return res.status(400).json({ error: 'Enter a room name and a time in the future.' });
+      }
+      return res.status(201).json(await parties.create(store, key, parsed.data));
+    }));
+  app.get('/api/parties/:roomId', partyRoute(async (req, res, key) => {
+    const roomId = req.params.roomId.toUpperCase();
+    const party = await parties.byCode(roomId, key);
+    if (!party) return res.status(404).json({ error: 'Scheduled room not found.' });
+    if (key) await parties.invite(roomId, key);
+    return res.json({ party, pushPublicKey: parties.publicKey });
+  }, { signed: false }));
+  app.post('/api/parties/:roomId/remind', partyRoute(async (req, res, key) => {
+    const roomId = req.params.roomId.toUpperCase();
+    if (!await parties.byCode(roomId, key)) return res.status(404).json({ error: 'Scheduled room not found.' });
+    await parties.remind(roomId, key, req.body?.subscription);
+    return res.status(204).end();
+  }));
+
+  const noteRoute = (handler) => async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    if (!songNotes) return res.status(503).json({ error: 'Song notes are unavailable.' });
+    const room = store.getRoom(req.params.roomId);
+    const token = req.get('Authorization')?.match(/^Bearer (.{32,256})$/)?.[1];
+    const author = room && store.getParticipantBySessionToken(room.code, token);
+    if (!author?.connected) return res.status(403).json({ error: 'Join this room to see its notes.' });
+    const { trackVersion } = room.playback;
+    const trackKey = noteTrackKey(room.queue.find(({ queueItemId }) => queueItemId === room.currentQueueItemId)?.track);
+    if (!trackKey || req.query.version !== String(trackVersion)) {
+      return res.status(409).json({ error: 'The song changed. Try again on the current song.' });
+    }
+    try {
+      await handler({ req, res, room, author, trackKey, trackVersion });
+    } catch {
+      res.status(503).json({ error: 'Could not update song notes right now.' });
+    }
+  };
+  app.route('/api/rooms/:roomId/notes')
+    .get(noteRoute(async ({ res, room, trackKey }) => res.json({ notes: await songNotes.list(room, trackKey) })))
+    .post(noteRoute(async ({ req, res, room, trackKey, author, trackVersion }) => {
+      const note = await songNotes.add(room, trackKey, author, req.body ?? {});
+      if (!note) return res.status(400).json({ error: 'Enter a note at a valid playback second.' });
+      io.to(room.code).emit('notes:updated', { roomId: room.code, trackVersion });
+      return res.status(201).json({ note });
+    }));
+  app.delete('/api/rooms/:roomId/notes/:id', noteRoute(async ({ req, res, room, trackKey, author, trackVersion }) => {
+    const result = await songNotes.remove(room, trackKey, author, req.params.id);
+    if (!result.count) return res.status(403).json({ error: 'Only the author or host can delete this note.' });
+    io.to(room.code).emit('notes:updated', { roomId: room.code, trackVersion });
+    return res.status(204).end();
+  }));
+
+  app.post('/api/playlists/preview', async (req, res) => {
+    const link = typeof req.body?.link === 'string' && req.body.link.length <= 2048
+      ? parsePlaylistLink(req.body.link.trim()) : null;
+    if (!link) return res.status(400).json({ error: 'Paste a YouTube or Spotify playlist link.' });
+    res.set({ 'Content-Type': 'application/x-ndjson', 'Cache-Control': 'no-store' });
+    const send = (data) => {
+      if (!res.destroyed) res.write(`${JSON.stringify(data)}
+`);
+    };
+    try {
+      const result = await playlistImport[link.source](link.id, (progress) => send({ progress }));
+      send({ result });
+    } catch (error) {
+      send({ error: error.message });
+    } finally {
+      res.end();
+    }
+  });
+
+  app.post('/api/voice/token', async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    const roomCode = typeof req.body?.roomCode === 'string' ? req.body.roomCode.toUpperCase() : '';
+    const sessionToken = req.get('Authorization')?.match(/^Bearer (.{32,256})$/)?.[1];
+    const member = store.getParticipantBySessionToken(roomCode, sessionToken);
+    if (!member?.connected) return res.status(403).json({ error: 'Join this room before joining voice.' });
+    if (!issueVoiceToken) return res.status(503).json({ error: 'Voice chat is not set up yet.' });
+    try {
+      return res.json(await issueVoiceToken(roomCode, member));
+    } catch {
+      return res.status(503).json({ error: 'Voice chat is unavailable right now.' });
+    }
+  });
+
+  app.get('/api/recap', async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    const key = req.get('Authorization')?.match(/^Bearer (.+)$/)?.[1];
+    if (!isHistoryKey(key)) return res.status(401).json({ error: 'Device history key required' });
+    const month = req.query.month;
+    if (typeof month !== 'string' || !/^[1-9][0-9]{3}-(0[1-9]|1[0-2])$/.test(month)) {
+      return res.status(400).json({ error: 'Choose a month in YYYY-MM format.' });
+    }
+    const start = new Date(`${month}-01T00:00:00Z`);
+    const end = new Date(start);
+    end.setUTCMonth(end.getUTCMonth() + 1);
+    try {
+      return res.json({ recap: await history?.recap(key, start, end) ?? null });
+    } catch {
+      return res.status(503).json({ error: 'Recap is unavailable right now.' });
+    }
+  });
+
   app.get('/api/lyrics', async (req, res) => {
     const query = lyricsQuery.safeParse(req.query);
     if (!query.success) {
@@ -206,6 +332,7 @@ export function createApp({ store: customStore, persistence, getLyrics, history 
       lifecycleState: serialized.lifecycleState,
       participantCount: serialized.participants.length,
       maxParticipants: store.maxParticipants,
+      availableColors: store.availableListenerColors(room),
     });
   });
 
@@ -222,7 +349,7 @@ export function createApp({ store: customStore, persistence, getLyrics, history 
     maxHttpBufferSize: 64 * 1024,
   });
 
-  registerSocketHandlers(io, store, env);
+  registerSocketHandlers(io, store, env, { searchSongRequests, autoDj, songNotes });
 
   const cleanupInterval = setInterval(() => {
     store.cleanupExpired();
@@ -270,7 +397,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   }
   const prisma = new PrismaClient({ datasourceUrl: env.DATABASE_URL });
   const persistence = new RoomPersistence(prisma);
-  const { server, io, cleanupInterval, snapshotInterval, restore, savePlayback } = createApp({ persistence, getLyrics: createLyricsService(prisma), history: createListeningHistory(prisma) });
+  const parties = createScheduledParties({ prisma, persistence });
+  const { server, io, cleanupInterval, snapshotInterval, restore, savePlayback } = createApp({ persistence, parties, songNotes: createSongNotes(prisma), getLyrics: createLyricsService(prisma), history: createListeningHistory(prisma), playlistImport: createPlaylistImporter({ prisma }), autoDj: createAutoDj({ prisma }) });
   try {
     await restore();
   } catch {
@@ -290,10 +418,14 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     }));
   });
 
+  const reminders = cron.schedule('* * * * *', async () => {
+    await parties.sendDue().catch(() => console.error('Could not send scheduled party reminders.'));
+  }, { noOverlap: true });
   let stopping = false;
   const shutdown = async () => {
     if (stopping) return;
     stopping = true;
+    reminders.stop();
     clearInterval(cleanupInterval);
     clearInterval(snapshotInterval);
     try {

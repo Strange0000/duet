@@ -1,0 +1,1 @@
+ALTER TABLE "Play" ADD COLUMN "listenerCount" INTEGER;

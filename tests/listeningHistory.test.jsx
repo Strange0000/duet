@@ -29,7 +29,7 @@ it('groups newest history first and replays the session’s songs in their recor
     const session = [...container.querySelectorAll('article')].find((article) => article.querySelector('h3').textContent === 'Guest room');
     const button = [...session.querySelectorAll('button')].find((node) => node.textContent === 'Replay');
     await act(async () => button.click());
-    expect(replay).toHaveBeenCalledWith([first, second]);
+    expect(replay).toHaveBeenCalledWith([first, second], 'today');
   } finally {
     act(() => root.unmount());
     container.remove();
@@ -61,7 +61,7 @@ it('replays the first 50 songs from a 73-song session with one labelled tap', as
       .find((node) => node.textContent.trim() === 'Replay first 50 of 73 songs');
     expect(button).toBeDefined();
     await act(async () => button.click());
-    expect(replay).toHaveBeenCalledExactlyOnceWith(tracks.slice(0, 50));
+    expect(replay).toHaveBeenCalledExactlyOnceWith(tracks.slice(0, 50), 'long-session');
   } finally {
     act(() => root.unmount());
     container.remove();

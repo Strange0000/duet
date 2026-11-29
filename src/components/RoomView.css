@@ -973,3 +973,89 @@
   color: var(--room-selection);
   border-color: currentColor;
 }
+
+.room-sleep-timer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.875rem;
+}
+
+.room-sleep-status { flex-basis: 100%; }
+.room-sleep-status p { margin-bottom: 0.5rem; }
+.room-sleep-timer button { min-height: 48px; }
+
+.room-sleep-dialog {
+  color: #172621;
+  background: #fff;
+  border: 1px solid #dce6de;
+  border-radius: 1rem;
+  padding: 1.25rem;
+  width: min(25rem, calc(100% - 2rem));
+  margin: auto;
+}
+
+.room-sleep-dialog::backdrop { background: rgb(0 0 0 / 55%); }
+.room-sleep-dialog h2 { font-size: 1.25rem; margin-bottom: 0.75rem; }
+.room-sleep-dialog form { margin-top: 0.75rem; }
+.room-sleep-dialog .room-button { color: #172621; border-color: #dce6de; }
+.room-sleep-dialog .room-button[aria-pressed="true"] { background: #dbf0e2; }
+.room-sleep-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
+
+@media (max-width: 640px) {
+  .room-sleep-dialog {
+    width: 100%;
+    max-width: none;
+    margin: auto 0 0;
+    border-radius: 1rem 1rem 0 0;
+    padding-bottom: max(1.25rem, env(safe-area-inset-bottom));
+  }
+}
+
+.room-voice { margin-top: 1rem; font-size: 0.875rem; }
+.room-voice p { margin-top: 0.35rem; }
+.room-voice-muted { color: #f87171; font-weight: 700; }
+.room-speaking-dot {
+  display: inline-block;
+  width: 0.65rem;
+  height: 0.65rem;
+  border-radius: 50%;
+  margin-inline-end: 0.4rem;
+  background: #22c55e;
+  box-shadow: 0 0 0.45rem #22c55e;
+}
+
+.room-import-dialog { width: min(36rem, calc(100% - 2rem)); max-height: calc(100dvh - 2rem); }
+.room-import-dialog > * + * { margin-top: 0.85rem; }
+@media (max-width: 640px) {
+  .room-import-dialog { width: 100%; height: 100dvh; max-height: 100dvh; border-radius: 0; }
+}
+
+.room-chat-request {
+  margin-top: 0.3rem;
+  padding: 0.65rem;
+  border: 1px solid rgb(74 222 128 / 35%);
+  border-radius: 0.85rem;
+  font-size: 0.85rem;
+}
+
+.room-note-marker {
+  position: absolute;
+  bottom: -0.13rem;
+  width: 0.38rem;
+  height: 0.38rem;
+  background: #fbbf24;
+  border-radius: 50%;
+  pointer-events: none;
+}
+.room-note-popup {
+  display: block;
+  border-radius: 0.75rem;
+  padding: 0.65rem 0.9rem;
+  background: #edf8ef;
+  color: #182820;
+  box-shadow: 0 0.25rem 0.6rem rgb(0 0 0 / 15%);
+  animation: room-note-in 180ms ease-out both;
+}
+@keyframes room-note-in { from { opacity: 0; transform: translateY(0.45rem); } to { opacity: 1; transform: translateY(0); } }
+@media (prefers-reduced-motion: reduce) { .room-note-popup { animation: none; } }

@@ -1,18 +1,20 @@
 const STORAGE_KEY = 'duet_history_device';
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001';
 
-export function getHistoryKey() {
+export function getDeviceKey(storageKey) {
   try {
-    const saved = localStorage.getItem(STORAGE_KEY);
+    const saved = localStorage.getItem(storageKey);
     if (/^[a-f0-9]{64}$/.test(saved ?? '')) return saved;
     const bytes = crypto.getRandomValues(new Uint8Array(32));
     const key = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
-    localStorage.setItem(STORAGE_KEY, key);
+    localStorage.setItem(storageKey, key);
     return key;
   } catch {
     return null;
   }
 }
+
+export const getHistoryKey = () => getDeviceKey(STORAGE_KEY);
 
 export async function requestHistory({ method = 'GET', signal } = {}) {
   const key = getHistoryKey();
@@ -38,4 +40,20 @@ export function groupHistory(sessions, now = new Date()) {
     groups[started >= today ? 'Today' : started >= week ? 'This week' : 'Earlier'].push(session);
   }
   return groups;
+}
+
+export function previousMonth(now = new Date()) {
+  const date = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+  return { value: `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`,
+    label: date.toLocaleDateString(undefined, { month: 'long' }) };
+}
+
+export async function requestRecap(month, signal) {
+  const key = getHistoryKey();
+  if (!key) return null;
+  const response = await fetch(`${API_URL}/api/recap?month=${encodeURIComponent(month)}`, {
+    signal, headers: { Authorization: `Bearer ${key}` },
+  });
+  if (!response.ok) throw new Error('Recap is unavailable right now.');
+  return (await response.json()).recap;
 }

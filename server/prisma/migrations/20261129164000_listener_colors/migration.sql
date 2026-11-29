@@ -1,0 +1,3 @@
+ALTER TABLE "RoomMember" ADD COLUMN "color" TEXT;
+ALTER TABLE "QueueItem" ADD COLUMN "addedByColor" TEXT;
+ALTER TABLE "Session" ADD COLUMN "memberColors" JSONB NOT NULL DEFAULT '{}';

@@ -7,6 +7,7 @@ function snapshot(room, positionMs, now) {
   const members = Array.from(room.participants.values(), (member) => ({
     id: member.id,
     displayName: member.name,
+    color: member.color ?? null,
     role: member.role,
     sessionHash: member.sessionHash,
     source: member.source,
@@ -25,6 +26,7 @@ function snapshot(room, positionMs, now) {
     thumbnail: item.track.coverImage ?? null,
     addedBy: item.addedBy,
     addedByName: item.addedByName,
+    addedByColor: item.addedByColor ?? null,
     addedAt: new Date(item.addedAtMs),
     addedOrder: item.addedOrder,
     votes: [...item.votes],
@@ -78,7 +80,7 @@ export class RoomPersistence {
     return this.prisma.room.findMany({ include: includeRoomState });
   }
 
-  async createRoom(room) {
+  async createRoom(room, { party } = {}) {
     const saved = snapshot(room, room.playback.anchorPositionMs, room.createdAtMs);
     // A new room must be durable before its code is sent, but must never wait
     // for unrelated rooms in the background write queue.
@@ -88,6 +90,7 @@ export class RoomPersistence {
           ...saved.room,
           members: { create: saved.members },
           queue: { create: saved.queue },
+          ...(party ? { scheduledParty: { create: party } } : {}),
         },
       });
     }, { maxWait: 3000, timeout: 8000 });

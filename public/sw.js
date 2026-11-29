@@ -97,3 +97,19 @@ self.addEventListener('fetch', (event) => {
       .catch(() => caches.match(event.request))
   );
 });
+
+self.addEventListener('push', (event) => {
+  try {
+    const { title, message, roomId } = event.data.json();
+    if (!/^[A-Z2-9]{6}$/.test(roomId)) return;
+    event.waitUntil(self.registration.showNotification(title, {
+      body: message, icon: '/duet-icon.svg', tag: `party-${roomId}-${message}`, data: { roomId },
+    }));
+  } catch { /* Ignore malformed notifications. */ }
+});
+
+self.addEventListener('notificationclick', (event) => {
+  const roomId = event.notification.data?.roomId;
+  event.notification.close();
+  if (/^[A-Z2-9]{6}$/.test(roomId)) event.waitUntil(clients.openWindow(`/party/${roomId}`));
+});

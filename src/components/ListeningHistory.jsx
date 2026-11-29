@@ -1,3 +1,4 @@
+import ListenerProfile, { ListenerDot } from './ListenerProfile';
 import React, { useEffect, useState } from 'react';
 import { searchMusicBackend } from '../services/apiClient';
 import { groupHistory, requestHistory } from '../services/historyClient';
@@ -23,9 +24,9 @@ export default function ListeningHistory({ onBack, onReplay, settings = false })
     return () => controller.abort();
   }, [songQuery]);
 
-  async function replay(tracks) {
+  async function replay(tracks, replaySessionId) {
     setBusy(true);
-    try { await onReplay(tracks); }
+    try { await onReplay(tracks, replaySessionId); }
     catch (failure) { setError(failure.message); }
     finally { setBusy(false); }
   }
@@ -77,6 +78,8 @@ export default function ListeningHistory({ onBack, onReplay, settings = false })
         ) : settings ? (
           <section className="space-y-3">
             <a href="/history" className="flex min-h-12 items-center text-green-800">Listening history</a>
+            <ListenerProfile />
+            <a href="/recap" className="flex min-h-12 items-center text-green-800">Recap</a>
             {confirmClear && <p>Clear listening history for this device?</p>}
             {confirmClear && <button className="min-h-12 px-4" onClick={() => setConfirmClear(false)}>Cancel</button>}
             <button className="min-h-12 rounded-xl border px-4" disabled={busy}
@@ -92,7 +95,9 @@ export default function ListeningHistory({ onBack, onReplay, settings = false })
               {entries.map((session) => (
                 <article key={session.id} className="space-y-3 rounded-2xl border border-zinc-200 p-4">
                   <h3 className="font-bold">{session.roomName}</h3>
-                  <p className="text-sm text-zinc-600">{new Date(session.startedAt).toLocaleDateString()} · {session.memberNames.join(', ')}</p>
+                  <p className="text-sm text-zinc-600">{new Date(session.startedAt).toLocaleDateString()} · {session.memberNames.map((name, index) => (
+                    <React.Fragment key={name}>{index > 0 && ', '}<ListenerDot color={session.memberColors?.[name]} />{name}</React.Fragment>
+                  ))}</p>
                   <ul>{session.plays.map((play) => (
                     <li key={play.id}>
                       <button className="min-h-12 text-left text-green-800" onClick={() => {
@@ -105,7 +110,7 @@ export default function ListeningHistory({ onBack, onReplay, settings = false })
                     </li>
                   ))}</ul>
                   <button className="min-h-12 rounded-xl bg-green-700 px-4 text-white" disabled={busy}
-                    onClick={() => replay(session.plays.slice(0, REPLAY_TRACK_LIMIT).map((play) => play.track))}>
+                    onClick={() => replay(session.plays.slice(0, REPLAY_TRACK_LIMIT).map((play) => play.track), session.id)}>
                     {session.plays.length > REPLAY_TRACK_LIMIT
                       ? `Replay first ${REPLAY_TRACK_LIMIT} of ${session.plays.length} songs`
                       : 'Replay'}

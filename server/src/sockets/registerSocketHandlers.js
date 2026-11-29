@@ -1,3 +1,4 @@
+import { searchYouTubeVideos } from '../services/searchService.js';
 import { hashHistoryKey, isHistoryKey } from '../services/listeningHistory.js';
 import {
   chatSendSchema,
@@ -12,6 +13,7 @@ import {
   playerSeekSchema,
   playerStatusSchema,
   queueAddSchema,
+  queueImportSchema,
   queueRemoveSchema,
   queueReorderSchema,
   queueSelectSchema,
@@ -42,7 +44,7 @@ function validate(schema, raw) {
   return { ok: true, data: parsed.data };
 }
 
-export function registerSocketHandlers(io, store, env) {
+export function registerSocketHandlers(io, store, env, { searchSongRequests = searchYouTubeVideos, autoDj, songNotes } = {}) {
   // N-12: rate limiters keyed by participantId live at SERVER level (not in
   // the per-connection closure) so a reconnect does not reset them. A limiter
   // is created on first use for a participantId + event kind and reused across
@@ -123,8 +125,28 @@ export function registerSocketHandlers(io, store, env) {
     const rateLimited = (ack, what) =>
       reply(ack, { ok: false, code: 'RATE_LIMITED', error: `Too many ${what}. Please wait a minute.` });
 
+    const atAutoDjBoundary = (room) => Boolean(autoDj && room.settings.autoDj &&
+      room.playback.playbackState === 'playing' && room.currentQueueItemId &&
+      room.queue.at(-1)?.queueItemId === room.currentQueueItemId);
+
     const emitRoomState = (room) => {
       io.to(room.code).emit('room:state', store.serializeRoom(room));
+      const { trackVersion } = room.playback;
+      const day = new Date().toISOString().slice(0, 10);
+      if (!atAutoDjBoundary(room) || room.autoDjAttempt === trackVersion || room.autoDjQuotaDay === day) return;
+      room.autoDjAttempt = trackVersion;
+      const track = room.queue.at(-1).track;
+      void autoDj(track).then(({ tracks, quotaExceeded }) => {
+        if (store.getRoom(room.code) !== room || !room.settings.autoDj) return;
+        if (quotaExceeded) {
+          room.autoDjQuotaDay = day;
+          room.autoDjNotice = 'Auto-DJ has paused for today because YouTube search reached its limit.';
+        }
+        if (atAutoDjBoundary(room) && room.playback.trackVersion === trackVersion && tracks.length) {
+          store.appendAutoDjPicks(room, tracks);
+        }
+        io.to(room.code).emit('room:state', store.serializeRoom(room));
+      }).catch(() => {});
     };
 
     const requireMembership = (ack) => {
@@ -201,6 +223,13 @@ export function registerSocketHandlers(io, store, env) {
         console.log(JSON.stringify({
           event: 'room:create', outcome: 'saved', elapsedMs: Math.round(performance.now() - startedAt),
         }));
+      }
+      if (v.data.replaySessionId && v.data.historyKey && songNotes) {
+        await songNotes.replay(v.data.replaySessionId, v.data.historyKey, created.room).catch(() => {});
+        if (!socket.connected) {
+          store.markDisconnected(created.room.code, created.participantId);
+          return;
+        }
       }
       socket.data.roomCode = created.room.code;
       socket.data.participantId = created.participantId;
@@ -689,6 +718,22 @@ export function registerSocketHandlers(io, store, env) {
       });
     });
 
+    socket.on('queue:import', (raw, ack) => {
+      const ctx = requireMembership(ack);
+      if (!ctx) return;
+      const v = validate(queueImportSchema, raw);
+      if (!v.ok) return reply(ack, { ok: false, error: v.error });
+      const failures = [];
+      let added = 0;
+      for (const track of v.data.tracks) {
+        const result = store.addToQueue(ctx.room.code, ctx.participant.id, { track });
+        if (result.addedItem) added++;
+        else failures.push({ title: track.title, reason: result.error || 'Already in the queue.' });
+      }
+      if (added) emitRoomState(ctx.room);
+      reply(ack, { ok: true, added, failures });
+    });
+
     socket.on('queue:upvote', (raw, ack) => {
       const ctx = requireMembership(ack);
       if (!ctx) return;
@@ -816,6 +861,44 @@ export function registerSocketHandlers(io, store, env) {
 
       io.to(ctx.room.code).emit('chat:message', res.message);
       reply(ack, { ok: true, message: res.message });
+      const query = /^(?:!song|\/request)\s+(.+)$/i.exec(res.message.text)?.[1]?.trim().slice(0, 120);
+      if (!query || ctx.room.settings.allowSongRequests === false ||
+          !checkParticipantLimit(ctx.participant.id, 'songRequest', 1, 60000)) return;
+
+      const { message, room } = res;
+      const requests = room.songRequests ??= new Map();
+      for (const [id, card] of requests) if (card.expiresAt <= Date.now()) requests.delete(id);
+      const card = { status: 'searching', requestedByName: message.senderName, expiresAt: Date.now() + 120000 };
+      requests.set(message.id, card);
+      emitRoomState(room);
+      void Promise.resolve().then(() => searchSongRequests(query, 1)).catch(() => null).then((found) => {
+        if (store.getRoom(room.code) !== room || requests.get(message.id) !== card || card.expiresAt <= Date.now()) return;
+        const track = found?.items?.[0];
+        card.status = track?.youtubeId ? 'ready' : 'missing';
+        if (card.status === 'ready') card.track = track;
+        emitRoomState(room);
+      });
+    });
+
+    socket.on('chat:request-add', (raw, ack) => {
+      const ctx = requireMembership(ack);
+      if (!ctx) return;
+      const { room, participant } = ctx;
+      const request = room.songRequests?.get(raw?.messageId);
+      if (room.settings.allowSongRequests === false || request?.status !== 'ready' || request.expiresAt <= Date.now()) {
+        return reply(ack, { ok: false, error: 'This song request is no longer available.' });
+      }
+      if (participant.role !== 'host' && room.currentDjId !== participant.id && !room.settings.allowGuestControl) {
+        return reply(ack, { ok: false, error: 'Only the host or DJ can add this request.' });
+      }
+      const result = store.addToQueue(room.code, participant.id, { track: request.track }, { request });
+      if (result.error || result.alreadyInQueue) {
+        return reply(ack, { ok: false, error: result.error || 'Already in the queue' });
+      }
+      request.status = 'added';
+      request.addedBy = participant.name;
+      emitRoomState(room);
+      reply(ack, { ok: true });
     });
 
     socket.on('room:reaction', (raw) => {
