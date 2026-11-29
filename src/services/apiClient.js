@@ -8,3 +8,11 @@ export async function searchMusicBackend(query, signal) {
   }
   return res.json();
 }
+
+export async function getSyncedLyrics({ title, artist, duration }, signal) {
+  const query = new URLSearchParams({ title, artist, duration: String(duration) });
+  const response = await fetch(`${API_URL}/api/lyrics?${query}`, { signal });
+  if (!response.ok) return null;
+  const { lrc } = await response.json();
+  return lrc;
+}

@@ -7,12 +7,13 @@ import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
 import { Server as SocketIOServer } from 'socket.io';
 import { env } from './config/env.js';
+import { createLyricsService, lyricsQuery } from './services/lyricsService.js';
 import { RoomPersistence } from './stores/roomPersistence.js';
 import { RoomStore } from './stores/roomStore.js';
 import { registerSocketHandlers } from './sockets/registerSocketHandlers.js';
 import { unifiedSearch, lookupYouTubeVideo, resolveYouTubeTrack } from './services/searchService.js';
 
-export function createApp({ store: customStore, persistence } = {}) {
+export function createApp({ store: customStore, persistence, getLyrics } = {}) {
   const app = express();
   const server = http.createServer(app);
 
@@ -100,6 +101,20 @@ export function createApp({ store: customStore, persistence } = {}) {
           : 'Unavailable pending Spotify developer policy authorization and OAuth setup.',
       },
     });
+  });
+
+  app.get('/api/lyrics', async (req, res) => {
+    const query = lyricsQuery.safeParse(req.query);
+    if (!query.success) {
+      return res.status(400).json({ error: 'A title, artist and duration in seconds are required.' });
+    }
+    try {
+      if (!getLyrics) return res.status(503).json({ lrc: null });
+      return res.json(await getLyrics(query.data));
+    } catch {
+      // Temporary provider and database failures must stay out of the cache.
+      return res.status(503).json({ lrc: null });
+    }
   });
 
   app.get('/api/search', async (req, res) => {
@@ -231,7 +246,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   }
   const prisma = new PrismaClient({ datasourceUrl: env.DATABASE_URL });
   const persistence = new RoomPersistence(prisma);
-  const { server, io, cleanupInterval, snapshotInterval, restore, savePlayback } = createApp({ persistence });
+  const { server, io, cleanupInterval, snapshotInterval, restore, savePlayback } = createApp({ persistence, getLyrics: createLyricsService(prisma) });
   try {
     await restore();
   } catch {
