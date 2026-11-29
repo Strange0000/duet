@@ -160,6 +160,39 @@ describe('RoomView renders a real room', () => {
     }
   });
 
+  it('shows the latest received reaction and sender beside the controls', () => {
+    const ctx = makeCtx({
+      reactions: [
+        { id: 'older', roomCode: 'TEST01', senderId: 'guest-1', senderName: 'Sam', emoji: '❤️', durationMs: 4000 },
+        { id: 'latest', roomCode: 'TEST01', senderId: 'guest-2', senderName: 'Asha', emoji: '👏', durationMs: 4000 },
+        { id: 'own', roomCode: 'TEST01', emoji: '🔥', durationMs: 2000 },
+      ],
+    });
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    document.body.appendChild(container);
+    const render = (reactions) => act(() => root.render(
+      <RoomContext.Provider value={{ ...ctx, reactions }}><RoomView /></RoomContext.Provider>
+    ));
+
+    try {
+      render(ctx.reactions);
+      const status = container.querySelector('.room-reaction-status');
+      expect(status.textContent).toBe('👏 Asha');
+      expect(status.closest('.room-player')).toBeTruthy();
+      expect(status.firstElementChild.style.getPropertyValue('--reaction-duration')).toBe('4000ms');
+      expect([...container.querySelectorAll('.room-reaction-float')].map((node) =>
+        node.style.getPropertyValue('--reaction-duration')
+      )).toEqual(['4000ms', '4000ms', '2000ms']);
+
+      render([ctx.reactions[2]]);
+      expect(status.textContent).toBe('');
+    } finally {
+      act(() => root.unmount());
+      container.remove();
+    }
+  });
+
   it('shows room stats and only leaves the room after confirmation', async () => {
     const ctx = makeCtx();
     ctx.roomState.stats.tracksPlayed = 4;

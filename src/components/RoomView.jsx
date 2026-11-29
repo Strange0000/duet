@@ -1052,9 +1052,12 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
     }, 2000);
   };
 
-  const reactionFloats = (
-    <RoomReactionFloats reactions={isDemo ? demoReactions : (reactions ?? []).filter((item) => item.roomCode === roomCode)} />
-  );
+  const roomReactions = isDemo ? demoReactions : (reactions ?? []).filter((item) => item.roomCode === roomCode);
+  const lastReceivedReaction = roomReactions.findLast((reaction) => reaction.senderId);
+  const lastReactionSender = lastReceivedReaction
+    ? roomState?.participants?.find(({ id }) => id === lastReceivedReaction.senderId)?.name
+    : undefined;
+  const reactionFloats = <RoomReactionFloats reactions={roomReactions} />;
 
   const themeConfig = THEME_STYLES[theme] || THEME_STYLES.midnight;
   const changeTheme = (nextTheme) => {
@@ -2018,6 +2021,8 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
               <RoomReactionBar
                 disabled={!roomConnected}
                 onReaction={isDemo ? sendDemoReaction : sendReaction}
+                lastReceivedReaction={lastReceivedReaction}
+                senderName={lastReactionSender ?? lastReceivedReaction?.senderName}
               />
             </div>
 

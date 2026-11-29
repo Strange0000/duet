@@ -1,4 +1,5 @@
 .duet-room .room-reactions {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-start;
@@ -60,6 +61,30 @@
   }
 }
 
+.room-reaction-status {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 0;
+  max-width: 100%;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.room-last-reaction {
+  display: block;
+  overflow: hidden;
+  padding: 0.125rem 0.5rem;
+  border-radius: 999px;
+  background: #dcfce7;
+  color: #14532d;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  line-height: 1rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  animation: room-reaction-fade var(--reaction-duration, 4s) linear both;
+}
+
 .room-reaction-layer {
   position: absolute;
   z-index: 2;
@@ -79,17 +104,17 @@
   font-size: 1.8rem;
   line-height: 1;
   text-shadow: 0 1px 7px rgb(0 0 0 / 70%);
-  animation: room-reaction-rise 2s var(--ease-out, ease-out) both;
+  animation: room-reaction-rise var(--reaction-duration, 2s) var(--ease-out, ease-out) both;
 }
 
 @keyframes room-reaction-rise {
   0% { transform: translateY(0); opacity: 1; }
-  65% { opacity: 1; }
+  80% { opacity: 1; }
   100% { transform: translateY(-210%); opacity: 0; }
 }
 
 @keyframes room-reaction-fade {
-  0%, 65% { opacity: 1; }
+  0%, 80% { opacity: 1; }
   100% { opacity: 0; }
 }
 
@@ -97,6 +122,10 @@
   .room-reaction-float {
     animation-name: room-reaction-fade;
     /* Keep feedback visible without the float, even with the global motion reset. */
-    animation-duration: 2s !important;
+    animation-duration: var(--reaction-duration, 2s) !important;
+  }
+
+  .room-last-reaction {
+    animation-duration: var(--reaction-duration, 4s) !important;
   }
 }
