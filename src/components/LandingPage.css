@@ -1001,6 +1001,36 @@
   .home-create-spinner { animation: home-room-spin 750ms linear infinite; }
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  .home-hero-art img {
+    animation: home-art-settle 680ms cubic-bezier(.23, 1, .32, 1) both;
+  }
+
+  .home-hero-spectrum i {
+    animation: home-wave 640ms ease-in-out 3 both;
+  }
+
+  .home-shelf-cover img {
+    transition: transform 180ms cubic-bezier(.23, 1, .32, 1);
+  }
+
+  .home-shelf-track:enabled:active .home-shelf-cover img { transform: scale(.97); }
+
+  @media (hover: hover) and (pointer: fine) {
+    .home-shelf-track:enabled:hover .home-shelf-cover img { transform: scale(1.045); }
+  }
+}
+
+@keyframes home-art-settle {
+  from { transform: scale(1.045); }
+  to { transform: scale(1); }
+}
+
+@keyframes home-wave {
+  0%, 100% { transform: scaleY(1); }
+  50% { transform: scaleY(.5); }
+}
+
 @keyframes home-room-spin {
   to { transform: rotate(1turn); }
 }

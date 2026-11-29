@@ -442,7 +442,7 @@ export default function LandingPage({
             />
             <div className="home-hero-spectrum" aria-hidden="true">
               {[22, 38, 53, 29, 66, 44, 77, 48, 33, 58, 40, 23].map((height, index) => (
-                <i key={index} style={{ '--bar-height': `${height}%` }} />
+                <i key={index} style={{ '--bar-height': `${height}%`, animationDelay: `${index * 42}ms` }} />
               ))}
             </div>
           </figure>
