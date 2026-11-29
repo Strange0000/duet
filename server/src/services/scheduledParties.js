@@ -34,7 +34,7 @@ function publicParty(party, deviceKey, now = new Date()) {
   };
 }
 
-export function createScheduledParties({ prisma, persistence, config = env }) {
+export function createScheduledParties({ prisma, persistence, config = env, sendPush = sendNotification }) {
   const canPush = Boolean(config.VAPID_PUBLIC_KEY && config.VAPID_PRIVATE_KEY && config.VAPID_SUBJECT);
   const publicKey = canPush ? config.VAPID_PUBLIC_KEY : null;
 
@@ -109,7 +109,7 @@ export function createScheduledParties({ prisma, persistence, config = env }) {
         const body = JSON.stringify({ title: party.title, roomId: party.roomId,
           message: atStart ? 'Your listening party is starting now.' : 'Your listening party starts soon.' });
         await Promise.allSettled(party.reminders.filter(({ subscription }) => subscription).map(({ subscription }) =>
-          sendNotification(subscription, body, {
+          sendPush(subscription, body, {
             TTL: 900, timeout: 5000,
             vapidDetails: { subject: config.VAPID_SUBJECT, publicKey, privateKey: config.VAPID_PRIVATE_KEY },
           })));
