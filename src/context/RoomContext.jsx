@@ -21,7 +21,8 @@ export const RoomContext = createContext(null);
 const SESSION_STORAGE_KEY = 'duet_active_session';
 const VOLUME_STORAGE_KEY = 'duet_volume';
 const DEFAULT_VOLUME = 0.85;
-const REACTION_DURATION_MS = 2000;
+const OWN_REACTION_DURATION_MS = 2000;
+const RECEIVED_REACTION_DURATION_MS = 4000;
 
 // F2: server replies that mean "this socket is not adopted into the room
 // (yet)" — transient during a refresh / reconnect, never a statement about
@@ -804,12 +805,12 @@ export function RoomProvider({ children }) {
     [runClockSync, seedPositionFromPlayback]
   );
 
-  const showReaction = useCallback((reaction) => {
-    setReactions((previous) => [...previous.slice(-11), reaction]);
+  const showReaction = useCallback((reaction, durationMs) => {
+    setReactions((previous) => [...previous.slice(-11), { ...reaction, durationMs }]);
     const timer = setTimeout(() => {
       reactionTimers.current.delete(timer);
       setReactions((previous) => previous.filter(({ id }) => id !== reaction.id));
-    }, REACTION_DURATION_MS);
+    }, durationMs);
     reactionTimers.current.add(timer);
   }, []);
 
@@ -828,7 +829,7 @@ export function RoomProvider({ children }) {
     const last = lastReactionRef.current;
     if (last?.roomCode === session.roomCode && now - last.time < 1000) return;
     lastReactionRef.current = { roomCode: session.roomCode, time: now };
-    showReaction({ id: generateCommandId(), roomCode: session.roomCode, emoji });
+    showReaction({ id: generateCommandId(), roomCode: session.roomCode, emoji }, OWN_REACTION_DURATION_MS);
     socket.emit('room:reaction', { emoji });
   }, [showReaction]);
 
@@ -997,7 +998,8 @@ export function RoomProvider({ children }) {
       const session = sessionRef.current;
       if (!session || burst.roomCode !== session.roomCode || burst.senderId === session.participantId) return;
       markPartnerSeen();
-      showReaction(burst);
+      const sender = roomStateRef.current?.participants?.find(({ id }) => id === burst.senderId);
+      showReaction({ ...burst, senderName: sender?.name || 'Guest' }, RECEIVED_REACTION_DURATION_MS);
     };
 
     const onRoomClosed = ({ reason }) => {

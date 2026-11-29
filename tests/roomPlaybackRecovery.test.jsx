@@ -13,7 +13,8 @@ const socket = vi.hoisted(() => {
     id: 'socket-1',
     on(event, listener) { listeners.set(event, listener); },
     off(event) { listeners.delete(event); },
-    receive(event) { listeners.get(event)?.(); },
+    receive(event, ...args) { listeners.get(event)?.(...args); },
+    emit() {},
     volatile: { emit() {} },
   };
 });
@@ -21,6 +22,7 @@ const socket = vi.hoisted(() => {
 vi.mock('../src/services/socketClient.js', () => ({
   getSocket: () => socket,
   emitAck: vi.fn(),
+  generateCommandId: () => 'own-reaction',
 }));
 
 const track = INITIAL_TRACKS[0];
@@ -112,6 +114,33 @@ describe('iPhone room playback recovery', () => {
 
   const tick = async (ms) => act(async () => vi.advanceTimersByTimeAsync(ms));
   const join = () => act(async () => latest.joinRoom({ roomCode: 'GUEST1' }));
+
+  it('keeps received reactions twice as long as the sender’s own reaction', async () => {
+    await join();
+    const peer = { id: 'host', name: 'Asha', role: 'host', connected: true, source: 'youtube' };
+    act(() => {
+      socket.receive('room:state', {
+        ...latest.roomState,
+        roomVersion: latest.roomState.roomVersion + 1,
+        participants: [...latest.roomState.participants, peer],
+      });
+    });
+    act(() => {
+      latest.sendReaction('👏');
+      socket.receive('room:reaction', { id: 'remote', roomCode: 'GUEST1', senderId: peer.id, emoji: '🔥' });
+    });
+
+    expect(latest.reactions).toMatchObject([
+      { id: 'own-reaction', durationMs: 2000 },
+      { id: 'remote', senderName: 'Asha', durationMs: 4000 },
+    ]);
+    await tick(2000);
+    expect(latest.reactions.map(({ id }) => id)).toEqual(['remote']);
+    await tick(1999);
+    expect(latest.reactions).toHaveLength(1);
+    await tick(1);
+    expect(latest.reactions).toEqual([]);
+  });
 
   it('clears the room and stops the player when a reconnect is rejected', async () => {
     await join();
