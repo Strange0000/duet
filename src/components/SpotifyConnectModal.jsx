@@ -1,3 +1,4 @@
+import { ErrorNotice } from './Errors';
 import React, { useState } from 'react';
 import { Check, Copy, ExternalLink, LogOut, X } from 'lucide-react';
 import {
@@ -162,7 +163,7 @@ export default function SpotifyConnectModal({ open, onClose, onConnected, onDisc
               </div>
             )}
 
-            {error && <p className="text-xs font-medium text-rose-400">{error}</p>}
+            {error && <ErrorNotice>{error}</ErrorNotice>}
 
             <div className="flex gap-2">
               <button

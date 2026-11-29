@@ -1,0 +1,106 @@
+.duet-error-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: .65rem;
+  padding: .75rem .875rem;
+  border: 1px solid #e6b7b0;
+  border-radius: .75rem;
+  background: #fff4f2;
+  color: #762e26;
+  font-size: .875rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.duet-error-notice svg { flex: none; margin-top: .1rem; }
+
+.duet-room[data-appearance="dark"] .duet-error-notice,
+.duet-home[data-theme="dark"] .duet-error-notice {
+  background: #342122;
+  border-color: #795052;
+  color: #ffd6cf;
+}
+
+.duet-error-screen {
+  min-height: 100svh;
+  display: grid;
+  place-items: center;
+  padding: clamp(1rem, 5vw, 4rem);
+  background: #f4f8f5;
+  color: #162a21;
+}
+
+.duet-error-content {
+  width: min(100%, 36rem);
+  padding: clamp(1.25rem, 5vw, 3rem);
+  border: 1px solid #cbded2;
+  border-radius: 1.25rem;
+  background: #fff;
+}
+
+.duet-error-brand {
+  min-height: 48px;
+  display: inline-flex;
+  align-items: center;
+  gap: .45rem;
+  font-family: var(--font-display);
+  color: #155c40;
+  font-size: 1.2rem;
+  font-weight: 800;
+}
+
+.duet-error-content h1 {
+  margin-block: .85rem .5rem;
+  font-family: var(--font-display);
+  font-size: clamp(2rem, 5vw, 3rem);
+  line-height: 1.04;
+  letter-spacing: -.035em;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+.duet-error-content > p:not(.duet-error-notice) {
+  margin-block: .5rem .75rem;
+  color: #496253;
+  overflow-wrap: anywhere;
+}
+
+.duet-recovery-actions, .duet-recovery-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+  margin-block: 1rem .75rem;
+}
+
+.duet-recovery-button {
+  display: inline-flex;
+  min-height: 48px;
+  align-items: center;
+  justify-content: center;
+  padding-inline: .9rem;
+  border: 1px solid #cbded2;
+  border-radius: .65rem;
+  color: #155c40;
+  font-weight: 750;
+}
+
+.duet-recovery-button[data-primary] { background: #155c40; color: white; border-color: #155c40; }
+.duet-recovery-button:disabled { opacity: .6; }
+.duet-recovery-form input { flex: 1 1 8rem; min-width: 0; min-height: 48px; border: 1px solid #cbded2; border-radius: .65rem; padding-inline: .75rem; }
+.duet-room-error { display: grid; gap: .5rem; margin-bottom: 1rem; }
+.duet-room-error > div { flex-wrap: wrap; }
+.duet-room-error > div:empty { display: none; }
+.duet-room-error button { min-height: 48px; }
+
+.duet-error-screen :is(button, a, input):focus-visible { outline: 2px solid #237654; outline-offset: 3px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .duet-error-notice, .duet-error-content {
+    animation: duet-error-enter 180ms cubic-bezier(.23, 1, .32, 1) both;
+  }
+}
+
+@keyframes duet-error-enter {
+  from { opacity: .6; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}

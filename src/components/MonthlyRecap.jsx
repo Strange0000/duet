@@ -1,3 +1,4 @@
+import { ErrorNotice } from './Errors';
 import { ListenerDot } from './ListenerProfile';
 import React, { useEffect, useRef, useState } from 'react';
 import { toBlob } from 'html-to-image';
@@ -54,7 +55,7 @@ export default function MonthlyRecap() {
     <main className="min-h-screen bg-white px-5 py-8 text-zinc-900">
       <div className="mx-auto max-w-sm space-y-5">
         <a className="inline-flex min-h-12 items-center text-green-800" href="/profile">Back to profile</a>
-        {error && <p role="alert">{error}</p>}
+        {error && <ErrorNotice>{error}</ErrorNotice>}
         {recap === undefined && !error && <p role="status">Loading recap…</p>}
         {recap === null && <h1 className="text-2xl font-bold text-green-900">Listen together more to unlock your recap</h1>}
         {recap && <>

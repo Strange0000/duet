@@ -1,3 +1,4 @@
+import { ErrorNotice } from './Errors';
 import { listenerColours } from '../utils/listenerProfile';
 import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Mic, MicOff } from 'lucide-react';
@@ -109,7 +110,7 @@ export default function RoomVoice({ session, participants, onDucking }) {
       </div>}
       {busy ? <p role="status">Joining voice…</p> : !room && <p>Voice is off</p>}
       {room && muted && <p className="room-voice-muted" role="status">You are muted</p>}
-      {feedback && <p role="status">{feedback}</p>}
+      {feedback && <ErrorNotice>{feedback}</ErrorNotice>}
       <p>Headphones recommended. Voice is live only and never recorded.</p>
       {speakers.length > 0 && <ul aria-label="Speaking now">
         {participants.filter(({ id }) => speakers.includes(id)).map(({ id, name, color }) => (

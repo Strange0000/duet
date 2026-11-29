@@ -1,3 +1,4 @@
+import { ErrorScreen } from './components/Errors';
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App.jsx';
@@ -22,19 +23,14 @@ class ErrorBoundary extends React.Component {
   render() {
     if (this.state.hasError) {
       return (
-        <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-zinc-950 px-5 text-center text-white">
-          <h1 className="font-display text-2xl font-bold">Something went wrong</h1>
-          <p className="max-w-sm text-sm text-zinc-400">
-            Duet hit an unexpected error. Your room may still be active — reloading
-            will take you back to the start.
-          </p>
-          <button
-            onClick={() => window.location.reload()}
-            className="rounded-full bg-white px-6 py-2.5 text-sm font-bold text-zinc-950"
-          >
-            Reload
-          </button>
-        </div>
+        <ErrorScreen title="Something went wrong" details="Reload Duet to try again. Your listening room may still be active.">
+          <div className="duet-recovery-actions">
+            <button type="button" data-primary className="duet-recovery-button" onClick={() => window.location.reload()}>
+              Reload
+            </button>
+            <a className="duet-recovery-button" href="/">Back to home</a>
+          </div>
+        </ErrorScreen>
       );
     }
     return this.props.children;

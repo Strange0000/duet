@@ -1,3 +1,4 @@
+import { ErrorNotice } from './Errors';
 import React, { useEffect, useRef, useState } from 'react';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001';
@@ -92,7 +93,7 @@ export default function PlaylistImport({ disabled, onAdd, onDone }) {
         <button type="submit" className="room-button min-h-12" disabled={busy}>Import</button>
       </form>
       {busy && <p role="status">{progress ? `Read ${progress.processed} of ${progress.total} songs` : 'Reading playlist…'}</p>}
-      {error && <p role="alert">{error}</p>}
+      {error && <ErrorNotice>{error}</ErrorNotice>}
       {preview?.limited && <p>Showing the first 50 songs from this playlist.</p>}
       {preview?.quotaExceeded && <p>YouTube search is paused for today. Cached matches are still available.</p>}
       {preview && <ul className="divide-y divide-green-100">

@@ -1,3 +1,4 @@
+import { ErrorNotice, ErrorScreen } from './components/Errors';
 import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { RoomProvider, useRoom } from './context/RoomContext';
 import ListenerProfile from './components/ListenerProfile';
@@ -109,7 +110,7 @@ function PWAInstallBanner() {
 /* ——— M7: dedicated screen for a room link that does not exist / expired.
    The URL stays at /room/<code>; this is NOT the landing page with a tiny
    error line. ——— */
-function RoomNotFoundScreen({ code, onCreateRoom, onJoinRoom, roomLoading }) {
+function RoomNotFoundScreen({ code, onCreateRoom, onJoinRoom, roomLoading, roomError }) {
   const [joinCode, setJoinCode] = useState('');
   const [joinErr, setJoinErr] = useState('');
 
@@ -125,64 +126,22 @@ function RoomNotFoundScreen({ code, onCreateRoom, onJoinRoom, roomLoading }) {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-zinc-950 px-5 text-white">
-      <div className="w-full max-w-md text-center">
-        <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-3xl bg-rose-500/15 text-rose-400">
-          <svg className="h-8 w-8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <circle cx="11" cy="11" r="8" />
-            <path d="m21 21-4.3-4.3" />
-          </svg>
-        </div>
-        <h1 className="mt-6 font-display text-3xl font-bold tracking-tight">
-          This room doesn&apos;t exist or has expired
-        </h1>
-        <p className="mt-3 text-sm leading-relaxed text-zinc-400">
-          The link for room <span className="font-mono font-bold text-white">{code}</span> didn&apos;t
-          lead anywhere. Rooms close when the host leaves, so the code may have
-          expired — check the code, ask the host for a new link, or start your own room.
-        </p>
-        <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:justify-center">
-          <button
-            onClick={() => onCreateRoom('youtube')}
-            disabled={roomLoading}
-            className="rounded-full bg-white px-6 py-3 text-sm font-bold text-zinc-950 transition hover:bg-zinc-200 disabled:opacity-50 cursor-pointer"
-          >
-            {roomLoading ? 'Creating your room…' : 'Start a new room'}
-          </button>
-          <button
-            onClick={() => {
-              if (window.location.pathname !== '/') {
-                window.history.replaceState(null, '', '/');
-              }
-              window.location.reload();
-            }}
-            className="rounded-full border border-white/10 bg-white/5 px-6 py-3 text-sm font-semibold text-white transition hover:bg-white/10 cursor-pointer"
-          >
-            Back to home
-          </button>
-        </div>
-        {roomLoading && (
-          <p className="mt-3 text-xs text-zinc-500">
-            Creating your room… this can take up to ~60 seconds while the server wakes up.
-          </p>
-        )}
-        <form onSubmit={handleJoin} className="mx-auto mt-8 flex max-w-sm items-center rounded-full border border-white/10 bg-white/5 p-1 pl-4 backdrop-blur-sm transition focus-within:border-white/25">
-          <input
-            type="text"
-            maxLength={8}
-            value={joinCode}
-            onChange={(e) => { setJoinCode(e.target.value.toUpperCase()); setJoinErr(''); }}
-            placeholder="Try another code"
-            aria-label="Room code"
-            className="w-full bg-transparent text-sm font-medium tracking-wider text-white uppercase placeholder:normal-case placeholder:tracking-normal placeholder:text-zinc-500 focus:outline-none"
-          />
-          <button type="submit" disabled={roomLoading} className="shrink-0 rounded-full bg-white/10 px-4 py-2 text-sm font-semibold text-white transition hover:bg-white/20 disabled:opacity-50 cursor-pointer">
-            Join
-          </button>
-        </form>
-        {joinErr && <p className="mt-2 text-xs font-medium text-rose-400">{joinErr}</p>}
+    <ErrorScreen title="This room doesn't exist or has expired"
+      details={<>Check room <strong>{code}</strong>, ask the host for a fresh invite, or start a new room.</>}>
+      <div className="duet-recovery-actions">
+        <button type="button" data-primary className="duet-recovery-button" disabled={roomLoading}
+          onClick={() => onCreateRoom('youtube')}>{roomLoading ? 'Creating your room…' : 'Start a new room'}</button>
+        <a className="duet-recovery-button" href="/">Back to home</a>
       </div>
-    </div>
+      <form onSubmit={handleJoin} className="duet-recovery-form">
+        <input aria-label="Room code" type="text" maxLength={8} value={joinCode}
+          onChange={(e) => { setJoinCode(e.target.value.toUpperCase()); setJoinErr(''); }}
+          placeholder="Try another code" />
+        <button type="submit" disabled={roomLoading} className="duet-recovery-button">Join</button>
+      </form>
+      {joinErr && <ErrorNotice>{joinErr}</ErrorNotice>}
+      {roomError && !/not found|expired|ROOM_NOT_FOUND/i.test(roomError) && <ErrorNotice>{roomError}</ErrorNotice>}
+    </ErrorScreen>
   );
 }
 
@@ -439,6 +398,7 @@ function DuetAppShell() {
           code={roomNotFound}
           onCreateRoom={handleCreateRoom}
           onJoinRoom={handleJoinRoom}
+          roomError={roomError}
           roomLoading={roomLoading}
         />
       ) : (

@@ -1,3 +1,4 @@
+import { ErrorNotice } from './Errors';
 import React, { useState } from 'react';
 import { listenerColours, loadListenerProfile, saveListenerProfile } from '../utils/listenerProfile';
 
@@ -12,7 +13,7 @@ export default function ListenerProfile({ available = Object.keys(listenerColour
     name: `Guest ${Math.floor(Math.random() * 90) + 10}`, color: available[0],
   });
   const [busy, setBusy] = useState(false);
-  const [feedback, setFeedback] = useState('');
+  const [feedback, setFeedback] = useState(null);
   const color = available.includes(profile.color) ? profile.color : available[0];
 
   return <form className="space-y-4" onSubmit={async (event) => {
@@ -20,12 +21,12 @@ export default function ListenerProfile({ available = Object.keys(listenerColour
     const next = { name: profile.name.trim(), color };
     if (!next.name || !color) return;
     setBusy(true);
-    setFeedback('');
+    setFeedback(null);
     try {
       await onSave?.(next);
       saveListenerProfile(next);
-      if (!joining) setFeedback('Saved.');
-    } catch (failure) { setFeedback(failure.message); }
+      if (!joining) setFeedback({ saved: true });
+    } catch (failure) { setFeedback({ error: failure.message }); }
     finally { setBusy(false); }
   }}>
     <h2 className="text-2xl font-bold text-green-900">Pick your name and colour</h2>
@@ -46,7 +47,8 @@ export default function ListenerProfile({ available = Object.keys(listenerColour
       </div>
     </fieldset>
     {!available.length && <p role="status">All colours are taken. The room may be full.</p>}
-    {feedback && <p role="status">{feedback}</p>}
+    {feedback?.saved && <p role="status">Saved.</p>}
+    {feedback?.error && <ErrorNotice>{feedback.error}</ErrorNotice>}
     <div className="flex flex-wrap gap-3">
       <button type="submit" className="min-h-12 rounded-xl bg-green-800 px-4 font-bold text-white disabled:opacity-50"
         disabled={busy || !color || !profile.name.trim()}>{joining ? 'Join' : 'Save profile'}</button>

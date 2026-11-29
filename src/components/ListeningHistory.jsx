@@ -1,3 +1,4 @@
+import { ErrorNotice } from './Errors';
 import ListenerProfile, { ListenerDot } from './ListenerProfile';
 import React, { useEffect, useState } from 'react';
 import { searchMusicBackend } from '../services/apiClient';
@@ -60,7 +61,7 @@ export default function ListeningHistory({ onBack, onReplay, settings = false })
         <button className="min-h-12 rounded-xl px-3 text-green-800" onClick={onBack}>Back to Duet</button>
         <h1 className="text-3xl font-bold">{settings ? 'Profile and settings' : 'Listening history'}</h1>
         <p className="text-zinc-600">Your guest history is available on this device.</p>
-        {error && <p role="alert">{error}</p>}
+        {error && <ErrorNotice>{error}</ErrorNotice>}
         {songQuery ? (
           <section className="space-y-3">
             <button className="min-h-12 text-green-800" onClick={() => setSongQuery('')}>Back to sessions</button>
