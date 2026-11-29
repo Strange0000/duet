@@ -75,7 +75,7 @@ describe.runIf(process.env.RUN_POSTGRES_TESTS === '1')('Postgres room persistenc
     const store = new RoomStore({ persistence, maxParticipants: 6 });
     const { room, participantId, sessionToken } = store.createRoom({ initialTracks: [track, secondTrack] });
     roomCode = room.code;
-    store.updateSettings(roomCode, participantId, { requireApproval: true, allowGuestControl: true });
+    store.updateSettings(roomCode, participantId, { requireApproval: true, allowGuestControl: true, allowGuestQueue: false });
     store.selectQueueItem(roomCode, participantId, { queueItemId: room.queue[1].queueItemId });
     store.pause(roomCode, participantId, { positionMs: 12500 });
     await persistence.flush();
@@ -92,6 +92,7 @@ describe.runIf(process.env.RUN_POSTGRES_TESTS === '1')('Postgres room persistenc
     expect(saved.playback.trackId).toBe(secondTrack.id);
     expect(saved.playback.anchorPositionMs).toBe(12500);
     expect(saved.settings).toEqual(room.settings);
+    expect(saved.settings.allowGuestQueue).toBe(false);
     expect(saved.participants.get(participantId).connected).toBe(false);
     expect(restored.reconnect({ roomCode, sessionToken }).role).toBe('host');
     await persistence.flush();

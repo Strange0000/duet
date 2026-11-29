@@ -273,7 +273,7 @@ export class RoomStore {
       hostGraceTimer: null,
       processedCommands: new Set(),
       settings: {
-        allowGuestQueue: false,
+        allowGuestQueue: true,
         allowGuestControl: false,
         requireApproval: false,
         theme: 'midnight',
