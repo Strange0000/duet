@@ -301,6 +301,17 @@
   }
 }
 
+@media (min-width: 768px) {
+  :where(.duet-room[data-compact="false"]) .room-layout.has-lyrics-panel {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    align-items: start;
+
+    & > .room-activity {
+      grid-column: 1 / -1;
+    }
+  }
+}
+
 @media (min-width: 1024px) {
   :where(.duet-room[data-compact="false"]) {
     & .room-layout {
@@ -308,13 +319,25 @@
       gap: clamp(1rem, 2vw, 1.875rem);
     }
 
-    & :is(.room-listening, .room-activity) {
-      grid-column: auto;
-    }
-
-    & .room-activity {
+    & .room-layout:not(.has-lyrics-panel) > .room-activity {
       position: sticky;
       top: 6rem;
+    }
+  }
+}
+
+@media (min-width: 1200px) {
+  :where(.duet-room[data-compact="false"]) .room-layout.has-lyrics-panel {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 3fr) minmax(0, 4fr);
+
+    & > .room-activity {
+      grid-column: auto;
+      position: sticky;
+      top: 6rem;
+    }
+
+    & .room-desktop-tabs {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
     }
   }
 }

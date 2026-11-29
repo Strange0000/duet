@@ -218,6 +218,23 @@ describe('RoomView renders a real room', () => {
     }
   });
 
+  it('renders the desktop player, lyrics and activity as sibling panels', () => {
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    document.body.appendChild(container);
+
+    try {
+      act(() => root.render(<RoomContext.Provider value={makeCtx()}><RoomView /></RoomContext.Provider>));
+      const layout = container.querySelector('.room-layout.has-lyrics-panel');
+      expect(layout).toBeTruthy();
+      expect([...layout.children].map((panel) => panel.classList[0]))
+        .toEqual(['room-listening', 'room-lyrics-panel', 'room-activity']);
+    } finally {
+      act(() => root.unmount());
+      container.remove();
+    }
+  });
+
   it('shows room stats and only leaves the room after confirmation', async () => {
     const ctx = makeCtx();
     ctx.roomState.stats.tracksPlayed = 4;
