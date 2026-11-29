@@ -11,9 +11,11 @@ import { getGlassAppearance, HOME_THEME_KEY } from '../utils/appearance';
 import heroArtwork from '../assets/duet-headphones.webp';
 import heroArtworkSmall from '../assets/duet-headphones-small.webp';
 import heroArtworkFallback from '../assets/duet-headphones-fallback.jpg?inline';
+import heroVinyl from '../assets/hero-vinyl.webp';
 import './LandingPage.css';
 
 const DEMO_TRACKS = [0, 1, 4];
+
 const CREATOR_LINKS = [
   { label: 'Instagram', href: 'https://www.instagram.com/sumit_jaiswal__', icon: Instagram },
   { label: 'Portfolio', href: 'https://strange0000.github.io/portfolio/', icon: Link2 },
@@ -408,7 +410,7 @@ export default function LandingPage({
               alt="Lavender and plum headphones on a smoked violet surface"
             />
             <div className="home-hero-vinyl" aria-hidden="true">
-              <div className="home-hero-vinyl-disc" />
+              <img className="home-hero-vinyl-disc" src={heroVinyl} alt="" />
             </div>
             <div className="home-hero-notes" aria-hidden="true">
               <span>♪</span>

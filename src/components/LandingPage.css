@@ -1008,45 +1008,37 @@
   background: linear-gradient(#f0cbff, #9961d6);
 }
 
-/* Animated hero: a pure-CSS vinyl disc spinning over the record in the
-   top-right of the photo, plus music notes rising from the headphones.
-   The disc is tilted to read as lying in the photo's plane; it stays
-   static (and the notes hidden) when the user prefers reduced motion. */
+/* Animated hero: a real photo of a vinyl record (src/assets/hero-vinyl.webp)
+   spinning over the record in the top-right of the hero photo, plus music
+   notes rising from the headphones. The square photo is clipped to a
+   circle; the disc is tilted to read as lying in the photo's plane. It
+   stays static (and the notes hidden) when the user prefers reduced
+   motion. Positioning is measured from the 1320x990 photo: the record
+   sits top-right (centre ~1130,200) and the headphones fill the lower
+   ~55%, so the disc is kept small and up-right, clear of the dark
+   headphone's headband (which starts ~y=350 in the photo). */
 .home-hero-vinyl {
   position: absolute;
   z-index: 1;
-  left: 62%;
-  top: -14%;
-  width: 52%;
+  left: 74.6%;
+  top: 9.6%;
+  width: 30%;
   aspect-ratio: 1;
   pointer-events: none;
+  /* Tilt the whole layer into the photo's plane; the SVG inside spins. */
+  transform: rotateX(54deg);
+  filter: drop-shadow(0 16px 30px rgb(5 2 10 / .5));
 }
 
 .home-hero-vinyl-disc {
-  position: relative;
+  display: block;
   width: 100%;
   height: 100%;
+  object-fit: cover;
+  /* The square photo's corners are black background; clip to a circle
+     so only the record itself shows. */
+  overflow: hidden;
   border-radius: 50%;
-  background:
-    radial-gradient(circle at 50% 50%, #e9d9fb 0 2.2%, #6d3fb0 2.2% 30%, transparent 30.5%),
-    conic-gradient(from 210deg, transparent 0deg, rgb(232 141 198 / .55) 26deg, transparent 68deg),
-    repeating-radial-gradient(circle at 50% 50%, #150d1e 0 3px, #2e1c40 3px 5px);
-  box-shadow:
-    inset 0 0 0 2px rgb(240 203 255 / .1),
-    0 18px 44px rgb(5 2 10 / .5);
-  transform: rotateX(54deg);
-}
-
-.home-hero-vinyl-disc::after {
-  position: absolute;
-  left: 62%;
-  top: 36%;
-  width: 5%;
-  height: 5%;
-  border-radius: 50%;
-  background: #f0cbff;
-  box-shadow: 0 0 8px rgb(240 203 255 / .9);
-  content: '';
 }
 
 .home-hero-notes {
@@ -1061,7 +1053,7 @@
   bottom: 32%;
   display: none;
   color: #f0cbff;
-  font-size: clamp(1rem, 2vw, 1.5rem);
+  font-size: clamp(1.25rem, 2.6vw, 1.9rem);
   text-shadow: 0 0 12px rgb(240 203 255 / .8);
   opacity: 0;
 }
@@ -1089,8 +1081,9 @@
   }
 
   .home-hero-vinyl {
-    top: -13%;
-    width: 42%;
+    left: 72.6%;
+    top: 3.9%;
+    width: 26%;
   }
 
   .home-hero h1 {
@@ -1109,7 +1102,9 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .home-hero-art img {
+  /* Direct child only: the spinning vinyl photo is an <img> too, and this
+     reveal shorthand would otherwise override its spin animation. */
+  .home-hero-art > img {
     animation: home-art-reveal 900ms cubic-bezier(.17,.67,.27,1) both;
   }
 
@@ -1156,8 +1151,8 @@
 }
 
 @keyframes home-vinyl-spin {
-  from { transform: rotateX(54deg) rotateZ(0deg); }
-  to { transform: rotateX(54deg) rotateZ(360deg); }
+  from { transform: rotateZ(0deg); }
+  to { transform: rotateZ(360deg); }
 }
 
 @keyframes home-note-rise {
