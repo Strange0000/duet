@@ -142,6 +142,9 @@ describe('RoomView renders a real room', () => {
     try {
       act(() => root.render(<RoomContext.Provider value={ctx}><RoomView /></RoomContext.Provider>));
       const group = container.querySelector('[aria-label="Reactions"]');
+      const volume = container.querySelector('.room-volume');
+      expect(group.parentElement).toBe(volume.parentElement);
+      expect(group.previousElementSibling).toBe(volume);
       const buttons = [...group.querySelectorAll('button')];
       expect(buttons.map((button) => button.lastChild.textContent)).toEqual(['Heart', 'Fire', 'Wow', 'Clap']);
       buttons.forEach((button) => act(() => button.click()));

@@ -1929,11 +1929,6 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                 </div>
               )}
 
-              <RoomReactionBar
-                disabled={!roomConnected}
-                onReaction={isDemo ? sendDemoReaction : sendReaction}
-              />
-
               {/* Scrubber */}
               {currentTrack && (
                 <div className="room-progress mt-6">
@@ -2020,6 +2015,10 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                 {playLoading && <span className="text-xs font-semibold text-zinc-400">Loading…</span>}
               </div>
 
+              <RoomReactionBar
+                disabled={!roomConnected}
+                onReaction={isDemo ? sendDemoReaction : sendReaction}
+              />
             </div>
 
             {/* Partner Mirror */}
