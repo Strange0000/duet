@@ -193,6 +193,31 @@ describe('RoomView renders a real room', () => {
     }
   });
 
+  it('shows the duplicate note when the server says the song is already queued', async () => {
+    const sendCommand = vi.fn().mockResolvedValue({ ok: true, alreadyInQueue: true });
+    const ctx = makeCtx({ sendCommand });
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    document.body.appendChild(container);
+
+    try {
+      act(() => root.render(<RoomContext.Provider value={ctx}><RoomView /></RoomContext.Provider>));
+      const tabs = container.querySelector('[aria-label="Room activity"]');
+      const add = [...tabs.querySelectorAll('button')].find((button) => button.textContent === 'Add');
+      act(() => add.click());
+      await act(async () => container.querySelector('[aria-label="Add Instant Crush to queue"]').click());
+
+      expect(sendCommand).toHaveBeenCalledWith('queue:add', expect.objectContaining({
+        track: expect.objectContaining({ title: 'Instant Crush' }),
+      }));
+      expect(container.querySelector('.room-toast')?.textContent).toBe('Already in the queue');
+      expect(container.querySelectorAll('[aria-label="Remove track"]')).toHaveLength(ctx.roomState.queue.length);
+    } finally {
+      act(() => root.unmount());
+      container.remove();
+    }
+  });
+
   it('shows room stats and only leaves the room after confirmation', async () => {
     const ctx = makeCtx();
     ctx.roomState.stats.tracksPlayed = 4;

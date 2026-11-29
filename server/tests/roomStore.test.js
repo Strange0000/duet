@@ -164,6 +164,29 @@ describe('RoomStore unit tests', () => {
     expect(guestSettings.room.settings.theme).toBe('aurora');
   });
 
+  it('does not add the same waiting or playing track twice', () => {
+    const { room, participantId } = store.createRoom({ initialTracks: [sampleTrack] });
+    const firstAdd = store.addToQueue(room.code, participantId, { track: secondTrack });
+    expect(firstAdd.addedItem).toBeDefined();
+    expect(store.addToQueue(room.code, participantId, { track: secondTrack })).toMatchObject({ alreadyInQueue: true });
+
+    store.play(room.code, participantId, { positionMs: 5000 });
+    const playback = { ...room.playback };
+    const version = room.roomVersion;
+    const duplicate = { ...sampleTrack, id: 'yt-dX3k_QDnzHE' };
+    expect(store.addToQueue(room.code, participantId, { track: duplicate, playNow: true }))
+      .toMatchObject({ alreadyInQueue: true });
+    expect(room.queue.map((item) => item.track.id)).toEqual([sampleTrack.id, secondTrack.id]);
+    expect(room.playback).toEqual(playback);
+    expect(room.roomVersion).toBe(version);
+  });
+
+  it('still allows an alternate YouTube video for the same catalog track', () => {
+    const { room, participantId } = store.createRoom({ initialTracks: [sampleTrack] });
+    const alternate = { ...sampleTrack, youtubeId: 'alternate-video' };
+    expect(store.addToQueue(room.code, participantId, { track: alternate }).addedItem.track).toEqual(alternate);
+  });
+
   it('starts stats.tracksPlayed at 0 (N-32) — nothing has played yet', () => {
     const res = store.createRoom({ name: 'Host', initialTracks: [sampleTrack] });
     expect(res.room.stats.tracksPlayed).toBe(0);

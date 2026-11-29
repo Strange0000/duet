@@ -959,7 +959,7 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
     if (res?.ok) {
       setDedication('');
       navigateRoom('queue');
-      showToast('Added to queue');
+      showToast(res.alreadyInQueue ? 'Already in the queue' : 'Added to queue');
       return;
     }
     if (res?.code === 'GUEST_QUEUE_DISABLED') {
@@ -973,7 +973,7 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
       if (res?.ok) {
         setDedication('');
         navigateRoom('queue');
-        showToast('Added to queue');
+        showToast(res.alreadyInQueue ? 'Already in the queue' : 'Added to queue');
         return;
       }
       if (res?.code === 'GUEST_QUEUE_DISABLED') {
@@ -1638,7 +1638,7 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                           durationSec: resolved.item.durationSec || currentTrack.durationSec,
                         },
                       });
-                      if (res?.ok) showToast('Found a playable version — added to queue');
+                      if (res?.ok) showToast(res.alreadyInQueue ? 'Already in the queue' : 'Found a playable version — added to queue');
                     } else {
                       navigateRoom('search');
                       setSearchQuery(`${currentTrack.title} ${currentTrack.artist}`);

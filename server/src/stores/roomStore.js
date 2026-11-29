@@ -31,6 +31,14 @@ function hashSessionToken(token) {
   return typeof token === 'string' ? crypto.createHash('sha256').update(token).digest('hex') : null;
 }
 
+function isSameQueuedTrack(first, second) {
+  // A different YouTube video can be an intentional replacement for a blocked embed.
+  for (const field of ['youtubeId', 'spotifyUri', 'localFixtureId']) {
+    if (first[field] && second[field]) return first[field] === second[field];
+  }
+  return first.id === second.id;
+}
+
 export class RoomStore {
   constructor({ ttlMs = 86400000, maxParticipants = 2, hostGraceMs = 30000, guestGraceMs = 60000, persistence } = {}) {
     this.persistence = persistence;
@@ -895,6 +903,11 @@ export class RoomStore {
 
     if (!this._canControl(room, p) && !room.settings.allowGuestQueue) {
       return { error: 'Guest queue additions are disabled by the host', code: 'UNAUTHORIZED' };
+    }
+
+    // Check before the version guard so a simultaneous add gets the duplicate result.
+    if (room.queue.some((item) => isSameQueuedTrack(item.track, track))) {
+      return { room, alreadyInQueue: true };
     }
 
     const check = this._isDuplicateOrStale(room, commandId, expectedRoomVersion);
