@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { searchMusicBackend } from '../services/apiClient';
 import { groupHistory, requestHistory } from '../services/historyClient';
 
+const REPLAY_TRACK_LIMIT = 50;
+
 export default function ListeningHistory({ onBack, onReplay, settings = false }) {
   const [sessions, setSessions] = useState(null);
   const [error, setError] = useState('');
@@ -103,7 +105,11 @@ export default function ListeningHistory({ onBack, onReplay, settings = false })
                     </li>
                   ))}</ul>
                   <button className="min-h-12 rounded-xl bg-green-700 px-4 text-white" disabled={busy}
-                    onClick={() => replay(session.plays.map((play) => play.track))}>Replay</button>
+                    onClick={() => replay(session.plays.slice(0, REPLAY_TRACK_LIMIT).map((play) => play.track))}>
+                    {session.plays.length > REPLAY_TRACK_LIMIT
+                      ? `Replay first ${REPLAY_TRACK_LIMIT} of ${session.plays.length} songs`
+                      : 'Replay'}
+                  </button>
                 </article>
               ))}
             </section>

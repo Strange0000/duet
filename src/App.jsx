@@ -389,7 +389,6 @@ function DuetAppShell() {
           settings={page === '/profile'}
           onBack={() => window.location.assign('/')}
           onReplay={async (tracks) => {
-            if (tracks.length > 50) throw new Error('This session exceeds the 50-song limit for starting a room.');
             const result = await createRoom({ name: 'Host', source: 'youtube', initialTracks: tracks });
             if (!result?.ok) throw new Error(result?.error || 'Could not replay this session.');
           }}
