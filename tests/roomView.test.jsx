@@ -235,6 +235,36 @@ describe('RoomView renders a real room', () => {
     }
   });
 
+  it('shows skip voters and an addressed DJ offer while the former controller can still skip', async () => {
+    const ctx = makeCtx();
+    ctx.roomState.participants.push({ id: 'guest', name: 'Asha', connected: true, role: 'guest' });
+    ctx.roomState.currentDjId = 'guest';
+    ctx.roomState.skipVote = { voterIds: ['guest'], required: 2 };
+    ctx.roomState.djOffer = { id: 'offer-1', fromId: 'guest', targetId: ctx.session.participantId };
+    ctx.sendCommand.mockResolvedValue({ ok: true });
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    document.body.appendChild(container);
+
+    try {
+      act(() => root.render(<RoomContext.Provider value={ctx}><RoomView /></RoomContext.Provider>));
+      expect(container.querySelector('[aria-label="Play"]').disabled).toBe(true);
+      expect(container.querySelector('[aria-label="Next"]').disabled).toBe(false);
+      expect(container.textContent).toContain('Voted: Asha');
+      const vote = [...container.querySelectorAll('button')].find((button) => button.textContent === 'Vote to Skip 1/2');
+      act(() => vote.click());
+      expect(ctx.sendCommand).toHaveBeenCalledWith('room:vote-skip', { trackVersion: 1 });
+      const dialog = container.querySelector('[aria-labelledby="room-dj-offer-title"]');
+      expect(dialog.open).toBe(true);
+      const accept = [...dialog.querySelectorAll('button')].find((button) => button.textContent === 'Accept');
+      await act(async () => accept.click());
+      expect(ctx.sendCommand).toHaveBeenCalledWith('room:transfer-dj', { action: 'accept', offerId: 'offer-1' });
+    } finally {
+      act(() => root.unmount());
+      container.remove();
+    }
+  });
+
   it('shows room stats and only leaves the room after confirmation', async () => {
     const ctx = makeCtx();
     ctx.roomState.stats.tracksPlayed = 4;

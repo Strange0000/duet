@@ -138,3 +138,12 @@ export const chatSendSchema = z.object({
 export const reactionSendSchema = z.object({
   emoji: z.enum(['❤️', '🔥', '😮', '👏']),
 });
+
+export const voteSkipSchema = z.object({ trackVersion: z.number().int().nonnegative() });
+
+export const transferDjSchema = z.discriminatedUnion('action', [
+  z.object({ action: z.literal('offer'), targetId: z.string().min(1).max(80) }),
+  z.object({ action: z.literal('accept'), offerId: z.string().min(1).max(80) }),
+  z.object({ action: z.literal('decline'), offerId: z.string().min(1).max(80) }),
+  z.object({ action: z.literal('take-back') }),
+]);

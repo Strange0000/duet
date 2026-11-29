@@ -202,6 +202,66 @@ describe('RoomStore unit tests', () => {
     expect(store.addToQueue(room.code, participantId, { track: alternate }).addedItem.track).toEqual(alternate);
   });
 
+  it('needs a strict majority, accepts one vote per listener, and resets on each song change', () => {
+    const group = new RoomStore({ maxParticipants: 4 });
+    const { room, participantId: host } = group.createRoom({ initialTracks: [sampleTrack, secondTrack] });
+    const [first, second, third] = [1, 2, 3].map(() => group.joinRoom({ roomCode: room.code }).participantId);
+    const vote = (id, version = room.playback.trackVersion) => group.voteSkip(room.code, id, version);
+    const version = room.playback.trackVersion;
+    vote(first);
+    vote(first);
+    vote(second);
+    expect(group.serializeRoom(room).skipVote).toEqual({ voterIds: [first, second], required: 3 });
+    expect(room.playback.trackId).toBe(sampleTrack.id);
+
+    expect(vote(third).skipped).toBe(true);
+    expect(room.playback.trackId).toBe(secondTrack.id);
+    expect(group.serializeRoom(room).skipVote.voterIds).toEqual([]);
+    expect(vote(first, version).code).toBe('VOTE_UNAVAILABLE');
+
+    vote(first);
+    group.stepTrack(room.code, host, 1);
+    expect(group.serializeRoom(room).skipVote.voterIds).toEqual([]);
+  });
+
+  it('moves playback control only on DJ acceptance, while preserving room and skip permissions', () => {
+    const group = new RoomStore({ maxParticipants: 3 });
+    const { room, participantId: host } = group.createRoom({ initialTracks: [sampleTrack, secondTrack] });
+    const [dj, guest] = [1, 2].map(() => group.joinRoom({ roomCode: room.code }).participantId);
+    const handover = (id, action) => group.transferDj(room.code, id, action);
+    group.updateSettings(room.code, host, { allowGuestControl: true });
+    expect(handover(guest, { action: 'offer', targetId: dj }).code).toBe('UNAUTHORIZED');
+
+    handover(host, { action: 'offer', targetId: dj });
+    const offerId = room.djOffer.id;
+    expect(room.currentDjId).toBeNull();
+    expect(handover(guest, { action: 'accept', offerId }).code).toBe('OFFER_EXPIRED');
+    handover(dj, { action: 'accept', offerId });
+    expect(room.currentDjId).toBe(dj);
+
+    expect(group.play(room.code, host).code).toBe('UNAUTHORIZED');
+    expect(group.pause(room.code, guest).code).toBe('UNAUTHORIZED');
+    expect(group.seek(room.code, guest, { positionMs: 5000 }).code).toBe('UNAUTHORIZED');
+    expect(group.play(room.code, dj).error).toBeUndefined();
+    expect(group.seek(room.code, dj, { positionMs: 5000 }).error).toBeUndefined();
+    expect(group.pause(room.code, dj).error).toBeUndefined();
+    expect(group.stepTrack(room.code, host, 1).error).toBeUndefined();
+    expect(group.updateSettings(room.code, guest, { allowGuestQueue: false }).error).toBeUndefined();
+
+    handover(dj, { action: 'offer', targetId: guest });
+    handover(guest, { action: 'decline', offerId: room.djOffer.id });
+    expect(room.currentDjId).toBe(dj);
+    expect(handover(guest, { action: 'take-back' }).code).toBe('UNAUTHORIZED');
+    handover(host, { action: 'take-back' });
+    expect(group.play(room.code, guest).error).toBeUndefined();
+
+    handover(host, { action: 'offer', targetId: dj });
+    handover(dj, { action: 'accept', offerId: room.djOffer.id });
+    group.leaveRoom(room.code, dj);
+    expect(room.currentDjId).toBeNull();
+    expect(group.play(room.code, host).error).toBeUndefined();
+  });
+
   it('starts stats.tracksPlayed at 0 (N-32) — nothing has played yet', () => {
     const res = store.createRoom({ name: 'Host', initialTracks: [sampleTrack] });
     expect(res.room.stats.tracksPlayed).toBe(0);

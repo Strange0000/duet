@@ -19,6 +19,8 @@ import {
   roomSettingsSchema,
   syncPingSchema,
   transferHostSchema,
+  transferDjSchema,
+  voteSkipSchema,
 } from '../validators/events.js';
 
 function reply(ack, payload) {
@@ -393,6 +395,7 @@ export function registerSocketHandlers(io, store, env) {
         io.to(roomCode).emit('room:closed', { reason: 'Host left the room' });
       } else if (res?.room) {
         io.to(roomCode).emit('participant:left', { participantId });
+        if (res.skipped) io.to(roomCode).emit('playback:state', res.room.playback);
         emitRoomState(res.room);
       }
       reply(ack, { ok: true });
@@ -516,6 +519,30 @@ export function registerSocketHandlers(io, store, env) {
         emitRoomState(res.room);
       }
       reply(ack, { ok: true, playback: serialized.playback, state: serialized });
+    });
+
+    socket.on('room:transfer-dj', (raw, ack) => {
+      const ctx = requireMembership(ack);
+      if (!ctx) return;
+      const v = validate(transferDjSchema, raw);
+      if (!v.ok) return reply(ack, { ok: false, error: v.error });
+      const result = store.transferDj(ctx.room.code, ctx.participant.id, v.data);
+      if (result.error) return reply(ack, { ok: false, code: result.code, error: result.error });
+      emitRoomState(result.room);
+      reply(ack, { ok: true, state: store.serializeRoom(result.room) });
+    });
+
+    socket.on('room:vote-skip', (raw, ack) => {
+      const ctx = requireMembership(ack);
+      if (!ctx) return;
+      const v = validate(voteSkipSchema, raw);
+      if (!v.ok) return reply(ack, { ok: false, error: v.error });
+      const result = store.voteSkip(ctx.room.code, ctx.participant.id, v.data.trackVersion);
+      if (result.error) return reply(ack, { ok: false, code: result.code, error: result.error });
+      const state = store.serializeRoom(result.room);
+      if (result.skipped) io.to(ctx.room.code).emit('playback:state', state.playback);
+      emitRoomState(result.room);
+      reply(ack, { ok: true, state });
     });
 
     socket.on('player:play', (raw, ack) => {
@@ -776,7 +803,8 @@ export function registerSocketHandlers(io, store, env) {
       });
     });
 
-    const handleDisconnect = (roomCode, participantId) => {
+    const handleDisconnect = (roomCode, participantId, checkVotes = true) => {
+      const trackVersion = store.getRoom(roomCode)?.playback.trackVersion;
       // E-01: on host grace expiry, auto-promote guest and broadcast the
       // updated state (including the role change) so the guest's UI updates.
       const emitGraceExpiredState = (expiredRoom) => {
@@ -796,10 +824,15 @@ export function registerSocketHandlers(io, store, env) {
         // broadcast the updated room state so the host sees the freed slot.
         (removedRoom) => {
           io.to(removedRoom.code).emit('room:state', store.serializeRoom(removedRoom));
-        }
+        },
+        { checkVotes }
       );
 
       if (room) {
+        if (room.playback.trackVersion !== trackVersion) {
+          io.to(roomCode).emit('playback:state', room.playback);
+          emitRoomState(room);
+        }
         // I-05: transient socket disconnects (refresh, network switch) reconnect
         // within 1-2s. We delay emitting connection:status { connected: false } by 2s;
         // if room:reconnect or room:join lands within this window, the timer is
@@ -838,7 +871,7 @@ export function registerSocketHandlers(io, store, env) {
     });
 
     // ——— Disconnect ———
-    socket.on('disconnect', () => {
+    socket.on('disconnect', (reason) => {
       const pendingRoom = store.removePendingSocket(socket.id);
       if (pendingRoom) {
         emitRoomState(pendingRoom);
@@ -847,7 +880,7 @@ export function registerSocketHandlers(io, store, env) {
       const { roomCode, participantId } = socket.data;
       if (!roomCode || !participantId) return;
 
-      handleDisconnect(roomCode, participantId);
+      handleDisconnect(roomCode, participantId, reason !== 'server shutting down');
     });
   });
 }
