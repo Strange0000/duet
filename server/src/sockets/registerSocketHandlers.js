@@ -44,12 +44,12 @@ export function registerSocketHandlers(io, store, env) {
   // is created on first use for a participantId + event kind and reused across
   // reconnects. (room:create / room:join run before any participantId exists,
   // so those two stay per-connection; see below.)
-  const createSlidingWindowLimiter = (limit) => {
+  const createSlidingWindowLimiter = (limit, windowMs = 60000) => {
     let attempts = 0;
     let lastReset = Date.now();
     return () => {
       const now = Date.now();
-      if (now - lastReset > 60000) {
+      if (now - lastReset >= windowMs) {
         attempts = 0;
         lastReset = now;
       }
@@ -74,7 +74,7 @@ export function registerSocketHandlers(io, store, env) {
       disconnectPresenceTimers.delete(key);
     }
   };
-  const checkParticipantLimit = (participantId, kind, limit) => {
+  const checkParticipantLimit = (participantId, kind, limit, windowMs) => {
     let byKind = participantLimiters.get(participantId);
     if (!byKind) {
       if (participantLimiters.size > 5000) {
@@ -85,7 +85,7 @@ export function registerSocketHandlers(io, store, env) {
     }
     let limiter = byKind.get(kind);
     if (!limiter) {
-      limiter = createSlidingWindowLimiter(limit);
+      limiter = createSlidingWindowLimiter(limit, windowMs);
       byKind.set(kind, limiter);
     }
     return limiter();
@@ -757,24 +757,18 @@ export function registerSocketHandlers(io, store, env) {
       reply(ack, { ok: true, message: res.message });
     });
 
-    socket.on('reaction:send', (raw, ack) => {
-      const ctx = requireMembership(ack);
+    socket.on('room:reaction', (raw) => {
+      const ctx = requireMembership();
       if (!ctx) return;
-      if (!checkParticipantLimit(ctx.participant.id, 'reaction', 30)) {
-        return rateLimited(ack, 'reactions');
-      }
       const v = validate(reactionSendSchema, raw);
-      if (!v.ok) return reply(ack, { ok: false, error: v.error });
+      if (!v.ok || !checkParticipantLimit(ctx.participant.id, 'reaction', 1, 1000)) return;
 
-      const burst = {
+      socket.to(ctx.room.code).emit('room:reaction', {
         id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        roomCode: ctx.room.code,
         senderId: ctx.participant.id,
-        senderName: ctx.participant.name,
         emoji: v.data.emoji,
-        sentAtMs: Date.now(),
-      };
-      io.to(ctx.room.code).emit('reaction:burst', burst);
-      reply(ack, { ok: true });
+      });
     });
 
     const handleDisconnect = (roomCode, participantId) => {
