@@ -87,7 +87,7 @@ export class RoomPersistence {
   }
 
   schedule() {
-    if (this.writing || this.writeFailed) return;
+    if (this.writing) return;
     void this.flush().catch(() => {
       console.error('Duet could not save a room to Postgres. The next snapshot will retry.');
     });

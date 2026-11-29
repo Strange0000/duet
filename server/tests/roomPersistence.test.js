@@ -3,7 +3,7 @@ import { once } from 'node:events';
 import { createServer } from 'node:net';
 import { PrismaClient } from '@prisma/client';
 import { io } from 'socket.io-client';
-import { afterAll, afterEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { RoomPersistence } from '../src/stores/roomPersistence.js';
 import { RoomStore } from '../src/stores/roomStore.js';
 
@@ -16,6 +16,36 @@ const track = {
 };
 
 const secondTrack = { ...track, id: 'second-track', title: 'Second track' };
+
+it('retries on the next save after a failed write and becomes ready again', async () => {
+  const write = vi.fn().mockRejectedValueOnce(new Error('Temporary database failure')).mockResolvedValue(undefined);
+  const upsert = vi.fn((query) => query);
+  const prisma = {
+    $queryRaw: vi.fn().mockResolvedValue([{ value: 1 }]),
+    $transaction: write,
+    room: { upsert },
+    roomMember: { deleteMany: vi.fn(), createMany: vi.fn() },
+    queueItem: { deleteMany: vi.fn(), createMany: vi.fn() },
+  };
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+  try {
+    const persistence = new RoomPersistence(prisma);
+    const store = new RoomStore({ persistence });
+    const { room, participantId } = store.createRoom();
+
+    await expect.poll(() => log.mock.calls.length).toBe(1);
+    expect(await persistence.isReady()).toBe(false);
+    expect(write).toHaveBeenCalledTimes(1);
+
+    store.updateSettings(room.code, participantId, { requireApproval: true });
+
+    await expect.poll(() => persistence.isReady()).toBe(true);
+    expect(write).toHaveBeenCalledTimes(2);
+    expect(upsert.mock.lastCall[0].update.settings.requireApproval).toBe(true);
+  } finally {
+    log.mockRestore();
+  }
+});
 
 describe.runIf(process.env.RUN_POSTGRES_TESTS === '1')('Postgres room persistence', () => {
   const prisma = new PrismaClient();
