@@ -629,7 +629,7 @@ export function registerSocketHandlers(io, store, env) {
       if (res.error) return reply(ack, { ok: false, code: res.code, error: res.error });
 
       const serialized = store.serializeRoom(res.room);
-      if (!res.skipped) {
+      if (res.addedItem) {
         io.to(ctx.room.code).emit('queue:updated', {
           queue: serialized.queue,
           currentQueueItemId: serialized.currentQueueItemId,
@@ -637,7 +637,12 @@ export function registerSocketHandlers(io, store, env) {
         io.to(ctx.room.code).emit('playback:state', serialized.playback);
         emitRoomState(res.room);
       }
-      reply(ack, { ok: true, state: serialized, addedItem: res.addedItem });
+      reply(ack, {
+        ok: true,
+        state: serialized,
+        addedItem: res.addedItem,
+        ...(res.alreadyInQueue ? { alreadyInQueue: true } : {}),
+      });
     });
 
     socket.on('queue:remove', (raw, ack) => {

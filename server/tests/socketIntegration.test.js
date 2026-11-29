@@ -369,4 +369,39 @@ describe('Duet Backend HTTP & Socket.IO Integration', () => {
       extraSockets.forEach((s) => s.disconnect());
     }
   });
+
+  it('adds one copy when a host and guest queue the same track together', async () => {
+    const options = { transports: ['websocket'], extraHeaders: { 'x-forwarded-for': '192.0.2.50' } };
+    const host = ioc(url, options);
+    const guest = ioc(url, { ...options, forceNew: true });
+    const track = { id: 'original', title: 'Instant Crush', artist: 'Daft Punk', durationSec: 340, youtubeId: 'a5uQMwRMHcs' };
+    try {
+      await Promise.all([host, guest].map((socket) => new Promise((resolve) => socket.once('connect', resolve))));
+      const created = await emitAck(host, 'room:create');
+      const joined = await emitAck(guest, 'room:join', { roomCode: created.roomCode });
+      expect(joined.ok).toBe(true);
+      const settings = await emitAck(host, 'room:settings', { allowGuestQueue: true });
+      expect(settings.ok).toBe(true);
+
+      const updates = [];
+      guest.on('queue:updated', (state) => updates.push(state));
+      const expectedRoomVersion = settings.state.roomVersion;
+      const results = await Promise.all([
+        emitAck(host, 'queue:add', { track, expectedRoomVersion }),
+        emitAck(guest, 'queue:add', { track: { ...track, id: 'via-video' }, expectedRoomVersion }),
+      ]);
+      expect(results.filter((result) => result.addedItem)).toHaveLength(1);
+      expect(results.filter((result) => result.alreadyInQueue)).toHaveLength(1);
+      for (const result of results) {
+        expect(result.ok).toBe(true);
+        expect(result.state.queue).toHaveLength(1);
+      }
+      expect(updates).toHaveLength(1);
+      expect(updates[0].queue).toHaveLength(1);
+    } finally {
+      host.disconnect();
+      guest.disconnect();
+    }
+  });
+
 });
