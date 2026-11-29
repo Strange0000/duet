@@ -7,6 +7,7 @@ const envSchema = z.object({
   PORT: z.coerce.number().int().min(1).max(65535).default(3001),
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   CLIENT_ORIGIN: z.string().default('http://localhost:5173'),
+  DATABASE_URL: z.string().optional(),
   YOUTUBE_API_KEY: z.string().optional().default(''),
   ROOM_TTL_SECONDS: z.coerce.number().int().min(60).default(86400),
   MAX_ROOM_PARTICIPANTS: z.coerce.number().int().min(2).max(10).default(6),
