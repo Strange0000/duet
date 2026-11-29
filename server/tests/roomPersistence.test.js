@@ -119,6 +119,34 @@ describe.runIf(process.env.RUN_POSTGRES_TESTS === '1')('Postgres room persistenc
     await persistence.flush();
   });
 
+  it('restores votes and manual order until a listener votes again', async () => {
+    const persistence = new RoomPersistence(prisma);
+    const store = new RoomStore({ persistence });
+    const thirdTrack = { ...secondTrack, id: 'third', youtubeId: 'third-video' };
+    const created = store.createRoom({ initialTracks: [track, secondTrack, thirdTrack] });
+    const { room, participantId, sessionToken } = created;
+    roomCode = room.code;
+    const [first, second, third] = room.queue;
+    store.upvoteQueueItem(roomCode, participantId, { queueItemId: third.queueItemId });
+    store.reorderQueue(roomCode, participantId, { fromIndex: 2, toIndex: 1 });
+    await persistence.flush();
+
+    const restored = new RoomStore({ persistence });
+    restored.restoreRooms((await persistence.load()).filter(({ code }) => code === roomCode));
+    const saved = restored.getRoom(roomCode);
+    expect(saved.queue.map(({ queueItemId }) => queueItemId)).toEqual([
+      first.queueItemId, second.queueItemId, third.queueItemId,
+    ]);
+    expect(saved.queue[2].votes).toEqual([participantId]);
+    restored.reconnect({ roomCode, sessionToken });
+    restored.upvoteQueueItem(roomCode, participantId, { queueItemId: second.queueItemId });
+    restored.upvoteQueueItem(roomCode, participantId, { queueItemId: second.queueItemId });
+    expect(saved.queue.map(({ queueItemId }) => queueItemId)).toEqual([
+      first.queueItemId, third.queueItemId, second.queueItemId,
+    ]);
+    await persistence.flush();
+  });
+
   async function freePort() {
     const listener = createServer().listen(0, '127.0.0.1');
     await once(listener, 'listening');

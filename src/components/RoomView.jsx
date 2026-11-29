@@ -481,6 +481,12 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
     ? `demo-${demoIdx}`
     : roomState?.currentQueueItemId;
 
+  const currentQueueIndex = queue.findIndex((item) => item.queueItemId === currentQueueItemId);
+  const nextUp = !isDemo && queue.length > 1 && currentQueueIndex !== -1
+    ? queue[(currentQueueIndex + 1) % queue.length].queueItemId
+    : null;
+  const canArrangeQueue = canControl || (roomConnected && isDj);
+
   // R4: the Play/Pause icon follows the LOCAL player, not the server's
   // playback flag, which lagged in the live test (guest showed "Paused"
   // while playing). 'buffering' counts as playing — the video is on its way
@@ -2325,6 +2331,10 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                   {queue.map((item, idx) => {
                     const isCurr = item.queueItemId === currentQueueItemId;
                     const track = item.track;
+                    const votes = item.votes ?? [];
+                    const voted = votes.includes(session?.participantId);
+                    const moveUpIndex = idx - (idx - 1 === currentQueueIndex ? 2 : 1);
+                    const moveDownIndex = idx + (idx + 1 === currentQueueIndex ? 2 : 1);
                     return (
                       <div
                         key={item.queueItemId}
@@ -2334,10 +2344,10 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                       >
                         <button
                           type="button"
-                          disabled={!canControl}
+                          disabled={!canArrangeQueue}
                           aria-current={isCurr ? 'true' : undefined}
                         onClick={() => {
-                          if (!canControl) return;
+                          if (!canArrangeQueue) return;
                           if (isDemo) {
                             setDemoIdx(idx);
                             setDemoTime(0);
@@ -2361,6 +2371,7 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                             <span className={`block truncate text-sm font-bold ${isCurr ? 'text-zinc-950' : 'text-white'}`}>
                               {track.title}
                             </span>
+                            {item.queueItemId === nextUp && <span className="block text-xs font-semibold">Next up</span>}
                             <span className={`block truncate text-xs ${isCurr ? 'text-zinc-600' : 'text-zinc-500'}`}>
                               {track.artist} • {track.durationSec > 0 ? formatTime(track.durationSec) : '–:––'}
                               {item.addedByName ? ` • by ${item.addedByName}` : ''}
@@ -2368,13 +2379,27 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                           </span>
                         </button>
 
-                        {canControl && !isDemo && (
+                        {!isDemo && !isCurr && (
+                          <button
+                            type="button"
+                            className="room-queue-upvote room-button"
+                            aria-label={`Upvote ${track.title}`}
+                            aria-pressed={voted}
+                            disabled={!roomConnected}
+                            onClick={() => sendCommand('queue:upvote', { queueItemId: item.queueItemId })}
+                          >
+                            <ArrowUp size={16} aria-hidden="true" />
+                            <span>{votes.length}</span>
+                          </button>
+                        )}
+
+                        {canArrangeQueue && !isDemo && (
                           <div className="room-queue-actions flex items-center gap-1 opacity-100 transition-opacity focus-within:opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100">
-                            {idx > 0 && (
+                            {!isCurr && moveUpIndex >= 0 && (
                               <button
                                 onClick={(e) => {
                                   e.stopPropagation();
-                                  sendCommand('queue:reorder', { fromIndex: idx, toIndex: idx - 1 });
+                                  sendCommand('queue:reorder', { fromIndex: idx, toIndex: moveUpIndex });
                                 }}
                                 className={`rounded-full p-1 cursor-pointer focus-visible:opacity-100 ${isCurr ? 'text-zinc-600 hover:bg-zinc-200' : 'text-zinc-400 hover:bg-white/10'}`}
                                 aria-label="Move up"
@@ -2382,11 +2407,11 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                                 <ArrowUp className="h-3.5 w-3.5" />
                               </button>
                             )}
-                            {idx < queue.length - 1 && (
+                            {!isCurr && moveDownIndex < queue.length && (
                               <button
                                 onClick={(e) => {
                                   e.stopPropagation();
-                                  sendCommand('queue:reorder', { fromIndex: idx, toIndex: idx + 1 });
+                                  sendCommand('queue:reorder', { fromIndex: idx, toIndex: moveDownIndex });
                                 }}
                                 className={`rounded-full p-1 cursor-pointer focus-visible:opacity-100 ${isCurr ? 'text-zinc-600 hover:bg-zinc-200' : 'text-zinc-400 hover:bg-white/10'}`}
                                 aria-label="Move down"
@@ -2394,7 +2419,7 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                                 <ArrowDown className="h-3.5 w-3.5" />
                               </button>
                             )}
-                            <button
+                            {canControl && <button
                               onClick={(e) => {
                                 e.stopPropagation();
                                 handleRemoveTrack(item.queueItemId);
@@ -2403,7 +2428,7 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                               aria-label="Remove track"
                             >
                               <Trash2 className="h-3.5 w-3.5" />
-                            </button>
+                            </button>}
                           </div>
                         )}
                       </div>

@@ -265,6 +265,31 @@ describe('RoomView renders a real room', () => {
     }
   });
 
+  it('shows the server’s next song and sends a queue upvote from a guest', () => {
+    const ctx = makeCtx();
+    ctx.session = { ...ctx.session, participantId: 'guest', role: 'guest' };
+    ctx.myParticipant = { id: 'guest', role: 'guest', source: 'youtube' };
+    ctx.roomState.queue[1].votes = ['guest'];
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    document.body.appendChild(container);
+
+    try {
+      act(() => root.render(<RoomContext.Provider value={ctx}><RoomView /></RoomContext.Provider>));
+      const next = container.querySelector('[aria-label="Upvote Instant Crush"]');
+      expect(next.getAttribute('aria-pressed')).toBe('true');
+      expect(next.textContent).toBe('1');
+      expect(next.closest('.room-queue-row').textContent).toContain('Next up');
+      expect(next.closest('.room-queue-row').textContent).toContain('by Host');
+      expect(container.querySelector('[aria-label="Upvote Midnight City"]')).toBeNull();
+      act(() => next.click());
+      expect(ctx.sendCommand).toHaveBeenCalledWith('queue:upvote', { queueItemId: ctx.roomState.queue[1].queueItemId });
+    } finally {
+      act(() => root.unmount());
+      container.remove();
+    }
+  });
+
   it('shows room stats and only leaves the room after confirmation', async () => {
     const ctx = makeCtx();
     ctx.roomState.stats.tracksPlayed = 4;
