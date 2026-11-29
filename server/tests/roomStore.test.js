@@ -164,6 +164,21 @@ describe('RoomStore unit tests', () => {
     expect(guestSettings.room.settings.theme).toBe('aurora');
   });
 
+  it('lets guests add songs in a new room until the host disables it', () => {
+    const { room, participantId } = store.createRoom({ initialTracks: [sampleTrack] });
+    const guest = store.joinRoom({ roomCode: room.code, name: 'Guest' });
+    expect(room.settings.allowGuestQueue).toBe(true);
+    expect(room.settings.allowGuestControl).toBe(false);
+    expect(store.addToQueue(room.code, guest.participantId, { track: secondTrack }).addedItem.track)
+      .toEqual(secondTrack);
+
+    store.updateSettings(room.code, participantId, { allowGuestQueue: false });
+    const thirdTrack = { ...secondTrack, id: 'third-track', youtubeId: 'another-video' };
+    expect(store.addToQueue(room.code, guest.participantId, { track: thirdTrack }))
+      .toMatchObject({ code: 'UNAUTHORIZED' });
+    expect(room.queue).toHaveLength(2);
+  });
+
   it('does not add the same waiting or playing track twice', () => {
     const { room, participantId } = store.createRoom({ initialTracks: [sampleTrack] });
     const firstAdd = store.addToQueue(room.code, participantId, { track: secondTrack });
