@@ -1759,6 +1759,11 @@ export function RoomProvider({ children }) {
     return () => document.removeEventListener('visibilitychange', onVisibilityChange);
   }, [applyPlaybackToPlayer, currentTrack]);
 
+  const getSyncedPositionMs = useCallback(
+    (playback) => computeExpectedPositionMs(playback, clockSyncRef.current.estimateServerNowMs()),
+    []
+  );
+
   const value = {
     roomState,
     session,
@@ -1780,6 +1785,7 @@ export function RoomProvider({ children }) {
     setVolume,
     toggleMute,
     getCurrentPositionMs,
+    getSyncedPositionMs,
     clearRoomError,
     reactions,
     unreadChatCount,

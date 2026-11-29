@@ -13,6 +13,7 @@ import {
   Heart,
   Layers2,
   ListMusic,
+  MicVocal,
   Lock,
   MessageCircle,
   Moon,
@@ -48,6 +49,7 @@ import { canUseSpotify, getStoredSpotifyAuth } from '../utils/spotifyAuth';
 import AudioVisualizerCanvas from './AudioVisualizerCanvas';
 import SpotifyConnectModal from './SpotifyConnectModal';
 import RoomLobby from './RoomLobby';
+import RoomLyrics from './RoomLyrics';
 import RoomSwitch from './RoomSwitch';
 import ThemeBackground, { THEME_CONFIG } from './ThemeBackground';
 import './RoomView.css';
@@ -65,6 +67,11 @@ const ROOM_NAVIGATION = [
   { id: 'search', label: 'Add', icon: Plus },
   { id: 'chat', label: 'Chat', icon: MessageCircle },
   { id: 'lobby', label: 'Lobby', icon: Users },
+];
+
+const [listenTab, queueTab, addTab, chatTab, lobbyTab] = ROOM_NAVIGATION;
+const MOBILE_ROOM_NAVIGATION = [
+  listenTab, queueTab, { id: 'lyrics', label: 'Lyrics', icon: MicVocal }, chatTab, addTab, lobbyTab,
 ];
 
 const REACTION_EMOJIS = ['❤️', '🔥', '🎵', '😊', '✨', '😭'];
@@ -240,6 +247,7 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
     // falls back to the server playback state.
     playerState: ctxPlayerState,
     getCurrentPositionMs,
+    getSyncedPositionMs,
     clearRoomError,
     // Round 4: full in-app player reset (what a page reload does). May be
     // undefined with an older context value — the "Reload player" button
@@ -311,6 +319,9 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
   const [activeTab, setActiveTab] = useState('queue');
   const [activityInView, setActivityInView] = useState(false);
   const [isMobileLayout, setIsMobileLayout] = useState(() => window.matchMedia?.(ROOM_MOBILE_MEDIA).matches ?? false);
+  useEffect(() => {
+    if (!isMobileLayout && activeTab === 'lyrics') setActiveTab('queue');
+  }, [activeTab, isMobileLayout]);
   const chatInView = activeTab === 'chat' && (!isMobileLayout || activityInView);
   const [searchQuery, setSearchQuery] = useState('');
   const [dedication, setDedication] = useState('');
@@ -1065,7 +1076,16 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
     : ctxSyncStatus
       ? { waiting: 'Waiting for partner', buffering: 'Buffering', 'in-sync': 'In sync', paused: 'Paused', syncing: 'Syncing', error: 'Playback error' }[ctxSyncStatus] || ctxSyncStatus
       : partnerParticipant ? roomState?.lifecycleState || connectionStatus : 'Waiting for partner';
-  const activityTitle = { queue: 'Queue', search: 'Add a song', chat: 'Chat', lobby: 'Lobby' }[activeTab];
+  const activityTitle = { queue: 'Queue', search: 'Add a song', chat: 'Chat', lobby: 'Lobby', lyrics: 'Lyrics' }[activeTab];
+  const showDesktopLyrics = !isDemo && !isMobileLayout;
+  const lyrics = (
+    <RoomLyrics
+      track={roomState?.playback?.trackId === currentTrack?.id ? currentTrack : null}
+      duration={durationKnown ? durationSec : 0}
+      playback={roomState?.playback}
+      getSyncedPositionMs={getSyncedPositionMs}
+    />
+  );
   const pendingJoins = roomState?.pendingJoins || [];
   const badgeCount = { chat: unreadChatCount, lobby: pendingJoins.length };
   const switchDemoPartnerSource = () => setDemoPartnerSource((source) => source === 'youtube' ? 'audio' : 'youtube');
@@ -1696,7 +1716,7 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
           </div>
         )}
 
-        <div className="room-layout grid gap-4 sm:gap-6 lg:grid-cols-12 lg:items-start">
+        <div className={`room-layout grid gap-4 sm:gap-6 lg:grid-cols-12 lg:items-start ${showDesktopLyrics ? 'has-lyrics-panel' : ''}`}>
           {/* Left: Player */}
           <section className="room-listening min-w-0 space-y-4 sm:space-y-5 lg:col-span-7">
             <div className="room-player rounded-3xl border border-white/[0.08] bg-white/[0.03] p-4 shadow-2xl shadow-black/20 backdrop-blur-sm sm:p-8">
@@ -2091,6 +2111,13 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
             </div>
           </section>
 
+          {showDesktopLyrics && (
+            <section className="room-lyrics-panel" aria-labelledby="room-lyrics-title">
+              <h2 id="room-lyrics-title">Lyrics</h2>
+              {lyrics}
+            </section>
+          )}
+
           {/* Queue, search, chat and lobby */}
           <section ref={rightPanelRef} className="room-activity min-w-0 lg:col-span-5">
             <div className="room-activity-surface flex flex-col rounded-3xl border border-white/[0.08] bg-white/[0.03] p-5 shadow-xl shadow-black/10 backdrop-blur-sm sm:p-6">
@@ -2115,6 +2142,9 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
               </nav>
 
               <div key={activeTab} className="room-activity-content">
+              {!isDemo && isMobileLayout && activeTab === 'lyrics' && (
+                <div className="room-lyrics-panel">{lyrics}</div>
+              )}
               {activeTab === 'lobby' && (
                 <RoomLobby
                   participants={lobbyParticipants}
@@ -2417,8 +2447,8 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
         </div>
       </main>
 
-      <nav className="room-mobile-nav" aria-label="Room navigation">
-        {ROOM_NAVIGATION.map(({ id, label, icon: Icon }) => {
+      <nav className="room-mobile-nav" data-lyrics={!isDemo} aria-label="Room navigation">
+        {(isDemo ? ROOM_NAVIGATION : MOBILE_ROOM_NAVIGATION).map(({ id, label, icon: Icon }) => {
           const selected = activityInView ? id === activeTab : id === 'player';
           return (
             <button

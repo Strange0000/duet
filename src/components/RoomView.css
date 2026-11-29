@@ -901,6 +901,10 @@
     background: #100e14;
   }
 
+  .room-mobile-nav[data-lyrics="true"] {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+
   .room-mobile-nav button {
     display: grid;
     min-height: 50px;

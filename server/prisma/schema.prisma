@@ -61,3 +61,10 @@ model QueueItem {
   @@id([roomId, id])
   @@unique([roomId, position])
 }
+
+model LyricsCache {
+  trackKey  String   @id
+  lrc       String?
+  source    String
+  fetchedAt DateTime @default(now())
+}
