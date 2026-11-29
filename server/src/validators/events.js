@@ -136,5 +136,5 @@ export const chatSendSchema = z.object({
 });
 
 export const reactionSendSchema = z.object({
-  emoji: z.enum(['❤️', '🔥', '🎵', '😊', '✨', '😭']),
+  emoji: z.enum(['❤️', '🔥', '😮', '👏']),
 });

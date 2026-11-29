@@ -126,6 +126,37 @@ describe('RoomView renders a real room', () => {
     container.remove();
   });
 
+  it('shows four labelled reaction buttons and confines floats to the video', () => {
+    const sendReaction = vi.fn();
+    const ctx = makeCtx({
+      sendReaction,
+      reactions: [
+        { id: 'current', roomCode: 'TEST01', emoji: '🔥' },
+        { id: 'other', roomCode: 'TEST02', emoji: '👏' },
+      ],
+    });
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    document.body.appendChild(container);
+
+    try {
+      act(() => root.render(<RoomContext.Provider value={ctx}><RoomView /></RoomContext.Provider>));
+      const group = container.querySelector('[aria-label="Reactions"]');
+      const buttons = [...group.querySelectorAll('button')];
+      expect(buttons.map((button) => button.lastChild.textContent)).toEqual(['Heart', 'Fire', 'Wow', 'Clap']);
+      buttons.forEach((button) => act(() => button.click()));
+      expect(sendReaction.mock.calls.flat()).toEqual(['❤️', '🔥', '😮', '👏']);
+      const layers = container.querySelectorAll('.room-reaction-layer');
+      expect(layers).toHaveLength(1);
+      expect(layers[0].closest('.room-video')).toBeTruthy();
+      expect(layers[0].textContent).toBe('🔥');
+      expect(layers[0].getAttribute('aria-hidden')).toBe('true');
+    } finally {
+      act(() => root.unmount());
+      container.remove();
+    }
+  });
+
   it('shows room stats and only leaves the room after confirmation', async () => {
     const ctx = makeCtx();
     ctx.roomState.stats.tracksPlayed = 4;

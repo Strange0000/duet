@@ -21,6 +21,7 @@ export const RoomContext = createContext(null);
 const SESSION_STORAGE_KEY = 'duet_active_session';
 const VOLUME_STORAGE_KEY = 'duet_volume';
 const DEFAULT_VOLUME = 0.85;
+const REACTION_DURATION_MS = 2000;
 
 // F2: server replies that mean "this socket is not adopted into the room
 // (yet)" — transient during a refresh / reconnect, never a statement about
@@ -102,6 +103,8 @@ export function RoomProvider({ children }) {
 
   // Social state
   const [reactions, setReactions] = useState([]);
+  const reactionTimers = useRef(new Set());
+  const lastReactionRef = useRef(null);
   const [unreadChatCount, setUnreadChatCount] = useState(0);
   const [partnerTyping, setPartnerTyping] = useState(false);
   const partnerTypingTimerRef = useRef(null);
@@ -801,6 +804,34 @@ export function RoomProvider({ children }) {
     [runClockSync, seedPositionFromPlayback]
   );
 
+  const showReaction = useCallback((reaction) => {
+    setReactions((previous) => [...previous.slice(-11), reaction]);
+    const timer = setTimeout(() => {
+      reactionTimers.current.delete(timer);
+      setReactions((previous) => previous.filter(({ id }) => id !== reaction.id));
+    }, REACTION_DURATION_MS);
+    reactionTimers.current.add(timer);
+  }, []);
+
+  const clearReactionTimers = useCallback(() => {
+    reactionTimers.current.forEach(clearTimeout);
+    reactionTimers.current.clear();
+  }, []);
+
+  useEffect(() => clearReactionTimers, [clearReactionTimers]);
+
+  const sendReaction = useCallback((emoji) => {
+    const session = sessionRef.current;
+    const socket = getSocket();
+    if (!session || !adoptedRef.current || !socket.connected) return;
+    const now = performance.now();
+    const last = lastReactionRef.current;
+    if (last?.roomCode === session.roomCode && now - last.time < 1000) return;
+    lastReactionRef.current = { roomCode: session.roomCode, time: now };
+    showReaction({ id: generateCommandId(), roomCode: session.roomCode, emoji });
+    socket.emit('room:reaction', { emoji });
+  }, [showReaction]);
+
   const resetRoom = useCallback(() => {
     adoptedRef.current = false;
     sessionRef.current = null;
@@ -823,11 +854,14 @@ export function RoomProvider({ children }) {
     setAudioUnlocked(false);
     setPlayerError(null);
     setPendingApproval(null);
+    clearReactionTimers();
+    lastReactionRef.current = null;
+    setReactions([]);
     backgroundAudio.destroy();
     clearSession();
     setSession(null);
     setRoomState(null);
-  }, []);
+  }, [clearReactionTimers]);
 
   // Setup Socket.IO listeners
   useEffect(() => {
@@ -960,14 +994,10 @@ export function RoomProvider({ children }) {
     };
 
     const onReactionBurst = (burst) => {
-      // R3: a reaction from the partner is their socket talking.
-      if (burst.senderId !== sessionRef.current?.participantId) {
-        markPartnerSeen();
-      }
-      setReactions((prev) => [...prev.slice(-12), burst]);
-      setTimeout(() => {
-        setReactions((prev) => prev.filter((r) => r.id !== burst.id));
-      }, 2600);
+      const session = sessionRef.current;
+      if (!session || burst.roomCode !== session.roomCode || burst.senderId === session.participantId) return;
+      markPartnerSeen();
+      showReaction(burst);
     };
 
     const onRoomClosed = ({ reason }) => {
@@ -1044,7 +1074,7 @@ export function RoomProvider({ children }) {
     socket.on('room:join-declined', onJoinDeclined);
     socket.on('chat:message', onChatMessage);
     socket.on('chat:typing', onPartnerTyping);
-    socket.on('reaction:burst', onReactionBurst);
+    socket.on('room:reaction', onReactionBurst);
     socket.on('room:closed', onRoomClosed);
 
     // E-01: listen for the host:promoted event from the server so the guest
@@ -1065,7 +1095,7 @@ export function RoomProvider({ children }) {
       socket.off('room:join-declined', onJoinDeclined);
       socket.off('chat:message', onChatMessage);
       socket.off('chat:typing', onPartnerTyping);
-      socket.off('reaction:burst', onReactionBurst);
+      socket.off('room:reaction', onReactionBurst);
       socket.off('room:closed', onRoomClosed);
       socket.off('host:promoted', onHostPromoted);
     };
@@ -1077,6 +1107,7 @@ export function RoomProvider({ children }) {
     seedPositionFromPlayback,
     refreshRoomStateFromServer,
     resetRoom,
+    showReaction,
   ]);
 
   // R3: re-evaluate derived presence every 2s while a partner is in the
@@ -1788,6 +1819,7 @@ export function RoomProvider({ children }) {
     getSyncedPositionMs,
     clearRoomError,
     reactions,
+    sendReaction,
     unreadChatCount,
     setUnreadChatCount,
     partnerTyping,

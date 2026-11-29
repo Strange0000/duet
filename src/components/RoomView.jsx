@@ -44,12 +44,14 @@ import { usesAppleMobilePlayback } from '../players/YouTubePlayer';
 import { resolveNowPlayingDurationSec } from '../utils/playbackSync';
 import { useRoom } from '../context/RoomContext';
 import { searchMusicBackend } from '../services/apiClient';
+import { generateCommandId } from '../services/socketClient';
 import { resolveYouTubeTrack, searchRealSongs } from '../utils/artworkApi';
 import { canUseSpotify, getStoredSpotifyAuth } from '../utils/spotifyAuth';
 import AudioVisualizerCanvas from './AudioVisualizerCanvas';
 import SpotifyConnectModal from './SpotifyConnectModal';
 import RoomLobby from './RoomLobby';
 import RoomLyrics from './RoomLyrics';
+import { RoomReactionBar, RoomReactionFloats } from './RoomReactions';
 import RoomSwitch from './RoomSwitch';
 import ThemeBackground, { THEME_CONFIG } from './ThemeBackground';
 import './RoomView.css';
@@ -73,8 +75,6 @@ const [listenTab, queueTab, addTab, chatTab, lobbyTab] = ROOM_NAVIGATION;
 const MOBILE_ROOM_NAVIGATION = [
   listenTab, queueTab, { id: 'lyrics', label: 'Lyrics', icon: MicVocal }, chatTab, addTab, lobbyTab,
 ];
-
-const REACTION_EMOJIS = ['❤️', '🔥', '🎵', '😊', '✨', '😭'];
 
 // R2(b): queue:add failures where the socket is simply not adopted (yet) —
 // the server rejected the command before room:reconnect re-established
@@ -222,6 +222,7 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
     audioUnlocked: realAudioUnlocked,
     syncMetrics,
     reactions,
+    sendReaction,
     unreadChatCount,
     setUnreadChatCount,
     partnerTyping,
@@ -275,7 +276,7 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
   const [demoTheme, setDemoTheme] = useState(demoState?.theme || 'midnight');
   const [demoStartMs] = useState(() => demoState?.startedAtMs || Date.now());
   const [demoChat, setDemoChat] = useState(demoState?.chat || []);
-  const [demoReactions, setDemoReactions] = useState(demoState?.reactions || []);
+  const [demoReactions, setDemoReactions] = useState([]);
 
   // Persist demo state back to App.jsx whenever it changes (M9).
   useEffect(() => {
@@ -292,9 +293,8 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
       theme: demoTheme,
       startedAtMs: demoStartMs,
       chat: demoChat,
-      reactions: demoReactions,
     });
-  }, [isDemo, demoRole, demoSource, demoPartnerSource, demoUnlocked, demoQueue, demoIdx, demoPlaying, demoTime, demoTheme, demoStartMs, demoChat, demoReactions, onDemoStateChange]);
+  }, [isDemo, demoRole, demoSource, demoPartnerSource, demoUnlocked, demoQueue, demoIdx, demoPlaying, demoTime, demoTheme, demoStartMs, demoChat, onDemoStateChange]);
 
   useEffect(() => {
     if (!isDemo || !demoPlaying) return;
@@ -1044,23 +1044,17 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
   const sessionDurationStr = `${Math.floor(sessionDurationSec / 60)}m ${sessionDurationSec % 60}s`;
   const tracksPlayedCount = isDemo ? demoIdx + 1 : roomState?.stats?.tracksPlayed || 0;
 
-  const handleSendReaction = async (emoji) => {
-    if (!roomConnected) return;
-    if (isDemo) {
-      // M9: demo reactions are local-only.
-      const reaction = {
-        id: `demo-reaction-${Date.now()}`,
-        emoji,
-        senderName: isHost ? 'Host' : 'Guest',
-      };
-      setDemoReactions((prev) => [...prev, reaction].slice(-5));
-      setTimeout(() => {
-        setDemoReactions((prev) => prev.filter((r) => r.id !== reaction.id));
-      }, 4000);
-      return;
-    }
-    await sendCommand('reaction:send', { emoji });
+  const sendDemoReaction = (emoji) => {
+    const reaction = { id: generateCommandId(), emoji };
+    setDemoReactions((previous) => [...previous.slice(-4), reaction]);
+    setTimeout(() => {
+      setDemoReactions((previous) => previous.filter(({ id }) => id !== reaction.id));
+    }, 2000);
   };
+
+  const reactionFloats = (
+    <RoomReactionFloats reactions={isDemo ? demoReactions : (reactions ?? []).filter((item) => item.roomCode === roomCode)} />
+  );
 
   const themeConfig = THEME_STYLES[theme] || THEME_STYLES.midnight;
   const changeTheme = (nextTheme) => {
@@ -1309,19 +1303,6 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
           {toast}
         </div>
       )}
-
-      {/* Floating Live Reactions */}
-      <div className="pointer-events-none fixed right-6 bottom-24 z-50 flex flex-col items-end gap-2">
-        {(isDemo ? demoReactions : reactions).map((r) => (
-          <div
-            key={r.id}
-            className="animate-fade-up flex items-center gap-2 rounded-full border border-white/10 bg-zinc-900/90 px-3.5 py-1.5 text-sm shadow-xl backdrop-blur-md"
-          >
-            <span className="text-lg">{r.emoji}</span>
-            <span className="text-xs font-semibold text-zinc-300">{r.senderName}</span>
-          </div>
-        ))}
-      </div>
 
       {/* Header */}
       <header className="room-header sticky top-0 z-30 border-b border-white/5 bg-zinc-950/90 backdrop-blur-xl">
@@ -1873,8 +1854,9 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                           )}
                         </div>
                       )}
-                      <div className="room-video overflow-hidden rounded-2xl border border-white/10 bg-black">
+                      <div className="room-video relative overflow-hidden rounded-2xl border border-white/10 bg-black">
                         <div ref={ytContainerRef} className="room-video-frame relative aspect-video min-h-[200px] w-full" />
+                        {reactionFloats}
                       </div>
                     </div>
                   )}
@@ -1897,6 +1879,7 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                             <Disc3 className={`h-16 w-16 opacity-90 ${isPlaying ? 'animate-rotate-disc' : ''}`} />
                           </div>
                         )}
+                        {reactionFloats}
                       </div>
 
                       <div key={currentTrack.id} className="room-track-details w-full flex-1 text-center sm:text-left">
@@ -1938,12 +1921,18 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
               )}
 
               {!currentTrack && (
-                <div className="room-player-empty">
+                <div className="room-player-empty relative">
                   <Disc3 size={32} aria-hidden="true" />
                   <h2>No song playing</h2>
+                  {reactionFloats}
                   <button type="button" className="room-button" disabled={!canAddTracks} onClick={() => navigateRoom('search')}>Add a song</button>
                 </div>
               )}
+
+              <RoomReactionBar
+                disabled={!roomConnected}
+                onReaction={isDemo ? sendDemoReaction : sendReaction}
+              />
 
               {/* Scrubber */}
               {currentTrack && (
@@ -2031,21 +2020,6 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                 {playLoading && <span className="text-xs font-semibold text-zinc-400">Loading…</span>}
               </div>
 
-              {/* Live Reaction Bar */}
-              {(
-                <div className="room-reactions mt-5 flex flex-wrap items-center justify-center gap-1.5 border-t border-white/5 pt-4 sm:mt-6 sm:gap-2">
-                  {REACTION_EMOJIS.map((emoji) => (
-                    <button
-                      key={emoji}
-                      disabled={!roomConnected}
-                      onClick={() => handleSendReaction(emoji)}
-                      className="rounded-full bg-white/5 px-2.5 py-1.5 text-base transition hover:scale-110 hover:bg-white/10 active:scale-95 sm:px-3 cursor-pointer"
-                    >
-                      {emoji}
-                    </button>
-                  ))}
-                </div>
-              )}
             </div>
 
             {/* Partner Mirror */}

@@ -218,12 +218,6 @@
     background: linear-gradient(to right, var(--room-selection) var(--room-range-fill), rgb(255 255 255 / 18%) var(--room-range-fill));
   }
 
-  & .room-reactions {
-    justify-content: flex-start;
-    margin-top: 0.75rem;
-    border-color: var(--room-edge);
-  }
-
   & .room-partner {
     background: rgb(19 15 24 / 90%);
   }
