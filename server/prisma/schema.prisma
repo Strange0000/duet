@@ -70,3 +70,33 @@ model LyricsCache {
   source    String
   fetchedAt DateTime @default(now())
 }
+
+model Session {
+  id          String   @id
+  roomCode    String
+  roomName    String
+  startedAt   DateTime
+  endedAt     DateTime
+  memberNames String[]
+  deviceKeys  String[]
+  plays       Play[]
+
+  @@index([startedAt])
+}
+
+model Play {
+  id              String   @id
+  sessionId       String
+  source          String
+  trackId         String
+  title           String
+  artist          String
+  playedAt        DateTime
+  secondsListened Int
+  finished        Boolean
+  track           Json
+  deviceKeys      String[]
+  session         Session  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId, playedAt])
+}

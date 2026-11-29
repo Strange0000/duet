@@ -44,8 +44,9 @@ function compareQueueVotes(first, second) {
 }
 
 export class RoomStore {
-  constructor({ ttlMs = 86400000, maxParticipants = 2, hostGraceMs = 30000, guestGraceMs = 60000, persistence } = {}) {
+  constructor({ ttlMs = 86400000, maxParticipants = 2, hostGraceMs = 30000, guestGraceMs = 60000, persistence, history } = {}) {
     this.persistence = persistence;
+    this.history = history;
     this.rooms = new Map();
     this.tokenIndex = new Map(); // session hash -> { roomCode, participantId }
     this.ttlMs = ttlMs;
@@ -723,6 +724,7 @@ export class RoomStore {
     const code = String(roomCode || '').toUpperCase();
     const room = this.rooms.get(code);
     if (!room) return null;
+    this._finishHistoryPlay(room);
     room.closed = true;
     if (room.hostGraceTimer) {
       clearTimeout(room.hostGraceTimer);
@@ -861,6 +863,16 @@ export class RoomStore {
     if (typeof status.reportedPositionMs === 'number') p.reportedPositionMs = status.reportedPositionMs;
     if (typeof status.driftMs === 'number') p.driftMs = status.driftMs;
 
+    if (status.startedTrackVersion === room.playback.trackVersion &&
+        room.playback.playbackState === 'playing') {
+      this._historyStart(room);
+      if (room.historyPlayback) {
+        room.historyPlayback.resumedAt ??= this._now();
+        room.historyPlayback.names.add(p.name);
+        if (p.historyKey) room.historyPlayback.deviceKeys.add(p.historyKey);
+      }
+    }
+
     let autoAdvanced = false;
     if (
       typeof status.endedTrackVersion === 'number' &&
@@ -869,6 +881,7 @@ export class RoomStore {
       (room.currentDjId ? p.id === room.currentDjId : p.role === 'host')
     ) {
       // Single-advance protection: advance only once for this trackVersion
+      this._finishHistoryPlay(room, true);
       const adv = this._advanceTrackInternal(room, 1);
       autoAdvanced = adv.changed;
     }
@@ -917,6 +930,7 @@ export class RoomStore {
         ? this._clampPositionMs(room, positionMs)
         : this._computeCurrentPositionMs(room, now);
 
+    this._historyPause(room);
     room.playback.playbackState = 'paused';
     room.playback.anchorPositionMs = anchorPos;
     room.playback.anchorServerTimeMs = now;
@@ -945,6 +959,60 @@ export class RoomStore {
     return { room };
   }
 
+  _historyStart(room) {
+    if (!this.history || room.historyPlayback?.version === room.playback.trackVersion) return;
+    const track = room.queue.find((item) => item.queueItemId === room.currentQueueItemId)?.track;
+    if (!track) return;
+    const now = this._now();
+    room.historyPlayback = {
+      version: room.playback.trackVersion,
+      track: { ...track },
+      playedAt: now,
+      resumedAt: now,
+      listenedMs: 0,
+      names: new Set(),
+      deviceKeys: new Set(),
+    };
+  }
+
+  _historyPause(room) {
+    const play = room.historyPlayback;
+    if (!play || play.resumedAt == null) return;
+    play.listenedMs += Math.max(0, this._now() - play.resumedAt);
+    play.resumedAt = null;
+  }
+
+  _finishHistoryPlay(room, finished = false) {
+    const play = room.historyPlayback;
+    if (!play) return;
+    this._historyPause(room);
+    room.historyPlayback = null;
+    const secondsListened = Math.floor(play.listenedMs / 1000);
+    if (!finished && secondsListened < 5) return;
+    const sessionId = `${room.code}:${room.createdAtMs}`;
+    const { track } = play;
+    void this.history.record({
+      id: sessionId,
+      roomCode: room.code,
+      roomName: room.name,
+      startedAt: new Date(room.createdAtMs),
+      endedAt: new Date(this._now()),
+      memberNames: [...play.names],
+      deviceKeys: [...play.deviceKeys],
+    }, {
+      id: `${sessionId}:${play.version}`,
+      sessionId,
+      source: track.youtubeId ? 'youtube' : track.spotifyUri ? 'spotify' : 'local',
+      trackId: track.youtubeId || track.spotifyUri || track.id,
+      title: track.title,
+      artist: track.artist,
+      playedAt: new Date(play.playedAt),
+      secondsListened,
+      finished,
+      track,
+    }).catch(() => console.error('Duet could not save listening history.'));
+  }
+
   _countPlayedTrack(room) {
     const { trackVersion, trackId } = room.playback;
     if (!trackId || room.lastPlayedTrackVersion === trackVersion) return;
@@ -953,6 +1021,7 @@ export class RoomStore {
   }
 
   _selectQueueItemInternal(room, queueItem, autoPlay = true) {
+    this._finishHistoryPlay(room);
     const keepVoteOrder = this._hasRankedQueue(room);
     const now = this._now();
     room.currentQueueItemId = queueItem.queueItemId;
@@ -1064,6 +1133,7 @@ export class RoomStore {
     room.queue.splice(idx, 1);
 
     if (wasCurrent) {
+      this._finishHistoryPlay(room);
       if (room.queue.length > 0) {
         const nextItem = room.queue[Math.min(idx, room.queue.length - 1)];
         this._selectQueueItemInternal(room, nextItem, room.playback.playbackState === 'playing');
@@ -1196,6 +1266,7 @@ export class RoomStore {
     const check = this._isDuplicateOrStale(room, commandId, expectedRoomVersion);
     if (check.skip) return { room, skipped: check.reason };
 
+    this._finishHistoryPlay(room);
     room.queue = [];
     room.currentQueueItemId = null;
     room.playback.trackId = null;

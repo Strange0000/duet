@@ -59,6 +59,7 @@ export const commandBaseSchema = z.object({
 export const commandSchema = commandBaseSchema;
 
 export const playerStatusSchema = z.object({
+  startedTrackVersion: z.number().int().nonnegative().optional(),
   ready: z.boolean().optional(),
   buffering: z.boolean().optional(),
   reportedPositionMs: z.number().finite().min(0).max(43200000).optional(),

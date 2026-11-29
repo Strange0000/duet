@@ -12,6 +12,7 @@ import { LocalAudioPlayer } from '../players/LocalAudioPlayer';
 import { SpotifyPlayer } from '../players/SpotifyPlayer';
 import { preloadYouTubeAPI, usesAppleMobilePlayback, YouTubePlayer } from '../players/YouTubePlayer';
 import { emitAck, generateCommandId, getSocket } from '../services/socketClient';
+import { getHistoryKey } from '../services/historyClient';
 import { backgroundAudio } from '../utils/backgroundAudio';
 import { ClockSync } from '../utils/clockSync';
 import { computeExpectedPositionMs, computePlaybackSignature, evaluateDriftCorrection, playerHasStarted, resolveNowPlayingDurationSec, resolvePlaybackStatus, shouldReapplyPlayback, shouldReportRealDuration } from '../utils/playbackSync';
@@ -695,7 +696,12 @@ export function RoomProvider({ children }) {
             }, 80);
           }
           if (sessionRef.current) {
-            emitAck('player:status', { buffering: state === 'buffering' }).catch(() => {});
+            const playback = roomStateRef.current?.playback;
+            const matchingTrack = playback && loadedTrackKeyRef.current === `${playback.trackId}:${playback.trackVersion}`;
+            emitAck('player:status', {
+              buffering: state === 'buffering',
+              ...(state === 'playing' && matchingTrack ? { startedTrackVersion: playback.trackVersion } : {}),
+            }).catch(() => {});
           }
         },
         onEnded: () => {
@@ -866,6 +872,12 @@ export function RoomProvider({ children }) {
     setSession(null);
     setRoomState(null);
   }, [clearReactionTimers]);
+
+  useEffect(() => {
+    if (!session || connectionStatus !== 'connected' || !adoptedRef.current) return;
+    const key = getHistoryKey();
+    if (key) getSocket().emit('history:identify', { key });
+  }, [session, connectionStatus]);
 
   // Setup Socket.IO listeners
   useEffect(() => {
@@ -1352,10 +1364,12 @@ export function RoomProvider({ children }) {
         }));
       }
 
+      const confirmedTrack = curTrack && loadedTrackKeyRef.current === `${curTrack.id}:${st.playback.trackVersion}`;
       reportPosition({
         reportedPositionMs: Math.round(actualMs),
         driftMs: evaluation.driftMs,
         buffering: effectivePlayerState === 'buffering',
+        ...(observedPlayerState === 'playing' && confirmedTrack ? { startedTrackVersion: st.playback.trackVersion } : {}),
       });
     };
     const interval = setInterval(() => {

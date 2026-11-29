@@ -1,0 +1,115 @@
+import React, { useEffect, useState } from 'react';
+import { searchMusicBackend } from '../services/apiClient';
+import { groupHistory, requestHistory } from '../services/historyClient';
+
+export default function ListeningHistory({ onBack, onReplay, settings = false }) {
+  const [sessions, setSessions] = useState(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [confirmClear, setConfirmClear] = useState(false);
+  const [songQuery, setSongQuery] = useState('');
+  const [matches, setMatches] = useState(null);
+
+  useEffect(() => {
+    if (!songQuery) return;
+    const controller = new AbortController();
+    searchMusicBackend(songQuery, controller.signal).then(({ items }) => {
+      if (!controller.signal.aborted) setMatches(items.filter(({ youtubeId }) => youtubeId));
+    }).catch((failure) => {
+      if (!controller.signal.aborted) setError(failure.message);
+    });
+    return () => controller.abort();
+  }, [songQuery]);
+
+  async function replay(tracks) {
+    setBusy(true);
+    try { await onReplay(tracks); }
+    catch (failure) { setError(failure.message); }
+    finally { setBusy(false); }
+  }
+
+  useEffect(() => {
+    if (settings) return;
+    const controller = new AbortController();
+    requestHistory({ signal: controller.signal }).then(setSessions).catch((failure) => {
+      if (!controller.signal.aborted) setError(failure.message);
+    });
+    return () => controller.abort();
+  }, [settings]);
+
+  async function clear() {
+    setBusy(true);
+    setError('');
+    try {
+      await requestHistory({ method: 'DELETE' });
+      setSessions([]);
+      setConfirmClear(false);
+    } catch (failure) {
+      setError(failure.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <main className="min-h-screen bg-white px-5 py-8 text-zinc-900">
+      <div className="mx-auto max-w-xl space-y-6">
+        <button className="min-h-12 rounded-xl px-3 text-green-800" onClick={onBack}>Back to Duet</button>
+        <h1 className="text-3xl font-bold">{settings ? 'Profile and settings' : 'Listening history'}</h1>
+        <p className="text-zinc-600">Your guest history is available on this device.</p>
+        {error && <p role="alert">{error}</p>}
+        {songQuery ? (
+          <section className="space-y-3">
+            <button className="min-h-12 text-green-800" onClick={() => setSongQuery('')}>Back to sessions</button>
+            <h2 className="font-bold">Search results for {songQuery}</h2>
+            {matches === null ? !error && <p role="status">Searching…</p> : matches.length ? (
+              <ul>{matches.map((match) => (
+                <li key={match.id}>
+                  <button className="min-h-12 text-left text-green-800" disabled={busy} onClick={() => replay([match])}>
+                    Add {match.title} · {match.artist}
+                  </button>
+                </li>
+              ))}</ul>
+            ) : <p>No playable matches found.</p>}
+          </section>
+        ) : settings ? (
+          <section className="space-y-3">
+            <a href="/history" className="flex min-h-12 items-center text-green-800">Listening history</a>
+            {confirmClear && <p>Clear listening history for this device?</p>}
+            {confirmClear && <button className="min-h-12 px-4" onClick={() => setConfirmClear(false)}>Cancel</button>}
+            <button className="min-h-12 rounded-xl border px-4" disabled={busy}
+              onClick={confirmClear ? clear : () => setConfirmClear(true)}>
+              {confirmClear ? 'Clear now' : 'Clear History'}
+            </button>
+            {sessions?.length === 0 && <p role="status">History cleared.</p>}
+          </section>
+        ) : sessions ? (
+          sessions.length ? Object.entries(groupHistory(sessions)).map(([label, entries]) => entries.length > 0 && (
+            <section className="space-y-4" key={label}>
+              <h2 className="text-xl font-bold">{label}</h2>
+              {entries.map((session) => (
+                <article key={session.id} className="space-y-3 rounded-2xl border border-zinc-200 p-4">
+                  <h3 className="font-bold">{session.roomName}</h3>
+                  <p className="text-sm text-zinc-600">{new Date(session.startedAt).toLocaleDateString()} · {session.memberNames.join(', ')}</p>
+                  <ul>{session.plays.map((play) => (
+                    <li key={play.id}>
+                      <button className="min-h-12 text-left text-green-800" onClick={() => {
+                        setMatches(null);
+                        setError('');
+                        setSongQuery(`${play.title} ${play.artist}`);
+                      }}>
+                        {play.title} · {play.artist}
+                      </button>
+                    </li>
+                  ))}</ul>
+                  <button className="min-h-12 rounded-xl bg-green-700 px-4 text-white" disabled={busy}
+                    onClick={() => replay(session.plays.map((play) => play.track))}>Replay</button>
+                </article>
+              ))}
+            </section>
+          )) : <p>No listening history yet.</p>
+        ) : !error && <p role="status">Loading history…</p>}
+      </div>
+    </main>
+  );
+}

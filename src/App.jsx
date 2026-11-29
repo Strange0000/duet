@@ -3,6 +3,7 @@ import { RoomProvider, useRoom } from './context/RoomContext';
 import { getHomeTheme } from './utils/appearance';
 import { canUseSpotify, handleSpotifyCallback } from './utils/spotifyAuth';
 
+const ListeningHistory = lazy(() => import('./components/ListeningHistory'));
 const LandingPage = lazy(() => import('./components/LandingPage'));
 const loadRoomView = () => import('./components/RoomView');
 const RoomView = lazy(loadRoomView);
@@ -378,6 +379,23 @@ function DuetAppShell() {
 
   if (resolvingInvite && !roomNotFound) {
     return <LoadingFallback message="Joining your room…" appearance={homeTheme} />;
+  }
+
+  const page = window.location.pathname;
+  if (page === '/history' || page === '/profile') {
+    return (
+      <Suspense fallback={<LoadingFallback />}>
+        <ListeningHistory
+          settings={page === '/profile'}
+          onBack={() => window.location.assign('/')}
+          onReplay={async (tracks) => {
+            if (tracks.length > 50) throw new Error('This session exceeds the 50-song limit for starting a room.');
+            const result = await createRoom({ name: 'Host', source: 'youtube', initialTracks: tracks });
+            if (!result?.ok) throw new Error(result?.error || 'Could not replay this session.');
+          }}
+        />
+      </Suspense>
+    );
   }
 
   return (

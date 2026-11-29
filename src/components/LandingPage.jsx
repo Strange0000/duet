@@ -323,6 +323,8 @@ export default function LandingPage({
             <a href="#faq">FAQ</a>
           </nav>
           <div className="home-header-actions">
+            <a href="/history" className="inline-flex min-h-12 items-center px-2">History</a>
+            <a href="/profile" className="inline-flex min-h-12 items-center px-2">Profile</a>
             <button type="button" className="home-icon-button" onClick={toggleHomeTheme} aria-label={`Switch to ${nextTheme} mode`} title={`Switch to ${nextTheme} mode`}>
               {homeTheme === 'dark' ? <Sun size={18} aria-hidden="true" /> : <Moon size={18} aria-hidden="true" />}
             </button>

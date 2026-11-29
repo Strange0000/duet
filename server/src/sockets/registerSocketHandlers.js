@@ -1,3 +1,4 @@
+import { hashHistoryKey, isHistoryKey } from '../services/listeningHistory.js';
 import {
   chatSendSchema,
   commandSchema,
@@ -471,6 +472,12 @@ export function registerSocketHandlers(io, store, env) {
     });
 
     // ——— Player Status & Transport Controls ———
+    socket.on('history:identify', (payload) => {
+      const ctx = requireMembership();
+      const key = payload?.key;
+      if (ctx && isHistoryKey(key)) ctx.participant.historyKey = hashHistoryKey(key);
+    });
+
     socket.on('player:ready', (raw, ack) => {
       const ctx = requireMembership(ack);
       if (!ctx) return;

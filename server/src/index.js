@@ -8,12 +8,13 @@ import rateLimit from 'express-rate-limit';
 import { Server as SocketIOServer } from 'socket.io';
 import { env } from './config/env.js';
 import { createLyricsService, lyricsQuery } from './services/lyricsService.js';
+import { createListeningHistory, isHistoryKey } from './services/listeningHistory.js';
 import { RoomPersistence } from './stores/roomPersistence.js';
 import { RoomStore } from './stores/roomStore.js';
 import { registerSocketHandlers } from './sockets/registerSocketHandlers.js';
 import { unifiedSearch, lookupYouTubeVideo, resolveYouTubeTrack } from './services/searchService.js';
 
-export function createApp({ store: customStore, persistence, getLyrics } = {}) {
+export function createApp({ store: customStore, persistence, getLyrics, history } = {}) {
   const app = express();
   const server = http.createServer(app);
 
@@ -24,6 +25,7 @@ export function createApp({ store: customStore, persistence, getLyrics } = {}) {
       maxParticipants: env.MAX_ROOM_PARTICIPANTS,
       hostGraceMs: env.HOST_GRACE_MS,
       persistence,
+      history,
     });
 
   app.use(
@@ -102,6 +104,28 @@ export function createApp({ store: customStore, persistence, getLyrics } = {}) {
       },
     });
   });
+
+  app.route('/api/history')
+    .get(async (req, res) => {
+      res.set('Cache-Control', 'no-store');
+      const key = req.get('Authorization')?.match(/^Bearer (.+)$/)?.[1];
+      if (!isHistoryKey(key)) return res.status(401).json({ error: 'Device history key required' });
+      try {
+        return res.json({ sessions: history ? await history.list(key) : [] });
+      } catch {
+        return res.status(503).json({ error: 'History is unavailable right now' });
+      }
+    })
+    .delete(async (req, res) => {
+      const key = req.get('Authorization')?.match(/^Bearer (.+)$/)?.[1];
+      if (!isHistoryKey(key)) return res.status(401).json({ error: 'Device history key required' });
+      try {
+        await history?.clear(key);
+        return res.status(204).end();
+      } catch {
+        return res.status(503).json({ error: 'History is unavailable right now' });
+      }
+    });
 
   app.get('/api/lyrics', async (req, res) => {
     const query = lyricsQuery.safeParse(req.query);
@@ -246,7 +270,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   }
   const prisma = new PrismaClient({ datasourceUrl: env.DATABASE_URL });
   const persistence = new RoomPersistence(prisma);
-  const { server, io, cleanupInterval, snapshotInterval, restore, savePlayback } = createApp({ persistence, getLyrics: createLyricsService(prisma) });
+  const { server, io, cleanupInterval, snapshotInterval, restore, savePlayback } = createApp({ persistence, getLyrics: createLyricsService(prisma), history: createListeningHistory(prisma) });
   try {
     await restore();
   } catch {
