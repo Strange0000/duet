@@ -224,11 +224,17 @@ describe('RoomView renders a real room', () => {
     document.body.appendChild(container);
 
     try {
-      act(() => root.render(<RoomContext.Provider value={makeCtx()}><RoomView /></RoomContext.Provider>));
+      act(() => root.render(<RoomContext.Provider value={makeCtx({ changeSleepTimer: vi.fn() })}><RoomView /></RoomContext.Provider>));
       const layout = container.querySelector('.room-layout.has-lyrics-panel');
       expect(layout).toBeTruthy();
       expect([...layout.children].map((panel) => panel.classList[0]))
         .toEqual(['room-listening', 'room-lyrics-panel', 'room-activity']);
+      const tools = layout.querySelector('[aria-label="Player tools"]');
+      expect(tools.textContent).toContain('Player menu');
+      expect(tools.textContent).toContain('Add Note');
+      const transport = layout.querySelector('.room-transport');
+      expect(transport.contains(tools)).toBe(false);
+      expect(transport.compareDocumentPosition(layout.querySelector('.room-playback-options')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     } finally {
       act(() => root.unmount());
       container.remove();

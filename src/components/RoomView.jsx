@@ -1798,10 +1798,10 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
           </div>
         )}
 
-        <div className={`room-layout grid gap-4 sm:gap-6 lg:items-start ${showDesktopLyrics ? 'has-lyrics-panel' : ''}`}>
+        <div className={`room-layout grid gap-4 sm:gap-6 ${showDesktopLyrics ? 'has-lyrics-panel' : ''}`}>
           {/* Left: Player */}
           <section className="room-listening min-w-0 space-y-4 sm:space-y-5">
-            <div className="room-player rounded-3xl border border-white/[0.08] bg-white/[0.03] p-4 shadow-2xl shadow-black/20 backdrop-blur-sm sm:p-8">
+            <div className="room-player">
               <div className="room-player-heading">
                 <div>
                   <h1 tabIndex={-1} ref={playerHeadingRef}>Now playing</h1>
@@ -1881,52 +1881,6 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                 ))}
               </div>
               {/* Source Switcher */}
-              <div className="room-source flex flex-col gap-3 border-b border-white/5 pb-4 sm:flex-row sm:items-center sm:justify-between sm:pb-5">
-                <div>
-                  <p className="room-source-role text-[11px] font-bold tracking-widest text-zinc-500 uppercase">
-                    Your Phone ({isHost ? 'Host' : 'Guest'})
-                  </p>
-                  <p className="text-sm font-bold text-white">Playback Source</p>
-                </div>
-                <div role="group" aria-label="Playback source" className="room-source-options">
-                  <button
-                    type="button"
-                    disabled={!roomConnected}
-                    onClick={() => handleSourceSwitch('youtube')}
-                    aria-pressed={mySource === 'youtube'}
-                    className="room-button"
-                  >
-                    YouTube
-                  </button>
-                  <button
-                    type="button"
-                    disabled={!roomConnected}
-                    onClick={() => handleSourceSwitch('spotify')}
-                    aria-pressed={usesSpotify || (isDemo && mySource === 'local')}
-                    title="Full tracks with Spotify Premium"
-                    className="room-button"
-                  >
-                    <span>
-                      <span className="block">{spotifyAvailable ? 'Audio Only' : spotifyAuth?.accessToken ? 'Manage Spotify' : 'Set up Spotify'}</span>
-                      <span className="block text-[10px]">{spotifyAvailable ? 'Spotify Premium' : spotifyAuth?.accessToken ? 'Premium required' : 'Client ID + Premium'}</span>
-                    </span>
-                  </button>
-                </div>
-              </div>
-
-              {usesSpotify && !isDemo && (
-                <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3 text-xs leading-relaxed text-zinc-300">
-                  <p>Original tracks via Spotify Premium</p>
-                  <button
-                    type="button"
-                    className="min-h-11 font-semibold text-emerald-300 hover:text-emerald-100 cursor-pointer"
-                    onClick={() => setShowSpotifyModal(true)}
-                  >
-                    {getStoredSpotifyAuth()?.accessToken ? 'Manage Spotify' : 'Connect Spotify'}
-                  </button>
-                </div>
-              )}
-
               {pendingJoins.length > 0 && (
                 <button
                   type="button"
@@ -2102,21 +2056,6 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                 </div>
               </div>
 
-              {!isDemo && changeSleepTimer && (
-                <SleepTimer timer={sleepTimer} sleeping={locallySleeping}
-                  onChange={changeSleepTimer} onResume={resumeLocalPlayback}
-                  onAddNote={currentTrack && session?.sessionToken ? openNote : undefined} />
-              )}
-              {!isDemo && session?.sessionToken && setVoiceDucking && (
-                <RoomVoice key={session.roomCode} session={session} participants={roomState?.participants ?? []}
-                  onDucking={setVoiceDucking} />
-              )}
-              {!isDemo && session?.sessionToken && currentTrack && (
-                <>
-                  <button type="button" className="room-button min-h-12" onClick={openNote}>Add Note</button>
-                  <SongNoteForm dialog={noteDialog} session={session} version={noteDraft.version} second={noteDraft.second} />
-                </>
-              )}
               {/* M3: Duet volume control (works for host and guest) + m3 loading note */}
               <div className="room-volume mt-4 flex items-center gap-3">
                 <button
@@ -2164,6 +2103,72 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                 senderName={lastReactionSender ?? lastReceivedReaction?.senderName}
                 senderColor={roomState?.participants?.find(({ id }) => id === lastReceivedReaction?.senderId)?.color}
               />
+              {!isDemo && (changeSleepTimer || (session?.sessionToken && currentTrack)) && (
+                <div className="room-player-tools" role="group" aria-label="Player tools">
+                  {changeSleepTimer && (
+                    <SleepTimer timer={sleepTimer} sleeping={locallySleeping}
+                      onChange={changeSleepTimer} onResume={resumeLocalPlayback}
+                      onAddNote={currentTrack && session?.sessionToken ? openNote : undefined} />
+                  )}
+                  {session?.sessionToken && currentTrack && (
+                    <>
+                      <button type="button" className="room-button min-h-12" onClick={openNote}>Add Note</button>
+                      <SongNoteForm dialog={noteDialog} session={session} version={noteDraft.version} second={noteDraft.second} />
+                    </>
+                  )}
+                </div>
+              )}
+              <div className="room-playback-options">
+                <div className="room-source flex flex-col gap-3 border-b border-white/5 pb-4 sm:flex-row sm:items-center sm:justify-between sm:pb-5">
+                  <div>
+                    <p className="room-source-role text-[11px] font-bold tracking-widest text-zinc-500 uppercase">
+                      Your Phone ({isHost ? 'Host' : 'Guest'})
+                    </p>
+                    <p className="text-sm font-bold text-white">Playback Source</p>
+                  </div>
+                  <div role="group" aria-label="Playback source" className="room-source-options">
+                    <button
+                      type="button"
+                      disabled={!roomConnected}
+                      onClick={() => handleSourceSwitch('youtube')}
+                      aria-pressed={mySource === 'youtube'}
+                      className="room-button"
+                    >
+                      YouTube
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!roomConnected}
+                      onClick={() => handleSourceSwitch('spotify')}
+                      aria-pressed={usesSpotify || (isDemo && mySource === 'local')}
+                      title="Full tracks with Spotify Premium"
+                      className="room-button"
+                    >
+                      <span>
+                        <span className="block">{spotifyAvailable ? 'Audio Only' : spotifyAuth?.accessToken ? 'Manage Spotify' : 'Set up Spotify'}</span>
+                        <span className="block text-[10px]">{spotifyAvailable ? 'Spotify Premium' : spotifyAuth?.accessToken ? 'Premium required' : 'Client ID + Premium'}</span>
+                      </span>
+                    </button>
+                  </div>
+                </div>
+
+                {usesSpotify && !isDemo && (
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3 text-xs leading-relaxed text-zinc-300">
+                    <p>Original tracks via Spotify Premium</p>
+                    <button
+                      type="button"
+                      className="min-h-11 font-semibold text-emerald-300 hover:text-emerald-100 cursor-pointer"
+                      onClick={() => setShowSpotifyModal(true)}
+                    >
+                      {getStoredSpotifyAuth()?.accessToken ? 'Manage Spotify' : 'Connect Spotify'}
+                    </button>
+                  </div>
+                )}
+              </div>
+              {!isDemo && session?.sessionToken && setVoiceDucking && (
+                <RoomVoice key={session.roomCode} session={session} participants={roomState?.participants ?? []}
+                  onDucking={setVoiceDucking} />
+              )}
             </div>
 
             {/* Partner Mirror */}
@@ -2238,7 +2243,7 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
 
           {/* Queue, search, chat and lobby */}
           <section ref={rightPanelRef} className="room-activity min-w-0">
-            <div className="room-activity-surface flex flex-col rounded-3xl border border-white/[0.08] bg-white/[0.03] p-5 shadow-xl shadow-black/10 backdrop-blur-sm sm:p-6">
+            <div className="room-activity-surface flex flex-col">
               <div className="room-activity-heading">
                 <h2 ref={activityHeadingRef} tabIndex={-1}>{activityTitle}</h2>
                 {activeTab === 'queue' && <span>{queue.length} {queue.length === 1 ? 'song' : 'songs'}</span>}
