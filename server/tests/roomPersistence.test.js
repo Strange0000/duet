@@ -98,6 +98,27 @@ describe.runIf(process.env.RUN_POSTGRES_TESTS === '1')('Postgres room persistenc
     await persistence.flush();
   });
 
+  it('restores an accepted DJ but discards ballots and DJ offers on restart', async () => {
+    const persistence = new RoomPersistence(prisma);
+    const store = new RoomStore({ persistence });
+    const { room, participantId } = store.createRoom({ initialTracks: [track, secondTrack] });
+    roomCode = room.code;
+    const guest = store.joinRoom({ roomCode });
+    store.transferDj(roomCode, participantId, { action: 'offer', targetId: guest.participantId });
+    store.transferDj(roomCode, guest.participantId, { action: 'accept', offerId: room.djOffer.id });
+    store.voteSkip(roomCode, guest.participantId, room.playback.trackVersion);
+    store.transferDj(roomCode, guest.participantId, { action: 'offer', targetId: participantId });
+    await persistence.flush();
+
+    const restored = new RoomStore({ persistence });
+    restored.restoreRooms((await persistence.load()).filter(({ code }) => code === roomCode));
+    const saved = restored.getRoom(roomCode);
+    expect(saved.currentDjId).toBe(guest.participantId);
+    expect(saved.skipVotes.size).toBe(0);
+    expect(saved.djOffer).toBeNull();
+    await persistence.flush();
+  });
+
   async function freePort() {
     const listener = createServer().listen(0, '127.0.0.1');
     await once(listener, 'listening');

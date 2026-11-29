@@ -205,6 +205,42 @@ function TransferHostDialog({ participant, onClose, onConfirm }) {
   );
 }
 
+function DjOfferDialog({ onRespond }) {
+  const dialogRef = useRef(null);
+  const [pending, setPending] = useState(false);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (typeof dialog.showModal === 'function') dialog.showModal();
+    else dialog.setAttribute('open', '');
+  }, []);
+
+  const respond = async (action) => {
+    if (pending) return;
+    setPending(true);
+    try {
+      await onRespond(action);
+    } finally {
+      setPending(false);
+    }
+  };
+
+  return (
+    <dialog ref={dialogRef} className="room-share-dialog room-transfer-dialog" aria-labelledby="room-dj-offer-title"
+      onCancel={(event) => {
+        event.preventDefault();
+        respond('decline');
+      }}
+    >
+      <h2 id="room-dj-offer-title">You are now the DJ?</h2>
+      <div className="room-transfer-actions">
+        <button type="button" className="room-button min-h-12" disabled={pending} onClick={() => respond('decline')}>Not now</button>
+        <button type="button" className="room-button min-h-12" data-tone="primary" disabled={pending} onClick={() => respond('accept')}>Accept</button>
+      </div>
+    </dialog>
+  );
+}
+
 export default function RoomView({ isDemo = false, onLeave, demoTrack = null, demoState = null, onDemoStateChange, appearance = getHomeTheme() }) {
   const {
     roomState,
@@ -422,6 +458,9 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
   const roomConnected = isDemo || connectionStatus === 'connected';
   const hasRoomControl = isHost || (!isDemo && Boolean(roomState?.settings?.allowGuestControl));
   const canControl = roomConnected && hasRoomControl;
+  const djId = isDemo ? null : roomState?.currentDjId;
+  const isDj = Boolean(djId && djId === session?.participantId);
+  const canControlPlayback = roomConnected && (djId ? isDj : hasRoomControl);
   const canAddTracks = isDemo || (roomConnected && (hasRoomControl || Boolean(roomState?.settings?.allowGuestQueue)));
   const mySource = isDemo ? demoSource : myParticipant?.source || 'youtube';
   const audioUnlocked = isDemo ? demoUnlocked : realAudioUnlocked;
@@ -433,8 +472,11 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
   const queue = isDemo
     ? demoQueue.map((t, i) => ({ queueItemId: `demo-${i}`, track: t, addedByName: 'Demo' }))
     : roomState?.queue || [];
-  const canPlay = canControl && Boolean(currentTrack);
-  const canStep = canPlay && queue.length > 1;
+  const canPlay = canControlPlayback && Boolean(currentTrack);
+  const canStep = roomConnected && (hasRoomControl || isDj) && Boolean(currentTrack) && queue.length > 1;
+  const skipVote = roomState?.skipVote;
+  const skipVoterNames = skipVote?.voterIds.map((id) => roomState.participants.find((member) => member.id === id)?.name).filter(Boolean) ?? [];
+  const djOffer = !isDemo && session && roomState?.djOffer?.targetId === session.participantId ? roomState.djOffer : null;
   const currentQueueItemId = isDemo
     ? `demo-${demoIdx}`
     : roomState?.currentQueueItemId;
@@ -808,7 +850,7 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
   }, [sendCommand]);
 
   const handleSeek = async (e) => {
-    if (!canControl) return;
+    if (!canControlPlayback) return;
     const sec = Number(e.target.value);
     if (isDemo) {
       setDemoTime(sec);
@@ -1174,6 +1216,9 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
           onClose={() => setTransferTargetId(null)}
           onConfirm={transferHost}
         />
+      )}
+      {djOffer && (
+        <DjOfferDialog key={djOffer.id} onRespond={(action) => sendCommand('room:transfer-dj', { action, offerId: djOffer.id })} />
       )}
       {/* Spotify Connect Modal */}
       <SpotifyConnectModal
@@ -1940,14 +1985,14 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                     min={0}
                     max={durationSec}
                     value={durationKnown ? Math.min(durationSec, displaySec) : 0}
-                    disabled={!canControl || !durationKnown}
+                    disabled={!canControlPlayback || !durationKnown}
                     onChange={handleSeek}
                     onPointerUp={() => flushSeek()}
                     onMouseUp={() => flushSeek()}
                     onTouchEnd={() => flushSeek()}
                     aria-label="Track progress"
                     className={`room-range h-1.5 w-full appearance-none rounded-full accent-white ${
-                      canControl && durationKnown ? 'cursor-pointer' : 'cursor-not-allowed opacity-60'
+                      canControlPlayback && durationKnown ? 'cursor-pointer' : 'cursor-not-allowed opacity-60'
                     }`}
                     style={{
                       '--room-range-fill': `${progressPct}%`,
@@ -1964,10 +2009,10 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
               {/* Transport */}
               <div className="room-transport mt-6 grid grid-cols-3 items-center gap-2">
                 <div className="room-host-control flex items-center">
-                  {!canControl && (
+                  {!canControlPlayback && (
                     <span className="inline-flex items-center gap-1.5 rounded-full bg-white/5 px-3 py-1 text-xs font-medium text-zinc-400">
                       <Lock className="h-3 w-3 shrink-0" />
-                      <span className="room-host-label hidden sm:inline">{roomConnected ? 'Host controls' : 'Reconnecting…'}</span>
+                      <span className="room-host-label hidden sm:inline">{roomConnected ? (djId ? 'DJ controls' : 'Host controls') : 'Reconnecting…'}</span>
                     </span>
                   )}
                 </div>
@@ -2017,6 +2062,20 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                 </span>
                 {playLoading && <span className="text-xs font-semibold text-zinc-400">Loading…</span>}
               </div>
+
+              {!isDemo && skipVote && currentTrack && queue.length > 1 && (
+                <div className="mt-3 flex min-w-0 flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    className="room-button min-h-12"
+                    disabled={!roomConnected || skipVote.voterIds.includes(session?.participantId)}
+                    onClick={() => sendCommand('room:vote-skip', { trackVersion: roomState.playback.trackVersion })}
+                  >
+                    Vote to Skip {skipVote.voterIds.length}/{skipVote.required}
+                  </button>
+                  {skipVoterNames.length > 0 && <span className="min-w-0 break-words text-xs">Voted: {skipVoterNames.join(', ')}</span>}
+                </div>
+              )}
 
               <RoomReactionBar
                 disabled={!roomConnected}
@@ -2128,6 +2187,14 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                   participants={lobbyParticipants}
                   pendingJoins={pendingJoins}
                   canManage={canControl}
+                  djId={djId}
+                  hostIsDj={!isDemo && !djId}
+                  onSelectDj={!isDemo && roomConnected && (isHost || isDj)
+                    ? (targetId) => sendCommand('room:transfer-dj', { action: 'offer', targetId })
+                    : undefined}
+                  onTakeBackDj={!isDemo && roomConnected && isHost && djId
+                    ? () => sendCommand('room:transfer-dj', { action: 'take-back' })
+                    : undefined}
                   onSelectHost={isHost && roomConnected ? setTransferTargetId : undefined}
                   approvalRequired={Boolean(roomState?.settings?.requireApproval)}
                   onApprovalChange={(requireApproval) => sendCommand('room:settings', { requireApproval })}

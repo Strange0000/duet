@@ -702,7 +702,10 @@ export function RoomProvider({ children }) {
           if (!isCurrent()) return;
           const st = roomStateRef.current;
           const track = st?.queue.find((item) => item.queueItemId === st.currentQueueItemId)?.track;
-          if (sessionRef.current?.role !== 'host' || !track || st.playback?.playbackState !== 'playing' ||
+          const isPlaybackLeader = st?.currentDjId
+            ? sessionRef.current?.participantId === st.currentDjId
+            : sessionRef.current?.role === 'host';
+          if (!isPlaybackLeader || !track || st.playback?.playbackState !== 'playing' ||
               loadedTrackKeyRef.current !== `${track.id}:${st.playback.trackVersion}`) return;
           emitAck('player:status', { endedTrackVersion: st.playback.trackVersion }).catch(() => {});
         },
@@ -1248,7 +1251,10 @@ export function RoomProvider({ children }) {
       }
       if (playerRef.current !== player ||
           computePlaybackSignature(curTrack, roomStateRef.current?.playback) !== computePlaybackSignature(curTrack, st.playback)) return;
-      if (realDurationMs > 0 && sessionRef.current?.role === 'host' && !(player instanceof LocalAudioPlayer)) {
+      const isPlaybackLeader = st.currentDjId
+        ? sessionRef.current?.participantId === st.currentDjId
+        : sessionRef.current?.role === 'host';
+      if (realDurationMs > 0 && isPlaybackLeader && !(player instanceof LocalAudioPlayer)) {
         // Round 4 (a): only report once the player has actually started
         // this track — an errored player's getDuration() returns the
         // failed video's YouTube length, which would corrupt the queue
@@ -1725,9 +1731,12 @@ export function RoomProvider({ children }) {
     const canControl =
       session?.role === 'host' || Boolean(roomState?.settings?.allowGuestControl);
 
+    const isDj = Boolean(roomState.currentDjId && session?.participantId === roomState.currentDjId);
+    const canControlPlayback = roomState.currentDjId ? isDj : canControl;
+
     backgroundAudio.setActionHandlers({
       onPlay: () => {
-        if (canControl) {
+        if (canControlPlayback) {
           sendCommand('player:play', {
             positionMs: syncMetrics.reportedPositionMs || 0,
             scheduleLeadMs: getPlaybackLeadMs(),
@@ -1737,25 +1746,26 @@ export function RoomProvider({ children }) {
         }
       },
       onPause: () => {
-        if (canControl) {
+        if (canControlPlayback) {
           sendCommand('player:pause', { positionMs: syncMetrics.reportedPositionMs || 0 });
         } else {
           playerRef.current?.pause().catch(() => {});
         }
       },
       onPrevious: () => {
-        if (canControl) sendCommand('player:previous', {});
+        if (canControl || isDj) sendCommand('player:previous', {});
       },
       onNext: () => {
-        if (canControl) sendCommand('player:next', {});
+        if (canControl || isDj) sendCommand('player:next', {});
       },
       onSeekTo: (seekSec) => {
-        if (canControl) sendCommand('player:seek', { positionMs: Math.round(seekSec * 1000) });
+        if (canControlPlayback) sendCommand('player:seek', { positionMs: Math.round(seekSec * 1000) });
       },
     });
   }, [
     roomState,
     session?.role,
+    session?.participantId,
     currentTrack,
     getPlaybackLeadMs,
     sendCommand,

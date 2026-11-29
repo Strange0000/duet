@@ -1,5 +1,5 @@
 import React from 'react';
-import { Copy, Share2, UserRound } from 'lucide-react';
+import { Copy, Crown, Share2, UserRound } from 'lucide-react';
 import RoomSwitch from './RoomSwitch';
 
 const SOURCE_LABELS = {
@@ -19,6 +19,10 @@ export default function RoomLobby({
   onRespondToJoin,
   onSwitchDemoSource,
   onSelectHost,
+  djId,
+  hostIsDj,
+  onSelectDj,
+  onTakeBackDj,
   invite,
 }) {
   return (
@@ -74,6 +78,7 @@ export default function RoomLobby({
       <section aria-labelledby="room-lobby-participants">
         <div className="room-lobby-heading">
           <h3 id="room-lobby-participants">In this room</h3>
+          {onTakeBackDj && <button type="button" className="room-button min-h-12" onClick={onTakeBackDj}>Take back DJ</button>}
         </div>
         <ul className="room-lobby-list">
           {participants.map((participant) => (
@@ -96,7 +101,16 @@ export default function RoomLobby({
                 <span>
                   {participant.role === 'host' ? 'Host' : 'Guest'} · {SOURCE_LABELS[participant.source] || participant.source}
                 </span>
+                {(participant.id === djId || (hostIsDj && participant.role === 'host')) && (
+                  <span><Crown size={13} className="inline-block" aria-hidden="true" /> DJ</span>
+                )}
                 {participant.detail && <span>{participant.detail}</span>}
+                {onSelectDj && !participant.isSelf && participant.connected && participant.id !== djId && (
+                  <button type="button" className="room-button min-h-12" aria-label={`Make DJ: ${participant.name}`}
+                    onClick={() => onSelectDj(participant.id)}>
+                    Make DJ
+                  </button>
+                )}
               </div>
               <span className="room-lobby-presence" data-connected={participant.connected}>
                 {participant.connected ? 'Connected' : 'Reconnecting'}

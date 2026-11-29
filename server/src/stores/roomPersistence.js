@@ -36,7 +36,7 @@ function snapshot(room, positionMs, now) {
       code: room.code,
       name: room.name,
       hostId: members.find((member) => member.role === 'host')?.id ?? null,
-      currentDjId: null,
+      currentDjId: room.currentDjId,
       settings: { ...room.settings },
       playback: { ...room.playback, anchorPositionMs: positionMs, anchorServerTimeMs: now },
       currentQueueItemId: room.currentQueueItemId,
