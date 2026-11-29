@@ -262,6 +262,53 @@ describe('RoomStore unit tests', () => {
     expect(group.play(room.code, host).error).toBeUndefined();
   });
 
+  it('toggles one upvote per listener, rejects the playing item and uses original order for ties', () => {
+    const third = { ...secondTrack, id: 'third', youtubeId: 'third-video' };
+    const { room, participantId: host } = store.createRoom({ initialTracks: [sampleTrack, secondTrack, third] });
+    const guest = store.joinRoom({ roomCode: room.code }).participantId;
+    const [current, earlier, later] = room.queue;
+    const vote = (member, item, commandId) => store.upvoteQueueItem(room.code, member, { queueItemId: item.queueItemId, commandId });
+    const playback = { ...room.playback };
+
+    expect(vote(guest, current).code).toBe('VOTE_UNAVAILABLE');
+    vote(guest, later, 'first');
+    expect(room.queue).toEqual([current, later, earlier]);
+    vote(guest, later, 'first');
+    expect(later.votes).toEqual([guest]);
+    vote(host, earlier);
+    expect(room.queue).toEqual([current, earlier, later]);
+    vote(guest, later, 'second');
+    expect(later.votes).toEqual([]);
+    expect(room.playback).toMatchObject({ trackId: playback.trackId, trackVersion: playback.trackVersion });
+  });
+
+  it('plays the highest-voted next track and clears its votes without moving the playing slot during voting', () => {
+    const third = { ...secondTrack, id: 'third', youtubeId: 'third-video' };
+    const { room, participantId: host } = store.createRoom({ initialTracks: [sampleTrack, secondTrack, third] });
+    const [first, middle, last] = room.queue;
+    store.selectQueueItem(room.code, host, { queueItemId: middle.queueItemId });
+    store.upvoteQueueItem(room.code, host, { queueItemId: first.queueItemId });
+    expect(room.queue).toEqual([last, middle, first]);
+    expect(room.currentQueueItemId).toBe(middle.queueItemId);
+
+    store.updatePlayerStatus(room.code, host, { endedTrackVersion: room.playback.trackVersion });
+    expect(room.currentQueueItemId).toBe(first.queueItemId);
+    expect(first.votes).toEqual([]);
+  });
+
+  it('lets manual queue order override votes until the next vote change', () => {
+    const third = { ...secondTrack, id: 'third', youtubeId: 'third-video' };
+    const { room, participantId: host } = store.createRoom({ initialTracks: [sampleTrack, secondTrack, third] });
+    const [current, earlier, later] = room.queue;
+    store.upvoteQueueItem(room.code, host, { queueItemId: later.queueItemId });
+    store.reorderQueue(room.code, host, { fromIndex: 2, toIndex: 1 });
+    expect(room.queue).toEqual([current, earlier, later]);
+    store.stepTrack(room.code, host, 1);
+    expect(room.currentQueueItemId).toBe(earlier.queueItemId);
+    store.upvoteQueueItem(room.code, host, { queueItemId: later.queueItemId });
+    expect(room.queue).toEqual([later, earlier, current]);
+  });
+
   it('starts stats.tracksPlayed at 0 (N-32) — nothing has played yet', () => {
     const res = store.createRoom({ name: 'Host', initialTracks: [sampleTrack] });
     expect(res.room.stats.tracksPlayed).toBe(0);

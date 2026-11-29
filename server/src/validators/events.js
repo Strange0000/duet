@@ -100,6 +100,10 @@ export const queueReorderSchema = commandBaseSchema.extend({
   toIndex: z.number().int().min(0).max(200),
 });
 
+export const queueUpvoteSchema = commandBaseSchema.extend({
+  queueItemId: z.string().min(1).max(80),
+});
+
 export const queueSelectSchema = commandBaseSchema.extend({
   queueItemId: z.string().min(1).max(80),
 });

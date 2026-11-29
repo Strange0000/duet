@@ -39,6 +39,10 @@ function isSameQueuedTrack(first, second) {
   return first.id === second.id;
 }
 
+function compareQueueVotes(first, second) {
+  return second.votes.length - first.votes.length || first.addedOrder - second.addedOrder;
+}
+
 export class RoomStore {
   constructor({ ttlMs = 86400000, maxParticipants = 2, hostGraceMs = 30000, guestGraceMs = 60000, persistence } = {}) {
     this.persistence = persistence;
@@ -97,10 +101,19 @@ export class RoomStore {
     return room.queue.length > 1 && voterIds.length >= required && this._advanceTrackInternal(room, 1).changed;
   }
 
-  _removeDjParticipation(room, participantId) {
+  _removeParticipantState(room, participantId) {
     if (room.currentDjId === participantId) room.currentDjId = null;
     if (room.djOffer?.fromId === participantId || room.djOffer?.targetId === participantId) room.djOffer = null;
     room.skipVotes.delete(participantId);
+    let removedVote = false;
+    for (const item of room.queue) {
+      const voteIndex = item.votes.indexOf(participantId);
+      if (voteIndex !== -1) {
+        item.votes.splice(voteIndex, 1);
+        removedVote = true;
+      }
+    }
+    if (removedVote) this._sortQueueByVotes(room);
   }
 
   _deriveLifecycleState(room) {
@@ -175,6 +188,8 @@ export class RoomStore {
           addedBy: item.addedBy,
           addedByName: item.addedByName,
           addedAtMs: item.addedAt.getTime(),
+          addedOrder: item.addedOrder,
+          votes: item.votes,
           track: item.trackDetails,
         })),
         currentQueueItemId: record.currentQueueItemId,
@@ -260,7 +275,7 @@ export class RoomStore {
       djOffer: room.djOffer,
       skipVote: this._skipVoteState(room),
       playback: { ...room.playback },
-      queue: room.queue.map((item) => ({ ...item })),
+      queue: room.queue.map((item) => ({ ...item, votes: [...item.votes] })),
       currentQueueItemId: room.currentQueueItemId,
       participants,
       pendingJoins: Array.from((room.pendingJoins || new Map()).values()).map((r) => ({
@@ -282,11 +297,13 @@ export class RoomStore {
     const participantId = generateId('usr');
     const sessionToken = generateSessionToken();
 
-    const queue = initialTracks.slice(0, MAX_QUEUE_SIZE).map((t) => ({
+    const queue = initialTracks.slice(0, MAX_QUEUE_SIZE).map((t, addedOrder) => ({
       queueItemId: generateId('qi'),
       addedBy: participantId,
       addedByName: name,
       addedAtMs: now,
+      addedOrder,
+      votes: [],
       track: { ...t },
     }));
 
@@ -630,7 +647,7 @@ export class RoomStore {
           if (this.persistence && (restored || !guest)) {
             this.tokenIndex.delete(host.sessionHash);
             current.participants.delete(host.id);
-            this._removeDjParticipation(current, host.id);
+            this._removeParticipantState(current, host.id);
           }
 
           // Keep playback going when a connected DJ still has control.
@@ -661,7 +678,7 @@ export class RoomStore {
         if (!guest || guest.connected) return;
         this.tokenIndex.delete(guest.sessionHash);
         current.participants.delete(participantId);
-        this._removeDjParticipation(current, participantId);
+        this._removeParticipantState(current, participantId);
         this._bumpVersion(current);
         if (onGuestRemoved) onGuestRemoved(current);
       }, this.guestGraceMs);
@@ -685,7 +702,7 @@ export class RoomStore {
     }
     this.tokenIndex.delete(p.sessionHash);
     room.participants.delete(participantId);
-    this._removeDjParticipation(room, participantId);
+    this._removeParticipantState(room, participantId);
 
     if (p.role === 'host') {
       if (room.hostGraceTimer) {
@@ -936,8 +953,11 @@ export class RoomStore {
   }
 
   _selectQueueItemInternal(room, queueItem, autoPlay = true) {
+    const keepVoteOrder = this._hasRankedQueue(room);
     const now = this._now();
     room.currentQueueItemId = queueItem.queueItemId;
+    queueItem.votes = [];
+    if (keepVoteOrder && room.queue.some((item) => item.votes.length)) this._sortQueueByVotes(room);
     room.playback.trackId = queueItem.track.id;
     room.playback.trackVersion += 1;
     // N-02: unknown duration (null) stays 0 ("unknown") rather than a fake 210s.
@@ -1009,10 +1029,14 @@ export class RoomStore {
       addedBy: p.id,
       addedByName: p.name,
       addedAtMs: this._now(),
+      addedOrder: room.queue.reduce((largest, item) => Math.max(largest, item.addedOrder), -1) + 1,
+      votes: [],
       track: { ...track },
     };
 
+    const keepVoteOrder = this._hasRankedQueue(room);
     room.queue.push(item);
+    if (keepVoteOrder) this._sortQueueByVotes(room);
 
     if (playNow || !room.currentQueueItemId) {
       if (this._canControl(room, p) || !room.currentQueueItemId) {
@@ -1057,11 +1081,52 @@ export class RoomStore {
     return { room };
   }
 
+  _hasRankedQueue(room) {
+    const currentIndex = room.queue.findIndex((item) => item.queueItemId === room.currentQueueItemId);
+    if (currentIndex === -1) return false;
+    const upcoming = [...room.queue.slice(currentIndex + 1), ...room.queue.slice(0, currentIndex)];
+    return upcoming.some((item) => item.votes.length) &&
+      upcoming.every((item, index) => index === 0 || compareQueueVotes(upcoming[index - 1], item) <= 0);
+  }
+
+  _sortQueueByVotes(room) {
+    const currentIndex = room.queue.findIndex((entry) => entry.queueItemId === room.currentQueueItemId);
+    const upcoming = room.queue.filter((_, index) => index !== currentIndex)
+      .sort(compareQueueVotes);
+
+    // Playback walks the queue from the current song and wraps at the end.
+    // Write the ranked order along that path, keeping the current slot fixed.
+    upcoming.forEach((entry, offset) => {
+      const index = (currentIndex + 1 + offset) % room.queue.length;
+      room.queue[index] = entry;
+    });
+  }
+
+  upvoteQueueItem(roomCode, participantId, { queueItemId, commandId }) {
+    const room = this.getRoom(roomCode);
+    if (!room?.participants.get(participantId)?.connected) {
+      return { error: 'Listener is unavailable', code: 'UNAUTHORIZED' };
+    }
+    const item = room.queue.find((entry) => entry.queueItemId === queueItemId);
+    if (!item || queueItemId === room.currentQueueItemId) {
+      return { error: 'Choose an upcoming song', code: 'VOTE_UNAVAILABLE' };
+    }
+    // A vote addresses a stable item ID, so independent listeners can vote concurrently.
+    if (commandId && room.processedCommands.has(commandId)) return { room, skipped: 'duplicate_command' };
+    const voteIndex = item.votes.indexOf(participantId);
+    if (voteIndex === -1) item.votes.push(participantId);
+    else item.votes.splice(voteIndex, 1);
+
+    this._sortQueueByVotes(room);
+    this._bumpVersion(room, commandId);
+    return { room };
+  }
+
   reorderQueue(roomCode, participantId, { fromIndex, toIndex, commandId, expectedRoomVersion }) {
     const room = this.getRoom(roomCode);
     if (!room) return { error: 'Room not found', code: 'ROOM_NOT_FOUND' };
     const p = room.participants.get(participantId);
-    if (!this._canControl(room, p)) return { error: 'Only the host can reorder the queue', code: 'UNAUTHORIZED' };
+    if (!p || (!this._canControl(room, p) && room.currentDjId !== p.id)) return { error: 'You do not have permission to reorder the queue', code: 'UNAUTHORIZED' };
 
     const check = this._isDuplicateOrStale(room, commandId, expectedRoomVersion);
     if (check.skip) return { room, skipped: check.reason };
@@ -1075,8 +1140,15 @@ export class RoomStore {
       return { error: 'Invalid queue indices', code: 'INVALID_INDICES' };
     }
 
-    const [moved] = room.queue.splice(fromIndex, 1);
-    room.queue.splice(toIndex, 0, moved);
+    const currentIndex = room.queue.findIndex((item) => item.queueItemId === room.currentQueueItemId);
+    if (fromIndex === currentIndex || toIndex === currentIndex) {
+      return { error: 'The current song stays in place', code: 'INVALID_INDICES' };
+    }
+    const upcoming = room.queue.filter((_, index) => index !== currentIndex);
+    const [moved] = upcoming.splice(currentIndex !== -1 && fromIndex > currentIndex ? fromIndex - 1 : fromIndex, 1);
+    upcoming.splice(currentIndex !== -1 && toIndex > currentIndex ? toIndex - 1 : toIndex, 0, moved);
+    if (currentIndex !== -1) upcoming.splice(currentIndex, 0, room.queue[currentIndex]);
+    room.queue = upcoming;
     this._bumpVersion(room, commandId);
     return { room };
   }
@@ -1085,7 +1157,7 @@ export class RoomStore {
     const room = this.getRoom(roomCode);
     if (!room) return { error: 'Room not found', code: 'ROOM_NOT_FOUND' };
     const p = room.participants.get(participantId);
-    if (!this._canControl(room, p)) return { error: 'Only the host can select tracks', code: 'UNAUTHORIZED' };
+    if (!p || (!this._canControl(room, p) && room.currentDjId !== p.id)) return { error: 'You do not have permission to select tracks', code: 'UNAUTHORIZED' };
 
     const check = this._isDuplicateOrStale(room, commandId, expectedRoomVersion);
     if (check.skip) return { room, skipped: check.reason };

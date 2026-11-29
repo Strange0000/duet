@@ -14,6 +14,7 @@ import {
   queueRemoveSchema,
   queueReorderSchema,
   queueSelectSchema,
+  queueUpvoteSchema,
   reactionSendSchema,
   reconnectRoomSchema,
   roomSettingsSchema,
@@ -670,6 +671,18 @@ export function registerSocketHandlers(io, store, env) {
         addedItem: res.addedItem,
         ...(res.alreadyInQueue ? { alreadyInQueue: true } : {}),
       });
+    });
+
+    socket.on('queue:upvote', (raw, ack) => {
+      const ctx = requireMembership(ack);
+      if (!ctx) return;
+      const v = validate(queueUpvoteSchema, raw);
+      if (!v.ok) return reply(ack, { ok: false, error: v.error });
+      const result = store.upvoteQueueItem(ctx.room.code, ctx.participant.id, v.data);
+      if (result.error) return reply(ack, { ok: false, code: result.code, error: result.error });
+
+      if (!result.skipped) emitRoomState(result.room);
+      reply(ack, { ok: true, state: store.serializeRoom(result.room) });
     });
 
     socket.on('queue:remove', (raw, ack) => {

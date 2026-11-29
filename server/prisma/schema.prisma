@@ -55,6 +55,8 @@ model QueueItem {
   addedBy      String
   addedByName  String
   addedAt      DateTime
+  addedOrder   Int
+  votes        String[] @default([])
   trackDetails Json
   room         Room     @relation(fields: [roomId], references: [code], onDelete: Cascade)
 

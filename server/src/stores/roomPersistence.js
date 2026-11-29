@@ -26,6 +26,8 @@ function snapshot(room, positionMs, now) {
     addedBy: item.addedBy,
     addedByName: item.addedByName,
     addedAt: new Date(item.addedAtMs),
+    addedOrder: item.addedOrder,
+    votes: [...item.votes],
     trackDetails: JSON.parse(JSON.stringify(item.track)),
   }));
 
