@@ -1059,3 +1059,60 @@
 }
 @keyframes room-note-in { from { opacity: 0; transform: translateY(0.45rem); } to { opacity: 1; transform: translateY(0); } }
 @media (prefers-reduced-motion: reduce) { .room-note-popup { animation: none; } }
+
+
+/* The media, transport and room tools share a surface but have separate rows. */
+.duet-room .room-player,
+.duet-room .room-activity-surface {
+  min-width: 0;
+  border: 1px solid var(--room-edge);
+  border-radius: 1rem;
+  padding: clamp(.75rem, 2vw, 1.25rem);
+}
+
+.duet-room .room-video {
+  max-width: min(100%, 70dvh);
+  margin-inline: auto;
+}
+
+.room-player-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem;
+  margin-top: .75rem;
+  padding-top: .75rem;
+  border-top: 1px solid var(--room-edge);
+}
+
+.room-player-tools > .room-sleep-timer { margin-top: 0; }
+.room-player-tools > .room-button { align-self: flex-start; }
+
+.duet-room .room-voice {
+  margin-top: .75rem;
+  padding-top: .75rem;
+  border-top: 1px solid var(--room-edge);
+}
+
+.duet-room .room-voice > .room-sleep-timer:first-child { margin-top: 0; }
+
+.duet-room[data-compact="true"] .room-transport-buttons > button {
+  min-width: 48px;
+  min-height: 48px;
+}
+
+
+.room-playback-options {
+  margin-top: .75rem;
+  border-top: 1px solid var(--room-edge);
+  padding-top: .75rem;
+}
+
+.duet-room .room-playback-options .room-source {
+  border: 0;
+  padding-block: 0;
+}
+
+@media (min-width: 768px) {
+  .duet-room[data-compact="false"] .room-video { max-width: min(100%, 60dvh); }
+}
