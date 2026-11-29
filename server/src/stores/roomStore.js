@@ -291,7 +291,7 @@ export class RoomStore {
     };
   }
 
-  createRoom({ name = 'Host', source = 'youtube', initialTracks = [] } = {}) {
+  createRoom({ name = 'Host', source = 'youtube', initialTracks = [] } = {}, { deferSave = false } = {}) {
     const code = generateSecureRoomCode((c) => this.rooms.has(c));
     const now = this._now();
     const participantId = generateId('usr');
@@ -376,7 +376,7 @@ export class RoomStore {
 
     this.rooms.set(code, room);
     this.tokenIndex.set(hashSessionToken(sessionToken), { roomCode: code, participantId });
-    this.saveRoom(room);
+    if (!deferSave) this.saveRoom(room);
 
     return {
       room,
@@ -719,7 +719,7 @@ export class RoomStore {
     return { roomClosed: false, room, skipped };
   }
 
-  closeRoom(roomCode) {
+  closeRoom(roomCode, { discard = false } = {}) {
     const code = String(roomCode || '').toUpperCase();
     const room = this.rooms.get(code);
     if (!room) return null;
@@ -736,7 +736,7 @@ export class RoomStore {
       this.tokenIndex.delete(p.sessionHash);
     }
     this.rooms.delete(code);
-    this.persistence?.remove(code);
+    if (!discard) this.persistence?.remove(code);
     return room;
   }
 
