@@ -1700,9 +1700,9 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
           </div>
         )}
 
-        <div className={`room-layout grid gap-4 sm:gap-6 lg:grid-cols-12 lg:items-start ${showDesktopLyrics ? 'has-lyrics-panel' : ''}`}>
+        <div className={`room-layout grid gap-4 sm:gap-6 lg:items-start ${showDesktopLyrics ? 'has-lyrics-panel' : ''}`}>
           {/* Left: Player */}
-          <section className="room-listening min-w-0 space-y-4 sm:space-y-5 lg:col-span-7">
+          <section className="room-listening min-w-0 space-y-4 sm:space-y-5">
             <div className="room-player rounded-3xl border border-white/[0.08] bg-white/[0.03] p-4 shadow-2xl shadow-black/20 backdrop-blur-sm sm:p-8">
               <div className="room-player-heading">
                 <div>
@@ -2097,7 +2097,7 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
           )}
 
           {/* Queue, search, chat and lobby */}
-          <section ref={rightPanelRef} className="room-activity min-w-0 lg:col-span-5">
+          <section ref={rightPanelRef} className="room-activity min-w-0">
             <div className="room-activity-surface flex flex-col rounded-3xl border border-white/[0.08] bg-white/[0.03] p-5 shadow-xl shadow-black/10 backdrop-blur-sm sm:p-6">
               <div className="room-activity-heading">
                 <h2 ref={activityHeadingRef} tabIndex={-1}>{activityTitle}</h2>
