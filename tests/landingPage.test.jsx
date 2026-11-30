@@ -4,19 +4,23 @@ import { createRoot } from 'react-dom/client';
 import { expect, it } from 'vitest';
 import LandingPage from '../src/components/LandingPage';
 
-it('uses the bundled artwork when the responsive homepage image fails', () => {
+it('renders two decks and lets the listener pause and resume the hero loop', () => {
   const container = document.createElement('div');
   document.body.appendChild(container);
   const root = createRoot(container);
   try {
     act(() => root.render(<LandingPage homeTheme="dark" />));
-    const image = container.querySelector('.home-hero-art img');
-    expect(image.hasAttribute('srcset')).toBe(true);
+    const hero = container.querySelector('.home-hero-art');
+    const toggle = hero.querySelector('button');
+    expect(hero.querySelectorAll('.home-vinyl-record')).toHaveLength(2);
+    expect(hero.dataset.paused).toBe('false');
 
-    act(() => image.dispatchEvent(new Event('error')));
+    act(() => toggle.click());
+    expect(hero.dataset.paused).toBe('true');
+    expect(toggle.textContent.trim()).toBe('Play animation');
 
-    expect(image.hasAttribute('srcset')).toBe(false);
-    expect(image.getAttribute('src')).toMatch(/^data:image\/jpeg;base64,/);
+    act(() => toggle.click());
+    expect(hero.dataset.paused).toBe('false');
   } finally {
     act(() => root.unmount());
     container.remove();
