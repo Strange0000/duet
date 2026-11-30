@@ -114,6 +114,9 @@ describe('RoomView', () => {
       expect(container.querySelector('.duet-room')).not.toBeNull();
       expect(container.textContent).toContain('Midnight City');
       expect(container.querySelector('.room-lyrics-panel')).not.toBeNull();
+      const queueRows = [...container.querySelectorAll('.room-queue-row')];
+      const instantCrush = queueRows.find((row) => row.querySelector('.room-queue-title')?.title === 'Instant Crush');
+      expect(instantCrush.querySelector('.room-queue-artist').title).toContain('Daft Punk ft. Julian Casablancas');
     } finally {
       act(() => root.unmount());
     }
@@ -488,6 +491,11 @@ describe('RoomView', () => {
 
     try {
       act(() => root.render(room('first')));
+      const roomSwitch = container.querySelector('[aria-label="Switch room to light mode"]');
+      act(() => roomSwitch.click());
+      expect(container.querySelector('.duet-room').dataset.appearance).toBe('light');
+      act(() => roomSwitch.click());
+      expect(container.querySelector('.duet-room').dataset.appearance).toBe('dark');
       act(() => container.querySelector('[aria-label="Room settings"]').click());
       const mode = container.querySelector('[aria-label="Room color mode"]');
       const [light, dark] = mode.querySelectorAll('button');

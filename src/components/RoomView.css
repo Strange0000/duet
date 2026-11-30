@@ -1217,13 +1217,8 @@
 
 .duet-room .room-main { padding-block-start: clamp(1.5rem, 4vh, 2.5rem); }
 .duet-room .room-player-heading h1 { scroll-margin-block-start: 6rem; }
-.duet-room .room-queue-title {
-  display: -webkit-box;
+.duet-room :is(.room-queue-title, .room-queue-artist) {
   overflow: hidden;
-  overflow-wrap: normal;
-  word-break: normal;
-  white-space: normal;
+  white-space: nowrap;
   text-overflow: ellipsis;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
 }

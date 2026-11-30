@@ -1,13 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft, ArrowRight, ChevronDown, Github, Headphones, Instagram, Linkedin, Link2, Phone,
-  Pause, Play, Radio, RotateCcw, Users, Youtube,
+  Moon, Pause, Play, Radio, RotateCcw, Sun, Users, Youtube,
 } from 'lucide-react';
 import { INITIAL_TRACKS, SEARCH_CATALOG, formatTime } from '../data/mockTracks';
 import { fetchSongArtwork } from '../utils/artworkApi';
 import { canUseSpotify, getStoredSpotifyAuth } from '../utils/spotifyAuth';
 import SpotifyConnectModal from './SpotifyConnectModal';
-import { getGlassAppearance } from '../utils/appearance';
+import { getGlassAppearance, LANDING_THEME_KEY } from '../utils/appearance';
 import { ComingUp } from './ScheduledParties';
 import { previousMonth, requestRecap } from '../services/historyClient';
 import './LandingPage.css';
@@ -96,9 +96,14 @@ function friendlyRoomError(err) {
   return text;
 }
 
+// The film holds one title for each eight-second record sequence.
+const FILM_TRACKS = [INITIAL_TRACKS[0], INITIAL_TRACKS[1], INITIAL_TRACKS[4]];
+const filmShot = (time) => Math.min(FILM_TRACKS.length - 1, Math.floor(time / 8));
+
 function ListeningFilm() {
   const video = useRef(null);
   const [moving, setMoving] = useState(false);
+  const [shot, setShot] = useState(0);
 
   useEffect(() => {
     const preference = window.matchMedia?.('(prefers-reduced-motion: reduce)');
@@ -113,15 +118,34 @@ function ListeningFilm() {
     return () => preference.removeEventListener?.('change', update);
   }, []);
 
+  useEffect(() => {
+    const player = video.current;
+    if (!player?.requestVideoFrameCallback) return;
+    let frame;
+    const update = (_, { mediaTime }) => {
+      setShot(filmShot(mediaTime));
+      frame = player.requestVideoFrameCallback(update);
+    };
+    frame = player.requestVideoFrameCallback(update);
+    return () => player.cancelVideoFrameCallback(frame);
+  }, []);
+
+  const track = FILM_TRACKS[shot];
+
   return (
     <figure className="home-listening-film">
       <video ref={video} muted loop playsInline preload="metadata" poster="/home/listening-film.jpg"
-        aria-label="A floating Midnight City record reveals its title, tilts, and lands on a walnut turntable"
+        aria-label="A rotating selection of records floats, tilts, and lands on a walnut turntable"
+        onTimeUpdate={({ currentTarget }) => {
+          if (!currentTarget.requestVideoFrameCallback) {
+            setShot(filmShot(currentTarget.currentTime));
+          }
+        }}
         onPlay={() => setMoving(true)} onPause={() => setMoving(false)}>
         <source src="/home/listening-film.mp4" type="video/mp4" />
       </video>
-      <span className="home-film-title" aria-label="Midnight City by M83">
-        <span>Midnight City</span><small>M83</small>
+      <span className="home-film-title">
+        <span>{track.title}</span><small>{track.artist}</small>
       </span>
       <button type="button" aria-label={moving ? 'Pause hero film' : 'Play hero film'}
         onClick={() => moving ? video.current.pause() : video.current.play()?.catch(() => {})}>
@@ -334,6 +358,13 @@ export default function LandingPage({
   const [spotifyModalOpen, setSpotifyModalOpen] = useState(false);
   const [connectedSource, setConnectedSource] = useState(() => canUseSpotify() ? 'spotify' : 'youtube');
   const [spotifyAuth, setSpotifyAuth] = useState(getStoredSpotifyAuth);
+  const [homeTheme, setHomeTheme] = useState(() => {
+    try {
+      return localStorage.getItem(LANDING_THEME_KEY) === 'dark' ? 'dark' : 'light';
+    } catch {
+      return 'light';
+    }
+  });
   const connectButtonRef = useRef(null);
 
   useEffect(() => {
@@ -378,9 +409,16 @@ export default function LandingPage({
 
   const createRoom = () => onCreateRoom(connectedSource);
   const [glass] = useState(getGlassAppearance);
+  const toggleHomeTheme = () => {
+    const nextTheme = homeTheme === 'light' ? 'dark' : 'light';
+    setHomeTheme(nextTheme);
+    try {
+      localStorage.setItem(LANDING_THEME_KEY, nextTheme);
+    } catch { /* The selected theme still applies for this visit. */ }
+  };
 
   return (
-    <div className="duet-home" data-theme="light" data-glass={glass ? 'on' : 'off'} id="home">
+    <div className="duet-home" data-theme={homeTheme} data-glass={glass ? 'on' : 'off'} id="home">
       <SpotifyConnectModal
         open={spotifyModalOpen}
         onClose={() => { setSpotifyModalOpen(false); connectButtonRef.current?.focus(); }}
@@ -405,6 +443,16 @@ export default function LandingPage({
           <div className="home-header-actions">
             <a href="/history" className="home-account-link">History</a>
             <a href="/profile" className="home-account-link">Profile</a>
+            <button
+              type="button"
+              className="home-theme-toggle"
+              aria-label={`Switch to ${homeTheme === 'light' ? 'dark' : 'light'} mode`}
+              title={`Switch to ${homeTheme === 'light' ? 'dark' : 'light'} mode`}
+              onClick={toggleHomeTheme}
+            >
+              {homeTheme === 'light' ? <Moon size={16} aria-hidden="true" /> : <Sun size={16} aria-hidden="true" />}
+              <span>{homeTheme === 'light' ? 'Dark mode' : 'Light mode'}</span>
+            </button>
             <div className="home-source" data-connect-dropdown>
               <button
                 type="button"
