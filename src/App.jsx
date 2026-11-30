@@ -420,7 +420,7 @@ function DuetAppShell() {
   if (roomState) {
     return (
       <Suspense fallback={<LoadingFallback message="Opening your room…" appearance={homeTheme} />}>
-        <RoomView isDemo={false} onLeave={handleLeave} appearance={homeTheme} />
+        <RoomView isDemo={false} onLeave={() => window.location.replace('/studio')} appearance={homeTheme} />
       </Suspense>
     );
   }
