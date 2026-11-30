@@ -1,4 +1,5 @@
 export const HOME_THEME_KEY = 'duet_home_theme';
+export const LANDING_THEME_KEY = 'duet_landing_theme';
 
 export function getHomeTheme() {
   try {

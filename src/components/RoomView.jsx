@@ -1829,22 +1829,33 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                     </button>
                   )}
                 </div>
-                <button
-                  ref={themePickerRef}
-                  type="button"
-                  className="room-theme-trigger"
-                  aria-expanded={showThemes}
-                  aria-controls="room-theme-options"
-                  aria-label={`Room theme: ${themeConfig.name}`}
-                  onClick={() => setShowThemes((open) => !open)}
-                >
-                  <Palette size={20} aria-hidden="true" />
-                  <span>
-                    <span>Theme</span>
-                    <strong>{themeConfig.name}</strong>
-                  </span>
-                  <ChevronDown size={14} aria-hidden="true" />
-                </button>
+                <div className="flex shrink-0 items-center gap-2">
+                  <button
+                    type="button"
+                    className="room-button grid min-h-11 min-w-11 place-items-center"
+                    aria-label={activeAppearance === 'dark' ? 'Switch room to light mode' : 'Switch room to dark mode'}
+                    title={activeAppearance === 'dark' ? 'Switch room to light mode' : 'Switch room to dark mode'}
+                    onClick={() => chooseRoomAppearance(activeAppearance === 'dark' ? 'light' : 'dark')}
+                  >
+                    {activeAppearance === 'dark' ? <Sun size={18} aria-hidden="true" /> : <Moon size={18} aria-hidden="true" />}
+                  </button>
+                  <button
+                    ref={themePickerRef}
+                    type="button"
+                    className="room-theme-trigger"
+                    aria-expanded={showThemes}
+                    aria-controls="room-theme-options"
+                    aria-label={`Room theme: ${themeConfig.name}`}
+                    onClick={() => setShowThemes((open) => !open)}
+                  >
+                    <Palette size={20} aria-hidden="true" />
+                    <span>
+                      <span>Theme</span>
+                      <strong>{themeConfig.name}</strong>
+                    </span>
+                    <ChevronDown size={14} aria-hidden="true" />
+                  </button>
+                </div>
               </div>
               <div
                 id="room-theme-options"
@@ -2423,6 +2434,10 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                   {queue.map((item, idx) => {
                     const isCurr = item.queueItemId === currentQueueItemId;
                     const track = item.track;
+                    const addedBy = roomState?.participants?.find(({ id }) => id === item.addedBy);
+                    const attribution = track.autoDj ? ' · Auto-DJ pick' : item.addedByName ? ` · by ${addedBy?.name ?? item.addedByName}` : '';
+                    const request = track.requestedByName ? ` · requested by ${track.requestedByName}` : '';
+                    const artistLine = `${track.artist} • ${track.durationSec > 0 ? formatTime(track.durationSec) : '–:––'}`;
                     const votes = item.votes ?? [];
                     const voted = votes.includes(session?.participantId);
                     const moveUpIndex = idx - (idx - 1 === currentQueueIndex ? 2 : 1);
@@ -2459,18 +2474,18 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                               </span>
                             )}
                           </span>
-                          <span className="block min-w-0">
+                          <span className="block min-w-0 flex-1">
                             <span className={`room-queue-title block min-w-0 text-sm font-bold ${isCurr ? 'text-zinc-950' : 'text-white'}`} title={track.title}>
                               {track.title}
                             </span>
                             {item.queueItemId === nextUp && <span className="block text-xs font-semibold">Next up</span>}
-                            <span className={`block truncate text-xs ${isCurr ? 'text-zinc-600' : 'text-zinc-500'}`}>
-                              {track.artist} • {track.durationSec > 0 ? formatTime(track.durationSec) : '–:––'}
+                            <span className={`room-queue-artist block text-xs ${isCurr ? 'text-zinc-600' : 'text-zinc-500'}`} title={artistLine + attribution + request}>
+                              {artistLine}
                               {track.autoDj ? ' · Auto-DJ pick' : item.addedByName && <>
-                                {' · by '}<ListenerDot color={roomState?.participants?.find(({ id }) => id === item.addedBy)?.color ?? item.addedByColor} />
-                                {roomState?.participants?.find(({ id }) => id === item.addedBy)?.name ?? item.addedByName}
+                                {' · by '}<ListenerDot color={addedBy?.color ?? item.addedByColor} />
+                                {addedBy?.name ?? item.addedByName}
                               </>}
-                              {track.requestedByName && ` · requested by ${track.requestedByName}`}
+                              {request}
                             </span>
                           </span>
                         </button>

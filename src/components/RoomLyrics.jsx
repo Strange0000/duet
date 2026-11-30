@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { getSyncedLyrics } from '../services/apiClient';
 import './RoomLyrics.css';
 
@@ -73,7 +73,6 @@ export default function RoomLyrics({ track, duration, playback, getSyncedPositio
     : null;
   const [result, setResult] = useState(null);
   const [positionMs, setPositionMs] = useState(0);
-  const previousSignature = useRef(signature);
   const viewport = useRef(null);
   const currentLine = useRef(null);
 
@@ -91,35 +90,42 @@ export default function RoomLyrics({ track, duration, playback, getSyncedPositio
   }, [signature, title, artist, seconds]);
 
   useEffect(() => {
-    if (!playback || !getSyncedPositionMs) return;
+    if (playback?.playbackState !== 'playing' || !getSyncedPositionMs) return;
     const update = () => setPositionMs(getSyncedPositionMs(playback));
     update();
-    if (playback.playbackState !== 'playing') return;
     const timer = setInterval(update, 100);
     return () => clearInterval(timer);
   }, [playback, getSyncedPositionMs]);
 
   const lines = result?.signature === signature ? result.lines : [];
-  const index = activeLine(lines, positionMs);
-  useEffect(() => {
+  const playing = playback?.playbackState === 'playing';
+  const position = playing ? positionMs : (playback && getSyncedPositionMs ? getSyncedPositionMs(playback) : 0);
+  const atStart = position <= 0 || (!playing && position < 1000);
+  const index = activeLine(lines, position);
+  const following = !atStart && index >= 0;
+  useLayoutEffect(() => {
     const container = viewport.current;
     if (!container) return;
-    if (previousSignature.current !== signature || positionMs <= 0) {
+    const line = currentLine.current;
+    if (!following || !line) {
       container.scrollTop = 0;
-      previousSignature.current = signature;
       return;
     }
-    const line = currentLine.current;
-    const top = line ? line.offsetTop - (container.clientHeight - line.offsetHeight) / 2 : 0;
-    const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
-    container.scrollTo?.({ top, behavior: reduceMotion ? 'instant' : 'smooth' });
-  }, [index, result, signature, positionMs]);
+    const centeredTop = line.offsetTop - Math.max(0, (container.clientHeight - line.offsetHeight) / 2);
+    const target = Math.min(centeredTop, container.scrollHeight - container.clientHeight);
+    // Align to a row boundary so centering the active line never slices an earlier line.
+    let firstVisible = line;
+    while (firstVisible && firstVisible.offsetTop > target) {
+      firstVisible = firstVisible.previousElementSibling;
+    }
+    container.scrollTop = firstVisible?.offsetTop ?? 0;
+  }, [following, index, result, signature, playback]);
 
   if (signature && result?.signature !== signature) return <p className="room-lyrics-status" role="status">Loading lyrics…</p>;
   if (!lines.some((line) => line.text)) return <p className="room-lyrics-status" role="status">{unavailable}</p>;
 
   return (
-    <div ref={viewport} className="room-lyrics-scroll" data-started={index >= 0} aria-label="Synced lyrics" role="region" tabIndex={0}>
+    <div ref={viewport} className="room-lyrics-scroll" data-started={following} aria-label="Synced lyrics" role="region" tabIndex={0}>
       <ol className="room-lyrics-lines">
         {lines.map(({ timeMs, text }, lineIndex) => (
           <li

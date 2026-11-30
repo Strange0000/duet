@@ -3,6 +3,7 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it } from 'vitest';
 import LandingPage from '../src/components/LandingPage';
+import { LANDING_THEME_KEY } from '../src/utils/appearance';
 
 it('puts the interactive sync preview on the homepage and lets the listener play and pause both players', () => {
   const container = document.createElement('div');
@@ -13,6 +14,15 @@ it('puts the interactive sync preview on the homepage and lets the listener play
     const film = container.querySelector('.home-listening-film');
     expect(film.querySelector('video').getAttribute('poster')).toBe('/home/listening-film.jpg');
     expect(film.querySelector('.home-film-title').textContent).toContain('Midnight City');
+    const player = film.querySelector('video');
+    for (const [time, title] of [[8, 'Instant Crush'], [16, 'Resonance'], [0, 'Midnight City']]) {
+      act(() => {
+        player.currentTime = time;
+        player.dispatchEvent(new Event('timeupdate'));
+      });
+      expect(film.querySelectorAll('.home-film-title')).toHaveLength(1);
+      expect(film.querySelector('.home-film-title').textContent).toContain(title);
+    }
     const preview = container.querySelector('#playground');
     expect(preview.querySelector('[aria-label="Host scrubber"]')).not.toBeNull();
     const toggle = preview.querySelector('[aria-label="Play both players"]');
@@ -54,5 +64,32 @@ it('uses the same create-room action in both places and disables it while waitin
   } finally {
     act(() => root.unmount());
     container.remove();
+  }
+});
+
+it('keeps the homepage light by default and persists the light/dark switch', () => {
+  localStorage.removeItem(LANDING_THEME_KEY);
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  try {
+    act(() => root.render(<LandingPage />));
+    const home = container.querySelector('.duet-home');
+    const toggle = container.querySelector('.home-theme-toggle');
+    expect(home.dataset.theme).toBe('light');
+    expect(toggle.getAttribute('aria-label')).toBe('Switch to dark mode');
+
+    act(() => toggle.click());
+    expect(home.dataset.theme).toBe('dark');
+    expect(localStorage.getItem(LANDING_THEME_KEY)).toBe('dark');
+    expect(toggle.getAttribute('aria-label')).toBe('Switch to light mode');
+
+    act(() => toggle.click());
+    expect(home.dataset.theme).toBe('light');
+    expect(localStorage.getItem(LANDING_THEME_KEY)).toBe('light');
+  } finally {
+    act(() => root.unmount());
+    container.remove();
+    localStorage.removeItem(LANDING_THEME_KEY);
   }
 });

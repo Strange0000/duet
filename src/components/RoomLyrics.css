@@ -26,6 +26,8 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
+  scroll-padding-block-start: .5rem;
+  overflow-anchor: none;
 }
 
 .room-lyrics-lines {
@@ -88,7 +90,7 @@
   .room-lyrics-lines li::before { transition: opacity 160ms ease; }
 }
 
-.room-lyrics-scroll[data-started="false"] .room-lyrics-lines { padding-block-start: .2rem; }
+.room-lyrics-scroll[data-started="false"] .room-lyrics-lines { padding-block-start: .5rem; }
 
 .duet-room[data-appearance="dark"] .room-lyrics-panel {
   background: var(--room-surface);

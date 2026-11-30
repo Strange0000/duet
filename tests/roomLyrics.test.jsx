@@ -61,18 +61,47 @@ it('deduplicates repeated stanzas from the synced lyrics source', () => {
 });
 
 it('starts a paused-at-zero lyric list at the first line', async () => {
-  getSyncedLyrics.mockResolvedValue('[00:01.00] Look at the horizon glow\n[00:03.00] Another line');
-  await render(
+  getSyncedLyrics.mockResolvedValue('[00:00.00] First line\n[00:00.10] Second line');
+  const positionOf = (playback) => playback.anchorPositionMs;
+  const view = (anchorPositionMs) => (
     <RoomLyrics
       track={track}
       duration={180}
-      playback={{ playbackState: 'paused', anchorPositionMs: 0 }}
-      getSyncedPositionMs={(playback) => playback.anchorPositionMs}
+      playback={{ playbackState: 'paused', anchorPositionMs }}
+      getSyncedPositionMs={positionOf}
     />
   );
-  expect(container.querySelector('.room-lyrics-scroll').scrollTop).toBe(0);
-  expect(line('Look at the horizon glow')).toBeTruthy();
-  expect(line('Look at the horizon glow').getAttribute('aria-current')).toBeNull();
+  await render(view(2000));
+  const viewport = container.querySelector('.room-lyrics-scroll');
+  const first = line('First line');
+  Object.defineProperties(viewport, { clientHeight: { value: 66 }, scrollHeight: { value: 200 } });
+  Object.defineProperties(first, { offsetTop: { value: 8 }, offsetHeight: { value: 24 } });
+  viewport.scrollTop = 40;
+  await render(view(250));
+  expect(viewport.scrollTop).toBe(0);
+  expect(first.offsetTop).toBeGreaterThanOrEqual(viewport.scrollTop);
+  expect(first.offsetTop + first.offsetHeight).toBeLessThanOrEqual(viewport.scrollTop + viewport.clientHeight);
+  expect(viewport.dataset.started).toBe('false');
+});
+
+it('scrolls to a whole row boundary and keeps the active line in view while playing', async () => {
+  getSyncedLyrics.mockResolvedValue('[00:00] First\n[00:01] Second\n[00:02] Third\n[00:03] Fourth');
+  const positionOf = (playback) => playback.anchorPositionMs;
+  const view = (anchorPositionMs) => (
+    <RoomLyrics track={track} duration={180} playback={{ playbackState: 'playing', anchorPositionMs }} getSyncedPositionMs={positionOf} />
+  );
+  await render(view(0));
+  const viewport = container.querySelector('.room-lyrics-scroll');
+  Object.defineProperties(viewport, { clientHeight: { value: 85 }, scrollHeight: { value: 200 } });
+  const rows = [...viewport.querySelectorAll('li')];
+  rows.forEach((row, index) => Object.defineProperties(row, {
+    offsetTop: { value: 8 + index * 24 }, offsetHeight: { value: 24 },
+  }));
+  await render(view(3000));
+  const active = viewport.querySelector('[aria-current]');
+  expect(active).toBe(rows[3]);
+  expect(viewport.scrollTop).toBe(rows[1].offsetTop);
+  expect(active.offsetTop + active.offsetHeight).toBeLessThanOrEqual(viewport.scrollTop + viewport.clientHeight);
 });
 
 it('follows the synced position and jumps immediately after a seek', async () => {
