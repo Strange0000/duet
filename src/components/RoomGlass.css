@@ -746,3 +746,12 @@
 
   .duet-room .room-activity-surface { animation-delay: 60ms; }
 }
+
+/* A queue alongside the listening stage, with lyrics beside the track. */
+@media(min-width:1024px){
+  .duet-room[data-compact="false"] .room-layout { grid-template-columns:minmax(17rem,.85fr) minmax(0,1.65fr); grid-template-areas:"activity player"; }
+  .duet-room[data-compact="false"] .room-layout.has-lyrics-panel { grid-template-columns:minmax(17rem,.85fr) minmax(0,1.65fr); grid-template-areas:"activity player" "lyrics player"; }
+  .duet-room[data-compact="false"] .room-layout.has-lyrics-panel > .room-activity { position:static; }
+  .duet-room .room-track-title { font-family:Georgia,serif; font-weight:400; }
+  .duet-room .room-activity-surface { padding:1.15rem; }
+}

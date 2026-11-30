@@ -241,3 +241,8 @@
   html { scroll-behavior: auto; }
   .duet-install-banner { animation: none; }
 }
+
+.duet-library { padding-block:clamp(2rem,7vw,6rem); }
+.duet-library-inner { border:0; border-radius:0; background:transparent; }
+.duet-library h1 { font-family:Georgia,serif; font-weight:400; border-block-end:1px solid var(--duet-rule); padding-block-end:1.25rem; }
+.duet-library article { border-radius:0; background:var(--duet-paper); }

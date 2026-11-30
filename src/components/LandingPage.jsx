@@ -96,6 +96,38 @@ function friendlyRoomError(err) {
   return text;
 }
 
+function ListeningFilm() {
+  const video = useRef(null);
+  const [moving, setMoving] = useState(false);
+
+  useEffect(() => {
+    const preference = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+    const player = video.current;
+    if (!preference || !player) return;
+    const update = () => {
+      if (preference.matches) player.pause();
+      else player.play()?.catch(() => {});
+    };
+    update();
+    preference.addEventListener?.('change', update);
+    return () => preference.removeEventListener?.('change', update);
+  }, []);
+
+  return (
+    <figure className="home-listening-film">
+      <video ref={video} muted loop playsInline preload="none" poster="/home/listening-film.jpg"
+        aria-label="Two friends wearing headphones share a smile while listening together"
+        onPlay={() => setMoving(true)} onPause={() => setMoving(false)}>
+        <source src="/home/listening-film.mp4" type="video/mp4" />
+      </video>
+      <button type="button" aria-label={moving ? 'Pause hero film' : 'Play hero film'}
+        onClick={() => moving ? video.current.pause() : video.current.play()?.catch(() => {})}>
+        {moving ? <Pause size={16} /> : <Play size={16} />}
+      </button>
+    </figure>
+  );
+}
+
 function SyncPlayground({ onOpenDemo }) {
   const [trackIndex, setTrackIndex] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -387,6 +419,7 @@ export default function LandingPage({
 
       <main>
         <section className="home-hero home-shell" aria-labelledby="home-headline">
+          <ListeningFilm />
           <div className="home-hero-copy">
             <div className="home-hero-intro">
               <h1 id="home-headline">One song.<br /><span>Same second.</span></h1>
@@ -425,7 +458,6 @@ export default function LandingPage({
               )}
             </div>
           </div>
-          <SyncPlayground onOpenDemo={onOpenDemo} />
         </section>
 
         <RoomTrackShelf
@@ -434,7 +466,10 @@ export default function LandingPage({
           roomError={roomError}
         />
 
-        <ComingUp />
+        <div className="home-shell home-session-tools">
+          <SyncPlayground onOpenDemo={onOpenDemo} />
+          <ComingUp />
+        </div>
 
         <section className="home-section home-shell home-story" id="story">
           <div className="home-story-copy">

@@ -4,13 +4,13 @@ import { createRoot } from 'react-dom/client';
 import { expect, it } from 'vitest';
 import LandingPage from '../src/components/LandingPage';
 
-it('puts the interactive sync preview in the hero and lets the listener play and pause both players', () => {
+it('puts the interactive sync preview on the homepage and lets the listener play and pause both players', () => {
   const container = document.createElement('div');
   document.body.appendChild(container);
   const root = createRoot(container);
   try {
     act(() => root.render(<LandingPage homeTheme="dark" />));
-    const preview = container.querySelector('.home-hero #playground');
+    const preview = container.querySelector('#playground');
     expect(preview.querySelector('[aria-label="Host scrubber"]')).not.toBeNull();
     const toggle = preview.querySelector('[aria-label="Play both players"]');
 
