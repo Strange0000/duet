@@ -1,3 +1,4 @@
+import { ErrorNotice } from './Errors';
 import React, { useEffect, useState } from 'react';
 
 export default function ChatSongRequest({ request, canAdd, guestControls, onAdd }) {
@@ -31,7 +32,7 @@ export default function ChatSongRequest({ request, canAdd, guestControls, onAdd 
           }
         }}>Add to Queue</button>
       )}
-      {error && <p role="alert">{error}</p>}
+      {error && <ErrorNotice>{error}</ErrorNotice>}
     </div>
   );
 }

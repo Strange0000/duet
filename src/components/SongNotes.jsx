@@ -1,3 +1,4 @@
+import { ErrorNotice } from './Errors';
 import { ListenerDot } from './ListenerProfile';
 import React, { useEffect, useState } from 'react';
 import { formatTime } from '../data/mockTracks';
@@ -100,7 +101,7 @@ export function SongNoteList({ notes, session, isHost, version }) {
   if (!notes.length) return null;
   return <section className="mt-4">
     <h3 className="font-bold">Song notes</h3>
-    {error && <p role="alert">{error}</p>}
+    {error && <ErrorNotice>{error}</ErrorNotice>}
     <ul>{notes.map((note) => (
       <li className="py-2" key={note.id}>
         <NoteText note={note} />
@@ -131,7 +132,7 @@ export function SongNoteForm({ dialog, session, version, second }) {
       finally { setBusy(false); }
     }}>
       <label className="block">Your note<textarea className="block w-full rounded-lg border border-green-200 p-2" name="note" maxLength={240} required /></label>
-      {feedback && <p role="alert">{feedback}</p>}
+      {feedback && <ErrorNotice>{feedback}</ErrorNotice>}
       <button type="submit" className="room-button min-h-12" disabled={busy}>Save note</button>
     </form>
     <form method="dialog"><button className="room-button min-h-12">Cancel</button></form>

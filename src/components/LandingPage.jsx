@@ -1,3 +1,4 @@
+import { ErrorNotice } from './Errors';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft, ArrowRight, ChevronDown, Github, Headphones, Instagram, Linkedin, Link2, Moon, Phone,
@@ -242,7 +243,7 @@ function RoomTrackShelf({ onPlayTrack, roomLoading, roomError }) {
         ))}
       </div>
       {selectedTrack && roomLoading && <p className="home-room-status" role="status">Opening a room for {selectedTrack.title}…</p>}
-      {selectedTrack && !roomLoading && roomError && <p className="home-form-error" role="alert">{friendlyRoomError(roomError)}</p>}
+      {selectedTrack && !roomLoading && roomError && <ErrorNotice className="home-form-error">{friendlyRoomError(roomError)}</ErrorNotice>}
     </section>
   );
 }
@@ -410,7 +411,7 @@ export default function LandingPage({
                   <button type="submit" disabled={roomLoading}>Join <ArrowRight size={15} aria-hidden="true" /></button>
                 </div>
               </form>
-              {(joinErr || roomError) && <p className="home-form-error" role="alert">{joinErr || friendlyRoomError(roomError)}</p>}
+              {(joinErr || roomError) && <ErrorNotice className="home-form-error">{joinErr || friendlyRoomError(roomError)}</ErrorNotice>}
               {pendingApproval && <p className="home-room-status" role="status">Waiting for host approval to join {pendingApproval.roomCode}…</p>}
               {lastRoomCode && (
                 <button type="button" className="home-link home-rejoin" onClick={() => onJoinRoom(lastRoomCode, connectedSource)} disabled={roomLoading}>

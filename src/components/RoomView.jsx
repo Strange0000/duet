@@ -1,3 +1,4 @@
+import { ErrorNotice } from './Errors';
 import ListenerProfile, { ListenerDot } from './ListenerProfile';
 import { listenerColours } from '../utils/listenerProfile';
 import { SongNoteForm, SongNoteList, SongNotePopups, useSongNotes } from './SongNotes';
@@ -201,7 +202,7 @@ function TransferHostDialog({ participant, onClose, onConfirm }) {
     >
       <h2 id="room-transfer-title">Make {participant.name} host?</h2>
       <p>They’ll control room settings and playback. You’ll stay in the room as a guest.</p>
-      {error && <p role="alert" className="room-transfer-error">{error}</p>}
+      {error && <ErrorNotice className="room-transfer-error">{error}</ErrorNotice>}
       <div className="room-transfer-actions">
         <button type="button" className="room-button" autoFocus disabled={pending} onClick={onClose}>Cancel</button>
         <button type="button" className="room-button" data-tone="primary" disabled={pending} onClick={confirm}>
@@ -1693,8 +1694,8 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
       <main className="room-main relative z-10 mx-auto max-w-7xl px-3 py-4 sm:px-8 sm:py-8">
         {/* Errors */}
         {(roomError || playerError) && (
-          <div role="alert" className="room-error mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-xs text-rose-200">
-            <span>{playerError?.message || roomError}</span>
+          <div className="duet-room-error room-error">
+            <ErrorNotice>{playerError?.message || roomError}</ErrorNotice>
             <div className="flex items-center gap-2">
               {playerError?.code === 'PLAY_STALLED' && hasVideo && serverPlaying && (
                 <button
@@ -2346,7 +2347,7 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                     className="w-full rounded-xl border border-white/5 bg-white/[0.03] px-3.5 py-2 text-xs text-white placeholder:text-zinc-600 focus:border-white/15 focus:outline-none"
                   />
                   {isSearching && <p role="status" className="text-xs text-zinc-400">Searching...</p>}
-                  {searchError && <p role="status" className="text-xs text-rose-300">{searchError}</p>}
+                  {searchError && <ErrorNotice>{searchError}</ErrorNotice>}
 
                   <div className="room-search-results space-y-2 overflow-y-auto pr-1">
                     {!isSearching && !searchError && filteredCatalog.length === 0 && (
