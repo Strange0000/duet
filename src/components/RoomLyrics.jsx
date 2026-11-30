@@ -75,8 +75,8 @@ export default function RoomLyrics({ track, duration, playback, getSyncedPositio
     container.scrollTo?.({ top, behavior: reduceMotion ? 'instant' : 'smooth' });
   }, [index, result]);
 
-  if (signature && result?.signature !== signature) return <p role="status">Loading lyrics…</p>;
-  if (!lines.some((line) => line.text)) return <p role="status">{unavailable}</p>;
+  if (signature && result?.signature !== signature) return <p className="room-lyrics-status" role="status">Loading lyrics…</p>;
+  if (!lines.some((line) => line.text)) return <p className="room-lyrics-status" role="status">{unavailable}</p>;
 
   return (
     <div ref={viewport} className="room-lyrics-scroll" aria-label="Synced lyrics" role="region" tabIndex={0}>

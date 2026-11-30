@@ -2030,16 +2030,17 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
 
                 <div className="room-transport">
                   <div className="room-transport-buttons" role="group" aria-label="Track controls">
-                    <button type="button" className="room-button" onClick={() => handleStep(-1)} disabled={!canStep}>
+                    <button type="button" className="room-button" onClick={() => handleStep(-1)} disabled={!canStep} aria-label="Previous">
                       <SkipBack size={18} aria-hidden="true" /> Previous
                     </button>
                     <button type="button" className="room-button room-play" onClick={handlePlayPause}
-                      disabled={!canPlay || playLoading} aria-busy={playLoading}>
+                      disabled={!canPlay || playLoading} aria-busy={playLoading}
+                      aria-label={playLoading ? 'Loading…' : isPlaying ? 'Pause' : 'Play'}>
                       {playLoading ? <Loader2 size={18} className="motion-safe:animate-spin" aria-hidden="true" />
                         : isPlaying ? <Pause size={18} aria-hidden="true" /> : <Play size={18} aria-hidden="true" />}
                       {playLoading ? 'Loading…' : isPlaying ? 'Pause' : 'Play'}
                     </button>
-                    <button type="button" className="room-button" onClick={() => handleStep(1)} disabled={!canStep}>
+                    <button type="button" className="room-button" onClick={() => handleStep(1)} disabled={!canStep} aria-label="Next">
                       <SkipForward size={18} aria-hidden="true" /> Next
                     </button>
                   </div>
@@ -2238,7 +2239,7 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
 
           {showDesktopLyrics && (
             <section className="room-lyrics-panel" aria-labelledby="room-lyrics-title">
-              <h2 id="room-lyrics-title">Lyrics</h2>
+              <h2 id="room-lyrics-title"><MicVocal size={18} aria-hidden="true" /> Lyrics</h2>
               {lyrics}
             </section>
           )}
