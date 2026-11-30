@@ -190,36 +190,9 @@
 }
 
 .room-theme-trigger {
-  display: inline-flex;
-  min-height: 46px;
-  flex: none;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.375rem 0.625rem;
-  border: 1px solid color-mix(in srgb, var(--room-selection) 60%, transparent);
-  border-radius: 0.75rem;
-  background: color-mix(in srgb, var(--room-accent) 22%, #19151e);
-  color: var(--room-selection);
-  text-align: left;
-  cursor: pointer;
-}
-
-.room-theme-trigger > span {
   display: grid;
-  color: var(--room-muted);
-  font-size: 0.6875rem;
-  line-height: 1.15;
-}
-
-.room-theme-trigger strong {
-  margin-top: 0.125rem;
-  color: var(--room-ink);
-  font-size: 0.8125rem;
-  font-weight: 750;
-}
-
-.room-theme-trigger[aria-expanded="true"] > svg:last-child {
-  transform: rotate(180deg);
+  place-items: center;
+  inline-size: 44px;
 }
 
 .room-theme-options:not([hidden]) {

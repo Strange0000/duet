@@ -158,13 +158,15 @@ export default function StudioShell({ path, theme, onThemeChange, toolbar, child
 
   return <div className="studio-application" data-theme={appearance} data-sidebar-open={navigationOpen}>
     <header className="studio-app-toolbar">
-      <button type="button" className="studio-app-icon studio-app-menu" aria-label={navigationLabel} title={navigationLabel}
-        aria-expanded={navigationOpen} aria-controls="studio-navigation" onClick={toggleNavigation}>
-        <NavigationIcon size={19} aria-hidden="true" />
-      </button>
-      <a className="studio-app-brand" href="/studio" aria-label="Duet lobby">
-        <img src="/duet-icon.svg" alt="" width="30" height="30" />{navigationOpen && <span>Duet</span>}
-      </a>
+      <div className="studio-app-toolbar-start">
+        <button type="button" className="studio-app-icon studio-app-menu" aria-label={navigationLabel} title={navigationLabel}
+          aria-expanded={navigationOpen} aria-controls="studio-navigation" onClick={toggleNavigation}>
+          <NavigationIcon size={19} aria-hidden="true" />
+        </button>
+        <a className="studio-app-brand" href="/studio" aria-label="Duet lobby">
+          <img src="/duet-icon.svg" alt="" width="30" height="30" /><span>Duet</span>
+        </a>
+      </div>
       <div className="studio-app-toolbar-actions">
         {toolbar}
         <button type="button" className="studio-app-icon studio-app-theme" aria-label={`Switch to ${nextTheme} mode`}

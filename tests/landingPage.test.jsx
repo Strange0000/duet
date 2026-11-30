@@ -96,11 +96,15 @@ it('lets desktop listeners hide and restore the studio sidebar', () => {
     act(() => root.render(<LandingPage page="studio" />));
     const rail = container.querySelector('.studio-app-rail');
     const toggle = container.querySelector('.studio-app-menu');
+    const brand = container.querySelector('.studio-app-brand');
     expect(rail.hidden).toBe(false);
+    expect(brand.textContent).toBe('Duet');
     act(() => toggle.click());
     expect(rail.hidden).toBe(true);
     expect(toggle.getAttribute('aria-label')).toBe('Show sidebar');
     expect(localStorage.getItem('duet_studio_sidebar')).toBe('hidden');
+    expect(brand.textContent).toBe('Duet');
+    expect(brand.querySelector('img')).toBeTruthy();
     act(() => toggle.click());
     expect(rail.hidden).toBe(false);
     expect(toggle.getAttribute('aria-expanded')).toBe('true');

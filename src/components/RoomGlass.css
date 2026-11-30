@@ -168,7 +168,6 @@
     animation: room-reveal 210ms ease-out both;
   }
 
-  .duet-room .room-theme-trigger > svg:last-child { transition: transform 180ms ease; }
   .duet-room .room-play:enabled:active { transform: scale(.94); }
 }
 

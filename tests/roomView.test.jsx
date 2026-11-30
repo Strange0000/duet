@@ -212,7 +212,7 @@ describe('RoomView', () => {
     try {
       act(() => root.render(<RoomContext.Provider value={ctx}><RoomView /></RoomContext.Provider>));
       const group = container.querySelector('[aria-label="Reactions"]');
-      const toolbar = container.querySelector('.room-header .room-header-tools');
+      const toolbar = container.querySelector('.room-transport .room-icon-toolbar');
       expect(toolbar.classList.contains('room-icon-toolbar')).toBe(true);
       expect(toolbar.contains(group)).toBe(true);
       const buttons = [...group.querySelectorAll('button')];
@@ -288,7 +288,7 @@ describe('RoomView', () => {
     }
   });
 
-  it('puts desktop lyrics in the room sidebar and player tools in the header', () => {
+  it('puts desktop lyrics in the room sidebar and player tools below playback controls', () => {
     const container = document.createElement('div');
     const root = createRoot(container);
     document.body.appendChild(container);
@@ -309,11 +309,11 @@ describe('RoomView', () => {
         { label: 'Add song', icon: true, text: '' },
         { label: 'Import playlist', icon: true, text: '' },
       ]);
-      const tools = container.querySelector('.room-header [aria-label="Player tools"]');
+      const transport = layout.querySelector('.room-transport');
+      const tools = transport.querySelector('[aria-label="Player tools"]');
       expect(tools.querySelector('button[aria-label="Sleep Timer"]').textContent.trim()).toBe('😴');
       expect(container.querySelector('[aria-label="Add Note"]')).toBeNull();
-      const transport = layout.querySelector('.room-transport');
-      expect(transport.contains(tools)).toBe(false);
+      expect(transport.querySelector('.room-transport-support').nextElementSibling).toBe(tools);
       const trackControls = transport.querySelector('[aria-label="Track controls"]');
       expect([...trackControls.querySelectorAll('button')].map((button) => button.textContent.trim()))
         .toEqual(['Previous', 'Play', 'Next']);
@@ -684,7 +684,7 @@ describe('RoomView', () => {
     }
   });
 
-  it('inherits light mode while exposing all six shared room themes', () => {
+  it('inherits light mode and exposes the appearance controls in the room navbar', () => {
     const ctx = makeCtx();
     ctx.roomState.settings.theme = 'ocean';
     const container = document.createElement('div');
@@ -700,15 +700,28 @@ describe('RoomView', () => {
       ));
       expect(container.querySelector('.duet-room').dataset.appearance).toBe('light');
       expect(container.querySelector('.room-ambient').dataset.theme).toBe('ocean');
-      act(() => container.querySelector('.room-theme-trigger').click());
-      const options = container.querySelector('#room-theme-options');
+      const header = container.querySelector('.room-header');
+      const toggle = header.querySelector('button[aria-label="Switch room to dark mode"]');
+      expect(toggle).toBeTruthy();
+      act(() => toggle.click());
+      expect(container.querySelector('.duet-room').dataset.appearance).toBe('dark');
+      expect(toggle.getAttribute('aria-label')).toBe('Switch room to light mode');
+      const picker = header.querySelector('.room-theme-trigger');
+      const options = header.querySelector('#room-theme-options');
+      expect(container.querySelector('.room-player-heading .room-theme-trigger')).toBeNull();
+      expect(options.hidden).toBe(true);
+      act(() => picker.click());
       expect(options.hidden).toBe(false);
       expect(options.querySelectorAll('.room-theme-swatch')).toHaveLength(6);
       expect(options.querySelector('[aria-pressed="true"]').textContent).toContain('Deep Ocean');
+      act(() => picker.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+      expect(options.hidden).toBe(true);
+      expect(document.activeElement).toBe(picker);
     } finally {
       act(() => root.unmount());
       container.remove();
       localStorage.removeItem('duet_home_theme');
+      localStorage.removeItem('duet_room_appearance');
     }
   });
 

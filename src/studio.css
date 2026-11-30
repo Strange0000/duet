@@ -113,7 +113,11 @@
   color: var(--studio-ink);
 }
 .studio-app-toolbar { position: sticky; z-index: 35; top: 0; grid-column: 1 / -1; display: flex; align-items: center; gap: .55rem; padding: .65rem 1.25rem; border-block-end: 1px solid var(--studio-line); background: var(--studio-panel); }
+.studio-app-toolbar-start { display: flex; flex: none; align-items: center; gap: inherit; margin-inline-start: var(--studio-rail-width); }
 .studio-app-brand { display: inline-flex; align-items: center; gap: .55rem; min-height: 44px; font: 800 1.2rem var(--font-display); }
+@media (prefers-reduced-motion: no-preference) {
+  .studio-app-toolbar-start { transition: margin-inline-start 180ms ease-out; }
+}
 .studio-app-toolbar-actions { display: flex; align-items: center; gap: .55rem; margin-inline-start: auto; }
 #root .studio-app-icon { display: inline-grid; place-items: center; inline-size: 44px; block-size: 44px; padding: 0; }
 .studio-application[data-sidebar-open="false"] { --studio-rail-width: 0px; }
@@ -267,6 +271,8 @@
 .room-queue-tools { display: flex; gap: .4rem; flex: none; }
 #root .studio-room .room-queue-tool { display: grid; place-items: center; inline-size: 44px; block-size: 44px; padding: 0; }
 #root .room-icon-toolbar {
+  display: flex;
+  align-items: center;
   flex-wrap: nowrap;
   gap: .35rem;
   overflow-x: auto;
@@ -274,7 +280,22 @@
   scrollbar-width: thin;
   padding: .65rem .25rem .35rem;
 }
-#root .room-header-tools { align-items: center; display: flex; padding: .2rem; }
+.room-header-appearance { display: flex; align-items: center; gap: inherit; }
+.room-header-row { position: relative; }
+#root .room-header-appearance > button { inline-size: 44px; block-size: 44px; padding: 0; }
+#root .room-header .room-theme-options:not([hidden]) {
+  position: absolute;
+  z-index: 60;
+  inset: calc(100% + .4rem) max(.65rem, 4vw) auto auto;
+  width: min(21rem, calc(100% - 2 * max(.65rem, 4vw)));
+  max-height: 55dvh;
+  overflow-y: auto;
+  margin: 0;
+  padding: .65rem;
+  background: var(--studio-panel);
+  border: 1px solid var(--studio-line);
+  border-radius: .7rem;
+}
 #root .room-header-actions .room-voice-menu { position: relative; padding: 0; margin: 0; border: 0; }
 #root .room-voice-menu > .room-tool-icon { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; }
 .room-voice-popover { position: absolute; z-index: 60; inset: calc(100% + .6rem) 0 auto auto; width: min(19rem, calc(100vw - 1.5rem)); padding: 1rem; border-radius: .7rem; border: 1px solid var(--studio-line); background: var(--studio-panel); color: var(--studio-ink); box-shadow: 0 .75rem 1.5rem #0003; }
@@ -292,20 +313,16 @@
 @container (max-width: 300px) {
   #root .studio-room .room-queue-row:has(.room-queue-upvote) .room-queue-track > span:first-child { display: none; }
 }
-@media (max-width: 1100px) {
-  #root .studio-room .room-header-row:has(.room-header-tools) { flex-wrap: wrap; }
-  #root .room-header-tools { order: 3; flex-basis: 100%; justify-content: center; }
-}
 @media (max-width: 600px) {
-  #root .studio-room .room-header-row:has(.room-voice-menu) {
-    position: relative;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-  #root .studio-room .room-header-row:has(.room-voice-menu) .room-brand-name { display: none; }
-  #root .room-header-tools { grid-column: 1 / -1; }
   #root .room-header-actions .room-voice-menu { position: static; }
   .room-voice-popover { inset: calc(100% + .4rem) .65rem auto auto; }
+  #root .studio-room:not([data-demo="true"]) .room-header-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #root .studio-room .room-header-identity:has(.room-header-listener) { flex-wrap: nowrap; }
+  #root .studio-room .room-header-listener { order: 0; flex-basis: auto; padding-block-start: 0; }
+  #root .studio-room .room-header-actions { justify-content: flex-end; }
 }
 #root .room-icon-toolbar :is(.room-reactions, .room-voice, .room-sleep-timer) {
   display: flex;
@@ -357,6 +374,8 @@
 @media (max-width: 760px) {
   .studio-application { grid-template: auto auto 1fr / minmax(0,1fr); }
   .studio-app-toolbar { padding: .5rem .75rem; }
+  .studio-app-toolbar-start { margin-inline-start: 0; }
+  .studio-application[data-sidebar-open="true"] .studio-app-toolbar-start { margin-inline-start: .5rem; }
   .studio-app-rail { grid-row: 2; position: static; min-height: auto; max-height: none; border: 0; border-block-end: 1px solid var(--studio-line); }
   .studio-app-content { grid-area: 3 / 1; }
 }
