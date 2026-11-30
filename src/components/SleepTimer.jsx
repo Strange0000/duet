@@ -1,3 +1,4 @@
+import RoomDialogHeading from './RoomDialogHeading';
 import React, { useEffect, useRef, useState } from 'react';
 import { Moon, MoreHorizontal } from 'lucide-react';
 
@@ -42,7 +43,7 @@ export default function SleepTimer({ timer, sleeping, onChange, onResume, onAddN
         <button type="button" className="room-button" onClick={onResume}>Resume on this device</button>
       </div>}
       <dialog ref={dialog} className="room-sleep-dialog" aria-label="Sleep Timer" onClose={() => setMenuOpen(false)}>
-        <h2>Sleep Timer</h2>
+        <RoomDialogHeading dialog={dialog}>Sleep Timer</RoomDialogHeading>
         <div className="room-sleep-options">
           {OPTIONS.map(([option, label]) => (
             <button key={label} type="button" className="room-button" aria-pressed={option === (timer?.option ?? null)}

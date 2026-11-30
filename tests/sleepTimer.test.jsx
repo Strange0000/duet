@@ -44,6 +44,11 @@ it('shows the selected countdown and cancels it from its label', () => {
   };
   click('Player menu');
   click('Sleep Timer');
+  expect(dialog.open).toBe(true);
+  click('Close');
+  expect(dialog.open).toBe(false);
+  click('Player menu');
+  click('Sleep Timer');
   click('15 min');
   expect(container.textContent).toContain('Stops in 15 min');
   act(() => vi.advanceTimersByTime(60000));

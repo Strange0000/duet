@@ -1,21 +1,21 @@
 .duet-home {
   color-scheme: dark;
-  --home-bg: #13201c;
-  --home-header: #13201c;
-  --home-surface: #1b2b25;
-  --home-ink: #f4faf5;
-  --home-muted: #b9cbc1;
-  --home-edge: #3a5146;
-  --home-action: #a9edc3;
-  --home-action-hover: #c6f7d8;
-  --home-on-action: #0d2d20;
-  --home-accent: #a9edc3;
-  --home-soft: #21382f;
-  --home-fill: #2a4538;
-  --home-track: #415c50;
+  --home-bg: #18131b;
+  --home-header: #18131b;
+  --home-surface: #211a25;
+  --home-ink: #f8f2f5;
+  --home-muted: #c6bac9;
+  --home-edge: #46374b;
+  --home-action: #d8b7e5;
+  --home-action-hover: #e8cbed;
+  --home-on-action: #2a1534;
+  --home-accent: #ddb9e7;
+  --home-soft: #2c2033;
+  --home-fill: #33263a;
+  --home-track: #534158;
   --home-red: #ffb1ba;
   --home-green: #a1e5c3;
-  --home-closing: #1c382b;
+  --home-closing: #2d2036;
   min-height: 100vh;
   overflow-x: clip;
   background: var(--home-bg);
@@ -25,22 +25,22 @@
 .duet-home[data-theme="light"],
 #root:has(.duet-home[data-theme="light"]) {
   color-scheme: light;
-  --home-bg: #f8fbf8;
-  --home-header: #f8fbf8;
-  --home-surface: #ffffff;
-  --home-ink: #152820;
-  --home-muted: #4c6257;
-  --home-edge: #cddbd2;
-  --home-action: #155c40;
-  --home-action-hover: #1f6f4f;
-  --home-on-action: #ffffff;
-  --home-accent: #176545;
-  --home-soft: #e8f2eb;
-  --home-fill: #dcece2;
-  --home-track: #cbded1;
+  --home-bg: #f9f5f1;
+  --home-header: #f9f5f1;
+  --home-surface: #fffaf7;
+  --home-ink: #25192a;
+  --home-muted: #5e4f60;
+  --home-edge: #d8cbd7;
+  --home-action: #592a65;
+  --home-action-hover: #71367e;
+  --home-on-action: #fff8ff;
+  --home-accent: #754184;
+  --home-soft: #f1e6ef;
+  --home-fill: #eadce9;
+  --home-track: #d9c7d9;
   --home-red: #982849;
   --home-green: #22644d;
-  --home-closing: #e4f1e7;
+  --home-closing: #f0e3ef;
 }
 
 .duet-home ::selection {
@@ -590,7 +590,7 @@
   height: 32px;
   place-items: center;
   border-radius: 0.5rem;
-  background: #13201c;
+  background: #21152e;
   color: #fff;
 }
 
@@ -934,7 +934,7 @@
   justify-content: center;
   gap: 3px;
   border-radius: .65rem;
-  background: #13201c;
+  background: #21152e;
   pointer-events: none;
 }
 
@@ -942,7 +942,7 @@
   width: 4px;
   height: var(--bar-height);
   border-radius: 1rem;
-  background: #a9edc3;
+  background: #edcbff;
 }
 
 .home-account-link,
@@ -1108,7 +1108,7 @@
   inset: auto -13% -67% auto;
   width: 76%;
   aspect-ratio: 1;
-  border: 1px solid #b8ffd8;
+  border: 1px solid #e6bbff;
   border-radius: 50%;
   opacity: .38;
 }
@@ -1129,4 +1129,49 @@
 @keyframes home-sound-ring {
   0%, 100% { transform: translate(0); }
   55% { transform: translate(-11%, -11%); }
+}
+
+.home-hero-art > img { transform-origin: 58% 55%; }
+
+.home-hero-light {
+  position: absolute;
+  inset: -25%;
+  pointer-events: none;
+  background: radial-gradient(ellipse at 32% 30%, rgb(239 175 255 / 40%), transparent 53%);
+  mix-blend-mode: screen;
+}
+
+.home-motion-toggle {
+  position: absolute;
+  bottom: 1rem;
+  inset-inline-start: 1rem;
+  min-height: 48px;
+  padding-inline: .75rem;
+  border: 1px solid #b59cc4;
+  border-radius: .65rem;
+  background: #21152e;
+  color: #fff4ff;
+  font-size: .75rem;
+  font-weight: 750;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .home-hero-art > img { animation: home-camera-loop 12s ease-in-out infinite; }
+  .home-hero-light { animation: home-light-loop 12s ease-in-out infinite; }
+  .home-sound-rings i, .home-hero-spectrum i { animation-iteration-count: infinite; }
+  .home-hero-art[data-paused="true"] :is(img, .home-hero-light, i) { animation-play-state: paused; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-motion-toggle { display: none; }
+}
+
+@keyframes home-camera-loop {
+  0%, 100% { transform: scale(1.015); }
+  50% { transform: translateX(-2%) scale(1.13); }
+}
+
+@keyframes home-light-loop {
+  0%, 100% { opacity: .18; transform: translateX(-9%); }
+  50% { opacity: .7; transform: translateX(25%); }
 }

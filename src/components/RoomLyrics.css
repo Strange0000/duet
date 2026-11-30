@@ -85,3 +85,24 @@
   .room-lyrics-lines li { transition: background-color 160ms ease, color 160ms ease; }
   .room-lyrics-lines li::before { transition: opacity 160ms ease; }
 }
+
+.room-lyrics-scroll[data-started="false"] .room-lyrics-lines { padding-block-start: .2rem; }
+
+.duet-room[data-appearance="dark"] .room-lyrics-panel {
+  background: var(--room-surface);
+  border-color: var(--room-edge);
+  color: var(--room-ink);
+  color-scheme: dark;
+}
+
+.duet-room[data-appearance="dark"] .room-lyrics-panel h2 { border-color: var(--room-edge); }
+.duet-room[data-appearance="dark"] .room-lyrics-panel h2 svg { color: var(--room-selection); }
+.duet-room[data-appearance="dark"] .room-lyrics-lines [data-past] { color: var(--room-muted); }
+.duet-room[data-appearance="dark"] .room-lyrics-lines [aria-current] {
+  background: var(--room-selection);
+  color: #24182d;
+}
+.duet-room[data-appearance="dark"] .room-lyrics-status {
+  background: var(--room-field);
+  color: var(--room-muted);
+}
