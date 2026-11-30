@@ -5,12 +5,12 @@ import { expect, it } from 'vitest';
 import LandingPage from '../src/components/LandingPage';
 import { LANDING_THEME_KEY } from '../src/utils/appearance';
 
-it('puts the interactive sync preview on the homepage and lets the listener play and pause both players', () => {
+it('puts the interactive sync preview on its own page and lets the listener play and pause both players', () => {
   const container = document.createElement('div');
   document.body.appendChild(container);
   const root = createRoot(container);
   try {
-    act(() => root.render(<LandingPage homeTheme="dark" />));
+    act(() => root.render(<LandingPage page="sync" />));
     const film = container.querySelector('.home-listening-film');
     expect(film.querySelector('video').getAttribute('poster')).toBe('/home/listening-film.jpg');
     expect(film.querySelector('.home-film-title').textContent).toContain('Midnight City');
@@ -38,7 +38,7 @@ it('puts the interactive sync preview on the homepage and lets the listener play
   }
 });
 
-it('uses the same create-room action in both places and disables it while waiting', () => {
+it('keeps one create-room action on the homepage and disables it while waiting', () => {
   const container = document.createElement('div');
   document.body.appendChild(container);
   const root = createRoot(container);
@@ -49,9 +49,9 @@ it('uses the same create-room action in both places and disables it while waitin
   try {
     render(false);
     const buttons = [...container.querySelectorAll('.home-create-room')];
-    expect(buttons).toHaveLength(2);
+    expect(buttons).toHaveLength(1);
     act(() => buttons.forEach((button) => button.click()));
-    expect(calls).toEqual(['youtube', 'youtube']);
+    expect(calls).toEqual(['youtube']);
 
     render(true);
     for (const button of buttons) {
@@ -60,14 +60,14 @@ it('uses the same create-room action in both places and disables it while waitin
       expect(button.textContent).toContain('Creating your room');
       act(() => button.click());
     }
-    expect(calls).toHaveLength(2);
+    expect(calls).toHaveLength(1);
   } finally {
     act(() => root.unmount());
     container.remove();
   }
 });
 
-it('keeps the homepage light by default and persists the light/dark switch', () => {
+it('opens the charcoal studio by default and persists the shared light appearance', () => {
   localStorage.removeItem(LANDING_THEME_KEY);
   const container = document.createElement('div');
   document.body.appendChild(container);
@@ -76,17 +76,22 @@ it('keeps the homepage light by default and persists the light/dark switch', () 
     act(() => root.render(<LandingPage />));
     const home = container.querySelector('.duet-home');
     const toggle = container.querySelector('.home-theme-toggle');
+    expect(home.dataset.theme).toBe('dark');
+    expect(toggle.getAttribute('aria-label')).toBe('Switch to light mode');
+    expect(container.querySelector('a[href="/sign-in"]')).not.toBeNull();
+    expect(container.querySelector('a[href="/sign-up"]')).not.toBeNull();
+    expect(container.querySelector('a[href="/sync-demo"]')).not.toBeNull();
+    expect(container.querySelector('#playground')).toBeNull();
+    expect(container.querySelector('#live-rooms')).toBeNull();
+
+    act(() => toggle.click());
     expect(home.dataset.theme).toBe('light');
+    expect(localStorage.getItem(LANDING_THEME_KEY)).toBe('light');
     expect(toggle.getAttribute('aria-label')).toBe('Switch to dark mode');
 
     act(() => toggle.click());
     expect(home.dataset.theme).toBe('dark');
     expect(localStorage.getItem(LANDING_THEME_KEY)).toBe('dark');
-    expect(toggle.getAttribute('aria-label')).toBe('Switch to light mode');
-
-    act(() => toggle.click());
-    expect(home.dataset.theme).toBe('light');
-    expect(localStorage.getItem(LANDING_THEME_KEY)).toBe('light');
   } finally {
     act(() => root.unmount());
     container.remove();

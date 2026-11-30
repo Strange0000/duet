@@ -8,11 +8,13 @@ function initialProfile(user) {
   return { name: typeof name === 'string' ? name.trim().slice(0, 32) : '', color: 'green' };
 }
 
-export default function AccountProfile() {
+export default function AccountProfile({ startMode = 'login', page = false }) {
   const [session, setSession] = useState(null);
   const [loaded, setLoaded] = useState(!accountsAvailable);
   const [profile, setProfile] = useState(null);
-  const [mode, setMode] = useState('login');
+  const [mode, setMode] = useState(startMode);
+  const [email, setEmail] = useState(() => page && location.pathname.endsWith('/details') ? history.state?.duetEmail || '' : '');
+  const accountRoute = startMode === 'signup' ? '/sign-up' : '/sign-in';
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [profileError, setProfileError] = useState('');
@@ -21,6 +23,17 @@ export default function AccountProfile() {
   const token = session?.access_token;
   const id = session?.user.id;
   const account = profile?.id === id ? profile : null;
+
+  useEffect(() => {
+    if (!page) return;
+    const updateStep = () => setEmail(location.pathname.endsWith('/details') ? history.state?.duetEmail || '' : '');
+    window.addEventListener('popstate', updateStep);
+    return () => window.removeEventListener('popstate', updateStep);
+  }, [page]);
+
+  useEffect(() => {
+    if (page && session && account?.profile && mode !== 'recovery') window.location.replace('/studio');
+  }, [page, session, account?.profile, mode]);
 
   useEffect(() => {
     if (!accountsAvailable) return;
@@ -75,6 +88,23 @@ export default function AccountProfile() {
   }
 
   const returnUrl = () => new URL('/profile', window.location.origin).href;
+  function nextStep(event) {
+    event.preventDefault();
+    const address = String(new FormData(event.currentTarget).get('email') || '').trim();
+    if (!address) return;
+    history.pushState({ duetEmail: address }, '', `${accountRoute}/details`);
+    setEmail(address);
+    setNotice('');
+    requestAnimationFrame(() => document.getElementById('duet-account-heading')?.focus());
+  }
+
+  function google() {
+    if (page) {
+      try { sessionStorage.setItem('duet-studio-after-auth', 'yes'); } catch { /* The profile page is still available. */ }
+    }
+    return run((auth) => auth.signInWithOAuth({ provider: 'google', options: { redirectTo: returnUrl() } }));
+  }
+
   async function submit(event) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
@@ -104,33 +134,42 @@ export default function AccountProfile() {
 
   const accountHeading = { signup: 'Create an account', reset: 'Reset password', recovery: 'Choose a new password' };
   const submitLabel = { signup: 'Continue', reset: 'Send reset link', recovery: 'Save new password' };
+  const choosingEmail = page && !email && ['signup', 'login'].includes(mode);
   if (!loaded) return <p role="status">Loading your profile…</p>;
 
   return (
     <div className="duet-account">
       {accountsAvailable && (!session || mode === 'recovery') && (
         <section className="duet-account-card" aria-labelledby="duet-account-heading">
-          <h2 id="duet-account-heading">{accountHeading[mode] || 'Sign in'}</h2>
-          {mode !== 'recovery' && <p>Save your profile across devices. You can also keep listening as a guest.</p>}
-          <form className="duet-account-form" onSubmit={submit} aria-busy={busy}>
+          <h2 id="duet-account-heading" tabIndex={-1}>{page && email && ['signup', 'login'].includes(mode)
+            ? (mode === 'signup' ? 'Set up your account' : 'Enter your password') : accountHeading[mode] || 'Sign in'}</h2>
+          {mode !== 'recovery' && <p>{page && email ? email : 'Save your profile across devices. You can also keep listening as a guest.'}</p>}
+          {choosingEmail ? <form className="duet-account-form" onSubmit={nextStep}>
+            <label>Email address<input required name="email" type="email" autoComplete="email" /></label>
+            <button type="submit" data-tone="primary">Continue with email</button>
+          </form> : <form className="duet-account-form" onSubmit={submit} aria-busy={busy}>
             {mode === 'signup' && <label>Display name<input required name="displayName" maxLength={32} autoComplete="nickname" /></label>}
-            {mode !== 'recovery' && <label>Email<input required name="email" type="email" autoComplete="email" /></label>}
+            {mode !== 'recovery' && (page && email && mode !== 'reset'
+              ? <input type="hidden" name="email" value={email} />
+              : <label>Email<input required name="email" type="email" defaultValue={email} autoComplete="email" /></label>)}
             {mode !== 'reset' && <label>Password<input required name="password" type="password"
               minLength={mode === 'login' ? undefined : 8} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} /></label>}
             <button type="submit" data-tone="primary" disabled={busy}>
               {busy ? 'Please wait…' : submitLabel[mode] || 'Sign in'}
             </button>
-          </form>
+          </form>}
           {mode !== 'recovery' && <div className="duet-account-actions">
-            {mode !== 'reset' && <button type="button" disabled={busy} onClick={() => run((auth) =>
-              auth.signInWithOAuth({ provider: 'google', options: { redirectTo: returnUrl() } }))}>Continue with Google</button>}
-            <button type="button" disabled={busy} onClick={() => { setNotice(''); setMode(mode === 'login' ? 'signup' : 'login'); }}>
+            {mode !== 'reset' && (!page || choosingEmail) && <button type="button" disabled={busy} onClick={google}>Continue with Google</button>}
+            {page ? <a href={email && mode !== 'reset' ? accountRoute : mode === 'login' ? '/sign-up' : '/sign-in'}>
+              {email && mode !== 'reset' ? 'Change email' : mode === 'login' ? 'Create an account' : 'Back to sign in'}
+            </a> : <button type="button" disabled={busy} onClick={() => { setNotice(''); setMode(mode === 'login' ? 'signup' : 'login'); }}>
               {mode === 'login' ? 'Create an account' : 'Back to sign in'}
-            </button>
-            {mode === 'login' && <button type="button" disabled={busy} onClick={() => { setNotice(''); setMode('reset'); }}>Forgot password?</button>}
+            </button>}
+            {mode === 'login' && !choosingEmail && <button type="button" disabled={busy} onClick={() => { setNotice(''); setMode('reset'); }}>Forgot password?</button>}
           </div>}
         </section>
       )}
+      {page && !accountsAvailable && <p role="status">Account sign-in is unavailable. You can still start or join a room as a guest.</p>}
       {session && mode !== 'recovery' && <div className="duet-account-card">
         <div className="duet-account-identity">
           <ListenerAvatar avatar={account?.profile?.avatar} />
@@ -143,7 +182,7 @@ export default function AccountProfile() {
           onClick={() => run((auth) => auth.signOut({ scope: 'local' }))}>{busy ? 'Signing out…' : 'Sign out'}</button>
       </div>}
       {notice && <p role="status">{notice}</p>}
-      {!session && <section className="duet-account-card"><ListenerProfile /></section>}
+      {!session && !page && <section className="duet-account-card"><ListenerProfile /></section>}
       {session && mode !== 'recovery' && (
         account ? <section className="duet-account-card">
           <ListenerProfile key={id} initial={account.profile ?? initialProfile(session.user)} saveOnDevice={false}

@@ -2,6 +2,7 @@ import { ListenerDot } from './ListenerProfile';
 import React, { useEffect, useRef, useState } from 'react';
 import { toBlob } from 'html-to-image';
 import { previousMonth, requestRecapDetails } from '../services/historyClient';
+import { getHomeTheme } from '../utils/appearance';
 
 export async function recapImage(card, month) {
   const blob = await toBlob(card, { pixelRatio: 2, backgroundColor: '#fff' });
@@ -56,7 +57,7 @@ export default function MonthlyRecap() {
     ['Longest session', `${Number((recap.longestSessionSeconds / 60).toFixed(1))} min`],
   ] : [];
   return (
-    <main className="duet-library">
+    <main className="duet-library" data-theme={getHomeTheme()}>
       <div className="duet-library-inner space-y-5" data-width="compact">
         <a className="inline-flex min-h-12 items-center text-green-800" href="/profile">Back to profile</a>
         {error && <p role="alert">{error}</p>}

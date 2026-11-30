@@ -87,12 +87,12 @@ vi.mock('../src/components/RoomView.jsx', () => ({
   },
 }));
 
-it('starts a shareable room on the exact track selected on the homepage', async () => {
+it('starts a shareable room on the exact track selected on the Tracks page', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.stubGlobal('YT', { Player: vi.fn() });
   sessionStorage.clear();
   localStorage.clear();
-  window.history.replaceState(null, '', '/');
+  window.history.replaceState(null, '', '/tracks');
 
   emitAck.mockImplementation(async (event, payload) => {
     if (event === 'room:create') {

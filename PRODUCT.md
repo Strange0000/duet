@@ -20,7 +20,7 @@ Accounts are optional. Guests keep a listener profile on their device. Signed-in
 
 ## Brand Commitments
 
-The homepage opens with “One song. Same second.” and uses the pinned ivory design. Midnight remains the room identity. Keep the peach and violet accents and the existing MARZ-style fader mark.
+The homepage welcomes listeners with “One song. Same second.” Duet keeps its existing mark and uses a charcoal and amber studio identity across the homepage, account flow, and listening rooms. Light appearance and room backdrops remain available.
 
 ## Accessibility & Inclusion
 

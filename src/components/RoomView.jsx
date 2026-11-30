@@ -1255,8 +1255,9 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
 
   return (
     <div
-      className="duet-room relative min-h-screen overflow-x-hidden"
+      className="duet-room studio-room relative min-h-screen overflow-x-hidden"
       data-compact={isMobileLayout}
+      data-demo={isDemo}
       data-appearance={activeAppearance}
       data-glass={glass ? 'on' : 'off'}
       style={{
@@ -1427,7 +1428,7 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
             </button>
             <div className="room-wordmark flex shrink-0 items-center gap-1.5 sm:gap-2" role="img" aria-label="Duet">
               <span className="room-brand-icon flex h-7 w-7 items-center justify-center rounded-lg bg-white text-zinc-950" aria-hidden="true">
-                <Radio className="h-3.5 w-3.5" />
+                <img src="/duet-icon.svg" alt="" width="24" height="24" />
               </span>
               <span className="room-brand-name font-display text-base font-bold tracking-tight" aria-hidden="true">Duet</span>
             </div>
@@ -1918,7 +1919,7 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                     <Palette size={20} aria-hidden="true" />
                     <span>
                       <span>Theme</span>
-                      <strong>{themeConfig.name}</strong>
+                    <strong>{themeConfig.name}</strong>
                     </span>
                     <ChevronDown size={14} aria-hidden="true" />
                   </button>
@@ -2007,6 +2008,9 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                         </div>
                       )}
                       <div className="room-video relative overflow-hidden rounded-2xl border border-white/10 bg-black">
+                        <div className="studio-video-poster" aria-hidden="true">
+                          {currentTrack.coverImage ? <img src={currentTrack.coverImage} alt="" /> : <Disc3 size={64} />}
+                        </div>
                         <div ref={ytContainerRef} className="room-video-frame relative aspect-video min-h-[200px] w-full" />
                         {reactionFloats}
                       </div>
