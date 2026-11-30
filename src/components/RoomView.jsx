@@ -2028,33 +2028,30 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                     onSeek={(second) => sendCommand('player:seek', { positionMs: second * 1000 })} />
                 )}
 
-                {/* Transport */}
-                <div className="room-transport mt-6 grid grid-cols-3 items-center gap-2">
-                  <div className="room-host-control flex items-center">
+                <div className="room-transport">
+                  <div className="room-transport-buttons" role="group" aria-label="Track controls">
+                    <button type="button" className="room-button" onClick={() => handleStep(-1)} disabled={!canStep}>
+                      <SkipBack size={18} aria-hidden="true" /> Previous
+                    </button>
+                    <button type="button" className="room-button room-play" onClick={handlePlayPause}
+                      disabled={!canPlay || playLoading} aria-busy={playLoading}>
+                      {playLoading ? <Loader2 size={18} className="motion-safe:animate-spin" aria-hidden="true" />
+                        : isPlaying ? <Pause size={18} aria-hidden="true" /> : <Play size={18} aria-hidden="true" />}
+                      {playLoading ? 'Loading…' : isPlaying ? 'Pause' : 'Play'}
+                    </button>
+                    <button type="button" className="room-button" onClick={() => handleStep(1)} disabled={!canStep}>
+                      <SkipForward size={18} aria-hidden="true" /> Next
+                    </button>
+                  </div>
+                  <div className="room-transport-support">
                     {!canControlPlayback && (
-                      <span className="inline-flex items-center gap-1.5 rounded-full bg-white/5 px-3 py-1 text-xs font-medium text-zinc-400">
-                        <Lock className="h-3 w-3 shrink-0" />
-                        <span className="room-host-label hidden sm:inline">{roomConnected ? (djId ? 'DJ controls' : 'Host controls') : 'Reconnecting…'}</span>
+                      <span className="room-host-control">
+                        <Lock size={14} aria-hidden="true" />
+                        {roomConnected ? (djId ? 'DJ controls playback' : 'Host controls playback') : 'Reconnecting…'}
                       </span>
                     )}
-                  </div>
-                  <div className="room-transport-buttons flex items-center justify-center gap-3">
-                    <button onClick={() => handleStep(-1)} disabled={!canStep} aria-label="Previous" className="flex h-11 w-11 items-center justify-center rounded-full border border-white/10 bg-white/5 text-zinc-300 transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer">
-                      <SkipBack className="h-4 w-4" />
-                    </button>
-                    <button onClick={handlePlayPause} disabled={!canPlay || playLoading} aria-label={playLoading ? 'Loading…' : isPlaying ? 'Pause' : 'Play'} className="room-play flex h-14 w-14 items-center justify-center rounded-full bg-white text-zinc-950 shadow-lg shadow-white/20 transition-all hover:bg-zinc-200 hover:shadow-white/30 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer">
-                      {playLoading ? <Loader2 className="h-5 w-5 animate-spin" /> : isPlaying ? <Pause className="h-5 w-5 fill-current" /> : <Play className="h-5 w-5 translate-x-0.5 fill-current" />}
-                    </button>
-                    <button onClick={() => handleStep(1)} disabled={!canStep} aria-label="Next" className="flex h-11 w-11 items-center justify-center rounded-full border border-white/10 bg-white/5 text-zinc-300 transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer">
-                      <SkipForward className="h-4 w-4" />
-                    </button>
-                  </div>
-                  <div className="flex justify-end">
-                    <button
-                      onClick={handleResync}
-                      className="room-button room-resync inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-500 hover:text-white cursor-pointer"
-                    >
-                      <RefreshCw className="h-3.5 w-3.5" /> Resync
+                    <button type="button" onClick={handleResync} className="room-button room-resync">
+                      <RefreshCw size={15} aria-hidden="true" /> Resync
                     </button>
                   </div>
                 </div>
@@ -2066,9 +2063,10 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                   onClick={applyToggleMute}
                   aria-label={muted ? 'Unmute' : 'Mute'}
                   title={muted ? 'Unmute' : 'Mute'}
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/10 bg-white/5 text-zinc-300 transition hover:bg-white/10 cursor-pointer"
+                  className="room-button room-volume-toggle"
                 >
-                  {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+                  {muted ? <VolumeX size={16} aria-hidden="true" /> : <Volume2 size={16} aria-hidden="true" />}
+                  {muted ? 'Unmute' : 'Mute'}
                 </button>
                 <input
                   type="range"
