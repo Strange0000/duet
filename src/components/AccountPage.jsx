@@ -7,7 +7,7 @@ export default function AccountPage({ mode }) {
   return (
     <main className="studio-auth" data-theme={getHomeTheme()}>
       <div className="studio-auth-art">
-        <img src="/home/duet-night-studio.webp" alt="" width="1536" height="864" />
+        <img src={mode === 'signup' ? '/home/studio/sign-up.webp' : '/home/studio/sign-in.webp'} alt="" />
         <p>One song.<br /><em>Same second.</em></p>
       </div>
       <div className="studio-auth-content">

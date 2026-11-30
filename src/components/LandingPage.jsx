@@ -531,7 +531,8 @@ export default function LandingPage({
           </div>
         </section>}
 
-        {roomAction && <section className="home-shell studio-room-actions" aria-label={pageDetails[0]}>
+        {roomAction && <section className="home-shell studio-room-actions studio-action-art" aria-label={pageDetails[0]}>
+          <div>
             {page === 'create' ? <CreateRoomButton onClick={createRoom} loading={roomLoading} /> : <>
               <form className="home-join" onSubmit={handleJoin}>
                 <label htmlFor="home-room-code">Room code</label>
@@ -559,6 +560,8 @@ export default function LandingPage({
               )}
             </>}
             {(joinErr || roomError) && <p className="home-form-error" role="alert">{joinErr || friendlyRoomError(roomError)}</p>}
+          </div>
+          <img src={`/home/studio/${page}.webp`} alt="" />
         </section>}
 
         {page === 'live' && <LiveRooms onJoin={(code) => onJoinRoom(code, connectedSource)} roomLoading={roomLoading} />}
@@ -600,14 +603,22 @@ export default function LandingPage({
 
         {(landing || page === 'features') && <section id="room-features" className="home-section home-shell studio-features">
           <h2>Make the room yours</h2>
-          <dl>
-            <div><dt>Playback in sync</dt><dd>Play, pause, seek, or resync together. Follow synced lyrics when available.</dd></div>
-            <div><dt>A queue you share</dt><dd>Add a track, import a playlist, request a song, vote on what’s next, or take a turn as DJ.</dd></div>
-            <div><dt>Talk while you listen</dt><dd>Use chat, reactions, timed song notes, and voice when it’s available.</dd></div>
-            <div><dt>Open or private sessions</dt><dd>List a room live, schedule one for later, or use an invite with host approval.</dd></div>
-            <div><dt>Settle in for the night</dt><dd>Set a sleep timer, change the room backdrop, or switch between YouTube and Spotify Audio Only.</dd></div>
-            <div><dt>Make it yours</dt><dd>Give your listener a name, picture, and colour. Revisit your listening history and monthly recap.</dd></div>
-          </dl>
+          <div className="studio-feature-grid">
+            {[
+              ['sync', 'Playback in sync', 'Play, pause, seek, or resync together. Follow synced lyrics when available.'],
+              ['queue', 'A queue you share', 'Add a track, import a playlist, request a song, vote on what’s next, or take a turn as DJ.'],
+              ['chat', 'Talk while you listen', 'Use chat, reactions, and voice when it’s available.'],
+              ['privacy', 'Open or private sessions', 'List a room live, schedule one for later, or use an invite with host approval.'],
+              ['sleep', 'Settle in for the night', 'Set a sleep timer, change the room backdrop, or switch between YouTube and Spotify Audio Only.'],
+              ['personal', 'Make it yours', 'Give your listener a name, picture, and colour. Revisit your listening history and monthly recap.'],
+            ].map(([image, title, description]) => (
+              <article key={image}>
+                <img src={`/home/studio/${image}.webp`} alt="" loading="lazy" decoding="async" />
+                <h3>{title}</h3>
+                <p>{description}</p>
+              </article>
+            ))}
+          </div>
         </section>}
 
         {(landing || page === 'guide') && <section id="faq" className="home-section home-shell home-faq">

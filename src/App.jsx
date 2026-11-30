@@ -467,12 +467,12 @@ function DuetAppShell() {
       <Suspense fallback={<LoadingFallback appearance={theme} />}><MonthlyRecap appearance={theme} /></Suspense>
     }</StudioShell>;
   }
-  if (page === '/history' || page === '/profile') {
+  if (page === '/history' || page === '/profile' || page === '/settings') {
     return (
       <StudioShell path={page}>{(theme) => <Suspense fallback={<LoadingFallback appearance={theme} />}>
         <ListeningHistory
           appearance={theme}
-          settings={page === '/profile'}
+          view={page.slice(1)}
           onBack={() => window.location.assign('/studio')}
           onReplay={async (tracks, replaySessionId) => {
             const result = await createRoom({ name: 'Host', source: 'youtube', initialTracks: tracks, replaySessionId });

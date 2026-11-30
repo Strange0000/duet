@@ -74,7 +74,7 @@ it('uses the lobby to navigate to each studio tool', () => {
     act(() => root.render(<LandingPage page="studio" />));
     const rail = container.querySelector('.studio-app-rail');
     expect([...rail.querySelectorAll('nav a')].map((link) => link.getAttribute('href'))).toEqual([
-      '/studio', '/studio/create', '/studio/join', '/live', '/scheduled', '/tracks', '/history', '/recap', '/profile',
+      '/studio', '/studio/create', '/studio/join', '/live', '/scheduled', '/tracks', '/history', '/recap', '/profile', '/settings',
     ]);
     const profile = container.querySelector('button[aria-label="Your profile"]');
     expect(profile.getAttribute('aria-expanded')).toBe('false');
@@ -125,7 +125,10 @@ it('opens the charcoal studio by default and persists the shared light appearanc
     expect(container.querySelector('a[href="/sign-up"]')).not.toBeNull();
     expect(container.querySelector('a[href="#playground"]')).not.toBeNull();
     expect(container.querySelector('#playground')).not.toBeNull();
-    expect(container.querySelector('#room-features')).not.toBeNull();
+    const featureImages = [...container.querySelectorAll('#room-features article img')];
+    expect(featureImages).toHaveLength(6);
+    expect(new Set(featureImages.map((img) => img.getAttribute('src'))).size).toBe(6);
+    expect(featureImages.every((img) => img.getAttribute('loading') === 'lazy')).toBe(true);
     expect(container.querySelector('#live-rooms')).toBeNull();
     expect(container.querySelector('a[href="/tracks"]')).toBeNull();
 

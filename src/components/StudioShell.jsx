@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
-import { ArrowUpRight, CalendarDays, Headphones, History, House, Menu, Moon, PanelLeftClose, PanelLeftOpen, Plus, Radio, Sun, Ticket, UserRound, X } from 'lucide-react';
+import { ArrowUpRight, CalendarDays, Headphones, History, House, Menu, Moon, PanelLeftClose, PanelLeftOpen, Plus, Radio, Settings, Sun, Ticket, UserRound, X } from 'lucide-react';
 import { accountClient, accountsAvailable, requestAccount } from '../services/accountClient';
 import { getHomeTheme, LANDING_THEME_KEY } from '../utils/appearance';
 import { loadListenerProfile } from '../utils/listenerProfile';
@@ -20,7 +20,8 @@ const destinations = [
   ['Your account', [
     ['/history', 'Listening history', History],
     ['/recap', 'Monthly recap', Radio],
-    ['/profile', 'Profile and settings', UserRound],
+    ['/profile', 'Profile', UserRound],
+    ['/settings', 'Settings', Settings],
   ]],
 ];
 
@@ -118,6 +119,7 @@ function StudioProfileMenu() {
         </div>
       </div>
       <a className="studio-app-button" href="/profile">Edit profile <ArrowUpRight size={16} aria-hidden="true" /></a>
+      <a className="studio-profile-signin" href="/settings">Settings</a>
       {!account && !loading && <a className="studio-profile-signin" href="/sign-in">Sign in</a>}
     </aside>
   </div>;
@@ -161,7 +163,7 @@ export default function StudioShell({ path, theme, onThemeChange, toolbar, child
         <NavigationIcon size={19} aria-hidden="true" />
       </button>
       <a className="studio-app-brand" href="/studio" aria-label="Duet lobby">
-        <img src="/duet-icon.svg" alt="" width="30" height="30" />Duet
+        <img src="/duet-icon.svg" alt="" width="30" height="30" />{navigationOpen && <span>Duet</span>}
       </a>
       <div className="studio-app-toolbar-actions">
         {toolbar}
