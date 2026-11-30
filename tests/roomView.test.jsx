@@ -98,7 +98,26 @@ function makeCtx(overrides = {}) {
   };
 }
 
-describe('RoomView renders a real room', () => {
+describe('RoomView', () => {
+  it('opens the demo with no room session or song notes', () => {
+    const ctx = makeCtx({ roomState: null, session: null, myParticipant: null, currentTrack: null });
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    try {
+      act(() => {
+        root.render(
+          <RoomContext.Provider value={ctx}>
+            <RoomView isDemo onLeave={() => {}} />
+          </RoomContext.Provider>
+        );
+      });
+      expect(container.querySelector('.duet-room')).not.toBeNull();
+      expect(container.textContent).toContain('Midnight City');
+    } finally {
+      act(() => root.unmount());
+    }
+  });
+
   it('renders a real room (host only) without throwing', () => {
     const ctx = makeCtx();
     const container = document.createElement('div');

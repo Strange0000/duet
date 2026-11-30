@@ -164,12 +164,6 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .duet-room :is(.room-listening, .room-activity-surface) {
-    animation: room-reveal 340ms cubic-bezier(.2,.7,.2,1) both;
-  }
-
-  .duet-room .room-activity-surface { animation-delay: 45ms; }
-
   .duet-room :is(.room-activity-content, .room-track-details, .room-video-details, .room-theme-options:not([hidden])) {
     animation: room-reveal 210ms ease-out both;
   }
@@ -693,4 +687,62 @@
 
 @media (max-width: 640px) {
   .duet-room dialog.room-import-dialog { max-height: calc(100dvh - .5rem); }
+}
+
+/* Listening desk. Keep each room theme visible through its surface and accent. */
+.duet-room {
+  --room-button-radius: 6px;
+  --room-surface: color-mix(in srgb, var(--room-canvas) 36%, #191b16);
+  --room-glass-bar: color-mix(in srgb, var(--room-surface) 94%, var(--room-accent));
+}
+
+.duet-room[data-appearance="light"] {
+  --room-surface: color-mix(in srgb, var(--room-paper) 44%, #fffcf2);
+  --room-glass-bar: color-mix(in srgb, var(--room-surface) 90%, var(--room-accent));
+}
+
+.duet-room :is(.room-header, .room-mobile-nav) {
+  border-color: var(--room-glass-edge);
+}
+
+.duet-room[data-glass="off"] :is(.room-player, .room-activity-surface, .room-partner, .room-lyrics-panel) {
+  background: var(--room-surface);
+  box-shadow: none;
+}
+
+.duet-room :is(.room-player, .room-activity-surface, .room-partner, .room-lyrics-panel, .room-dialog-surface, .room-settings, .room-share-dialog) {
+  border-radius: 8px;
+}
+
+.duet-room[data-glass="off"] .room-player { border-color: var(--room-glass-edge); }
+.duet-room .room-track-title { letter-spacing: -.055em; }
+.duet-room .room-header-identity { letter-spacing: -.035em; }
+.duet-room .room-code { letter-spacing: .06em; }
+
+.duet-room :is(.room-player-heading, .room-activity-heading) {
+  padding-bottom: .8rem;
+  border-bottom: 1px solid var(--room-glass-edge);
+}
+
+.duet-room :is(.room-player-heading, .room-activity-heading) :is(h1, h2) { letter-spacing: -.04em; }
+.duet-room :is(.room-queue > li, .room-lobby-person, .room-lobby-request) { border-radius: 6px; }
+
+@media (min-width: 768px) {
+  .duet-room[data-compact="false"] .room-layout {
+    grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
+  }
+}
+
+@media (min-width: 1200px) {
+  .duet-room[data-compact="false"] .room-layout.has-lyrics-panel {
+    grid-template-columns: minmax(0, 1.65fr) minmax(0, .75fr) minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .duet-room :is(.room-listening, .room-activity-surface, .room-lyrics-panel) {
+    animation: duet-enter var(--duet-enter-duration) var(--duet-ease) both;
+  }
+
+  .duet-room .room-activity-surface { animation-delay: 60ms; }
 }

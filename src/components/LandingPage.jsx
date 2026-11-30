@@ -98,7 +98,7 @@ function friendlyRoomError(err) {
 
 function SyncPlayground({ onOpenDemo }) {
   const [trackIndex, setTrackIndex] = useState(0);
-  const [playing, setPlaying] = useState(true);
+  const [playing, setPlaying] = useState(false);
   const [elapsed, setElapsed] = useState(102);
   const track = INITIAL_TRACKS[trackIndex];
   const progress = `${Math.min(100, elapsed / track.durationSec * 100)}%`;
@@ -110,11 +110,11 @@ function SyncPlayground({ onOpenDemo }) {
   }, [playing, track.durationSec]);
 
   return (
-    <section id="playground" className="home-section home-shell">
+    <section id="playground" className="home-sync-preview" aria-labelledby="home-sync-title">
       <div className="home-section-intro">
         <div>
-          <h2>Try the sync.</h2>
-          <p>Move the host’s playhead and watch the guest follow. This interactive preview runs without audio.</p>
+          <h2 id="home-sync-title">Try the sync</h2>
+          <p>Move the host’s playhead and watch the guest follow. Preview plays without audio.</p>
         </div>
         <button type="button" className="home-link" onClick={() => onOpenDemo(track)}>
           Open demo room <ArrowRight size={16} aria-hidden="true" />
@@ -325,7 +325,6 @@ export default function LandingPage({
 
   const createRoom = () => onCreateRoom(connectedSource);
   const [glass] = useState(getGlassAppearance);
-  const [heroPaused, setHeroPaused] = useState(false);
 
   return (
     <div className="duet-home" data-theme={homeTheme} data-glass={glass ? 'on' : 'off'} id="home">
@@ -426,25 +425,7 @@ export default function LandingPage({
               )}
             </div>
           </div>
-          <figure className="home-hero-art" data-paused={heroPaused}>
-            <div className="home-vinyl-scene" aria-hidden="true">
-              <div className="home-vinyl-link"><span /></div>
-              {[0, 1].map((deck) => (
-                <div className="home-vinyl-deck" data-deck={deck} key={deck}>
-                  <div className="home-vinyl-record"><span className="home-vinyl-label" /></div>
-                  <span className="home-vinyl-arm" />
-                  <span className="home-vinyl-meter">
-                    {[4, 7, 5, 9, 6].map((height, index) => (
-                      <i key={index} style={{ '--meter-height': height, animationDelay: `${index * -90}ms` }} />
-                    ))}
-                  </span>
-                </div>
-              ))}
-            </div>
-            <button type="button" className="home-motion-toggle" onClick={() => setHeroPaused((paused) => !paused)}>
-              {heroPaused ? 'Play animation' : 'Pause animation'}
-            </button>
-          </figure>
+          <SyncPlayground onOpenDemo={onOpenDemo} />
         </section>
 
         <RoomTrackShelf
@@ -454,6 +435,17 @@ export default function LandingPage({
         />
 
         <ComingUp />
+
+        <section className="home-section home-shell home-story" id="story">
+          <div className="home-story-copy">
+            <h2>Hear the drop together.</h2>
+            <p>Queue up the tracks you keep coming back to and chat while you listen. When a friend joins, Duet catches them up to the host’s spot in the song.</p>
+          </div>
+          <div className="home-story-sources">
+            <h3>Pick your playback source</h3>
+            <p>Use YouTube for free. Spotify Audio Only requires your own Spotify developer app (Client ID) and a Premium account for each Spotify listener.</p>
+          </div>
+        </section>
 
         <section id="features" className="home-section home-shell">
           <div className="home-section-intro"><h2>From invite to play.</h2></div>
@@ -465,27 +457,6 @@ export default function LandingPage({
                 <p>{body}</p>
               </div>
             ))}
-          </div>
-        </section>
-
-        <SyncPlayground onOpenDemo={onOpenDemo} />
-
-        <section className="home-section home-shell home-story" id="story">
-          <div className="home-story-art">
-            <img
-              src="/home/listening-together.webp"
-              srcSet="/home/listening-together-small.webp 640w, /home/listening-together.webp 1320w"
-              sizes="(max-width: 899px) 94vw, 52vw"
-              width="1320"
-              height="880"
-              loading="lazy"
-              alt="Two friends relaxing on a sofa while listening with headphones"
-            />
-          </div>
-          <div className="home-story-copy">
-            <h2>Hear the drop together.</h2>
-            <p>Queue up the tracks you keep coming back to and chat while you listen. When a friend joins, Duet catches them up to the host’s spot in the song.</p>
-            <p><strong>Pick your playback source.</strong> Use YouTube for free. Spotify Audio Only requires your own Spotify developer app (Client ID) and a Premium account for each Spotify listener.</p>
           </div>
         </section>
 

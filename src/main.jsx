@@ -22,7 +22,7 @@ class ErrorBoundary extends React.Component {
   render() {
     if (this.state.hasError) {
       return (
-        <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-zinc-950 px-5 text-center text-white">
+        <div className="duet-system-screen flex min-h-screen flex-col items-center justify-center gap-4 px-5 text-center">
           <h1 className="font-display text-2xl font-bold">Something went wrong</h1>
           <p className="max-w-sm text-sm text-zinc-400">
             Duet hit an unexpected error. Your room may still be active — reloading

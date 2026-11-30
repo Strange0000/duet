@@ -51,8 +51,8 @@ export default function MonthlyRecap() {
     ['Longest session', `${Number((recap.longestSessionSeconds / 60).toFixed(1))} min`],
   ] : [];
   return (
-    <main className="min-h-screen bg-white px-5 py-8 text-zinc-900">
-      <div className="mx-auto max-w-sm space-y-5">
+    <main className="duet-library">
+      <div className="duet-library-inner space-y-5" data-width="compact">
         <a className="inline-flex min-h-12 items-center text-green-800" href="/profile">Back to profile</a>
         {error && <p role="alert">{error}</p>}
         {recap === undefined && !error && <p role="status">Loading recap…</p>}
