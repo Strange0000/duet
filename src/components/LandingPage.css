@@ -1265,3 +1265,19 @@
 }
 .home-upcoming-empty { grid-column: 1 / -1; margin: 0; color: var(--home-muted); }
 .home-upcoming-empty a { color: var(--home-accent); font-weight: 700; text-underline-offset: .2em; }
+.home-theme-toggle {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: .4rem;
+  padding-inline: .65rem;
+  border: 1px solid var(--home-edge);
+  border-radius: var(--home-radius);
+  background: var(--home-surface);
+  color: var(--home-ink);
+  font-size: .8rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.home-theme-toggle:hover { background: var(--home-soft); }
