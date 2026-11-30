@@ -1214,3 +1214,16 @@
 
   .duet-room .room-playback-deck .room-transport-buttons > button:enabled:active { transform: scale(.97); }
 }
+
+.duet-room .room-main { padding-block-start: clamp(1.5rem, 4vh, 2.5rem); }
+.duet-room .room-player-heading h1 { scroll-margin-block-start: 6rem; }
+.duet-room .room-queue-title {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: normal;
+  word-break: normal;
+  white-space: normal;
+  text-overflow: ellipsis;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}

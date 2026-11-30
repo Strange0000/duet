@@ -466,6 +466,9 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
 
   // Derived active values
   const roomCode = isDemo ? 'DEMO-K7' : roomState?.roomCode || '------';
+  useEffect(() => {
+    if (window.scrollY > 0) window.scrollTo({ top: 0, behavior: 'instant' });
+  }, [roomCode]);
   const isHost = isDemo ? demoRole === 'host' : session?.role === 'host';
   const roomConnected = isDemo || connectionStatus === 'connected';
   const hasRoomControl = isHost || (!isDemo && Boolean(roomState?.settings?.allowGuestControl));
@@ -1135,7 +1138,7 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
       ? { waiting: 'Waiting for partner', buffering: 'Buffering', 'in-sync': 'In sync', paused: 'Paused', syncing: 'Syncing', error: 'Playback error' }[ctxSyncStatus] || ctxSyncStatus
       : partnerParticipant ? roomState?.lifecycleState || connectionStatus : 'Waiting for partner';
   const activityTitle = { queue: 'Queue', search: 'Add a song', chat: 'Chat', lobby: 'Lobby', lyrics: 'Lyrics' }[activeTab];
-  const showDesktopLyrics = !isDemo && !isMobileLayout;
+  const showDesktopLyrics = !isMobileLayout;
   const noteVersion = roomState?.playback?.trackVersion;
   const notes = useSongNotes(isDemo ? null : session, noteVersion);
   const noteDialog = useRef(null);
@@ -1151,10 +1154,10 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
   const lyrics = (
     <>
       <RoomLyrics
-        track={roomState?.playback?.trackId === currentTrack?.id ? currentTrack : null}
+        track={isDemo ? currentTrack : roomState?.playback?.trackId === currentTrack?.id ? currentTrack : null}
         duration={durationKnown ? durationSec : 0}
-        playback={roomState?.playback}
-        getSyncedPositionMs={getSyncedPositionMs}
+        playback={isDemo ? { playbackState: demoPlaying ? 'playing' : 'paused', anchorPositionMs: currentSec * 1000 } : roomState?.playback}
+        getSyncedPositionMs={isDemo ? (playback) => playback.anchorPositionMs : getSyncedPositionMs}
       />
       <SongNoteList notes={notes} session={session} isHost={isHost} version={noteVersion} />
     </>
@@ -2198,7 +2201,7 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                           </span>
                         </div>
                         <p className="mt-0.5 text-xs text-zinc-500">
-                          {isHost ? 'Following at' : 'Leading at'}{' '}
+                          {isHost ? 'Following at ' : 'Leading at '}
                           <span className="font-mono font-semibold text-white">{formatTime(currentSec)}</span>
                         </p>
                       </>
@@ -2268,7 +2271,7 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
               </nav>
 
               <div key={activeTab} className="room-activity-content">
-              {!isDemo && isMobileLayout && activeTab === 'lyrics' && (
+              {isMobileLayout && activeTab === 'lyrics' && (
                 <div className="room-lyrics-panel">{lyrics}</div>
               )}
               {activeTab === 'lobby' && (
@@ -2457,7 +2460,7 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                             )}
                           </span>
                           <span className="block min-w-0">
-                            <span className={`block truncate text-sm font-bold ${isCurr ? 'text-zinc-950' : 'text-white'}`}>
+                            <span className={`room-queue-title block min-w-0 text-sm font-bold ${isCurr ? 'text-zinc-950' : 'text-white'}`} title={track.title}>
                               {track.title}
                             </span>
                             {item.queueItemId === nextUp && <span className="block text-xs font-semibold">Next up</span>}
@@ -2634,8 +2637,8 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
         </div>
       </main>
 
-      <nav className="room-mobile-nav" data-lyrics={!isDemo} aria-label="Room navigation">
-        {(isDemo ? ROOM_NAVIGATION : MOBILE_ROOM_NAVIGATION).map(({ id, label, icon: Icon }) => {
+      <nav className="room-mobile-nav" data-lyrics="true" aria-label="Room navigation">
+        {MOBILE_ROOM_NAVIGATION.map(({ id, label, icon: Icon }) => {
           const selected = activityInView ? id === activeTab : id === 'player';
           return (
             <button
