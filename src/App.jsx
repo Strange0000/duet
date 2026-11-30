@@ -192,6 +192,7 @@ function DuetAppShell() {
     roomState,
     roomError,
     pendingApproval,
+    cancelJoinRequest,
     createRoom,
     joinRoom,
     sendCommand,
@@ -452,6 +453,13 @@ function DuetAppShell() {
             roomLoading={roomLoading}
             roomError={spotifyCallbackError || roomError}
             pendingApproval={pendingApproval}
+            onCancelJoin={() => {
+              setJoinProfile(null);
+              handleLeave();
+              void cancelJoinRequest().then((leftApprovedRoom) => {
+                if (leftApprovedRoom) handleLeave();
+              });
+            }}
           />
         </Suspense>
       )}

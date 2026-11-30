@@ -203,6 +203,51 @@ describe('Duet Backend HTTP & Socket.IO Integration', () => {
     }
   });
 
+  it('lets the requesting socket cancel and broadcasts removal, decline and approval', async () => {
+    const isolated = createApp();
+    await new Promise((resolve) => isolated.server.listen(0, resolve));
+    const testUrl = `http://localhost:${isolated.server.address().port}`;
+    const host = ioc(testUrl, { transports: ['websocket'] });
+    const guest = ioc(testUrl, { transports: ['websocket'] });
+    const other = ioc(testUrl, { transports: ['websocket'] });
+    const once = (socket, event) => new Promise((resolve) => socket.once(event, resolve));
+    try {
+      await Promise.all([host, guest, other].map((socket) => once(socket, 'connect')));
+      const { roomCode } = await emitAck(host, 'room:create', { name: 'Host', source: 'local' });
+      await emitAck(host, 'room:settings', { requireApproval: true });
+      const ask = () => emitAck(guest, 'room:join', { roomCode, name: 'Guest' });
+      const first = await ask();
+      expect(first).toMatchObject({ ok: true, roomCode, pendingApproval: true });
+      const cancel = { roomCode, requestId: first.requestId };
+      expect(await emitAck(other, 'room:join-cancel', cancel)).toMatchObject({ ok: false, code: 'UNAUTHORIZED' });
+      const removed = new Promise((resolve) => {
+        const onState = (state) => {
+          if (state.pendingJoins?.some((request) => request.id === first.requestId)) return;
+          host.off('room:state', onState);
+          resolve(state);
+        };
+        host.on('room:state', onState);
+      });
+      expect(await emitAck(guest, 'room:join-cancel', cancel)).toMatchObject({ ok: true, alreadyJoined: false });
+      expect((await removed).pendingJoins).toEqual([]);
+      expect(await emitAck(host, 'room:join-respond', { requestId: first.requestId, approve: true })).toMatchObject({ ok: false });
+
+      const second = await ask();
+      const declined = once(guest, 'room:join-declined');
+      expect(await emitAck(host, 'room:join-respond', { requestId: second.requestId, approve: false })).toMatchObject({ ok: true });
+      expect(await declined).toMatchObject({ roomCode, requestId: second.requestId });
+
+      const third = await ask();
+      const joined = once(guest, 'room:joined');
+      expect(await emitAck(host, 'room:join-respond', { requestId: third.requestId, approve: true })).toMatchObject({ ok: true });
+      expect(await joined).toMatchObject({ ok: true, roomCode, role: 'guest' });
+    } finally {
+      for (const socket of [host, guest, other]) socket.disconnect();
+      clearInterval(isolated.cleanupInterval);
+      await new Promise((resolve) => isolated.server.close(resolve));
+    }
+  });
+
   it('player:seek and chat:typing are rate-limited per participant (N-06, N-11)', async () => {
     const hostSocket = ioc(url, { transports: ['websocket'] });
     await new Promise((r) => hostSocket.on('connect', r));

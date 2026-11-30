@@ -1178,9 +1178,10 @@ export function RoomProvider({ children }) {
       });
     };
 
-    const onJoinDeclined = ({ error }) => {
-      setPendingApproval(null);
-      setRoomError(error || 'Host declined your join request');
+    const onJoinDeclined = ({ requestId, roomCode }) => {
+      setPendingApproval((pending) => pending?.requestId === requestId && pending.roomCode === roomCode
+        ? { ...pending, declined: true }
+        : pending);
     };
 
     // R3: the server emits connection:status { participantId, connected }
@@ -1663,7 +1664,7 @@ export function RoomProvider({ children }) {
     }
 
     if (res.pendingApproval) {
-      setPendingApproval({ roomCode: res.roomCode, requestId: res.requestId });
+      setPendingApproval({ roomCode: res.roomCode, roomName: res.roomName, requestId: res.requestId });
       return res;
     }
 
@@ -1696,6 +1697,33 @@ export function RoomProvider({ children }) {
       resetRoom();
     }
   }, [resetRoom]);
+
+  const cancelJoinRequest = useCallback(async () => {
+    if (!pendingApproval) return;
+    const { roomCode, requestId, declined } = pendingApproval;
+    setPendingApproval(null);
+    if (declined) return;
+    const socket = getSocket();
+    if (!socket.connected) {
+      socket.disconnect();
+      return;
+    }
+    try {
+      const result = await emitAck('room:join-cancel', { roomCode, requestId }, 3000);
+      if (!result?.ok) throw new Error('Join cancellation was not acknowledged');
+      if (result.alreadyJoined) {
+        await leaveRoom();
+        return true;
+      }
+    } catch {
+      // A server-observed disconnect also removes requests owned by this socket.
+      socket.disconnect();
+      if (sessionRef.current?.roomCode === roomCode) {
+        resetRoom();
+        return true;
+      }
+    }
+  }, [pendingApproval, leaveRoom, resetRoom]);
 
   const startYouTubeFromGesture = useCallback((positionMs) => {
     const player = playerRef.current;
@@ -1963,6 +1991,7 @@ export function RoomProvider({ children }) {
     currentTrack,
     connectionStatus,
     pendingApproval,
+    cancelJoinRequest,
     roomError,
     playerError,
     audioUnlocked,

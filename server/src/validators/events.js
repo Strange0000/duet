@@ -138,6 +138,10 @@ export const joinRespondSchema = commandBaseSchema.extend({
   requestId: z.string().min(1).max(80),
   approve: z.boolean(),
 });
+export const joinCancelSchema = z.object({
+  roomCode: roomCodeSchema,
+  requestId: z.string().min(1).max(80),
+});
 
 export const transferHostSchema = commandBaseSchema.extend({
   targetParticipantId: z.string().min(1).max(80),

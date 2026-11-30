@@ -630,6 +630,15 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
   }, [showNotifications]);
 
   useEffect(() => {
+    if (!showSettings) return;
+    const onDown = (event) => {
+      if (!event.target.closest('.room-settings, [aria-label="Room settings"]')) setShowSettings(false);
+    };
+    document.addEventListener('mousedown', onDown);
+    return () => document.removeEventListener('mousedown', onDown);
+  }, [showSettings]);
+
+  useEffect(() => {
     const media = window.matchMedia?.(ROOM_MOBILE_MEDIA);
     if (!media) return;
     const updateLayout = (event) => setIsMobileLayout(event.matches);
@@ -1309,7 +1318,7 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
       )}
 
       {/* Pop-up Incoming Message / Join Notification */}
-      {chatToast && (
+      {chatToast && (chatToast.type !== 'join_request' || pendingJoins.some(({ id }) => id === chatToast.id)) && (
         <div className="room-incoming fixed top-20 right-4 z-50 w-80 max-w-[calc(100vw-2rem)] animate-fade-up sm:right-6">
           {chatToast.type === 'join_request' ? (
             <div className="rounded-2xl border border-violet-500/40 bg-zinc-900/95 p-3.5 shadow-2xl backdrop-blur-xl">
@@ -1471,17 +1480,22 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                   <div className="room-notifications absolute top-10 right-0 z-50 w-72 overflow-hidden rounded-2xl border border-white/10 bg-zinc-900 p-2 shadow-2xl backdrop-blur-xl sm:w-80">
                     <div className="flex items-center justify-between px-3 py-2">
                       <span className="text-[11px] font-bold tracking-widest text-zinc-500 uppercase">Notifications</span>
-                      {notifications.length > 0 && (
-                        <button
-                          onClick={() => {
-                            setNotifications([]);
-                            setUnreadChatCount(0);
-                          }}
-                          className="text-[11px] font-semibold text-zinc-400 hover:text-white cursor-pointer"
-                        >
-                          Clear
+                      <div className="flex items-center gap-2">
+                        {notifications.length > 0 && (
+                          <button
+                            onClick={() => {
+                              setNotifications([]);
+                              setUnreadChatCount(0);
+                            }}
+                            className="text-[11px] font-semibold text-zinc-400 hover:text-white cursor-pointer"
+                          >
+                            Clear
+                          </button>
+                        )}
+                        <button type="button" className="room-panel-close" aria-label="Close notifications" onClick={() => setShowNotifications(false)}>
+                          <X size={18} aria-hidden="true" />
                         </button>
-                      )}
+                      </div>
                     </div>
 
                     {pendingJoins.length > 0 && (
@@ -1617,6 +1631,12 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
 
         {showSettings && (
           <div className="room-settings">
+            <div className="room-settings-heading">
+              <h2>Settings</h2>
+              <button type="button" className="room-panel-close" aria-label="Close settings" onClick={() => setShowSettings(false)}>
+                <X size={18} aria-hidden="true" />
+              </button>
+            </div>
             <div className="room-settings-inner">
               {!isDemo && hasRoomControl && (
                 <section className="room-settings-section" aria-labelledby="room-guest-settings">

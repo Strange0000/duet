@@ -7,11 +7,74 @@ import { useRoom } from '../src/context/RoomContext.jsx';
 import { emitAck } from '../src/services/socketClient.js';
 import { trackSchema } from '../server/src/validators/events.js';
 
+const socketListeners = vi.hoisted(() => new Map());
 vi.mock('../src/services/socketClient.js', () => ({
-  getSocket: () => ({ connected: true, on() {}, off() {}, emit() {} }),
+  getSocket: () => ({
+    connected: true,
+    on: (event, handler) => socketListeners.set(event, handler),
+    off: (event) => socketListeners.delete(event),
+    emit() {},
+  }),
   generateCommandId: () => 'test-command',
   emitAck: vi.fn(),
 }));
+
+it.each(['back', 'decline', 'approve'])('shows the join popup and handles %s', async (action) => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal('YT', { Player: vi.fn() });
+  window.history.replaceState(null, '', '/room/TEST22');
+  const pending = { roomCode: 'TEST22', requestId: 'pending-1' };
+  emitAck.mockImplementation(async (event) => {
+    if (event === 'room:join') return { ok: true, ...pending, roomName: 'Evening mix', pendingApproval: true };
+    if (event === 'room:join-cancel') return { ok: true };
+    return { ok: false };
+  });
+  const container = document.createElement('div');
+  document.body.append(container);
+  const root = createRoot(container);
+  try {
+    await act(async () => root.render(<App />));
+    await act(async () => vi.dynamicImportSettled());
+    const dialog = container.querySelector('dialog[open]');
+    expect(dialog.textContent).toContain('Request sent');
+    expect(dialog.textContent).toContain('Waiting for the host to let you into Evening mix.');
+    const back = [...dialog.querySelectorAll('button')].find((button) => button.textContent.trim() === 'Back');
+    expect(back).toBeTruthy();
+
+    if (action === 'approve') {
+      await act(async () => {
+        socketListeners.get('room:joined')({
+          ok: true, roomCode: pending.roomCode, participantId: 'guest', sessionToken: 'test-session', role: 'guest',
+          state: {
+            roomCode: pending.roomCode, roomVersion: 1, queue: [],
+            participants: [{ id: 'guest', role: 'guest', connected: true, source: 'youtube' }],
+          },
+        });
+      });
+      await act(async () => vi.dynamicImportSettled());
+      expect(container.querySelector('.duet-home')).toBeNull();
+      expect(container.querySelector('h1')).not.toBeNull();
+    } else {
+      if (action === 'decline') {
+        act(() => socketListeners.get('room:join-declined')(pending));
+        expect(dialog.textContent).toContain('The host declined your request.');
+      }
+      await act(async () => back.click());
+      expect(window.location.pathname).toBe('/');
+      expect(container.querySelector('.duet-home')).not.toBeNull();
+      if (action === 'back') expect(emitAck).toHaveBeenCalledWith('room:join-cancel', pending, 3000);
+    }
+    expect(container.querySelector('dialog[open]')).toBeNull();
+  } finally {
+    act(() => root.unmount());
+    container.remove();
+    window.history.replaceState(null, '', '/');
+    localStorage.clear();
+    sessionStorage.clear();
+    emitAck.mockClear();
+    vi.unstubAllGlobals();
+  }
+});
 
 vi.mock('../src/utils/artworkApi.js', () => ({
   fetchSongArtwork: async () => null,

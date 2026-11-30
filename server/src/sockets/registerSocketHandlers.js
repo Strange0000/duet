@@ -4,6 +4,7 @@ import {
   chatSendSchema,
   commandSchema,
   createRoomSchema,
+  joinCancelSchema,
   joinRespondSchema,
   joinRoomSchema,
   participantUpdateSchema,
@@ -281,6 +282,16 @@ export function registerSocketHandlers(io, store, env, { searchSongRequests = se
           socket.emit('room:error', { code: reqRes.code, error: reqRes.error });
           return reply(ack, { ok: false, code: reqRes.code, error: reqRes.error });
         }
+        if (reqRes.request.socketId !== socket.id) {
+          return reply(ack, { ok: false, error: 'A request with that name is already waiting. Try another name.' });
+        }
+        reply(ack, {
+          ok: true,
+          pendingApproval: true,
+          roomCode: reqRes.room.code,
+          roomName: reqRes.room.name,
+          requestId: reqRes.request.id,
+        });
         io.to(reqRes.room.code).emit('room:join-request', {
           id: reqRes.request.id,
           name: reqRes.request.name,
@@ -288,12 +299,7 @@ export function registerSocketHandlers(io, store, env, { searchSongRequests = se
           requestedAtMs: reqRes.request.requestedAtMs,
         });
         emitRoomState(reqRes.room);
-        return reply(ack, {
-          ok: true,
-          pendingApproval: true,
-          roomCode: reqRes.room.code,
-          requestId: reqRes.request.id,
-        });
+        return;
       }
 
       const joined = store.joinRoom(v.data);
@@ -323,6 +329,22 @@ export function registerSocketHandlers(io, store, env, { searchSongRequests = se
       });
       emitRoomState(joined.room);
       reply(ack, result);
+    });
+
+    socket.on('room:join-cancel', (raw, ack) => {
+      const v = validate(joinCancelSchema, raw);
+      if (!v.ok) return reply(ack, { ok: false, error: v.error });
+      const { roomCode, requestId } = v.data;
+      const pending = store.getPendingJoin(roomCode, requestId);
+      if (pending && pending.socketId !== socket.id) {
+        return reply(ack, { ok: false, code: 'UNAUTHORIZED', error: 'This request belongs to another listener.' });
+      }
+      if (pending) {
+        const cancelled = store.cancelJoinRequest(roomCode, requestId);
+        if (cancelled) emitRoomState(cancelled.room);
+      }
+      const alreadyJoined = socket.data.roomCode === roomCode && socket.data.approvedJoinRequestId === requestId;
+      reply(ack, { ok: true, alreadyJoined });
     });
 
     socket.on('room:join-respond', (raw, ack) => {
@@ -361,6 +383,7 @@ export function registerSocketHandlers(io, store, env, { searchSongRequests = se
           store.attachSocket(res.room.code, res.joined.participantId, guestSocket.id);
           guestSocket.data.roomCode = res.room.code;
           guestSocket.data.participantId = res.joined.participantId;
+          guestSocket.data.approvedJoinRequestId = v.data.requestId;
           guestSocket.join(res.room.code);
         }
         const serialized = store.serializeRoom(res.room);
@@ -385,6 +408,7 @@ export function registerSocketHandlers(io, store, env, { searchSongRequests = se
       if (guestSocket) {
         guestSocket.emit('room:join-declined', {
           roomCode: res.room.code,
+          requestId: v.data.requestId,
           error: 'Host declined your join request',
         });
       }
