@@ -1,13 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  ArrowLeft, ArrowRight, ChevronDown, Github, Headphones, Instagram, Linkedin, Link2, Moon, Phone,
-  Pause, Play, Radio, RotateCcw, Sun, Users, Youtube,
+  ArrowLeft, ArrowRight, ChevronDown, Github, Headphones, Instagram, Linkedin, Link2, Phone,
+  Pause, Play, Radio, RotateCcw, Users, Youtube,
 } from 'lucide-react';
 import { INITIAL_TRACKS, SEARCH_CATALOG, formatTime } from '../data/mockTracks';
 import { fetchSongArtwork } from '../utils/artworkApi';
 import { canUseSpotify, getStoredSpotifyAuth } from '../utils/spotifyAuth';
 import SpotifyConnectModal from './SpotifyConnectModal';
-import { getGlassAppearance, HOME_THEME_KEY } from '../utils/appearance';
+import { getGlassAppearance } from '../utils/appearance';
 import { ComingUp } from './ScheduledParties';
 import { previousMonth, requestRecap } from '../services/historyClient';
 import './LandingPage.css';
@@ -295,8 +295,6 @@ export default function LandingPage({
   roomLoading,
   roomError,
   pendingApproval,
-  homeTheme,
-  setHomeTheme,
 }) {
   const [joinCode, setJoinCode] = useState('');
   const [joinErr, setJoinErr] = useState('');
@@ -305,7 +303,6 @@ export default function LandingPage({
   const [connectedSource, setConnectedSource] = useState(() => canUseSpotify() ? 'spotify' : 'youtube');
   const [spotifyAuth, setSpotifyAuth] = useState(getStoredSpotifyAuth);
   const connectButtonRef = useRef(null);
-  const nextTheme = homeTheme === 'light' ? 'dark' : 'light';
 
   useEffect(() => {
     if (!connectOpen) return;
@@ -325,14 +322,6 @@ export default function LandingPage({
     };
   }, [connectOpen]);
 
-  const toggleHomeTheme = () => {
-    setHomeTheme(nextTheme);
-    try {
-      localStorage.setItem(HOME_THEME_KEY, nextTheme);
-    } catch {
-      // The toggle remains usable without storage.
-    }
-  };
 
   const selectSource = (source) => {
     setConnectOpen(false);
@@ -359,7 +348,7 @@ export default function LandingPage({
   const [glass] = useState(getGlassAppearance);
 
   return (
-    <div className="duet-home" data-theme={homeTheme} data-glass={glass ? 'on' : 'off'} id="home">
+    <div className="duet-home" data-theme="light" data-glass={glass ? 'on' : 'off'} id="home">
       <SpotifyConnectModal
         open={spotifyModalOpen}
         onClose={() => { setSpotifyModalOpen(false); connectButtonRef.current?.focus(); }}
@@ -384,10 +373,6 @@ export default function LandingPage({
           <div className="home-header-actions">
             <a href="/history" className="home-account-link">History</a>
             <a href="/profile" className="home-account-link">Profile</a>
-            <button type="button" className="home-icon-button" onClick={toggleHomeTheme} aria-label={`Switch to ${nextTheme} mode`} title={`Switch to ${nextTheme} mode`}>
-              {homeTheme === 'dark' ? <Sun size={18} aria-hidden="true" /> : <Moon size={18} aria-hidden="true" />}
-              <span>{nextTheme === 'light' ? 'Light' : 'Dark'}</span>
-            </button>
             <div className="home-source" data-connect-dropdown>
               <button
                 type="button"

@@ -199,7 +199,7 @@ function DuetAppShell() {
     clearRoomError,
     setRoomError,
   } = useRoom();
-  const [homeTheme, setHomeTheme] = useState(getHomeTheme);
+  const [homeTheme] = useState(getHomeTheme);
   const [resolvingInvite, setResolvingInvite] = useState(() => Boolean(getInviteCode()));
   const [demoActive, setDemoActive] = useState(false);
   // The track selected in the sync playground (null = default).
@@ -452,8 +452,6 @@ function DuetAppShell() {
             roomLoading={roomLoading}
             roomError={spotifyCallbackError || roomError}
             pendingApproval={pendingApproval}
-            homeTheme={homeTheme}
-            setHomeTheme={setHomeTheme}
           />
         </Suspense>
       )}

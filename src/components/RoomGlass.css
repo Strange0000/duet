@@ -755,3 +755,10 @@
   .duet-room .room-track-title { font-family:Georgia,serif; font-weight:400; }
   .duet-room .room-activity-surface { padding:1.15rem; }
 }
+
+@media(prefers-reduced-motion:no-preference){
+  .room-playback-deck[data-playing="true"] .room-play svg { animation:duet-play-pulse 1.6s ease-in-out infinite; }
+  .room-queue > li { animation:duet-enter 220ms var(--duet-ease) both; }
+  .room-desktop-tabs button { transition:background-color 180ms var(--duet-ease),color 180ms var(--duet-ease); }
+}
+@keyframes duet-play-pulse { 50% { transform:scale(.83); } }

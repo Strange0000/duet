@@ -1986,7 +1986,7 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                 </div>
               )}
 
-              <div className="room-playback-deck" role="group" aria-label="Playback controls">
+              <div className="room-playback-deck" data-playing={isPlaying} role="group" aria-label="Playback controls">
                 {/* Scrubber */}
                 {currentTrack && (
                   <div className="room-progress mt-6">
