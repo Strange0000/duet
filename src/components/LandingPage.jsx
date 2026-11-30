@@ -440,6 +440,7 @@ export default function LandingPage({
               fetchPriority="high"
               alt="Lavender and plum headphones on a smoked violet surface"
             />
+            <div className="home-sound-rings" aria-hidden="true"><i /><i /><i /></div>
             <div className="home-hero-spectrum" aria-hidden="true">
               {[22, 38, 53, 29, 66, 44, 77, 48, 33, 58, 40, 23].map((height, index) => (
                 <i key={index} style={{ '--bar-height': `${height}%`, animationDelay: `${index * 42}ms` }} />

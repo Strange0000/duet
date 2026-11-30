@@ -1895,6 +1895,22 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
               {/* Player Stage: Visible YouTube IFrame OR Audio-Only Visualizer */}
               {currentTrack && (
                 <div className="room-stage relative mt-6 space-y-5">
+                  {!isDemo && mySource === 'youtube' && (
+                    <div key={currentTrack.id} className="room-video-details flex flex-wrap items-center justify-between gap-2">
+                      <div className="room-video-track">
+                        {currentTrack.coverImage && <img src={currentTrack.coverImage} alt="" width={48} height={48} />}
+                        <div className="min-w-0">
+                          <h2 className="room-track-title font-display text-xl font-bold break-words text-white">{currentTrack.title}</h2>
+                          <p className="text-sm text-zinc-400">{currentTrack.artist}</p>
+                        </div>
+                      </div>
+                      {currentTrack.dedication && (
+                        <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-500/10 px-3 py-1 text-xs font-medium text-rose-300">
+                          <Heart className="h-3 w-3 fill-current" /> "{currentTrack.dedication}"
+                        </span>
+                      )}
+                    </div>
+                  )}
                   {hasVideo && (
                     <div>
                       {nativeAppleStart && serverPlaying && !playerError && (
@@ -1958,20 +1974,6 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                       </div>
                     </div>
                   )}
-
-                  {!isDemo && mySource === 'youtube' && (
-                    <div key={currentTrack.id} className="room-video-details flex flex-wrap items-center justify-between gap-2">
-                      <div className="min-w-0">
-                        <h2 className="room-track-title font-display text-xl font-bold break-words text-white">{currentTrack.title}</h2>
-                        <p className="text-sm text-zinc-400">{currentTrack.artist}</p>
-                      </div>
-                      {currentTrack.dedication && (
-                        <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-500/10 px-3 py-1 text-xs font-medium text-rose-300">
-                          <Heart className="h-3 w-3 fill-current" /> "{currentTrack.dedication}"
-                        </span>
-                      )}
-                    </div>
-                  )}
                 </div>
               )}
 
@@ -1984,75 +1986,77 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                 </div>
               )}
 
-              {/* Scrubber */}
-              {currentTrack && (
-                <div className="room-progress mt-6">
-                  <div className="relative">
-                  <input
-                    type="range"
-                    min={0}
-                    max={durationSec}
-                    value={durationKnown ? Math.min(durationSec, displaySec) : 0}
-                    disabled={!canControlPlayback || !durationKnown}
-                    onChange={handleSeek}
-                    onPointerUp={() => flushSeek()}
-                    onMouseUp={() => flushSeek()}
-                    onTouchEnd={() => flushSeek()}
-                    aria-label="Track progress"
-                    className={`room-range h-1.5 w-full appearance-none rounded-full accent-white ${
-                      canControlPlayback && durationKnown ? 'cursor-pointer' : 'cursor-not-allowed opacity-60'
-                    }`}
-                    style={{
-                      '--room-range-fill': `${progressPct}%`,
-                      background: `linear-gradient(to right, ${themeConfig.accent} ${progressPct}%, var(--room-edge) ${progressPct}%)`,
-                    }}
-                  />
-                    {durationKnown && notes.map((note) => (
-                      <span key={note.id} className="room-note-marker" aria-hidden="true"
-                        style={{ left: `${Math.min(100, note.second / durationSec * 100)}%` }} />
-                    ))}
+              <div className="room-playback-deck" role="group" aria-label="Playback controls">
+                {/* Scrubber */}
+                {currentTrack && (
+                  <div className="room-progress mt-6">
+                    <div className="relative">
+                    <input
+                      type="range"
+                      min={0}
+                      max={durationSec}
+                      value={durationKnown ? Math.min(durationSec, displaySec) : 0}
+                      disabled={!canControlPlayback || !durationKnown}
+                      onChange={handleSeek}
+                      onPointerUp={() => flushSeek()}
+                      onMouseUp={() => flushSeek()}
+                      onTouchEnd={() => flushSeek()}
+                      aria-label="Track progress"
+                      className={`room-range h-1.5 w-full appearance-none rounded-full accent-white ${
+                        canControlPlayback && durationKnown ? 'cursor-pointer' : 'cursor-not-allowed opacity-60'
+                      }`}
+                      style={{
+                        '--room-range-fill': `${progressPct}%`,
+                        background: `linear-gradient(to right, ${themeConfig.accent} ${progressPct}%, var(--room-edge) ${progressPct}%)`,
+                      }}
+                    />
+                      {durationKnown && notes.map((note) => (
+                        <span key={note.id} className="room-note-marker" aria-hidden="true"
+                          style={{ left: `${Math.min(100, note.second / durationSec * 100)}%` }} />
+                      ))}
+                    </div>
+                    <div className="mt-2 flex justify-between font-mono text-xs font-medium text-zinc-500">
+                      <span>{formatTime(displaySec)}</span>
+                      <span>{durationKnown ? formatTime(durationSec) : '–:––'}</span>
+                    </div>
                   </div>
-                  <div className="mt-2 flex justify-between font-mono text-xs font-medium text-zinc-500">
-                    <span>{formatTime(displaySec)}</span>
-                    <span>{durationKnown ? formatTime(durationSec) : '–:––'}</span>
+                )}
+
+                {!isDemo && session?.sessionToken && currentTrack && (
+                  <SongNotePopups notes={notes} playback={roomState?.playback} getPosition={getSyncedPositionMs}
+                    maySeek={roomConnected && (isDj || (!djId && isHost))}
+                    onSeek={(second) => sendCommand('player:seek', { positionMs: second * 1000 })} />
+                )}
+
+                {/* Transport */}
+                <div className="room-transport mt-6 grid grid-cols-3 items-center gap-2">
+                  <div className="room-host-control flex items-center">
+                    {!canControlPlayback && (
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-white/5 px-3 py-1 text-xs font-medium text-zinc-400">
+                        <Lock className="h-3 w-3 shrink-0" />
+                        <span className="room-host-label hidden sm:inline">{roomConnected ? (djId ? 'DJ controls' : 'Host controls') : 'Reconnecting…'}</span>
+                      </span>
+                    )}
                   </div>
-                </div>
-              )}
-
-              {!isDemo && session?.sessionToken && currentTrack && (
-                <SongNotePopups notes={notes} playback={roomState?.playback} getPosition={getSyncedPositionMs}
-                  maySeek={roomConnected && (isDj || (!djId && isHost))}
-                  onSeek={(second) => sendCommand('player:seek', { positionMs: second * 1000 })} />
-              )}
-
-              {/* Transport */}
-              <div className="room-transport mt-6 grid grid-cols-3 items-center gap-2">
-                <div className="room-host-control flex items-center">
-                  {!canControlPlayback && (
-                    <span className="inline-flex items-center gap-1.5 rounded-full bg-white/5 px-3 py-1 text-xs font-medium text-zinc-400">
-                      <Lock className="h-3 w-3 shrink-0" />
-                      <span className="room-host-label hidden sm:inline">{roomConnected ? (djId ? 'DJ controls' : 'Host controls') : 'Reconnecting…'}</span>
-                    </span>
-                  )}
-                </div>
-                <div className="room-transport-buttons flex items-center justify-center gap-3">
-                  <button onClick={() => handleStep(-1)} disabled={!canStep} aria-label="Previous" className="flex h-11 w-11 items-center justify-center rounded-full border border-white/10 bg-white/5 text-zinc-300 transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer">
-                    <SkipBack className="h-4 w-4" />
-                  </button>
-                  <button onClick={handlePlayPause} disabled={!canPlay || playLoading} aria-label={playLoading ? 'Loading…' : isPlaying ? 'Pause' : 'Play'} className="room-play flex h-14 w-14 items-center justify-center rounded-full bg-white text-zinc-950 shadow-lg shadow-white/20 transition-all hover:bg-zinc-200 hover:shadow-white/30 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer">
-                    {playLoading ? <Loader2 className="h-5 w-5 animate-spin" /> : isPlaying ? <Pause className="h-5 w-5 fill-current" /> : <Play className="h-5 w-5 translate-x-0.5 fill-current" />}
-                  </button>
-                  <button onClick={() => handleStep(1)} disabled={!canStep} aria-label="Next" className="flex h-11 w-11 items-center justify-center rounded-full border border-white/10 bg-white/5 text-zinc-300 transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer">
-                    <SkipForward className="h-4 w-4" />
-                  </button>
-                </div>
-                <div className="flex justify-end">
-                  <button
-                    onClick={handleResync}
-                    className="room-button room-resync inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-500 hover:text-white cursor-pointer"
-                  >
-                    <RefreshCw className="h-3.5 w-3.5" /> Resync
-                  </button>
+                  <div className="room-transport-buttons flex items-center justify-center gap-3">
+                    <button onClick={() => handleStep(-1)} disabled={!canStep} aria-label="Previous" className="flex h-11 w-11 items-center justify-center rounded-full border border-white/10 bg-white/5 text-zinc-300 transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer">
+                      <SkipBack className="h-4 w-4" />
+                    </button>
+                    <button onClick={handlePlayPause} disabled={!canPlay || playLoading} aria-label={playLoading ? 'Loading…' : isPlaying ? 'Pause' : 'Play'} className="room-play flex h-14 w-14 items-center justify-center rounded-full bg-white text-zinc-950 shadow-lg shadow-white/20 transition-all hover:bg-zinc-200 hover:shadow-white/30 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer">
+                      {playLoading ? <Loader2 className="h-5 w-5 animate-spin" /> : isPlaying ? <Pause className="h-5 w-5 fill-current" /> : <Play className="h-5 w-5 translate-x-0.5 fill-current" />}
+                    </button>
+                    <button onClick={() => handleStep(1)} disabled={!canStep} aria-label="Next" className="flex h-11 w-11 items-center justify-center rounded-full border border-white/10 bg-white/5 text-zinc-300 transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer">
+                      <SkipForward className="h-4 w-4" />
+                    </button>
+                  </div>
+                  <div className="flex justify-end">
+                    <button
+                      onClick={handleResync}
+                      className="room-button room-resync inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-500 hover:text-white cursor-pointer"
+                    >
+                      <RefreshCw className="h-3.5 w-3.5" /> Resync
+                    </button>
+                  </div>
                 </div>
               </div>
 

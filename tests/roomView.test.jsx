@@ -234,6 +234,8 @@ describe('RoomView renders a real room', () => {
       expect(tools.textContent).toContain('Add Note');
       const transport = layout.querySelector('.room-transport');
       expect(transport.contains(tools)).toBe(false);
+      expect(layout.querySelector('[aria-label="Playback controls"]').contains(transport)).toBe(true);
+      expect(layout.querySelector('.room-video-details').compareDocumentPosition(layout.querySelector('.room-video')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
       expect(transport.compareDocumentPosition(layout.querySelector('.room-playback-options')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     } finally {
       act(() => root.unmount());

@@ -1116,3 +1116,51 @@
 @media (min-width: 768px) {
   .duet-room[data-compact="false"] .room-video { max-width: min(100%, 60dvh); }
 }
+
+.duet-room .room-video-track {
+  display: flex;
+  align-items: center;
+  gap: .7rem;
+  min-width: 0;
+}
+
+.room-video-track img {
+  width: 3rem;
+  height: 3rem;
+  flex: none;
+  object-fit: cover;
+  border-radius: .625rem;
+}
+
+.duet-room .room-video-details .room-track-title {
+  font-size: clamp(1.3rem, 2.1vw, 2rem);
+  line-height: 1.1;
+}
+
+.duet-room .room-playback-deck {
+  margin-top: .85rem;
+  padding: .75rem clamp(.5rem, 2vw, 1rem);
+  border: 1px solid var(--room-edge);
+  border-radius: .95rem;
+  background: color-mix(in srgb, var(--room-surface) 85%, var(--room-action));
+}
+
+.duet-room .room-playback-deck .room-progress { margin-top: 0; }
+.duet-room .room-playback-deck .room-transport { margin-top: .65rem; }
+.duet-room .room-activity-heading { padding-bottom: .65rem; }
+
+.duet-room[data-appearance="light"] :is(.room-player, .room-activity-surface) {
+  --room-glass-panel: color-mix(in srgb, var(--room-surface) 92%, white);
+}
+
+@media (max-width: 389px) {
+  .duet-room[data-compact="true"] .room-playback-deck .room-transport {
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: .4rem;
+  }
+
+  .duet-room[data-compact="true"] .room-playback-deck .room-transport-buttons {
+    grid-column: 1 / -1;
+    grid-row: 1;
+  }
+}
