@@ -27,7 +27,7 @@ it('groups newest history first and replays the session’s songs in their recor
   try {
     await act(async () => root.render(<ListeningHistory onBack={() => {}} onReplay={replay} />));
     const session = [...container.querySelectorAll('article')].find((article) => article.querySelector('h3').textContent === 'Guest room');
-    const button = [...session.querySelectorAll('button')].find((node) => node.textContent === 'Replay');
+    const button = [...session.querySelectorAll('button')].find((node) => /Replay — \d+ songs?, \d+ min/.test(node.textContent));
     await act(async () => button.click());
     expect(replay).toHaveBeenCalledWith([first, second], 'today');
   } finally {

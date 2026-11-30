@@ -13,6 +13,8 @@ import { SpotifyPlayer } from '../players/SpotifyPlayer';
 import { preloadYouTubeAPI, usesAppleMobilePlayback, YouTubePlayer } from '../players/YouTubePlayer';
 import { emitAck, generateCommandId, getSocket } from '../services/socketClient';
 import { getHistoryKey } from '../services/historyClient';
+import { accountSessionToken } from '../services/accountClient';
+import { loadListenerProfile } from '../utils/listenerProfile';
 import { backgroundAudio } from '../utils/backgroundAudio';
 import { ClockSync } from '../utils/clockSync';
 import { computeExpectedPositionMs, computePlaybackSignature, evaluateDriftCorrection, playerHasStarted, resolveNowPlayingDurationSec, resolvePlaybackStatus, shouldReapplyPlayback, shouldReportRealDuration } from '../utils/playbackSync';
@@ -1178,9 +1180,10 @@ export function RoomProvider({ children }) {
       });
     };
 
-    const onJoinDeclined = ({ error }) => {
-      setPendingApproval(null);
-      setRoomError(error || 'Host declined your join request');
+    const onJoinDeclined = ({ requestId, roomCode }) => {
+      setPendingApproval((pending) => pending?.requestId === requestId && pending.roomCode === roomCode
+        ? { ...pending, declined: true }
+        : pending);
     };
 
     // R3: the server emits connection:status { participantId, connected }
@@ -1601,12 +1604,16 @@ export function RoomProvider({ children }) {
     // N-04: 60s ack timeout (Render cold start is ~30–60s; the old 6s
     // timeout orphaned rooms). The room:created listener resolves the
     // pending promise if that event arrives first.
+    const accountToken = await accountSessionToken();
+    const avatar = loadListenerProfile()?.avatar;
     const ackPromise = emitAck(
       'room:create',
       {
         name,
         source,
         initialTracks,
+        ...(avatar ? { avatar } : {}),
+        ...(accountToken ? { accountToken } : {}),
         ...(replaySessionId ? { replaySessionId, historyKey: getHistoryKey() ?? undefined } : {}),
       },
       60000
@@ -1641,16 +1648,20 @@ export function RoomProvider({ children }) {
     return res;
   }, [adoptCreatedRoom]);
 
-  const joinRoom = useCallback(async ({ roomCode, name = 'Guest', color, source = 'youtube', sessionToken }) => {
+  const joinRoom = useCallback(async ({ roomCode, name = 'Guest', color, avatar, source = 'youtube', sessionToken }) => {
     if (source === 'youtube') preloadYouTubeAPI().catch(() => {});
     setRoomError(null);
     const socket = getSocket();
     setConnectionStatus(socket.connected ? 'connected' : 'connecting');
 
+    const accountToken = await accountSessionToken();
+    const selectedAvatar = avatar === undefined && !accountToken ? loadListenerProfile()?.avatar : avatar;
     const res = await emitAck('room:join', {
       roomCode: roomCode.trim().toUpperCase(),
       name,
       ...(color ? { color } : {}),
+      ...(selectedAvatar !== undefined ? { avatar: selectedAvatar } : {}),
+      ...(accountToken ? { accountToken } : {}),
       source,
       ...(sessionToken ? { sessionToken } : {}),
     }).catch((error) => {
@@ -1663,7 +1674,7 @@ export function RoomProvider({ children }) {
     }
 
     if (res.pendingApproval) {
-      setPendingApproval({ roomCode: res.roomCode, requestId: res.requestId });
+      setPendingApproval({ roomCode: res.roomCode, roomName: res.roomName, requestId: res.requestId });
       return res;
     }
 
@@ -1696,6 +1707,33 @@ export function RoomProvider({ children }) {
       resetRoom();
     }
   }, [resetRoom]);
+
+  const cancelJoinRequest = useCallback(async () => {
+    if (!pendingApproval) return;
+    const { roomCode, requestId, declined } = pendingApproval;
+    setPendingApproval(null);
+    if (declined) return;
+    const socket = getSocket();
+    if (!socket.connected) {
+      socket.disconnect();
+      return;
+    }
+    try {
+      const result = await emitAck('room:join-cancel', { roomCode, requestId }, 3000);
+      if (!result?.ok) throw new Error('Join cancellation was not acknowledged');
+      if (result.alreadyJoined) {
+        await leaveRoom();
+        return true;
+      }
+    } catch {
+      // A server-observed disconnect also removes requests owned by this socket.
+      socket.disconnect();
+      if (sessionRef.current?.roomCode === roomCode) {
+        resetRoom();
+        return true;
+      }
+    }
+  }, [pendingApproval, leaveRoom, resetRoom]);
 
   const startYouTubeFromGesture = useCallback((positionMs) => {
     const player = playerRef.current;
@@ -1869,6 +1907,11 @@ export function RoomProvider({ children }) {
     return res;
   }, [waitForAdoption]);
 
+  const sendMicState = useCallback((on) => {
+    const socket = getSocket();
+    if (socket.connected && adoptedRef.current) socket.emit('voice:mic-state', { on });
+  }, []);
+
   // Wire OS lock-screen / MediaSession controls & visibility re-sync for background playback
   useEffect(() => {
     if (!roomState) return;
@@ -1963,6 +2006,8 @@ export function RoomProvider({ children }) {
     currentTrack,
     connectionStatus,
     pendingApproval,
+    cancelJoinRequest,
+    sendMicState,
     roomError,
     playerError,
     audioUnlocked,

@@ -1,6 +1,6 @@
-import { ListenerDot } from './ListenerProfile';
+import { ListenerAvatar, ListenerDot } from './ListenerProfile';
 import React from 'react';
-import { Copy, Crown, Share2, UserRound } from 'lucide-react';
+import { Copy, Crown, Mic, MicOff, Share2, UserRound } from 'lucide-react';
 import RoomSwitch from './RoomSwitch';
 
 const SOURCE_LABELS = {
@@ -93,10 +93,12 @@ export default function RoomLobby({
                   title={`Make ${participant.name} host`}
                   onClick={() => onSelectHost(participant.id)}
                 >
-                  <UserRound size={18} aria-hidden="true" />
+                  {participant.avatar ? <ListenerAvatar avatar={participant.avatar} /> : <UserRound size={18} aria-hidden="true" />}
                 </button>
               ) : (
-                <span className="room-lobby-avatar"><UserRound size={18} aria-hidden="true" /></span>
+                <span className="room-lobby-avatar">
+                  {participant.avatar ? <ListenerAvatar avatar={participant.avatar} /> : <UserRound size={18} aria-hidden="true" />}
+                </span>
               )}
               <div>
                 <p>
@@ -104,6 +106,9 @@ export default function RoomLobby({
                   {participant.isSelf && onEditProfile ? (
                     <button type="button" className="room-button min-h-12" onClick={onEditProfile}>{participant.name} (you)</button>
                   ) : <>{participant.name} {participant.isSelf && <span>(you)</span>}</>}
+                  <span className="room-lobby-mic" role="img" aria-label={participant.micOn ? 'Mic on' : 'Mic off'}>
+                    {participant.micOn ? <Mic size={15} aria-hidden="true" /> : <MicOff size={15} aria-hidden="true" />}
+                  </span>
                 </p>
                 <span>
                   {participant.role === 'host' ? 'Host' : 'Guest'} · {SOURCE_LABELS[participant.source] || participant.source}

@@ -22,6 +22,16 @@
 - `GET /health` → returns `{ status: "ok", activeRooms, uptimeSec }`
 - `GET /ready` → returns `{ ready: true, storage, providers }`
 
+## Optional accounts and pictures
+
+1. Create a Supabase project. In Authentication, enable Email with password and configure confirmation and password reset email delivery. Set the production site URL and allow the exact `/profile` callback URLs for your production and development frontends.
+2. For Google sign-in, enable the Google provider in Supabase and enter your Google OAuth client details there. Register the callback URL shown by Supabase with Google.
+3. Create a public Storage bucket named `avatars`. Profile pictures are visible to anyone who has the image URL. Keep ordinary client writes disabled. Duet's server checks the user's session, validates the image, and writes only to that user's folder.
+4. Set `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` on Render. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` on Cloudflare Pages and rebuild. The service role key belongs only on the backend. For scheduled and live rooms, point both `VITE_API_URL` and `VITE_SOCKET_URL` to the deployed backend.
+5. Apply the Prisma migrations to the existing Neon database so Duet can save account profiles and room avatars. Run `npm run db:migrate` from `server/` if your deploy does not already run migrations.
+
+Supabase's Free plan includes 50,000 monthly active users, 1 GB of file storage, and 5 GB each of uncached and cached egress. Duet keeps profile rows in Neon. [Supabase pricing](https://supabase.com/pricing)
+
 ## Hosting Caveats
 - Free-tier web services spin down after inactivity, causing 30–50s cold starts and dropping active WebSocket connections.
 - In-memory room storage is ephemeral across server restarts.

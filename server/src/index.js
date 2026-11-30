@@ -15,12 +15,13 @@ import { createAutoDj } from './services/autoDj.js';
 import { createScheduledParties, partyInput } from './services/scheduledParties.js';
 import { createSongNotes, noteTrackKey } from './services/songNotes.js';
 import { createVoiceTokenIssuer } from './services/voiceTokens.js';
+import { createAccounts } from './services/accounts.js';
 import { RoomPersistence } from './stores/roomPersistence.js';
 import { RoomStore } from './stores/roomStore.js';
 import { registerSocketHandlers } from './sockets/registerSocketHandlers.js';
 import { unifiedSearch, lookupYouTubeVideo, resolveYouTubeTrack } from './services/searchService.js';
 
-export function createApp({ store: customStore, persistence, getLyrics, history, searchSongRequests, autoDj, parties, songNotes, playlistImport = createPlaylistImporter(), issueVoiceToken = createVoiceTokenIssuer(env) } = {}) {
+export function createApp({ store: customStore, persistence, getLyrics, history, searchSongRequests, autoDj, parties, songNotes, accounts, playlistImport = createPlaylistImporter(), issueVoiceToken = createVoiceTokenIssuer(env) } = {}) {
   const app = express();
   const server = http.createServer(app);
 
@@ -247,7 +248,7 @@ export function createApp({ store: customStore, persistence, getLyrics, history,
     const end = new Date(start);
     end.setUTCMonth(end.getUTCMonth() + 1);
     try {
-      return res.json({ recap: await history?.recap(key, start, end) ?? null });
+      return res.json(await history?.recap(key, start, end) ?? { recap: null });
     } catch {
       return res.status(503).json({ error: 'Recap is unavailable right now.' });
     }
@@ -317,6 +318,11 @@ export function createApp({ store: customStore, persistence, getLyrics, history,
     }
   });
 
+  app.get('/api/rooms/live', (_req, res) => {
+    res.set('Cache-Control', 'no-store');
+    res.json({ rooms: store.listLiveRooms() });
+  });
+
   // Pre-join room summary. This is intentionally public: the 6-character
   // room code is the secret (about 1 billion combinations), and /api/ is
   // rate-limited, so it cannot be used to enumerate live rooms at scale.
@@ -349,7 +355,8 @@ export function createApp({ store: customStore, persistence, getLyrics, history,
     maxHttpBufferSize: 64 * 1024,
   });
 
-  registerSocketHandlers(io, store, env, { searchSongRequests, autoDj, songNotes });
+  if (accounts) app.use('/api/account', accounts.router);
+  registerSocketHandlers(io, store, env, { searchSongRequests, autoDj, songNotes, accounts });
 
   const cleanupInterval = setInterval(() => {
     store.cleanupExpired();
@@ -398,7 +405,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const prisma = new PrismaClient({ datasourceUrl: env.DATABASE_URL });
   const persistence = new RoomPersistence(prisma);
   const parties = createScheduledParties({ prisma, persistence });
-  const { server, io, cleanupInterval, snapshotInterval, restore, savePlayback } = createApp({ persistence, parties, songNotes: createSongNotes(prisma), getLyrics: createLyricsService(prisma), history: createListeningHistory(prisma), playlistImport: createPlaylistImporter({ prisma }), autoDj: createAutoDj({ prisma }) });
+  const { server, io, cleanupInterval, snapshotInterval, restore, savePlayback } = createApp({ persistence, parties, accounts: createAccounts(prisma, env), songNotes: createSongNotes(prisma), getLyrics: createLyricsService(prisma), history: createListeningHistory(prisma), playlistImport: createPlaylistImporter({ prisma }), autoDj: createAutoDj({ prisma }) });
   try {
     await restore();
   } catch {

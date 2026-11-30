@@ -99,6 +99,28 @@ function makeCtx(overrides = {}) {
 }
 
 describe('RoomView', () => {
+  it('closes settings and notifications with their visible close buttons', () => {
+    const ctx = makeCtx();
+    const container = document.createElement('div');
+    document.body.append(container);
+    const root = createRoot(container);
+    try {
+      act(() => root.render(<RoomContext.Provider value={ctx}><RoomView /></RoomContext.Provider>));
+      for (const [triggerLabel, closeLabel] of [['Room settings', 'Close settings'], ['Notifications', 'Close notifications']]) {
+        const trigger = container.querySelector(`button[aria-label="${triggerLabel}"]`);
+        act(() => trigger.click());
+        const close = container.querySelector(`button[aria-label="${closeLabel}"]`);
+        expect(close).not.toBeNull();
+        act(() => close.click());
+        expect(container.contains(close)).toBe(false);
+        expect(trigger.getAttribute('aria-expanded')).toBe('false');
+      }
+    } finally {
+      act(() => root.unmount());
+      container.remove();
+    }
+  });
+
   it('opens the demo with no room session or song notes', () => {
     const ctx = makeCtx({ roomState: null, session: null, myParticipant: null, currentTrack: null });
     const container = document.createElement('div');

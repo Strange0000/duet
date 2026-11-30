@@ -4,6 +4,7 @@ import {
   chatSendSchema,
   commandSchema,
   createRoomSchema,
+  joinCancelSchema,
   joinRespondSchema,
   joinRoomSchema,
   participantUpdateSchema,
@@ -44,7 +45,21 @@ function validate(schema, raw) {
   return { ok: true, data: parsed.data };
 }
 
-export function registerSocketHandlers(io, store, env, { searchSongRequests = searchYouTubeVideos, autoDj, songNotes } = {}) {
+export function registerSocketHandlers(io, store, env, { searchSongRequests = searchYouTubeVideos, autoDj, songNotes, accounts } = {}) {
+  async function applyAccountProfile(data, creating = false) {
+    const { accountToken } = data;
+    delete data.accountToken;
+    if (!accountToken || !accounts) return;
+    const account = await accounts.roomProfile(accountToken).catch(() => null);
+    if (!account) return;
+    if (creating || data.avatar === undefined) data.avatar = account.avatar;
+    if (creating) {
+      data.name = account.name;
+      data.color = account.color;
+    } else if (data.name === 'Guest') {
+      data.name = account.name;
+    }
+  }
   // N-12: rate limiters keyed by participantId live at SERVER level (not in
   // the per-connection closure) so a reconnect does not reset them. A limiter
   // is created on first use for a participantId + event kind and reused across
@@ -197,6 +212,8 @@ export function registerSocketHandlers(io, store, env, { searchSongRequests = se
       if (!checkCreateRateLimit()) return rateLimited(ack, 'rooms created');
       const v = validate(createRoomSchema, raw);
       if (!v.ok) return reply(ack, { ok: false, error: v.error });
+      if (v.data.accountToken) await applyAccountProfile(v.data, true);
+      if (!socket.connected) return;
 
       if ((v.data.source === 'spotify' || v.data.source === 'audio') && !env.ENABLE_SPOTIFY) {
         v.data.source = 'youtube';
@@ -251,7 +268,7 @@ export function registerSocketHandlers(io, store, env, { searchSongRequests = se
       reply(ack, result);
     });
 
-    socket.on('room:join', (raw, ack) => {
+    socket.on('room:join', async (raw, ack) => {
       if (!checkJoinRateLimit()) {
         return reply(ack, {
           ok: false,
@@ -262,6 +279,8 @@ export function registerSocketHandlers(io, store, env, { searchSongRequests = se
 
       const v = validate(joinRoomSchema, raw);
       if (!v.ok) return reply(ack, { ok: false, error: v.error });
+      if (v.data.accountToken) await applyAccountProfile(v.data);
+      if (!socket.connected) return;
 
       if ((v.data.source === 'spotify' || v.data.source === 'audio') && !env.ENABLE_SPOTIFY) {
         v.data.source = 'youtube';
@@ -281,6 +300,16 @@ export function registerSocketHandlers(io, store, env, { searchSongRequests = se
           socket.emit('room:error', { code: reqRes.code, error: reqRes.error });
           return reply(ack, { ok: false, code: reqRes.code, error: reqRes.error });
         }
+        if (reqRes.request.socketId !== socket.id) {
+          return reply(ack, { ok: false, error: 'A request with that name is already waiting. Try another name.' });
+        }
+        reply(ack, {
+          ok: true,
+          pendingApproval: true,
+          roomCode: reqRes.room.code,
+          roomName: reqRes.room.name,
+          requestId: reqRes.request.id,
+        });
         io.to(reqRes.room.code).emit('room:join-request', {
           id: reqRes.request.id,
           name: reqRes.request.name,
@@ -288,12 +317,7 @@ export function registerSocketHandlers(io, store, env, { searchSongRequests = se
           requestedAtMs: reqRes.request.requestedAtMs,
         });
         emitRoomState(reqRes.room);
-        return reply(ack, {
-          ok: true,
-          pendingApproval: true,
-          roomCode: reqRes.room.code,
-          requestId: reqRes.request.id,
-        });
+        return;
       }
 
       const joined = store.joinRoom(v.data);
@@ -323,6 +347,22 @@ export function registerSocketHandlers(io, store, env, { searchSongRequests = se
       });
       emitRoomState(joined.room);
       reply(ack, result);
+    });
+
+    socket.on('room:join-cancel', (raw, ack) => {
+      const v = validate(joinCancelSchema, raw);
+      if (!v.ok) return reply(ack, { ok: false, error: v.error });
+      const { roomCode, requestId } = v.data;
+      const pending = store.getPendingJoin(roomCode, requestId);
+      if (pending && pending.socketId !== socket.id) {
+        return reply(ack, { ok: false, code: 'UNAUTHORIZED', error: 'This request belongs to another listener.' });
+      }
+      if (pending) {
+        const cancelled = store.cancelJoinRequest(roomCode, requestId);
+        if (cancelled) emitRoomState(cancelled.room);
+      }
+      const alreadyJoined = socket.data.roomCode === roomCode && socket.data.approvedJoinRequestId === requestId;
+      reply(ack, { ok: true, alreadyJoined });
     });
 
     socket.on('room:join-respond', (raw, ack) => {
@@ -361,6 +401,7 @@ export function registerSocketHandlers(io, store, env, { searchSongRequests = se
           store.attachSocket(res.room.code, res.joined.participantId, guestSocket.id);
           guestSocket.data.roomCode = res.room.code;
           guestSocket.data.participantId = res.joined.participantId;
+          guestSocket.data.approvedJoinRequestId = v.data.requestId;
           guestSocket.join(res.room.code);
         }
         const serialized = store.serializeRoom(res.room);
@@ -385,6 +426,7 @@ export function registerSocketHandlers(io, store, env, { searchSongRequests = se
       if (guestSocket) {
         guestSocket.emit('room:join-declined', {
           roomCode: res.room.code,
+          requestId: v.data.requestId,
           error: 'Host declined your join request',
         });
       }
@@ -507,6 +549,17 @@ export function registerSocketHandlers(io, store, env, { searchSongRequests = se
       });
       emitRoomState(res.room);
       reply(ack, { ok: true, state: serialized });
+    });
+
+    socket.on('voice:mic-state', (payload, ack) => {
+      const ctx = requireMembership(ack);
+      if (!ctx) return;
+      if (typeof payload?.on !== 'boolean') return reply(ack, { ok: false, error: 'Invalid microphone state' });
+      if (Boolean(ctx.participant.micOn) !== payload.on) {
+        ctx.participant.micOn = payload.on;
+        io.to(ctx.room.code).emit('room:state', store.serializeRoom(ctx.room));
+      }
+      reply(ack, { ok: true });
     });
 
     // ——— Player Status & Transport Controls ———

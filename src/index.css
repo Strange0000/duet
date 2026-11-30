@@ -255,3 +255,80 @@
  .duet-library :is(input,textarea,button) { transition:border-color 180ms,background-color 180ms,transform 180ms; }
  .duet-library button:enabled:active { transform:scale(.97); }
 }
+.listener-avatar {
+  width: 2rem;
+  height: 2rem;
+  flex: none;
+  display: inline-block;
+  border-radius: 50%;
+  object-fit: cover;
+}
+.listener-avatar-preset {
+  --avatar-ground: #21192d;
+  --avatar-ink: #c4a8eb;
+  background: radial-gradient(circle at 65% 35%, var(--avatar-ink) 0 16%, transparent 17%),
+    linear-gradient(135deg, var(--avatar-ground) 45%, var(--avatar-ink) 46% 60%, var(--avatar-ground) 61%);
+}
+.listener-avatar-preset[data-preset="preset-2"] { --avatar-ground: #e9e0f2; --avatar-ink: #704397; rotate: 45deg; }
+.listener-avatar-preset[data-preset="preset-3"] { --avatar-ground: #ebe0cf; --avatar-ink: #543b65; rotate: 90deg; }
+.listener-avatar-preset[data-preset="preset-4"] { --avatar-ground: #45345d; --avatar-ink: #fff4de; rotate: 135deg; }
+.listener-avatar-preset[data-preset="preset-5"] { --avatar-ground: #18121f; --avatar-ink: #d9bd99; rotate: 180deg; }
+.listener-avatar-preset[data-preset="preset-6"] { --avatar-ground: #c6a9e2; --avatar-ink: #312141; rotate: 225deg; }
+.listener-avatar-preset[data-preset="preset-7"] { --avatar-ground: #584076; --avatar-ink: #d8bcd8; rotate: 270deg; }
+.listener-avatar-preset[data-preset="preset-8"] { --avatar-ground: #faf0e0; --avatar-ink: #a37ab1; rotate: 315deg; }
+.listener-avatar-options { display: flex; flex-wrap: wrap; gap: .375rem; }
+.listener-avatar-options button {
+  display: grid;
+  place-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding-inline: .4rem;
+  border: 1px solid transparent;
+  border-radius: .65rem;
+}
+.listener-avatar-options button[aria-pressed="true"] { border-color: currentColor; }
+.room-header-listener, .room-message-byline { display: inline-flex; align-items: center; gap: .35rem; }
+.room-header-listener { min-width: 0; font-size: .75rem; }
+.room-header-listener > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 8rem; }
+.room-message-byline .listener-avatar { width: 1.3rem; height: 1.3rem; }
+@media (max-width: 500px) {
+  .room-header-listener > span:last-child { max-width: 4rem; }
+  .room-header-listener .listener-avatar { width: 1.4rem; height: 1.4rem; }
+}
+.duet-account { display: grid; gap: 1rem; }
+.duet-account-card {
+  padding: clamp(1rem, 3vw, 1.5rem);
+  border: 1px solid var(--duet-rule);
+  border-radius: 1rem;
+  background: var(--duet-paper);
+}
+.duet-account-card > * + * { margin-block-start: .85rem; }
+.duet-account-card input:not([type="file"]) {
+  display: block;
+  width: 100%;
+  min-height: 48px;
+  padding: .5rem .75rem;
+  margin-block-start: .3rem;
+  border: 1px solid var(--duet-rule);
+}
+.duet-account-actions { display: flex; flex-wrap: wrap; gap: .45rem; }
+.duet-account-button, .duet-account-primary {
+  min-height: 44px;
+  padding: .5rem .85rem;
+  border: 1px solid var(--duet-rule);
+  border-radius: .55rem;
+  font-weight: 650;
+}
+.duet-account-primary { background: var(--duet-primary); color: white; }
+.duet-library .party-page { width: min(100%, 67rem); }
+.party-workspace { display: grid; gap: 1rem; align-items: start; }
+@media (min-width: 850px) { .party-workspace { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); } }
+.party-card { border: 1px solid var(--duet-rule); border-radius: 1rem; background: var(--duet-paper); padding: clamp(1rem, 3vw, 1.65rem); }
+.party-card :is(input, textarea) { margin-block-start: .3rem; padding: .6rem .75rem; }
+.party-card textarea { min-height: 5rem; }
+.party-date-fields { display: grid; gap: .75rem; }
+@media (min-width: 460px) { .party-date-fields { grid-template-columns: 1fr 1fr; } }
+.party-list-row { display: grid; gap: .2rem; padding-block: .65rem; min-height: 48px; }
+.party-list-row span { font-size: .85rem; }
+.party-list-row small { font-weight: 750; color: var(--duet-primary); }
+.party-error { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; grid-column: 1 / -1; }

@@ -354,3 +354,22 @@
     font-size: .75rem;
   }
 }
+
+@media (min-width: 1240px) {
+  .duet-room[data-compact="false"] .room-main .room-layout {
+    grid-template-columns: minmax(16.5rem, .9fr) minmax(0, 1.65fr) minmax(14rem, .83fr);
+    grid-template-areas: "activity player lyrics" "activity player partner";
+    grid-template-rows: auto 1fr;
+  }
+  .duet-room[data-compact="false"] .room-listening { display: contents; }
+  .duet-room[data-compact="false"] .room-listening > .room-player { grid-area: player; }
+  .duet-room[data-compact="false"] .room-listening > .room-lyrics-panel { grid-area: lyrics; }
+  .duet-room[data-compact="false"] .room-listening > .room-partner { grid-area: partner; }
+  .duet-room[data-compact="false"] .room-listening > :is(.room-player, .room-lyrics-panel, .room-partner) {
+    min-width: 0;
+    margin-block: 0;
+  }
+  .duet-room[data-compact="false"] .room-layout .room-desktop-tabs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

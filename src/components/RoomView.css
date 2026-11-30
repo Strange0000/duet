@@ -1222,3 +1222,28 @@
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+
+.room-panel-close {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  min-width: 48px;
+  min-height: 48px;
+  border: 1px solid var(--room-edge);
+  border-radius: .65rem;
+  color: var(--room-ink);
+}
+.room-panel-close:hover { background: var(--room-button-hover); }
+.room-settings-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+  padding-block: .4rem;
+  margin-block-end: .6rem;
+  border-bottom: 1px solid var(--room-edge);
+  color: var(--room-ink);
+  font-weight: 750;
+}
+.room-lobby-mic { display: inline-flex; vertical-align: middle; margin-inline-start: .35rem; }
+.room-lobby-mic[aria-label="Mic on"] { color: var(--room-selection); }

@@ -9,6 +9,7 @@ import { canUseSpotify, getStoredSpotifyAuth } from '../utils/spotifyAuth';
 import SpotifyConnectModal from './SpotifyConnectModal';
 import { getGlassAppearance, LANDING_THEME_KEY } from '../utils/appearance';
 import { ComingUp } from './ScheduledParties';
+import LiveRooms from './LiveRooms';
 import { previousMonth, requestRecap } from '../services/historyClient';
 import './LandingPage.css';
 
@@ -20,6 +21,33 @@ function CreateRoomButton({ onClick, loading }) {
         {loading ? <span className="home-create-spinner" /> : <ArrowRight size={18} />}
       </span>
     </button>
+  );
+}
+
+function JoinRequestDialog({ request, onBack }) {
+  const dialogRef = useRef(null);
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (typeof dialog.showModal === 'function') dialog.showModal();
+    else dialog.setAttribute('open', '');
+  }, []);
+
+  return (
+    <dialog
+      ref={dialogRef}
+      className="home-join-dialog"
+      aria-labelledby="join-request-heading"
+      aria-describedby="join-request-status"
+      onCancel={(event) => { event.preventDefault(); onBack(); }}
+    >
+      <h2 id="join-request-heading">{request.declined ? 'Request declined' : 'Request sent'}</h2>
+      <p id="join-request-status" aria-live="polite">
+        {request.declined
+          ? 'The host declined your request.'
+          : `Waiting for the host to let you into ${request.roomName || request.roomCode}.`}
+      </p>
+      <button type="button" className="home-primary" onClick={onBack} autoFocus><ArrowLeft size={17} aria-hidden="true" /> Back</button>
+    </dialog>
   );
 }
 
@@ -351,6 +379,7 @@ export default function LandingPage({
   roomLoading,
   roomError,
   pendingApproval,
+  onCancelJoin,
 }) {
   const [joinCode, setJoinCode] = useState('');
   const [joinErr, setJoinErr] = useState('');
@@ -418,7 +447,8 @@ export default function LandingPage({
   };
 
   return (
-    <div className="duet-home" data-theme={homeTheme} data-glass={glass ? 'on' : 'off'} id="home">
+    <div className="duet-home duet-home-studio" data-theme={homeTheme} data-glass={glass ? 'on' : 'off'} id="home">
+      {pendingApproval && <JoinRequestDialog key={pendingApproval.requestId} request={pendingApproval} onBack={onCancelJoin} />}
       <SpotifyConnectModal
         open={spotifyModalOpen}
         onClose={() => { setSpotifyModalOpen(false); connectButtonRef.current?.focus(); }}
@@ -436,9 +466,12 @@ export default function LandingPage({
         <div className="home-shell home-header-inner">
           <a href="#home" className="home-brand" aria-label="Duet home"><Radio size={20} aria-hidden="true" />Duet</a>
           <nav className="home-nav" aria-label="Main navigation">
+            <a href="#home"><Radio size={17} aria-hidden="true" /> Home</a>
+            <a href="#home-room-tracks"><Headphones size={17} aria-hidden="true" /> Tracks</a>
+            <a href="#live-rooms"><Users size={17} aria-hidden="true" /> Live rooms</a>
+            <a href="#playground"><Play size={17} aria-hidden="true" /> Sync demo</a>
+            <a href="/scheduled"><Users size={17} aria-hidden="true" /> Scheduled rooms</a>
             <a href="#features">How it works</a>
-            <a href="#playground">Try the demo</a>
-            <a href="#faq">FAQ</a>
           </nav>
           <div className="home-header-actions">
             <a href="/history" className="home-account-link">History</a>
@@ -482,7 +515,7 @@ export default function LandingPage({
       </header>
       <RecapBanner />
 
-      <main>
+      <main className="home-studio-main">
         <section className="home-hero home-shell" aria-labelledby="home-headline">
           <ListeningFilm />
           <div className="home-hero-copy">
@@ -515,7 +548,6 @@ export default function LandingPage({
                 </div>
               </form>
               {(joinErr || roomError) && <p className="home-form-error" role="alert">{joinErr || friendlyRoomError(roomError)}</p>}
-              {pendingApproval && <p className="home-room-status" role="status">Waiting for host approval to join {pendingApproval.roomCode}…</p>}
               {lastRoomCode && (
                 <button type="button" className="home-link home-rejoin" onClick={() => onJoinRoom(lastRoomCode, connectedSource)} disabled={roomLoading}>
                   <RotateCcw size={14} aria-hidden="true" /> Rejoin {lastRoomCode}
@@ -524,6 +556,8 @@ export default function LandingPage({
             </div>
           </div>
         </section>
+
+        <LiveRooms onJoin={(code) => onJoinRoom(code, connectedSource)} roomLoading={roomLoading} />
 
         <RoomTrackShelf
           onPlayTrack={(track) => onCreateRoom(connectedSource, track)}

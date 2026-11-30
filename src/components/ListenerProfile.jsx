@@ -1,5 +1,18 @@
 import React, { useState } from 'react';
 import { listenerColours, loadListenerProfile, saveListenerProfile } from '../utils/listenerProfile';
+import { supabaseUrl } from '../services/accountClient';
+
+const presets = Array.from({ length: 8 }, (_, index) => `preset-${index + 1}`);
+const uploadError = 'Please choose a square JPG, PNG, or WebP image under 2 MB.';
+
+export function ListenerAvatar({ avatar }) {
+  const upload = /^upload:([a-f\d-]{36}):(\d+)$/i.exec(avatar ?? '');
+  if (upload && supabaseUrl) {
+    return <img className="listener-avatar" src={`${supabaseUrl}/storage/v1/object/public/avatars/${upload[1]}/avatar.webp?v=${upload[2]}`} alt="" />;
+  }
+  if (!presets.includes(avatar)) return null;
+  return <span className="listener-avatar listener-avatar-preset" data-preset={avatar} aria-hidden="true" />;
+}
 
 export function ListenerDot({ color }) {
   const fill = Object.hasOwn(listenerColours, color) ? listenerColours[color] : null;
@@ -7,7 +20,7 @@ export function ListenerDot({ color }) {
     style={{ backgroundColor: fill }} aria-hidden="true" />;
 }
 
-export default function ListenerProfile({ available = Object.keys(listenerColours), initial, onSave, onCancel, joining }) {
+export default function ListenerProfile({ available = Object.keys(listenerColours), initial, onSave, onCancel, joining, saveOnDevice = true, onUpload }) {
   const [profile, setProfile] = useState(() => (initial?.name ? initial : loadListenerProfile()) ?? {
     name: `Guest ${Math.floor(Math.random() * 90) + 10}`, color: available[0],
   });
@@ -17,18 +30,51 @@ export default function ListenerProfile({ available = Object.keys(listenerColour
 
   return <form className="space-y-4" onSubmit={async (event) => {
     event.preventDefault();
-    const next = { name: profile.name.trim(), color };
+    const next = { name: profile.name.trim(), color, ...(profile.avatar !== undefined ? { avatar: profile.avatar } : {}) };
     if (!next.name || !color) return;
     setBusy(true);
     setFeedback('');
     try {
-      await onSave?.(next);
-      saveListenerProfile(next);
+      const saveGuestProfile = await onSave?.(next);
+      if (saveOnDevice && saveGuestProfile !== false) saveListenerProfile(next);
       if (!joining) setFeedback('Saved.');
     } catch (failure) { setFeedback(failure.message); }
     finally { setBusy(false); }
   }}>
-    <h2 className="text-2xl font-bold text-green-900">Pick your name and colour</h2>
+    <h2 className="text-2xl font-bold text-green-900">{joining ? 'Set up your room profile' : 'Listener profile'}</h2>
+    <fieldset className="space-y-2">
+      <legend>Profile picture</legend>
+      <div className="listener-avatar-options">
+        {presets.map((avatar, index) => <button type="button" key={avatar}
+          aria-label={`Picture ${index + 1}`} aria-pressed={profile.avatar === avatar}
+          onClick={() => setProfile({ ...profile, avatar })}>
+          <ListenerAvatar avatar={avatar} />
+        </button>)}
+        <button type="button" aria-pressed={!profile.avatar} onClick={() => setProfile({ ...profile, avatar: null })}>None</button>
+      </div>
+      {profile.avatar?.startsWith('upload:') && <div className="flex items-center gap-2"><ListenerAvatar avatar={profile.avatar} /> Your uploaded picture</div>}
+      {onUpload && <label className="block">Upload a square picture
+        <input type="file" className="block max-w-full" accept="image/jpeg,image/png,image/webp" disabled={busy}
+          onChange={async (event) => {
+            const input = event.currentTarget;
+            const file = input.files?.[0];
+            input.value = '';
+            if (!file) return;
+            if (file.size >= 2 * 1024 * 1024 || !['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+              setFeedback(uploadError);
+              return;
+            }
+            setBusy(true);
+            setFeedback('');
+            try {
+              const avatar = await onUpload(file);
+              setProfile((previous) => ({ ...previous, avatar }));
+              setFeedback('Picture saved.');
+            } catch (failure) { setFeedback(failure.message); }
+            finally { setBusy(false); }
+          }} />
+      </label>}
+    </fieldset>
     <label className="block">Name<input className="mt-1 block min-h-12 w-full rounded-xl border border-green-200 px-3"
       required maxLength={32} value={profile.name}
       onChange={(event) => setProfile({ ...profile, name: event.target.value })} /></label>

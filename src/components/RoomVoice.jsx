@@ -1,11 +1,11 @@
 import { listenerColours } from '../utils/listenerProfile';
 import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Mic, MicOff } from 'lucide-react';
+import { API_URL } from '../services/apiClient';
 
 const VoiceAudio = lazy(() => import('./VoiceAudio'));
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001';
 
-export default function RoomVoice({ session, participants, onDucking }) {
+export default function RoomVoice({ session, participants, onDucking, onMicState, connected = true }) {
   const roomRef = useRef(null);
   const activeAttempt = useRef(null);
   const [room, setRoom] = useState(null);
@@ -21,7 +21,20 @@ export default function RoomVoice({ session, participants, onDucking }) {
     roomRef.current = null;
     void current?.disconnect();
     onDucking(false);
-  }, [onDucking, session.roomCode]);
+    onMicState?.(false);
+  }, [onDucking, onMicState, session.roomCode]);
+
+  useEffect(() => {
+    if (connected || !roomRef.current) return;
+    const current = roomRef.current;
+    roomRef.current = null;
+    activeAttempt.current?.abort();
+    void current.disconnect();
+    setRoom(null);
+    setBusy(false);
+    setSpeakers([]);
+    onDucking(false);
+  }, [connected, onDucking]);
 
   async function join(enableMic) {
     const attempt = new AbortController();
@@ -72,6 +85,7 @@ export default function RoomVoice({ session, participants, onDucking }) {
       await current.localParticipant.setMicrophoneEnabled(enabled);
       if (roomRef.current === current) {
         setMuted(!enabled);
+        onMicState?.(current.localParticipant.isMicrophoneEnabled === true);
         setFeedback('');
       }
     } catch {
@@ -86,6 +100,7 @@ export default function RoomVoice({ session, participants, onDucking }) {
     setRoom(null);
     setSpeakers([]);
     onDucking(false);
+    onMicState?.(false);
   }
 
   return (

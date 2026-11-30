@@ -2,6 +2,7 @@ import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { RoomProvider, useRoom } from './context/RoomContext';
 import ListenerProfile from './components/ListenerProfile';
 import { availableListenerColours, loadListenerProfile } from './utils/listenerProfile';
+import { accountSessionToken, requestAccount } from './services/accountClient';
 import { getHomeTheme } from './utils/appearance';
 import { canUseSpotify, handleSpotifyCallback } from './utils/spotifyAuth';
 
@@ -192,6 +193,7 @@ function DuetAppShell() {
     roomState,
     roomError,
     pendingApproval,
+    cancelJoinRequest,
     createRoom,
     joinRoom,
     sendCommand,
@@ -330,8 +332,13 @@ function DuetAppShell() {
     try {
       if (sessionToken) await joinRoom({ roomCode, source, sessionToken });
       else {
-        const available = await availableListenerColours(roomCode, AbortSignal.timeout(12000));
-        setJoinProfile({ roomCode, source, available });
+        const [available, account] = await Promise.all([
+          availableListenerColours(roomCode, AbortSignal.timeout(12000)),
+          accountSessionToken().then((token) => token
+            ? requestAccount(token, 'profile', { signal: AbortSignal.timeout(3500) }).catch(() => null)
+            : null),
+        ]);
+        setJoinProfile({ roomCode, source, available, account });
       }
     } catch (err) {
       if (/not found|expired|ROOM_NOT_FOUND/i.test(err?.message || '')) setRoomNotFound(roomCode);
@@ -389,10 +396,13 @@ function DuetAppShell() {
   if (joinProfile && !pendingApproval) {
     return <main className="duet-library">
       <div className="duet-library-inner" data-width="compact">
-        <ListenerProfile available={joinProfile.available} joining onCancel={() => setJoinProfile(null)}
+        <ListenerProfile available={joinProfile.available} initial={joinProfile.account?.profile}
+          saveOnDevice={!joinProfile.account} joining onCancel={() => setJoinProfile(null)}
           onSave={async (profile) => {
             try {
-              await joinRoom({ roomCode: joinProfile.roomCode, source: joinProfile.source, ...profile });
+              const payload = { ...profile };
+              if (payload.avatar?.startsWith('upload:')) delete payload.avatar;
+              await joinRoom({ roomCode: joinProfile.roomCode, source: joinProfile.source, ...payload });
               setJoinProfile(null);
             } catch (failure) {
               if (/colour is taken/i.test(failure.message)) {
@@ -452,6 +462,13 @@ function DuetAppShell() {
             roomLoading={roomLoading}
             roomError={spotifyCallbackError || roomError}
             pendingApproval={pendingApproval}
+            onCancelJoin={() => {
+              setJoinProfile(null);
+              handleLeave();
+              void cancelJoinRequest().then((leftApprovedRoom) => {
+                if (leftApprovedRoom) handleLeave();
+              });
+            }}
           />
         </Suspense>
       )}

@@ -1,44 +1,75 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { partyLocalTime, partyPushSubscription, requestParties } from '../services/partyClient';
 
 const button = 'inline-flex min-h-12 items-center rounded-xl border border-green-200 px-4 font-bold text-green-900 disabled:opacity-50';
 const input = 'block min-h-12 w-full rounded-xl border border-green-200 px-3';
+const unavailable = 'Couldn’t load scheduled rooms. Check your connection and try again.';
+const displayError = (error) => /fetch|network|load failed/i.test(error.message) ? unavailable : error.message;
 
 function useParties(roomId) {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
     const refresh = () => requestParties(roomId ? `/${roomId}` : '', { signal: controller.signal })
-      .then((result) => { setData(result); setError(''); })
-      .catch((failure) => { if (!controller.signal.aborted) setError(failure.message); });
+      .then((result) => { if (!controller.signal.aborted) { setData(result); setError(''); } })
+      .catch((failure) => { if (!controller.signal.aborted) setError(displayError(failure)); });
     refresh();
     const interval = setInterval(refresh, roomId ? 10000 : 30000);
     return () => { clearInterval(interval); controller.abort(); };
-  }, [roomId]);
-  return { data, error, setData };
+  }, [roomId, attempt]);
+  return { data, error, setData, retry: () => { setError(''); setAttempt((value) => value + 1); } };
 }
 
-function PartyList({ parties, limit }) {
+function PartyError({ error, retry }) {
+  return <div className="party-error"><p role="status">{error}</p><button type="button" className={button} onClick={retry}>Try again</button></div>;
+}
+
+const missedAfter = 15 * 60 * 1000;
+
+function usePartyClock(parties) {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const current = Date.now();
+    const transitions = parties.flatMap(({ startsAt }) => [Date.parse(startsAt), Date.parse(startsAt) + missedAfter]);
+    const next = Math.min(...transitions.filter((time) => time > current));
+    if (!Number.isFinite(next)) return;
+    const timer = setTimeout(() => setNow(Date.now()), Math.min(next - current + 20, 2 ** 30));
+    return () => clearTimeout(timer);
+  }, [parties, now]);
+  return Math.max(now, Date.now());
+}
+
+function PartyList({ parties, limit, onPlanAgain }) {
+  const now = usePartyClock(parties);
   return <ul className="space-y-3">
-    {(limit ? parties.slice(0, limit) : parties).map((party) => (
-      <li key={party.roomId}>
-        <a className="flex min-h-12 flex-col justify-center text-inherit" href={`/party/${party.roomId}`}>
-          <strong>{party.title}</strong><span>{partyLocalTime(party.startsAt)}</span>
-        </a>
-        {party.reminder && <p role="status">{party.reminder}</p>}
-      </li>
-    ))}
+    {(limit ? parties.slice(0, limit) : parties).map((party) => {
+      const start = Date.parse(party.startsAt);
+      const status = start > now ? 'Upcoming' : party.everJoined === false && now >= start + missedAfter ? 'Missed' : 'Live now';
+      return (
+        <li key={party.roomId}>
+          <a className="party-list-row" href={`/party/${party.roomId}`}>
+            <strong>{party.title}</strong><span>{partyLocalTime(party.startsAt)}</span>
+            <small>{status === 'Live now' ? 'Live now — Join' : status}</small>
+          </a>
+          {status === 'Missed' && (onPlanAgain
+            ? <button type="button" className={button} onClick={() => onPlanAgain(party.title)}>Plan again</button>
+            : <a className={button} href={`/scheduled?title=${encodeURIComponent(party.title)}#plan-party`}>Plan again</a>)}
+          {party.reminder && <p role="status">{party.reminder}</p>}
+        </li>
+      );
+    })}
   </ul>;
 }
 
 export function ComingUp() {
-  const { data } = useParties();
-  const upcoming = data?.parties.filter((party) => Date.parse(party.startsAt) > Date.now() - 900000) ?? [];
+  const { data, error, retry } = useParties();
+  const upcoming = data?.parties.filter((party) => Date.parse(party.startsAt) > Date.now() - 24 * 60 * 60 * 1000) ?? [];
   return <section className="home-shell home-upcoming" aria-label="Coming Up">
     <h2 className="text-2xl font-bold">Coming Up</h2>
     <a className="inline-flex min-h-12 items-center font-bold" href="/scheduled">Scheduled rooms</a>
-    {upcoming.length > 0
+    {error && !data ? <PartyError error={error} retry={retry} /> : upcoming.length > 0
       ? <PartyList parties={upcoming} limit={3} />
       : data && <p className="home-upcoming-empty">No upcoming rooms yet. <a href="/scheduled">Schedule one</a>.</p>}
   </section>;
@@ -64,12 +95,13 @@ function saveCalendar(party) {
 }
 
 function PartyInvite({ roomId }) {
-  const { data, error, setData } = useParties(roomId);
+  const { data, error, setData, retry } = useParties(roomId);
   const [feedback, setFeedback] = useState('');
   const [working, setWorking] = useState(false);
   const party = data?.party;
-  if (!party) return error ? <p role="alert">{error}</p> : <p role="status">Opening your party invite…</p>;
-  const canJoin = party.joinOpen || Date.parse(party.startsAt) <= Date.now();
+  const now = usePartyClock(party ? [party] : []);
+  if (!party) return error ? <PartyError error={error} retry={retry} /> : <p role="status">Opening your party invite…</p>;
+  const canJoin = party.joinOpen || Date.parse(party.startsAt) <= now;
   return <>
     <h1 className="text-3xl font-bold text-green-900">{party.title}</h1>
     <p>{partyLocalTime(party.startsAt)}</p>
@@ -94,8 +126,10 @@ function PartyInvite({ roomId }) {
 }
 
 function PartyPlanner() {
-  const { data, error, setData } = useParties();
+  const { data, error, setData, retry } = useParties();
   const [created, setCreated] = useState(null);
+  const [title, setTitle] = useState(() => (new URLSearchParams(location.search).get('title') ?? '').slice(0, 70));
+  const titleInput = useRef(null);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState('');
   async function plan(event) {
@@ -109,21 +143,21 @@ function PartyPlanner() {
       localStorage.setItem(`duet_party_host_${result.party.roomId}`, result.sessionToken);
       setCreated(result.party);
       setData({ parties: [...(data?.parties ?? []), result.party] });
-    } catch (failure) { setFeedback(failure.message); }
+    } catch (failure) { setFeedback(displayError(failure)); }
     finally { setBusy(false); }
   }
   return <>
     <h1 className="text-3xl font-bold text-green-900">Scheduled rooms</h1>
-    <form className="space-y-3" onSubmit={plan}>
+    <div className="party-workspace">
+    <form id="plan-party" className="party-card space-y-3" onSubmit={plan}>
       <h2 className="text-xl font-bold">Plan a Party</h2>
-      <label className="block">Room name<input className={input} name="title" maxLength={70} required /></label>
-      <div className="grid grid-cols-2 gap-3">
+      <label className="block">Room name<input ref={titleInput} className={input} name="title" placeholder="Friday listening room" maxLength={70} value={title} onChange={(event) => setTitle(event.target.value)} required /></label>
+      <div className="party-date-fields">
         <label>Date<input className={input} name="date" type="date" required /></label>
         <label>Time<input className={input} name="time" type="time" required /></label>
       </div>
       <label className="block">Note (optional)<textarea className={input} name="note" maxLength={280} /></label>
-      <button className={button} disabled={busy}>Plan party</button>
-    </form>
+      <button className="duet-account-primary" disabled={busy}>{busy ? 'Planning…' : 'Plan party'}</button>
     {created && <button type="button" className={button} onClick={async () => {
       const url = `${location.origin}/party/${created.roomId}`;
       try {
@@ -132,14 +166,22 @@ function PartyPlanner() {
       } catch (failure) { if (failure.name !== 'AbortError') setFeedback(url); }
     }}>Share invite</button>}
     {feedback && <p role="status">{feedback}</p>}
-    {error && <p role="alert">{error}</p>}
-    {data && <PartyList parties={data.parties} />}
+    </form>
+    <section className="party-card space-y-3" aria-labelledby="parties-list">
+      <h2 id="parties-list" className="text-xl font-bold">Your schedule</h2>
+      {error && <PartyError error={error} retry={retry} />}
+      {data?.parties.length ? <PartyList parties={data.parties} onPlanAgain={(name) => {
+        setTitle(name);
+        titleInput.current?.focus();
+      }} /> : <p role="status">{data ? 'No scheduled rooms yet.' : error ? '' : 'Loading your schedule…'}</p>}
+    </section>
+    </div>
   </>;
 }
 
 export default function ScheduledParties({ roomId }) {
   return <main className="duet-library">
-    <div className="duet-library-inner space-y-5">
+    <div className="duet-library-inner party-page space-y-5">
       <a className="inline-flex min-h-12 items-center text-green-800" href={roomId ? '/scheduled' : '/'}>
         {roomId ? 'Scheduled rooms' : 'Back to Duet'}
       </a>

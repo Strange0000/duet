@@ -1,5 +1,6 @@
+import { API_URL } from './apiClient';
+
 const STORAGE_KEY = 'duet_history_device';
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001';
 
 export function getDeviceKey(storageKey) {
   try {
@@ -49,11 +50,15 @@ export function previousMonth(now = new Date()) {
 }
 
 export async function requestRecap(month, signal) {
+  return (await requestRecapDetails(month, signal)).recap;
+}
+
+export async function requestRecapDetails(month, signal) {
   const key = getHistoryKey();
-  if (!key) return null;
+  if (!key) return { recap: null };
   const response = await fetch(`${API_URL}/api/recap?month=${encodeURIComponent(month)}`, {
     signal, headers: { Authorization: `Bearer ${key}` },
   });
   if (!response.ok) throw new Error('Recap is unavailable right now.');
-  return (await response.json()).recap;
+  return response.json();
 }
