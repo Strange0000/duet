@@ -18,6 +18,8 @@ const PUBLIC_PAGES = {
   '/how-it-works': 'guide',
   '/features': 'features',
   '/studio': 'studio',
+  '/studio/create': 'create',
+  '/studio/join': 'join',
 };
 const LEGACY_HOME_LINKS = {
   '#live-rooms': 'live',
@@ -465,7 +467,7 @@ function DuetAppShell() {
       <Suspense fallback={<LoadingFallback />}>
         <ListeningHistory
           settings={page === '/profile'}
-          onBack={() => window.location.assign('/')}
+          onBack={() => window.location.assign('/studio')}
           onReplay={async (tracks, replaySessionId) => {
             const result = await createRoom({ name: 'Host', source: 'youtube', initialTracks: tracks, replaySessionId });
             if (!result?.ok) throw new Error(result?.error || 'Could not replay this session.');

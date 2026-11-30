@@ -38,13 +38,13 @@ it('puts the interactive sync preview on its own page and lets the listener play
   }
 });
 
-it('keeps one create-room action in the lobby and disables it while waiting', () => {
+it('keeps the create-room action on its own page and disables it while waiting', () => {
   const container = document.createElement('div');
   document.body.appendChild(container);
   const root = createRoot(container);
   const calls = [];
   const render = (roomLoading) => act(() => root.render(
-    <LandingPage page="studio" roomLoading={roomLoading} onCreateRoom={(source) => calls.push(source)} />,
+    <LandingPage page="create" roomLoading={roomLoading} onCreateRoom={(source) => calls.push(source)} />,
   ));
   try {
     render(false);
@@ -64,6 +64,22 @@ it('keeps one create-room action in the lobby and disables it while waiting', ()
   } finally {
     act(() => root.unmount());
     container.remove();
+  }
+});
+
+it('uses the lobby to navigate to each studio tool', () => {
+  const container = document.createElement('div');
+  const root = createRoot(container);
+  try {
+    act(() => root.render(<LandingPage page="studio" />));
+    const lobby = container.querySelector('.studio-lobby-grid');
+    expect([...lobby.querySelectorAll('a')].map((link) => link.getAttribute('href'))).toEqual([
+      '/studio/create', '/studio/join', '/live', '/scheduled', '/tracks', '/history', '/recap', '/profile',
+    ]);
+    expect(container.querySelector('.home-join, .home-create-room, #live-rooms, #home-room-tracks')).toBeNull();
+    expect(container.textContent).not.toMatch(/Sync demo|How it works/i);
+  } finally {
+    act(() => root.unmount());
   }
 });
 

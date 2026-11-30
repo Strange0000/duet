@@ -59,7 +59,7 @@ export default function MonthlyRecap() {
   return (
     <main className="duet-library" data-theme={getHomeTheme()}>
       <div className="duet-library-inner space-y-5" data-width="compact">
-        <a className="inline-flex min-h-12 items-center text-green-800" href="/profile">Back to profile</a>
+        <a className="inline-flex min-h-12 items-center text-green-800" href="/studio">Back to lobby</a>
         {error && <p role="alert">{error}</p>}
         {recap === undefined && !error && <p role="status">Loading recap…</p>}
         {recap === null && <h1 className="text-2xl font-bold text-green-900">Listen together more to unlock your recap</h1>}

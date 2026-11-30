@@ -38,7 +38,7 @@ components:
 
 Duet uses a charcoal listening-studio palette with amber for the primary action, warm cream text, and muted sand for supporting copy. Georgia gives the homepage slogan and room track title an editorial voice. Manrope is the interface face.
 
-The homepage uses original record-booth photography with centered account actions, an interactive sync demo, and an explanation of how sessions work. A separate listening lobby contains room controls, discovery, and account shortcuts. Its light and dark modes share the same layout. The listening room uses the same palette around playback, queue, chat, lobby, and lyrics. Existing room backdrops remain selectable.
+The homepage uses original record-booth photography with centered account actions, an interactive sync demo, and an explanation of how sessions work. The listening lobby links to separate pages for creating and joining rooms, discovery, and account tools. Its light and dark modes share the same layout. The listening room uses the same palette around playback, queue, chat, lobby, and lyrics. Existing room backdrops remain selectable.
 
 ## Buttons
 

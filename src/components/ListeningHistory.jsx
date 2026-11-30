@@ -59,7 +59,7 @@ export default function ListeningHistory({ onBack, onReplay, settings = false })
   return (
     <main className="duet-library" data-theme={getHomeTheme()}>
       <div className="duet-library-inner space-y-6">
-        <button className="min-h-12 rounded-xl px-3 text-green-800" onClick={onBack}>Back to Duet</button>
+        <button className="min-h-12 rounded-xl px-3 text-green-800" onClick={onBack}>Back to lobby</button>
         <h1 className="text-3xl font-bold">{settings ? 'Profile and settings' : 'Listening history'}</h1>
         {!settings && <p className="text-zinc-600">Your guest history is available on this device.</p>}
         {error && <p role="alert">{error}</p>}
