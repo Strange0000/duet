@@ -759,6 +759,14 @@
 @media(prefers-reduced-motion:no-preference){
   .room-playback-deck[data-playing="true"] .room-play svg { animation:duet-play-pulse 1.6s ease-in-out infinite; }
   .room-queue > li { animation:duet-enter 220ms var(--duet-ease) both; }
-  .room-desktop-tabs button { transition:background-color 180ms var(--duet-ease),color 180ms var(--duet-ease); }
+  .room-desktop-tabs button { transition:background-color var(--duet-control-duration) var(--duet-ease),color var(--duet-control-duration) var(--duet-ease); }
 }
-@keyframes duet-play-pulse { 50% { transform:scale(.83); } }
+@keyframes duet-play-pulse { 50% { transform:scale(.94); } }
+
+@keyframes duet-message-in { from { opacity:.4; transform:translateY(7px); } to { opacity:1; transform:none; } }
+@media(prefers-reduced-motion:no-preference){
+ .duet-room .room-message { animation:duet-message-in 220ms var(--duet-ease) both; }
+ .duet-room :is(.room-search-result,.room-lobby-person,.room-track-details) { animation:duet-arrive 280ms var(--duet-ease) both; }
+ .duet-room :is(.room-dialog-surface,.room-settings,.room-sleep-dialog[open],.room-share-dialog[open]) { animation:duet-unfold 240ms var(--duet-ease) both; }
+ .duet-room .room-activity-content { animation:duet-message-in 220ms var(--duet-ease) both; }
+}

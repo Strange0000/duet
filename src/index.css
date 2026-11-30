@@ -170,6 +170,7 @@
 :root {
   --duet-ease: cubic-bezier(.2, 0, 0, 1);
   --duet-enter-duration: 300ms;
+  --duet-control-duration: 160ms;
   --duet-canvas: #f4f0e5;
   --duet-paper: #fffcf2;
   --duet-ink: #202317;
@@ -246,3 +247,11 @@
 .duet-library-inner { border:0; border-radius:0; background:transparent; }
 .duet-library h1 { font-family:Georgia,serif; font-weight:400; border-block-end:1px solid var(--duet-rule); padding-block-end:1.25rem; }
 .duet-library article { border-radius:0; background:var(--duet-paper); }
+
+@keyframes duet-arrive { from { opacity:.72; transform:translateY(10px); } to { opacity:1; transform:none; } }
+@keyframes duet-unfold { from { opacity:.5; transform:translateY(7px) scale(.98); } to { opacity:1; transform:none; } }
+@media(prefers-reduced-motion:no-preference){
+ .duet-library :is(article,form,section) { animation:duet-arrive 320ms var(--duet-ease) both; }
+ .duet-library :is(input,textarea,button) { transition:border-color 180ms,background-color 180ms,transform 180ms; }
+ .duet-library button:enabled:active { transform:scale(.97); }
+}

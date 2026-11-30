@@ -116,7 +116,7 @@ function ListeningFilm() {
   return (
     <figure className="home-listening-film">
       <video ref={video} muted loop playsInline preload="none" poster="/home/listening-film.jpg"
-        aria-label="Animated album sleeves fan apart as the host and guest playback counters come into sync"
+        aria-label="A floating Midnight City record reveals its title, tilts, and lands on a walnut turntable"
         onPlay={() => setMoving(true)} onPause={() => setMoving(false)}>
         <source src="/home/listening-film.mp4" type="video/mp4" />
       </video>
@@ -214,6 +214,32 @@ function RoomTrackShelf({ onPlayTrack, roomLoading, roomError }) {
   const [selectedTrack, setSelectedTrack] = useState(null);
   const shelfRef = useRef(null);
   const [listView, setListView] = useState(false);
+
+  useEffect(() => {
+    const shelf = shelfRef.current;
+    if (listView || !shelf || !window.ResizeObserver) return;
+    let frame = 0;
+    const paint = () => {
+      frame = 0;
+      const center = shelf.scrollLeft + shelf.clientWidth / 2;
+      for (const card of shelf.children) {
+        const distance = (card.offsetLeft + card.offsetWidth / 2 - center) / shelf.clientWidth;
+        const tilt = Math.max(-1, Math.min(1, distance * 2));
+        card.style.setProperty('--cover-angle', (-tilt * 24) + 'deg');
+        card.style.setProperty('--cover-scale', String(1 - Math.abs(tilt) * .065));
+      }
+    };
+    const schedule = () => { if (!frame) frame = requestAnimationFrame(paint); };
+    const resize = new ResizeObserver(schedule);
+    resize.observe(shelf);
+    shelf.addEventListener('scroll', schedule, { passive: true });
+    paint();
+    return () => {
+      resize.disconnect();
+      shelf.removeEventListener('scroll', schedule);
+      cancelAnimationFrame(frame);
+    };
+  }, [listView]);
 
   useEffect(() => {
     let cancelled = false;
