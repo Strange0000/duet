@@ -50,7 +50,7 @@
 
   & .room-player {
     background: rgb(19 15 24 / 90%);
-    padding: clamp(1.25rem, 2.6vw, 2.25rem);
+    padding: clamp(1rem, 1.7vw, 1.5rem);
   }
 
   & .room-player-heading,
@@ -130,7 +130,7 @@
   }
 
   & .room-stage {
-    margin-top: 1.25rem;
+    margin-top: 1rem;
   }
 
   & .room-track {
@@ -301,43 +301,45 @@
   }
 }
 
+/* Keep the live room activity alongside playback on tablets and laptops. */
 @media (min-width: 768px) {
-  :where(.duet-room[data-compact="false"]) .room-layout.has-lyrics-panel {
-    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  :where(.duet-room[data-compact="false"]) .room-layout {
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+    grid-template-areas: "player activity";
     align-items: start;
+    gap: clamp(1rem, 2vw, 1.5rem);
+  }
 
-    & > .room-activity {
-      grid-column: 1 / -1;
-    }
+  :where(.duet-room[data-compact="false"]) .room-layout.has-lyrics-panel {
+    grid-template-areas: "player activity" "player lyrics";
+    grid-template-rows: auto 1fr;
+  }
+
+  :where(.duet-room[data-compact="false"]) .room-listening { grid-area: player; }
+  :where(.duet-room[data-compact="false"]) .room-layout > .room-lyrics-panel { grid-area: lyrics; }
+  :where(.duet-room[data-compact="false"]) .room-activity { grid-area: activity; }
+
+  :where(.duet-room[data-compact="false"]) .room-desktop-tabs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
 @media (min-width: 1024px) {
-  :where(.duet-room[data-compact="false"]) {
-    & .room-layout {
-      grid-template-columns: minmax(0, 1.55fr) minmax(360px, 1fr);
-      gap: clamp(1rem, 2vw, 1.875rem);
-    }
-
-    & .room-layout:not(.has-lyrics-panel) > .room-activity {
-      position: sticky;
-      top: 6rem;
-    }
+  :where(.duet-room[data-compact="false"]) .room-layout:not(.has-lyrics-panel) > .room-activity {
+    position: sticky;
+    top: 5.5rem;
   }
 }
 
 @media (min-width: 1200px) {
   :where(.duet-room[data-compact="false"]) .room-layout.has-lyrics-panel {
-    grid-template-columns: minmax(0, 5fr) minmax(0, 3fr) minmax(0, 4fr);
+    grid-template-columns: minmax(0, 1.55fr) minmax(0, .8fr) minmax(0, 1.08fr);
+    grid-template-areas: "player lyrics activity";
+    grid-template-rows: auto;
 
     & > .room-activity {
-      grid-column: auto;
       position: sticky;
-      top: 6rem;
-    }
-
-    & .room-desktop-tabs {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
+      top: 5.5rem;
     }
   }
 }
