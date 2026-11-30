@@ -3,6 +3,7 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it } from 'vitest';
 import LandingPage from '../src/components/LandingPage';
+import { HOME_THEME_KEY } from '../src/utils/appearance';
 
 it('puts the interactive sync preview on the homepage and lets the listener play and pause both players', () => {
   const container = document.createElement('div');
@@ -54,5 +55,32 @@ it('uses the same create-room action in both places and disables it while waitin
   } finally {
     act(() => root.unmount());
     container.remove();
+  }
+});
+
+it('keeps the homepage light by default and persists the light/dark switch', () => {
+  localStorage.removeItem(HOME_THEME_KEY);
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  try {
+    act(() => root.render(<LandingPage />));
+    const home = container.querySelector('.duet-home');
+    const toggle = container.querySelector('.home-theme-toggle');
+    expect(home.dataset.theme).toBe('light');
+    expect(toggle.getAttribute('aria-label')).toBe('Switch to dark mode');
+
+    act(() => toggle.click());
+    expect(home.dataset.theme).toBe('dark');
+    expect(localStorage.getItem(HOME_THEME_KEY)).toBe('dark');
+    expect(toggle.getAttribute('aria-label')).toBe('Switch to light mode');
+
+    act(() => toggle.click());
+    expect(home.dataset.theme).toBe('light');
+    expect(localStorage.getItem(HOME_THEME_KEY)).toBe('light');
+  } finally {
+    act(() => root.unmount());
+    container.remove();
+    localStorage.removeItem(HOME_THEME_KEY);
   }
 });
