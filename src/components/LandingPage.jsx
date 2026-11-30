@@ -15,6 +15,17 @@ import { ComingUp } from './ScheduledParties';
 import { previousMonth, requestRecap } from '../services/historyClient';
 import './LandingPage.css';
 
+function CreateRoomButton({ onClick, loading }) {
+  return (
+    <button type="button" className="home-primary home-create-room" onClick={onClick} disabled={loading} aria-busy={loading}>
+      <span>{loading ? 'Creating your room…' : 'Create a Room'}</span>
+      <span className="home-create-icon" aria-hidden="true">
+        {loading ? <span className="home-create-spinner" /> : <ArrowRight size={18} />}
+      </span>
+    </button>
+  );
+}
+
 function RecapBanner() {
   const [available, setAvailable] = useState(false);
   const { value, label } = previousMonth();
@@ -343,10 +354,11 @@ export default function LandingPage({
             <a href="#faq">FAQ</a>
           </nav>
           <div className="home-header-actions">
-            <a href="/history" className="inline-flex min-h-12 items-center px-2">History</a>
-            <a href="/profile" className="inline-flex min-h-12 items-center px-2">Profile</a>
+            <a href="/history" className="home-account-link">History</a>
+            <a href="/profile" className="home-account-link">Profile</a>
             <button type="button" className="home-icon-button" onClick={toggleHomeTheme} aria-label={`Switch to ${nextTheme} mode`} title={`Switch to ${nextTheme} mode`}>
               {homeTheme === 'dark' ? <Sun size={18} aria-hidden="true" /> : <Moon size={18} aria-hidden="true" />}
+              <span>{nextTheme === 'light' ? 'Light' : 'Dark'}</span>
             </button>
             <div className="home-source" data-connect-dropdown>
               <button
@@ -382,13 +394,11 @@ export default function LandingPage({
           <div className="home-hero-copy">
             <div className="home-hero-intro">
               <h1 id="home-headline">One song.<br /><span>Same second.</span></h1>
-              <p className="home-hero-lead">Create a listening room, share the invite, and hear the same song together, wherever you are.</p>
+              <p className="home-hero-lead">Listen together from anywhere. Start a room, send the link, and hear every song in sync.</p>
             </div>
             <div className="home-hero-controls">
               <div className="home-hero-actions">
-                <button type="button" className="home-primary" onClick={createRoom} disabled={roomLoading}>
-                  {roomLoading ? 'Creating your room…' : 'Create a Room'} <ArrowRight size={17} aria-hidden="true" />
-                </button>
+                <CreateRoomButton onClick={createRoom} loading={roomLoading} />
                 <button type="button" className="home-link" onClick={() => onOpenDemo()}>
                   <Play size={16} aria-hidden="true" /> Try the demo
                 </button>
@@ -430,13 +440,22 @@ export default function LandingPage({
               fetchPriority="high"
               alt="Lavender and plum headphones on a smoked violet surface"
             />
+            <div className="home-sound-rings" aria-hidden="true"><i /><i /><i /></div>
             <div className="home-hero-spectrum" aria-hidden="true">
               {[22, 38, 53, 29, 66, 44, 77, 48, 33, 58, 40, 23].map((height, index) => (
-                <i key={index} style={{ '--bar-height': `${height}%`, '--bar-delay': `${index * -90}ms` }} />
+                <i key={index} style={{ '--bar-height': `${height}%`, animationDelay: `${index * 42}ms` }} />
               ))}
             </div>
           </figure>
         </section>
+
+        <RoomTrackShelf
+          onPlayTrack={(track) => onCreateRoom(connectedSource, track)}
+          roomLoading={roomLoading}
+          roomError={roomError}
+        />
+
+        <ComingUp />
 
         <section id="features" className="home-section home-shell">
           <div className="home-section-intro"><h2>From invite to play.</h2></div>
@@ -472,14 +491,6 @@ export default function LandingPage({
           </div>
         </section>
 
-        <RoomTrackShelf
-          onPlayTrack={(track) => onCreateRoom(connectedSource, track)}
-          roomLoading={roomLoading}
-          roomError={roomError}
-        />
-
-        <ComingUp />
-
         <section id="faq" className="home-section home-shell home-faq">
           <h2>Common questions.</h2>
           <div>
@@ -495,9 +506,7 @@ export default function LandingPage({
         <section className="home-shell home-close">
           <div>
             <h2>Ready to press play?</h2>
-            <button type="button" className="home-primary" onClick={createRoom} disabled={roomLoading}>
-              {roomLoading ? 'Creating your room…' : 'Create a Room'} <ArrowRight size={17} aria-hidden="true" />
-            </button>
+            <CreateRoomButton onClick={createRoom} loading={roomLoading} />
           </div>
         </section>
       </main>
