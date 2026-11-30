@@ -30,7 +30,7 @@ class ErrorBoundary extends React.Component {
           </p>
           <button
             onClick={() => window.location.reload()}
-            className="rounded-full bg-white px-6 py-2.5 text-sm font-bold text-zinc-950"
+            data-tone="primary"
           >
             Reload
           </button>
@@ -51,6 +51,7 @@ import '@fontsource/bricolage-grotesque/600.css';
 import '@fontsource/bricolage-grotesque/700.css';
 import '@fontsource/bricolage-grotesque/800.css';
 import './index.css';
+import './buttons.css';
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
   window.addEventListener('load', () => {

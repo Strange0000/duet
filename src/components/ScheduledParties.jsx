@@ -157,7 +157,7 @@ function PartyPlanner() {
         <label>Time<input className={input} name="time" type="time" required /></label>
       </div>
       <label className="block">Note (optional)<textarea className={input} name="note" maxLength={280} /></label>
-      <button className="duet-account-primary" disabled={busy}>{busy ? 'Planning…' : 'Plan party'}</button>
+      <button type="submit" data-tone="primary" disabled={busy} aria-busy={busy}>{busy ? 'Planning…' : 'Plan party'}</button>
     {created && <button type="button" className={button} onClick={async () => {
       const url = `${location.origin}/party/${created.roomId}`;
       try {

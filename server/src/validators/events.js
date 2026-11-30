@@ -128,6 +128,7 @@ export const participantUpdateSchema = z.object({
   name: listenerName.optional(),
   color: listenerColor.optional(),
   avatar: presetAvatar.optional(),
+  accountToken,
   source: sourceSchema.optional(),
 });
 

@@ -51,7 +51,7 @@ import { usesAppleMobilePlayback } from '../players/YouTubePlayer';
 import { resolveNowPlayingDurationSec } from '../utils/playbackSync';
 import { useRoom } from '../context/RoomContext';
 import { searchMusicBackend } from '../services/apiClient';
-import { accountSessionToken, requestAccount } from '../services/accountClient';
+import { accountSessionToken, requestAccount, saveAccountProfile } from '../services/accountClient';
 import { generateCommandId } from '../services/socketClient';
 import { resolveYouTubeTrack, searchRealSongs } from '../utils/artworkApi';
 import { canUseSpotify, getStoredSpotifyAuth } from '../utils/spotifyAuth';
@@ -1154,6 +1154,15 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
   const notes = useSongNotes(isDemo ? null : session, noteVersion);
   const noteDialog = useRef(null);
   const profileDialog = useRef(null);
+  const [editingProfile, setEditingProfile] = useState(false);
+  const [canUploadPicture, setCanUploadPicture] = useState(false);
+  function openListenerProfile() {
+    setEditingProfile(true);
+    setCanUploadPicture(false);
+    profileDialog.current.showModal();
+    accountSessionToken().then((token) => token && requestAccount(token, 'profile'))
+      .then((account) => setCanUploadPicture(Boolean(account?.canUpload))).catch(() => {});
+  }
   const [noteDraft, setNoteDraft] = useState({ second: 0, version: null });
   const openNote = () => {
     setNoteDraft({
@@ -1410,6 +1419,7 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
           <div className="room-header-identity flex items-center gap-2">
             <button
               onClick={handleLeaveClick}
+              data-tone="danger"
               className="room-header-action inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/10 bg-white/5 text-zinc-300 transition hover:bg-white/10 cursor-pointer"
               aria-label="Leave room"
             >
@@ -1421,9 +1431,9 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
               </span>
               <span className="room-brand-name font-display text-base font-bold tracking-tight" aria-hidden="true">Duet</span>
             </div>
-            {myParticipant?.avatar && <span className="room-header-listener">
+            {myParticipant && <span className="room-header-listener">
               <ListenerAvatar avatar={myParticipant.avatar} />
-              <span><ListenerDot color={myParticipant.color} />{myParticipant.name}</span>
+              <span title={myParticipant.name}><ListenerDot color={myParticipant.color} />{myParticipant.name}</span>
             </span>}
 
             {isDemo && (
@@ -1697,8 +1707,8 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                   </RoomSwitch>
                   {!isDemo && myParticipant && <button type="button" className="room-button" onClick={() => {
                     setShowSettings(false);
-                    profileDialog.current.showModal();
-                  }}>Edit name and colour</button>}
+                    openListenerProfile();
+                  }}>Edit listener profile</button>}
                   <button type="button" onClick={() => setShowPrivacy(true)} className="room-button">
                     <Shield size={15} aria-hidden="true" /> Privacy
                   </button>
@@ -1722,27 +1732,32 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
       </header>
 
       {!isDemo && myParticipant && (
-        <dialog className="room-sleep-dialog" ref={profileDialog} aria-label="Edit listener profile">
-          <ListenerProfile initial={myParticipant}
+        <dialog className="room-sleep-dialog" ref={profileDialog} aria-label="Edit listener profile" onClose={() => setEditingProfile(false)}>
+          {editingProfile && <ListenerProfile initial={myParticipant} canUpload={canUploadPicture}
             available={Object.keys(listenerColours).filter((color) => !(roomState?.participants ?? []).some((person) =>
               person.id !== myParticipant.id && person.color === color))}
             onCancel={() => profileDialog.current.close()}
-            onSave={async (profile) => {
+            onSave={async (profile, picture) => {
               const payload = { ...profile };
               if (payload.avatar?.startsWith('upload:')) delete payload.avatar;
+              const token = await accountSessionToken();
+              if (picture) {
+                if (!token) throw new Error('Sign in again to save your picture.');
+                await saveAccountProfile(token, profile, picture);
+                payload.accountToken = token;
+              }
               const result = await sendCommand('participant:update', payload);
               if (!result?.ok) throw new Error(result?.error || 'Could not save your profile.');
-              const token = await accountSessionToken();
-              if (token) {
+              if (token && !picture) {
                 try {
-                  await requestAccount(token, 'profile', { method: 'PUT', body: payload });
+                  await saveAccountProfile(token, payload);
                 } catch {
                   throw new Error('Your room profile was saved. Couldn’t sync your account profile.');
                 }
               }
               profileDialog.current.close();
               return !token;
-            }} />
+            }} />}
         </dialog>
       )}
       <main className="room-main relative z-10 mx-auto max-w-7xl px-3 py-4 sm:px-8 sm:py-8">
@@ -2097,7 +2112,7 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                 <div className="room-transport">
                   <div className="room-transport-buttons" role="group" aria-label="Track controls">
                     <button type="button" className="room-button" onClick={() => handleStep(-1)} disabled={!canStep} aria-label="Previous">
-                      <SkipBack size={18} aria-hidden="true" /> Previous
+                      <SkipBack size={18} aria-hidden="true" /> <span className="room-transport-step-label">Previous</span>
                     </button>
                     <button type="button" className="room-button room-play" onClick={handlePlayPause}
                       disabled={!canPlay || playLoading} aria-busy={playLoading}
@@ -2107,7 +2122,7 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                       {playLoading ? 'Loading…' : isPlaying ? 'Pause' : 'Play'}
                     </button>
                     <button type="button" className="room-button" onClick={() => handleStep(1)} disabled={!canStep} aria-label="Next">
-                      <SkipForward size={18} aria-hidden="true" /> Next
+                      <SkipForward size={18} aria-hidden="true" /> <span className="room-transport-step-label">Next</span>
                     </button>
                   </div>
                   <div className="room-transport-support">
@@ -2133,7 +2148,7 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                   className="room-button room-volume-toggle"
                 >
                   {muted ? <VolumeX size={16} aria-hidden="true" /> : <Volume2 size={16} aria-hidden="true" />}
-                  {muted ? 'Unmute' : 'Mute'}
+                  <span className="room-volume-label">{muted ? 'Unmute' : 'Mute'}</span>
                 </button>
                 <input
                   type="range"
@@ -2340,7 +2355,7 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
               {activeTab === 'lobby' && (
                 <RoomLobby
                   participants={lobbyParticipants}
-                  onEditProfile={!isDemo && roomConnected ? () => profileDialog.current.showModal() : undefined}
+                  onEditProfile={!isDemo && roomConnected ? openListenerProfile : undefined}
                   pendingJoins={pendingJoins}
                   canManage={canControl}
                   djId={djId}
@@ -2477,6 +2492,7 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                     <div className="flex justify-end pb-1">
                       <button
                         onClick={handleClearQueue}
+                        data-tone="danger"
                         className="inline-flex items-center gap-1 rounded-full bg-rose-500/10 px-3 py-1 text-[11px] font-semibold text-rose-300 hover:bg-rose-500/20 cursor-pointer"
                       >
                         <Trash2 className="h-3 w-3" /> Clear All
@@ -2589,6 +2605,7 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                               }}
                               className={`rounded-full p-1 cursor-pointer focus-visible:opacity-100 ${isCurr ? 'text-zinc-600 hover:bg-zinc-200' : 'text-zinc-400 hover:bg-white/10'}`}
                               aria-label="Remove track"
+                              data-tone="danger"
                             >
                               <Trash2 className="h-3.5 w-3.5" />
                             </button>}
@@ -2694,6 +2711,7 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                       type="submit"
                       className="flex h-9 w-9 items-center justify-center rounded-full bg-white text-zinc-950 hover:bg-zinc-200 cursor-pointer"
                       aria-label="Send message"
+                      data-tone="primary"
                       disabled={!roomConnected || !chatText.trim()}
                     >
                       <Send className="h-3.5 w-3.5" />

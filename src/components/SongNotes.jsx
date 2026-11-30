@@ -105,7 +105,7 @@ export function SongNoteList({ notes, session, isHost, version }) {
     <ul>{notes.map((note) => (
       <li className="py-2" key={note.id}>
         <NoteText note={note} />
-        {(isHost || note.authorId === session?.participantId) && <button type="button" className="room-button min-h-12"
+        {(isHost || note.authorId === session?.participantId) && <button type="button" className="room-button min-h-12" data-tone="danger"
           onClick={() => noteRequest(session, version, `/${encodeURIComponent(note.id)}`, { method: 'DELETE' }).catch((e) => setError(e.message))}>
           Delete note
         </button>}
@@ -133,7 +133,7 @@ export function SongNoteForm({ dialog, session, version, second }) {
     }}>
       <label className="block">Your note<textarea className="block w-full rounded-lg border border-green-200 p-2" name="note" maxLength={240} required /></label>
       {feedback && <p role="alert">{feedback}</p>}
-      <button type="submit" className="room-button min-h-12" data-tone="primary" disabled={busy}>Save note</button>
+      <button type="submit" className="room-button min-h-12" data-tone="primary" disabled={busy} aria-busy={busy}>{busy ? 'Saving…' : 'Save note'}</button>
     </form>
     <form method="dialog"><button className="room-button min-h-12">Cancel</button></form>
   </dialog>;

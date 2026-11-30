@@ -1,7 +1,7 @@
 import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { RoomProvider, useRoom } from './context/RoomContext';
 import ListenerProfile from './components/ListenerProfile';
-import { availableListenerColours, loadListenerProfile } from './utils/listenerProfile';
+import { availableListenerColours } from './utils/listenerProfile';
 import { accountSessionToken, requestAccount } from './services/accountClient';
 import { getHomeTheme } from './utils/appearance';
 import { canUseSpotify, handleSpotifyCallback } from './utils/spotifyAuth';
@@ -281,7 +281,7 @@ function DuetAppShell() {
     joinAttemptedRef.current = code;
     loadRoomView().catch(() => {});
     setRoomLoading(true);
-    joinRoom({ roomCode: code, name: loadListenerProfile()?.name || 'Guest', source: 'youtube', sessionToken: getRoomSessionToken(code) })
+    joinRoom({ roomCode: code, source: 'youtube', sessionToken: getRoomSessionToken(code) })
       .then(() => setRoomNotFound(null))
       .catch((err) => {
         if (/not found|expired|ROOM_NOT_FOUND/i.test(err?.message || '')) {

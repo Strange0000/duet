@@ -113,7 +113,7 @@ export default function RoomVoice({ session, participants, onDucking, onMicState
           {muted ? <MicOff size={18} aria-hidden="true" /> : <Mic size={18} aria-hidden="true" />}
           {room ? muted ? 'Unmute mic' : 'Mute mic' : 'Mic'}
         </button>
-        {room && <button type="button" className="room-button" onClick={resetVoice}>Leave Voice</button>}
+        {room && <button type="button" className="room-button" data-tone="danger" onClick={resetVoice}>Leave Voice</button>}
       </div>
       {asking && <div className="room-sleep-status">
         <p>Duet needs your mic so friends can hear you.</p>

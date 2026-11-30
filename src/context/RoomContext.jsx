@@ -1648,17 +1648,18 @@ export function RoomProvider({ children }) {
     return res;
   }, [adoptCreatedRoom]);
 
-  const joinRoom = useCallback(async ({ roomCode, name = 'Guest', color, avatar, source = 'youtube', sessionToken }) => {
+  const joinRoom = useCallback(async ({ roomCode, name, color, avatar, source = 'youtube', sessionToken }) => {
     if (source === 'youtube') preloadYouTubeAPI().catch(() => {});
     setRoomError(null);
     const socket = getSocket();
     setConnectionStatus(socket.connected ? 'connected' : 'connecting');
 
     const accountToken = await accountSessionToken();
-    const selectedAvatar = avatar === undefined && !accountToken ? loadListenerProfile()?.avatar : avatar;
+    const guest = accountToken ? null : loadListenerProfile();
+    const selectedAvatar = avatar === undefined ? guest?.avatar : avatar;
     const res = await emitAck('room:join', {
       roomCode: roomCode.trim().toUpperCase(),
-      name,
+      name: name ?? guest?.name ?? 'Guest',
       ...(color ? { color } : {}),
       ...(selectedAvatar !== undefined ? { avatar: selectedAvatar } : {}),
       ...(accountToken ? { accountToken } : {}),

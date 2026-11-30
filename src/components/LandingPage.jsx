@@ -544,7 +544,9 @@ export default function LandingPage({
                     aria-label="Room code"
                     placeholder="Enter room code"
                   />
-                  <button type="submit" disabled={roomLoading}>Join <ArrowRight size={15} aria-hidden="true" /></button>
+                  <button type="submit" data-tone="primary" disabled={roomLoading} aria-busy={roomLoading}>
+                    {roomLoading ? 'Joining…' : 'Join'} <ArrowRight size={15} aria-hidden="true" />
+                  </button>
                 </div>
               </form>
               {(joinErr || roomError) && <p className="home-form-error" role="alert">{joinErr || friendlyRoomError(roomError)}</p>}

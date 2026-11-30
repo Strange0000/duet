@@ -6,6 +6,7 @@ import { listenerColor, listenerName, presetAvatar } from '../validators/listene
 const limit = 2 * 1024 * 1024;
 const imageMessage = 'Please choose a square JPG, PNG, or WebP image under 2 MB.';
 const profileInput = z.object({ name: listenerName, color: listenerColor, avatar: presetAvatar.optional() });
+const uploadReference = /^upload:([a-f\d-]{36}):\d+$/i;
 const userId = z.string().uuid();
 const defaults = { name: 'Listener', color: 'green', avatar: null };
 const profileFields = { name: true, color: true, avatar: true };
@@ -62,15 +63,20 @@ export function createAccounts(prisma, config, fetcher = fetch) {
     res.json({ email: req.accountUser.email, profile: await find(req.accountUser.id), canUpload: Boolean(SUPABASE_SERVICE_ROLE_KEY) });
   }));
   router.put('/profile', authorized(async (req, res) => {
-    const input = profileInput.safeParse(req.body);
+    const uploaded = typeof req.body?.avatar === 'string' ? uploadReference.exec(req.body.avatar) : null;
+    if (uploaded && uploaded[1] !== req.accountUser.id) {
+      return res.status(400).json({ error: 'Choose a picture from your own profile.' });
+    }
+    const input = profileInput.safeParse(uploaded ? { ...req.body, avatar: undefined } : req.body);
     if (!input.success) return res.status(400).json({ error: 'Enter a name and choose a colour.' });
+    if (uploaded) input.data.avatar = req.body.avatar;
     res.json({ profile: await save(req.accountUser.id, input.data) });
   }));
   const readImage = express.raw({ limit, type: ['image/jpeg', 'image/png', 'image/webp'] });
-  router.put('/avatar', authorized((req, res, next) => readImage(req, res, (error) => {
+  router.put('/avatar', (req, res, next) => readImage(req, res, (error) => {
     if (error) return res.status(error.status === 413 ? 413 : 400).json({ error: imageMessage });
     next();
-  })), async (req, res) => {
+  }), authorized(async (req, res) => {
     if (!SUPABASE_SERVICE_ROLE_KEY) return res.status(503).json({ error: 'Picture uploads are unavailable.' });
     let image;
     try {
@@ -87,12 +93,18 @@ export function createAccounts(prisma, config, fetcher = fetch) {
           'Content-Type': 'image/webp', 'Cache-Control': 'max-age=60', 'x-upsert': 'true',
         },
       });
-      if (!stored.ok) throw new Error('Upload failed');
-      res.json({ profile: await save(id, { avatar: `upload:${id}:${Date.now()}` }) });
-    } catch {
+      if (!stored.ok) {
+        console.warn('Avatar storage rejected an upload', { status: stored.status });
+        return res.status(503).json({ error: 'Couldn’t upload your picture. Try again.' });
+      }
+      const avatar = `upload:${id}:${Date.now()}`;
+      if (req.query.stage === '1') return res.json({ avatar });
+      res.json({ profile: await save(id, { avatar }) });
+    } catch (failure) {
+      console.warn('Avatar upload did not complete', { type: failure?.name });
       res.status(503).json({ error: 'Couldn’t upload your picture. Try again.' });
     }
-  });
+  }));
   return {
     router,
     async roomProfile(token) {
