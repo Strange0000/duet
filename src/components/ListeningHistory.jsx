@@ -7,7 +7,7 @@ import { getHomeTheme } from '../utils/appearance';
 
 const REPLAY_TRACK_LIMIT = 50;
 
-export default function ListeningHistory({ onBack, onReplay, settings = false }) {
+export default function ListeningHistory({ onBack, onReplay, settings = false, appearance = getHomeTheme() }) {
   const [sessions, setSessions] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -57,7 +57,7 @@ export default function ListeningHistory({ onBack, onReplay, settings = false })
   }
 
   return (
-    <main className="duet-library" data-theme={getHomeTheme()}>
+    <main className="duet-library" data-theme={appearance}>
       <div className="duet-library-inner space-y-6">
         <button className="min-h-12 rounded-xl px-3 text-green-800" onClick={onBack}>Back to lobby</button>
         <h1 className="text-3xl font-bold">{settings ? 'Profile and settings' : 'Listening history'}</h1>

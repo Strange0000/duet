@@ -180,8 +180,8 @@ function PartyPlanner() {
   </>;
 }
 
-export default function ScheduledParties({ roomId }) {
-  return <main className="duet-library" data-theme={getHomeTheme()}>
+export default function ScheduledParties({ roomId, appearance = getHomeTheme() }) {
+  return <main className="duet-library" data-theme={appearance}>
     <div className="duet-library-inner party-page space-y-5">
       <a className="inline-flex min-h-12 items-center text-green-800" href={roomId ? '/scheduled' : '/studio'}>
         {roomId ? 'Scheduled rooms' : 'Back to lobby'}

@@ -1,6 +1,7 @@
 import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { RoomProvider, useRoom } from './context/RoomContext';
 import ListenerProfile from './components/ListenerProfile';
+import StudioShell from './components/StudioShell';
 import { availableListenerColours } from './utils/listenerProfile';
 import { accountSessionToken, requestAccount } from './services/accountClient';
 import { getHomeTheme } from './utils/appearance';
@@ -425,7 +426,7 @@ function DuetAppShell() {
   }
 
   if (joinProfile && !pendingApproval) {
-    return <main className="duet-library" data-theme={homeTheme}>
+    return <StudioShell path="/studio/join">{(theme) => <main className="duet-library" data-theme={theme}>
       <div className="duet-library-inner" data-width="compact">
         <ListenerProfile available={joinProfile.available} initial={joinProfile.account?.profile}
           saveOnDevice={!joinProfile.account} joining onCancel={() => setJoinProfile(null)}
@@ -444,7 +445,7 @@ function DuetAppShell() {
             }
           }} />
       </div>
-    </main>;
+    </main>}</StudioShell>;
   }
 
   if (resolvingInvite && !roomNotFound) {
@@ -457,15 +458,20 @@ function DuetAppShell() {
   }
   const partyCode = /^\/party\/([A-Z2-9]{6})\/?$/i.exec(page)?.[1]?.toUpperCase();
   if (partyCode || page === '/scheduled') {
-    return <Suspense fallback={<LoadingFallback />}><ScheduledParties roomId={partyCode} /></Suspense>;
+    return <StudioShell path="/scheduled">{(theme) =>
+      <Suspense fallback={<LoadingFallback appearance={theme} />}><ScheduledParties roomId={partyCode} appearance={theme} /></Suspense>
+    }</StudioShell>;
   }
   if (page === '/recap') {
-    return <Suspense fallback={<LoadingFallback />}><MonthlyRecap /></Suspense>;
+    return <StudioShell path={page}>{(theme) =>
+      <Suspense fallback={<LoadingFallback appearance={theme} />}><MonthlyRecap appearance={theme} /></Suspense>
+    }</StudioShell>;
   }
   if (page === '/history' || page === '/profile') {
     return (
-      <Suspense fallback={<LoadingFallback />}>
+      <StudioShell path={page}>{(theme) => <Suspense fallback={<LoadingFallback appearance={theme} />}>
         <ListeningHistory
+          appearance={theme}
           settings={page === '/profile'}
           onBack={() => window.location.assign('/studio')}
           onReplay={async (tracks, replaySessionId) => {
@@ -473,7 +479,7 @@ function DuetAppShell() {
             if (!result?.ok) throw new Error(result?.error || 'Could not replay this session.');
           }}
         />
-      </Suspense>
+      </Suspense>}</StudioShell>
     );
   }
 

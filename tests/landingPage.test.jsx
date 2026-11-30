@@ -72,10 +72,11 @@ it('uses the lobby to navigate to each studio tool', () => {
   const root = createRoot(container);
   try {
     act(() => root.render(<LandingPage page="studio" />));
-    const lobby = container.querySelector('.studio-lobby-grid');
-    expect([...lobby.querySelectorAll('a')].map((link) => link.getAttribute('href'))).toEqual([
-      '/studio/create', '/studio/join', '/live', '/scheduled', '/tracks', '/history', '/recap', '/profile',
+    const rail = container.querySelector('.studio-app-rail');
+    expect([...rail.querySelectorAll('nav a')].map((link) => link.getAttribute('href'))).toEqual([
+      '/studio', '/studio/create', '/studio/join', '/live', '/scheduled', '/tracks', '/history', '/recap', '/profile',
     ]);
+    expect(container.querySelector('.studio-profile-panel a[href="/profile"]')).not.toBeNull();
     expect(container.querySelector('.home-join, .home-create-room, #live-rooms, #home-room-tracks')).toBeNull();
     expect(container.textContent).not.toMatch(/Sync demo|How it works/i);
   } finally {

@@ -1,15 +1,16 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft, ArrowRight, ChevronDown, Github, Headphones, Instagram, Linkedin, Link2, Phone,
-  Moon, Pause, Play, Plus, Radio, RotateCcw, Sun, Ticket, Users, Youtube,
+  CalendarDays, Moon, Pause, Play, Radio, RotateCcw, Sun, Users, Youtube,
 } from 'lucide-react';
 import { INITIAL_TRACKS, formatTime } from '../data/mockTracks';
 import { TRENDING_CHART, TRENDING_TRACKS } from '../data/trendingTracks';
 import { fetchSongArtwork } from '../utils/artworkApi';
 import { canUseSpotify, getStoredSpotifyAuth } from '../utils/spotifyAuth';
 import SpotifyConnectModal from './SpotifyConnectModal';
-import { getGlassAppearance, getHomeTheme, LANDING_THEME_KEY } from '../utils/appearance';
+import { getGlassAppearance } from '../utils/appearance';
 import LiveRooms from './LiveRooms';
+import StudioShell, { StudioProfilePanel, useStudioAppearance } from './StudioShell';
 import { previousMonth, requestRecap } from '../services/historyClient';
 import './LandingPage.css';
 
@@ -85,20 +86,7 @@ const PUBLIC_NAV = [
 ];
 const LANDING_NAV = [['/', 'Home', 'home'], ['#features', 'How it works', 'guide'], ['#playground', 'Sync demo', 'sync'], ['#room-features', 'Features', 'features']];
 const PLAYBACK_SOURCE_KEY = 'duet_studio_source';
-const LOBBY_GROUPS = [
-  ['Rooms', [
-    ['/studio/create', 'Create a room', Plus],
-    ['/studio/join', 'Join by code', Ticket],
-    ['/live', 'Live rooms', Radio],
-    ['/scheduled', 'Scheduled rooms', Users],
-  ]],
-  ['Your studio', [
-    ['/tracks', 'Trending tracks', Headphones],
-    ['/history', 'Listening history', RotateCcw],
-    ['/recap', 'Monthly recap', Radio],
-    ['/profile', 'Profile and settings', Users],
-  ]],
-];
+const STUDIO_PATHS = { studio: '/studio', create: '/studio/create', join: '/studio/join', live: '/live', tracks: '/tracks' };
 const PAGE_DETAILS = {
   create: ['Create a room', 'Start a listening session and share its invite link.'],
   join: ['Join by code', 'Enter the six-character code from your host.'],
@@ -424,7 +412,7 @@ export default function LandingPage({
     return canUseSpotify() ? 'spotify' : 'youtube';
   });
   const [spotifyAuth, setSpotifyAuth] = useState(getStoredSpotifyAuth);
-  const [homeTheme, setHomeTheme] = useState(getHomeTheme);
+  const [homeTheme, toggleHomeTheme] = useStudioAppearance();
   const connectButtonRef = useRef(null);
 
   useEffect(() => {
@@ -474,49 +462,7 @@ export default function LandingPage({
 
   const createRoom = () => onCreateRoom(connectedSource);
   const [glass] = useState(getGlassAppearance);
-  const toggleHomeTheme = () => {
-    const nextTheme = homeTheme === 'light' ? 'dark' : 'light';
-    setHomeTheme(nextTheme);
-    try {
-      localStorage.setItem(LANDING_THEME_KEY, nextTheme);
-    } catch { /* The selected theme still applies for this visit. */ }
-  };
-
-  return (
-    <div className="duet-home duet-studio-home" data-page={page} data-workspace={studio} data-theme={homeTheme} data-glass={glass ? 'on' : 'off'} id="home">
-      {pendingApproval && <JoinRequestDialog key={pendingApproval.requestId} request={pendingApproval} onBack={onCancelJoin} />}
-      <SpotifyConnectModal
-        open={spotifyModalOpen}
-        onClose={() => { setSpotifyModalOpen(false); connectButtonRef.current?.focus(); }}
-        onConnected={() => {
-          setSpotifyAuth(getStoredSpotifyAuth());
-          rememberSource('spotify');
-        }}
-        onDisconnected={() => {
-          setSpotifyAuth(null);
-          if (connectedSource === 'spotify') rememberSource('youtube');
-        }}
-      />
-
-      <header className="home-header">
-        <div className="home-shell home-header-inner">
-          <a href="/" className="home-brand" aria-label="Duet home"><img src="/duet-icon.svg" alt="" width="32" height="32" />Duet</a>
-          {!studio && <nav className="home-nav" aria-label="Main navigation">
-            {(landing ? LANDING_NAV : PUBLIC_NAV).map(([href, label, key]) => <a key={key} href={href} aria-current={page === key ? 'page' : undefined}>{label}</a>)}
-          </nav>}
-          <div className="home-header-actions">
-            {!studio && <a href="/studio" className="home-account-link">Studio</a>}
-            <button
-              type="button"
-              className="home-theme-toggle"
-              aria-label={`Switch to ${homeTheme === 'light' ? 'dark' : 'light'} mode`}
-              title={`Switch to ${homeTheme === 'light' ? 'dark' : 'light'} mode`}
-              onClick={toggleHomeTheme}
-            >
-              {homeTheme === 'light' ? <Moon size={16} aria-hidden="true" /> : <Sun size={16} aria-hidden="true" />}
-              <span>{homeTheme === 'light' ? 'Dark mode' : 'Light mode'}</span>
-            </button>
-            {(roomAction || page === 'live' || page === 'tracks') && <div className="home-source" data-connect-dropdown>
+  const playbackPicker = !studio && STUDIO_PATHS[page] && <div className="home-source" data-connect-dropdown>
               <button
                 type="button"
                 ref={connectButtonRef}
@@ -539,13 +485,9 @@ export default function LandingPage({
                   </button>
                 </div>
               )}
-            </div>}
-          </div>
-        </div>
-      </header>
-      {studio && <RecapBanner />}
+            </div>;
 
-      <main className="home-studio-main">
+  const main = <main className="home-studio-main">
         {pageDetails && <header className="home-shell studio-page-heading">
           {(roomAction || page === 'live' || page === 'tracks') && <a className="studio-back" href="/studio"><ArrowLeft size={16} aria-hidden="true" /> Back to lobby</a>}
           <h1>{pageDetails[0]}</h1>
@@ -567,18 +509,26 @@ export default function LandingPage({
           </div>
         </section>}
 
-        {studio && <section className="home-shell studio-lobby" aria-labelledby="studio-lobby-title">
-          <header className="studio-page-heading">
+        {studio && <section className="studio-lobby" aria-labelledby="studio-lobby-title">
+          <header className="studio-lobby-welcome">
             <h1 id="studio-lobby-title">Listening lobby</h1>
-            <p>Start your own session, join a friend, or find something to play.</p>
+            <p>Start a room or join a friend. Your music, in sync.</p>
+            <div className="studio-lobby-controls">
+              <a className="studio-app-button" data-variant="primary" href="/studio/create">Create a room <ArrowRight size={17} aria-hidden="true" /></a>
+              <a className="studio-app-button" href="/studio/join">Join by code</a>
+            </div>
           </header>
-          <div className="studio-lobby-grid">
-            {LOBBY_GROUPS.map(([label, items]) => <nav key={label} className="studio-shortcuts" aria-label={label}>
-              <h2>{label}</h2>
-              {items.map(([href, title, Icon]) => <a key={href} href={href}>
-                <Icon size={18} aria-hidden="true" /><span>{title}</span><ArrowRight size={15} aria-hidden="true" />
-              </a>)}
-            </nav>)}
+          <StudioProfilePanel />
+          <div className="studio-lobby-links">
+            {lastRoomCode && <a className="studio-lobby-recent" href="/studio/join">
+              <RotateCcw size={19} aria-hidden="true" /><span>Rejoin your last room <strong>{lastRoomCode}</strong></span><ArrowRight size={18} aria-hidden="true" />
+            </a>}
+            <nav className="studio-lobby-discover" aria-label="Discover">
+              <a href="/live"><Radio size={19} aria-hidden="true" /><span><strong>Live rooms</strong>See who’s listening now</span></a>
+              <a href="/tracks"><Headphones size={19} aria-hidden="true" /><span><strong>Trending tracks</strong>Find your first song</span></a>
+              <a href="/scheduled"><CalendarDays size={19} aria-hidden="true" /><span><strong>Scheduled rooms</strong>Plan a session for later</span></a>
+            </nav>
+            <RecapBanner />
           </div>
         </section>}
 
@@ -685,8 +635,39 @@ export default function LandingPage({
             <CreateRoomButton onClick={createRoom} loading={roomLoading} />
           </div>
         </section>}
-      </main>
+      </main>;
 
+  return (
+    <div className="duet-home duet-studio-home" data-page={page} data-workspace={Boolean(STUDIO_PATHS[page])} data-theme={homeTheme} data-glass={glass ? 'on' : 'off'} id="home">
+      {pendingApproval && <JoinRequestDialog key={pendingApproval.requestId} request={pendingApproval} onBack={onCancelJoin} />}
+      {STUDIO_PATHS[page] ? <>
+        <SpotifyConnectModal
+          open={spotifyModalOpen}
+          onClose={() => { setSpotifyModalOpen(false); connectButtonRef.current?.focus(); }}
+          onConnected={() => { setSpotifyAuth(getStoredSpotifyAuth()); rememberSource('spotify'); }}
+          onDisconnected={() => {
+            setSpotifyAuth(null);
+            if (connectedSource === 'spotify') rememberSource('youtube');
+          }}
+        />
+        <StudioShell path={STUDIO_PATHS[page]} theme={homeTheme} onThemeChange={toggleHomeTheme} toolbar={playbackPicker}>{main}</StudioShell>
+      </> : <>
+      <header className="home-header">
+        <div className="home-shell home-header-inner">
+          <a href="/" className="home-brand" aria-label="Duet home"><img src="/duet-icon.svg" alt="" width="32" height="32" />Duet</a>
+          <nav className="home-nav" aria-label="Main navigation">
+            {(landing ? LANDING_NAV : PUBLIC_NAV).map(([href, label, key]) => <a key={key} href={href} aria-current={page === key ? 'page' : undefined}>{label}</a>)}
+          </nav>
+          <div className="home-header-actions">
+            <a href="/studio" className="home-account-link">Studio</a>
+            <button type="button" className="home-theme-toggle"
+              aria-label={`Switch to ${homeTheme === 'light' ? 'dark' : 'light'} mode`} onClick={toggleHomeTheme}>
+              {homeTheme === 'light' ? <Moon size={16} aria-hidden="true" /> : <Sun size={16} aria-hidden="true" />}
+            </button>
+          </div>
+        </div>
+      </header>
+      {main}
       <footer className="home-shell home-footer">
         <div className="home-footer-contact">
           <a href="/" className="home-brand" aria-label="Duet home"><img src="/duet-icon.svg" alt="" width="32" height="32" />Duet</a>
@@ -696,7 +677,7 @@ export default function LandingPage({
         <div>
           <h2>Duet</h2>
           <div className="studio-footer-links">
-            {!studio && <><a href="/how-it-works">How it works</a><a href="/features">Room features</a></>}
+            <a href="/how-it-works">How it works</a><a href="/features">Room features</a>
             {landing ? <><a href="/sign-in">Sign in</a><a href="/sign-up">Sign up</a><a href="/studio">Listening lobby</a></> : <>
               <a href="/scheduled">Scheduled rooms</a><a href="/studio">Listening lobby</a><a href="/tracks">Tracks</a>
               <a href="/history">History</a><a href="/profile">Profile</a>
@@ -726,6 +707,7 @@ export default function LandingPage({
         <p>Duet rooms don’t require an account. Spotify sign-in is required for Audio Only.</p>
         <form method="dialog"><button className="home-primary">Got it</button></form>
       </dialog>
+      </>}
     </div>
   );
 }

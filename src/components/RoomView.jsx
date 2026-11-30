@@ -1869,7 +1869,7 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
           </div>
         )}
 
-        <div className="room-layout grid gap-4 sm:gap-6">
+        <div className="room-layout room-console-layout grid gap-4 sm:gap-6">
           {/* Left: Player */}
           <section className="room-listening min-w-0 space-y-4 sm:space-y-5">
             <div className="room-player">
@@ -2258,7 +2258,22 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                   onDucking={setVoiceDucking} onMicState={sendMicState} connected={roomConnected} />
               )}
             </div>
+          </section>
 
+          <aside className="room-console-listeners" aria-labelledby="room-listener-title">
+            <section className="studio-profile-panel">
+              <h2 id="room-listener-title">Your profile</h2>
+              <div className="studio-profile-identity">
+                <div className="studio-profile-avatar">
+                  {myParticipant?.avatar ? <ListenerAvatar avatar={myParticipant.avatar} /> : <Users size={25} aria-hidden="true" />}
+                </div>
+                <div>
+                  <p className="studio-profile-name">{isDemo ? (isHost ? 'Demo host' : 'Demo guest') : myParticipant?.name || 'Listener'}</p>
+                  <p className="studio-profile-type"><ListenerDot color={myParticipant?.color} />{isHost ? 'Room host' : 'Room guest'}</p>
+                </div>
+              </div>
+              {!isDemo && myParticipant && <button type="button" onClick={openListenerProfile}>Edit profile</button>}
+            </section>
             {showDesktopLyrics && (
               <section className="room-lyrics-panel" aria-labelledby="room-lyrics-title">
                 <h2 id="room-lyrics-title"><MicVocal size={18} aria-hidden="true" /> Lyrics</h2>
@@ -2271,7 +2286,7 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <div className="flex min-w-0 items-center gap-3.5">
                   <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white/5 text-zinc-300 ring-1 ring-white/10">
-                    <Smartphone className="h-5 w-5" />
+                    {partnerParticipant?.avatar ? <ListenerAvatar avatar={partnerParticipant.avatar} /> : <Smartphone className="h-5 w-5" />}
                   </div>
                   <div>
                     {isDemo ? (
@@ -2327,15 +2342,11 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                 )}
               </div>
             </div>
-          </section>
+          </aside>
 
           {/* Queue, search, chat and lobby */}
           <section ref={rightPanelRef} className="room-activity min-w-0">
             <div className="room-activity-surface flex flex-col">
-              <div className="room-activity-heading">
-                <h2 ref={activityHeadingRef} tabIndex={-1}>{activityTitle}</h2>
-                {activeTab === 'queue' && <span>{queue.length} {queue.length === 1 ? 'song' : 'songs'}</span>}
-              </div>
               <nav aria-label="Room activity" className="room-desktop-tabs grid grid-cols-4 gap-2 border-b border-white/5 pb-4">
                 {ROOM_NAVIGATION.slice(1).map(({ id, label, icon: Icon }) => (
                   <button
@@ -2351,6 +2362,10 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                   </button>
                 ))}
               </nav>
+              <div className="room-activity-heading">
+                <h2 ref={activityHeadingRef} tabIndex={-1}>{activityTitle}</h2>
+                {activeTab === 'queue' && <span>{queue.length} {queue.length === 1 ? 'song' : 'songs'}</span>}
+              </div>
 
               <div key={activeTab} className="room-activity-content">
               {isMobileLayout && activeTab === 'lyrics' && (

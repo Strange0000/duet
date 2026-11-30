@@ -10,7 +10,7 @@ export async function recapImage(card, month) {
   return new File([blob], `duet-recap-${month}.png`, { type: 'image/png' });
 }
 
-export default function MonthlyRecap() {
+export default function MonthlyRecap({ appearance = getHomeTheme() }) {
   const { value, label } = previousMonth();
   const card = useRef(null);
   const [recap, setRecap] = useState(undefined);
@@ -57,7 +57,7 @@ export default function MonthlyRecap() {
     ['Longest session', `${Number((recap.longestSessionSeconds / 60).toFixed(1))} min`],
   ] : [];
   return (
-    <main className="duet-library" data-theme={getHomeTheme()}>
+    <main className="duet-library" data-theme={appearance}>
       <div className="duet-library-inner space-y-5" data-width="compact">
         <a className="inline-flex min-h-12 items-center text-green-800" href="/studio">Back to lobby</a>
         {error && <p role="alert">{error}</p>}

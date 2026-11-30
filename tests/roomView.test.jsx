@@ -288,7 +288,7 @@ describe('RoomView', () => {
     }
   });
 
-  it('places desktop lyrics directly after the player in the listening column', () => {
+  it('puts desktop lyrics and the listener profile in the room sidebar', () => {
     const container = document.createElement('div');
     const root = createRoot(container);
     document.body.appendChild(container);
@@ -298,8 +298,9 @@ describe('RoomView', () => {
       const layout = container.querySelector('.room-layout');
       expect(layout).toBeTruthy();
       expect([...layout.children].map((panel) => panel.classList[0]))
-        .toEqual(['room-listening', 'room-activity']);
-      expect(layout.querySelector('.room-listening > .room-player + .room-lyrics-panel')).toBeTruthy();
+        .toEqual(['room-listening', 'room-console-listeners', 'room-activity']);
+      expect(layout.querySelector('.room-console-listeners > .room-lyrics-panel')).toBeTruthy();
+      expect(layout.querySelector('.room-console-listeners .studio-profile-panel')).toBeTruthy();
       const tools = layout.querySelector('[aria-label="Player tools"]');
       expect(tools.textContent).toContain('Player menu');
       expect(tools.textContent).toContain('Add Note');
