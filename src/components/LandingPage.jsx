@@ -9,6 +9,7 @@ import { canUseSpotify, getStoredSpotifyAuth } from '../utils/spotifyAuth';
 import SpotifyConnectModal from './SpotifyConnectModal';
 import { getGlassAppearance, LANDING_THEME_KEY } from '../utils/appearance';
 import { ComingUp } from './ScheduledParties';
+import LiveRooms from './LiveRooms';
 import { previousMonth, requestRecap } from '../services/historyClient';
 import './LandingPage.css';
 
@@ -467,6 +468,7 @@ export default function LandingPage({
           <nav className="home-nav" aria-label="Main navigation">
             <a href="#home"><Radio size={17} aria-hidden="true" /> Home</a>
             <a href="#home-room-tracks"><Headphones size={17} aria-hidden="true" /> Tracks</a>
+            <a href="#live-rooms"><Users size={17} aria-hidden="true" /> Live rooms</a>
             <a href="#playground"><Play size={17} aria-hidden="true" /> Sync demo</a>
             <a href="/scheduled"><Users size={17} aria-hidden="true" /> Scheduled rooms</a>
             <a href="#features">How it works</a>
@@ -554,6 +556,8 @@ export default function LandingPage({
             </div>
           </div>
         </section>
+
+        <LiveRooms onJoin={(code) => onJoinRoom(code, connectedSource)} roomLoading={roomLoading} />
 
         <RoomTrackShelf
           onPlayTrack={(track) => onCreateRoom(connectedSource, track)}

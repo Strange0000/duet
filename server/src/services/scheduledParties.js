@@ -26,6 +26,7 @@ function publicParty(party, deviceKey, now = new Date()) {
   const reminded = party.reminders?.some((entry) => entry.deviceKey === deviceKey);
   return {
     roomId: party.roomId, title: party.title, note: party.note, startsAt: party.startsAt,
+    ...(party.room ? { everJoined: party.room.emptySince?.getTime() !== party.startsAt.getTime() } : {}),
     joinOpen: party.startsAt <= now, reminded: Boolean(reminded),
     reminder: reminded && (party.reminderStartSent && now - party.startsAt <= FIFTEEN_MINUTES
       ? 'Your listening party is starting now.'
@@ -54,13 +55,16 @@ export function createScheduledParties({ prisma, persistence, config = env, send
         store.closeRoom(room.code, { discard: true });
         throw error;
       }
-      return { party: publicParty({ roomId: room.code, title, note, startsAt }), sessionToken: created.sessionToken };
+      return { party: publicParty({ roomId: room.code, title, note, startsAt, room: { emptySince: startsAt } }), sessionToken: created.sessionToken };
     },
     async list(key) {
       const deviceKey = hashHistoryKey(key);
       const parties = await prisma.scheduledParty.findMany({
         where: { OR: [{ createdBy: deviceKey }, { invitees: { has: deviceKey } }] },
-        include: { reminders: { where: { deviceKey }, select: { deviceKey: true } } },
+        include: {
+          room: { select: { emptySince: true } },
+          reminders: { where: { deviceKey }, select: { deviceKey: true } },
+        },
         orderBy: { startsAt: 'asc' },
       });
       return parties.map((party) => publicParty(party, deviceKey));
@@ -69,7 +73,10 @@ export function createScheduledParties({ prisma, persistence, config = env, send
       const deviceKey = key && hashHistoryKey(key);
       const party = await prisma.scheduledParty.findUnique({
         where: { roomId },
-        include: deviceKey ? { reminders: { where: { deviceKey }, select: { deviceKey: true } } } : undefined,
+        include: {
+          room: { select: { emptySince: true } },
+          ...(deviceKey ? { reminders: { where: { deviceKey }, select: { deviceKey: true } } } : {}),
+        },
       });
       return party && publicParty(party, deviceKey);
     },

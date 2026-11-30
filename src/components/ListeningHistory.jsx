@@ -1,4 +1,5 @@
-import ListenerProfile, { ListenerDot } from './ListenerProfile';
+import { ListenerDot } from './ListenerProfile';
+import AccountProfile from './AccountProfile';
 import React, { useEffect, useState } from 'react';
 import { searchMusicBackend } from '../services/apiClient';
 import { groupHistory, requestHistory } from '../services/historyClient';
@@ -78,7 +79,7 @@ export default function ListeningHistory({ onBack, onReplay, settings = false })
         ) : settings ? (
           <section className="space-y-3">
             <a href="/history" className="flex min-h-12 items-center text-green-800">Listening history</a>
-            <ListenerProfile />
+            <AccountProfile />
             <a href="/recap" className="flex min-h-12 items-center text-green-800">Recap</a>
             {confirmClear && <p>Clear listening history for this device?</p>}
             {confirmClear && <button className="min-h-12 px-4" onClick={() => setConfirmClear(false)}>Cancel</button>}
@@ -113,7 +114,7 @@ export default function ListeningHistory({ onBack, onReplay, settings = false })
                     onClick={() => replay(session.plays.slice(0, REPLAY_TRACK_LIMIT).map((play) => play.track), session.id)}>
                     {session.plays.length > REPLAY_TRACK_LIMIT
                       ? `Replay first ${REPLAY_TRACK_LIMIT} of ${session.plays.length} songs`
-                      : 'Replay'}
+                      : `Replay — ${session.plays.length} ${session.plays.length === 1 ? 'song' : 'songs'}, ${Math.max(1, Math.round(session.plays.reduce((seconds, play) => seconds + (play.secondsListened || 0), 0) / 60))} min`}
                   </button>
                 </article>
               ))}

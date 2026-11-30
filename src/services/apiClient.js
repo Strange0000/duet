@@ -1,4 +1,10 @@
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001';
+export const API_URL = (import.meta.env.VITE_API_URL || import.meta.env.VITE_SOCKET_URL || 'http://localhost:3001').replace(/\/$/, '');
+
+export async function getLiveRooms(signal) {
+  const response = await fetch(`${API_URL}/api/rooms/live`, { signal });
+  if (!response.ok) throw new Error('Live rooms are unavailable.');
+  return (await response.json()).rooms;
+}
 
 export async function searchMusicBackend(query, signal) {
   const res = await fetch(`${API_URL}/api/search?q=${encodeURIComponent(query)}`, { signal });

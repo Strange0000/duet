@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { listenerColor, listenerName } from './listenerProfile.js';
+import { listenerColor, listenerName, presetAvatar } from './listenerProfile.js';
+const accountToken = z.string().min(1).max(8192).optional();
 
 export const roomCodeSchema = z
   .string()
@@ -33,6 +34,8 @@ export const trackSchema = z.object({
 export const createRoomSchema = z.object({
   name: z.string().trim().min(1).max(40).optional().default('Host'),
   source: sourceSchema.optional().default('youtube'),
+  avatar: presetAvatar.optional(),
+  accountToken,
   initialTracks: z.array(trackSchema).max(50).optional(),
   replaySessionId: z.string().max(90).optional(),
   historyKey: z.string().regex(/^[a-f0-9]{64}$/).optional(),
@@ -42,6 +45,8 @@ export const joinRoomSchema = z.object({
   roomCode: roomCodeSchema,
   name: listenerName.optional().default('Guest'),
   color: listenerColor.optional(),
+  avatar: presetAvatar.optional(),
+  accountToken,
   source: sourceSchema.optional().default('youtube'),
   // M4: idempotent rejoin — a returning participant sends the sessionToken
   // from their first join and reuses the same slot instead of hitting ROOM_FULL.
@@ -122,6 +127,7 @@ export const queueSelectSchema = commandBaseSchema.extend({
 export const participantUpdateSchema = z.object({
   name: listenerName.optional(),
   color: listenerColor.optional(),
+  avatar: presetAvatar.optional(),
   source: sourceSchema.optional(),
 });
 
@@ -131,6 +137,7 @@ export const roomSettingsSchema = commandBaseSchema.extend({
   allowSongRequests: z.boolean().optional(),
   autoDj: z.boolean().optional(),
   requireApproval: z.boolean().optional(),
+  isPublic: z.boolean().optional(),
   theme: z.enum(['midnight', 'aurora', 'sunset', 'rose', 'ocean', 'minimal']).optional(),
 });
 

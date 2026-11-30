@@ -1,6 +1,5 @@
 import { getDeviceKey } from './historyClient';
-
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001';
+import { API_URL } from './apiClient';
 
 export async function requestParties(path = '', { signal, method = 'GET', data } = {}) {
   const key = getDeviceKey('duet_party_device');

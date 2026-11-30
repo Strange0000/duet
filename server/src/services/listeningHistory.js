@@ -29,10 +29,10 @@ export function summarizeRecap(sessions) {
     seconds += sessionSeconds;
     longestSessionSeconds = Math.max(longestSessionSeconds, sessionSeconds);
   }
-  if (songCount < 5) return null;
+  if (songCount < 5) return { recap: null, sharedPlayCount: songCount };
   const [topSong] = Array.from(songs.values()).sort((a, b) => b.count - a.count);
   const [topArtist] = Array.from(artists.entries()).sort((a, b) => b[1] - a[1]);
-  return { songCount, seconds, longestSessionSeconds, topSong, topArtist: topArtist[0], listeners: [...names], listenerColors };
+  return { sharedPlayCount: songCount, recap: { songCount, seconds, longestSessionSeconds, topSong, topArtist: topArtist[0], listeners: [...names], listenerColors } };
 }
 
 export function createListeningHistory(prisma) {

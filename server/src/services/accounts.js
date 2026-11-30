@@ -1,0 +1,103 @@
+import express from 'express';
+import sharp from 'sharp';
+import { z } from 'zod';
+import { listenerColor, listenerName, presetAvatar } from '../validators/listenerProfile.js';
+
+const limit = 2 * 1024 * 1024;
+const imageMessage = 'Please choose a square JPG, PNG, or WebP image under 2 MB.';
+const profileInput = z.object({ name: listenerName, color: listenerColor, avatar: presetAvatar.optional() });
+const userId = z.string().uuid();
+const defaults = { name: 'Listener', color: 'green', avatar: null };
+const profileFields = { name: true, color: true, avatar: true };
+const objectPath = (id) => `${id}/avatar.webp`;
+
+export async function prepareAvatar(bytes, mimeType) {
+  if (!Buffer.isBuffer(bytes) || bytes.length >= limit) throw new Error(imageMessage);
+  try {
+    const image = sharp(bytes, { limitInputPixels: 16_777_216, failOn: 'warning' });
+    const meta = await image.metadata();
+    const format = { 'image/jpeg': 'jpeg', 'image/png': 'png', 'image/webp': 'webp' }[mimeType];
+    if (!format || format !== meta.format || meta.width !== meta.height || (meta.pages ?? 1) !== 1) throw new Error();
+    return await image.resize({ width: 512, height: 512, withoutEnlargement: true }).webp({ quality: 85 }).toBuffer();
+  } catch {
+    throw new Error(imageMessage);
+  }
+}
+
+export function createAccounts(prisma, config, fetcher = fetch) {
+  const { SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY } = config;
+  if (!SUPABASE_URL || !SUPABASE_ANON_KEY) return null;
+  const origin = SUPABASE_URL.replace(/\/$/, '');
+  const router = express.Router();
+
+  async function authenticate(token) {
+    if (!token) return null;
+    const result = await fetcher(`${origin}/auth/v1/user`, {
+      headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(5000),
+    });
+    if (result.status === 401 || result.status === 403) return null;
+    if (!result.ok) throw new Error('Account service unavailable');
+    const user = await result.json();
+    return userId.safeParse(user.id).success ? { id: user.id, email: user.email } : null;
+  }
+
+  const find = (id) => prisma.accountProfile.findUnique({ where: { userId: id }, select: profileFields });
+  const save = (id, input) => prisma.accountProfile.upsert({
+    where: { userId: id }, create: { ...defaults, ...input, userId: id }, update: input, select: profileFields,
+  });
+  const authorized = (handler) => async (req, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    try {
+      const user = await authenticate(req.get('Authorization')?.match(/^Bearer (\S+)$/i)?.[1]);
+      if (!user) return res.status(401).json({ error: 'Sign in to continue.' });
+      req.accountUser = user;
+      return await handler(req, res, next);
+    } catch {
+      return res.status(503).json({ error: 'Account settings are unavailable right now.' });
+    }
+  };
+
+  router.get('/profile', authorized(async (req, res) => {
+    res.json({ email: req.accountUser.email, profile: await find(req.accountUser.id), canUpload: Boolean(SUPABASE_SERVICE_ROLE_KEY) });
+  }));
+  router.put('/profile', authorized(async (req, res) => {
+    const input = profileInput.safeParse(req.body);
+    if (!input.success) return res.status(400).json({ error: 'Enter a name and choose a colour.' });
+    res.json({ profile: await save(req.accountUser.id, input.data) });
+  }));
+  const readImage = express.raw({ limit, type: ['image/jpeg', 'image/png', 'image/webp'] });
+  router.put('/avatar', authorized((req, res, next) => readImage(req, res, (error) => {
+    if (error) return res.status(error.status === 413 ? 413 : 400).json({ error: imageMessage });
+    next();
+  })), async (req, res) => {
+    if (!SUPABASE_SERVICE_ROLE_KEY) return res.status(503).json({ error: 'Picture uploads are unavailable.' });
+    let image;
+    try {
+      image = await prepareAvatar(req.body, req.get('Content-Type'));
+    } catch {
+      return res.status(400).json({ error: imageMessage });
+    }
+    const id = req.accountUser.id;
+    try {
+      const stored = await fetcher(`${origin}/storage/v1/object/avatars/${objectPath(id)}`, {
+        method: 'POST', body: image, signal: AbortSignal.timeout(12000),
+        headers: {
+          apikey: SUPABASE_SERVICE_ROLE_KEY, Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
+          'Content-Type': 'image/webp', 'Cache-Control': 'max-age=60', 'x-upsert': 'true',
+        },
+      });
+      if (!stored.ok) throw new Error('Upload failed');
+      res.json({ profile: await save(id, { avatar: `upload:${id}:${Date.now()}` }) });
+    } catch {
+      res.status(503).json({ error: 'Couldn’t upload your picture. Try again.' });
+    }
+  });
+  return {
+    router,
+    async roomProfile(token) {
+      const user = await authenticate(token);
+      return user ? find(user.id) : null;
+    },
+  };
+}

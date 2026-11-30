@@ -185,7 +185,7 @@ export class RoomStore {
         hostGraceTimer: null,
         roomVersion: record.roomVersion,
         processedCommands: new Set(record.processedCommands),
-        settings: record.settings,
+        settings: { isPublic: false, ...record.settings },
         currentDjId: record.members.some((member) => member.id === record.currentDjId) ? record.currentDjId : null,
         djOffer: null,
         skipVotes: new Set(),
@@ -217,6 +217,7 @@ export class RoomStore {
           id: member.id,
           sessionHash: member.sessionHash,
           name: member.displayName,
+          avatar: member.avatar ?? null,
           color,
           role: member.role,
           source: member.source,
@@ -272,11 +273,13 @@ export class RoomStore {
       id: p.id,
       name: p.name,
       color: p.color,
+      avatar: p.avatar ?? null,
       role: p.role,
       source: p.source,
       connected: p.connected,
       ready: p.ready,
       buffering: p.buffering,
+      micOn: p.connected && p.micOn === true,
       reportedPositionMs: p.reportedPositionMs,
       driftMs: p.driftMs,
       joinedAtMs: p.joinedAtMs,
@@ -313,7 +316,7 @@ export class RoomStore {
     };
   }
 
-  createRoom({ name = 'Host', source = 'youtube', initialTracks = [] } = {}, { deferSave = false } = {}) {
+  createRoom({ name = 'Host', source = 'youtube', initialTracks = [], avatar = null, color = listenerColors[0] } = {}, { deferSave = false } = {}) {
     const code = generateSecureRoomCode((c) => this.rooms.has(c));
     const now = this._now();
     const participantId = generateId('usr');
@@ -323,7 +326,7 @@ export class RoomStore {
       queueItemId: generateId('qi'),
       addedBy: participantId,
       addedByName: name,
-      addedByColor: listenerColors[0],
+      addedByColor: color,
       addedAtMs: now,
       addedOrder,
       votes: [],
@@ -347,6 +350,7 @@ export class RoomStore {
       hostGraceTimer: null,
       processedCommands: new Set(),
       settings: {
+        isPublic: false,
         allowGuestQueue: true,
         allowGuestControl: false,
         requireApproval: false,
@@ -364,7 +368,8 @@ export class RoomStore {
             id: participantId,
             sessionHash: hashSessionToken(sessionToken),
             name,
-            color: listenerColors[0],
+            color,
+            avatar,
             role: 'host',
             source,
             connected: true,
@@ -421,7 +426,27 @@ export class RoomStore {
     return room;
   }
 
-  requestJoin({ roomCode, name = 'Guest', color, source = 'youtube', socketId }) {
+  listLiveRooms() {
+    const now = this._now();
+    return [...this.rooms.values()]
+      .filter((room) => room.settings.isPublic === true && !room.closed && !this.isExpired(room, now) &&
+        !(room.settings.scheduledStartAtMs > now))
+      .sort((a, b) => b.createdAtMs - a.createdAtMs)
+      .flatMap((room) => {
+        const listenerCount = [...room.participants.values()].filter(({ connected }) => connected).length;
+        if (listenerCount === 0) return [];
+        const track = room.queue.find(({ queueItemId }) => queueItemId === room.currentQueueItemId)?.track;
+        return [{
+          roomCode: room.code,
+          roomName: room.name,
+          track: track ? { title: track.title, artist: track.artist } : null,
+          listenerCount,
+          full: room.participants.size >= this.maxParticipants,
+        }];
+      });
+  }
+
+  requestJoin({ roomCode, name = 'Guest', color, avatar, source = 'youtube', socketId }) {
     const room = this.getRoom(roomCode);
     if (!room) {
       return { error: 'Room not found or expired', code: 'ROOM_NOT_FOUND' };
@@ -450,6 +475,7 @@ export class RoomStore {
       id: generateId('req'),
       name,
       color,
+      avatar,
       source,
       socketId,
       requestedAtMs: this._now(),
@@ -506,6 +532,7 @@ export class RoomStore {
       roomCode: room.code,
       name: request.name,
       color: request.color,
+      avatar: request.avatar,
       source: request.source,
     });
     if (joined.error) {
@@ -527,7 +554,7 @@ export class RoomStore {
     return null;
   }
 
-  joinRoom({ roomCode, name = 'Guest', color, source = 'youtube', sessionToken } = {}) {
+  joinRoom({ roomCode, name = 'Guest', color, avatar, source = 'youtube', sessionToken } = {}) {
     const room = this.getRoom(roomCode);
     if (!room) {
       return { error: 'Room not found or expired', code: 'ROOM_NOT_FOUND' };
@@ -544,6 +571,7 @@ export class RoomStore {
       const existing = this.getParticipantBySessionToken(room.code, sessionToken);
       if (existing) {
         existing.connected = true;
+        if (avatar !== undefined) existing.avatar = avatar;
         this.resumeRoom(room);
         if (existing.guestGraceTimer) {
           clearTimeout(existing.guestGraceTimer);
@@ -582,6 +610,7 @@ export class RoomStore {
       sessionHash: hashSessionToken(newSessionToken),
       name,
       color,
+      avatar: avatar ?? null,
       role,
       source,
       connected: true,
@@ -651,6 +680,7 @@ export class RoomStore {
     const p = room.participants.get(participantId);
     if (!p) return null;
     p.socketId = socketId;
+    p.micOn = false;
     p.connected = true;
     this.resumeRoom(room);
     if (p.role === 'host' && room.hostGraceTimer) {
@@ -671,6 +701,7 @@ export class RoomStore {
     if (!p) return null;
 
     p.connected = false;
+    p.micOn = false;
     p.socketId = null;
     p.sleepYield = false;
     p.startedTrackVersion = null;
@@ -886,7 +917,7 @@ export class RoomStore {
     return { room, skipped };
   }
 
-  updateParticipant(roomCode, participantId, { name, color, source }) {
+  updateParticipant(roomCode, participantId, { name, color, source, avatar }) {
     const room = this.getRoom(roomCode);
     if (!room) return { error: 'Room not found', code: 'ROOM_NOT_FOUND' };
     const p = room.participants.get(participantId);
@@ -896,6 +927,7 @@ export class RoomStore {
       return { error: 'That colour is taken. Pick another one.', code: 'COLOR_TAKEN' };
     }
     if (color) p.color = color;
+    if (avatar !== undefined) p.avatar = avatar;
     if (name) p.name = cleanListenerName(name) || p.name;
     if (source) {
       p.source = source;
@@ -1333,10 +1365,13 @@ export class RoomStore {
     return { room };
   }
 
-  updateSettings(roomCode, participantId, { allowGuestQueue, allowGuestControl, allowSongRequests, autoDj, requireApproval, theme, commandId, expectedRoomVersion }) {
+  updateSettings(roomCode, participantId, { allowGuestQueue, allowGuestControl, allowSongRequests, autoDj, requireApproval, isPublic, theme, commandId, expectedRoomVersion }) {
     const room = this.getRoom(roomCode);
     if (!room) return { error: 'Room not found', code: 'ROOM_NOT_FOUND' };
     const p = room.participants.get(participantId);
+    if (typeof isPublic === 'boolean' && p?.role !== 'host') {
+      return { error: 'Only the host can change room visibility', code: 'UNAUTHORIZED' };
+    }
     const canToggleAutoDj = p && (p.role === 'host' || room.currentDjId === p.id);
     const canChangeRoom = this._canControl(room, p);
     if (!canChangeRoom && !(canToggleAutoDj && typeof autoDj === 'boolean')) {
@@ -1352,6 +1387,7 @@ export class RoomStore {
     if (canChangeRoom && typeof allowGuestQueue === 'boolean') room.settings.allowGuestQueue = allowGuestQueue;
     if (canChangeRoom && typeof allowGuestControl === 'boolean') room.settings.allowGuestControl = allowGuestControl;
     if (canChangeRoom && typeof requireApproval === 'boolean') room.settings.requireApproval = requireApproval;
+    if (typeof isPublic === 'boolean') room.settings.isPublic = isPublic;
     if (typeof autoDj === 'boolean') {
       room.settings.autoDj = autoDj;
       if (!autoDj) room.autoDjNotice = undefined;
@@ -1400,6 +1436,7 @@ export class RoomStore {
       id: generateId('msg'),
       senderId: p.id,
       senderName: p.name,
+      senderAvatar: p.avatar ?? null,
       senderColor: p.color,
       senderRole: p.role,
       text,

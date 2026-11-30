@@ -1245,3 +1245,5 @@
   color: var(--room-ink);
   font-weight: 750;
 }
+.room-lobby-mic { display: inline-flex; vertical-align: middle; margin-inline-start: .35rem; }
+.room-lobby-mic[aria-label="Mic on"] { color: var(--room-selection); }

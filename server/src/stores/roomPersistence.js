@@ -8,6 +8,7 @@ function snapshot(room, positionMs, now) {
     id: member.id,
     displayName: member.name,
     color: member.color ?? null,
+    avatar: member.avatar ?? null,
     role: member.role,
     sessionHash: member.sessionHash,
     source: member.source,

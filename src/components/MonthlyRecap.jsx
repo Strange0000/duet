@@ -1,7 +1,7 @@
 import { ListenerDot } from './ListenerProfile';
 import React, { useEffect, useRef, useState } from 'react';
 import { toBlob } from 'html-to-image';
-import { previousMonth, requestRecap } from '../services/historyClient';
+import { previousMonth, requestRecapDetails } from '../services/historyClient';
 
 export async function recapImage(card, month) {
   const blob = await toBlob(card, { pixelRatio: 2, backgroundColor: '#fff' });
@@ -13,11 +13,16 @@ export default function MonthlyRecap() {
   const { value, label } = previousMonth();
   const card = useRef(null);
   const [recap, setRecap] = useState(undefined);
+  const [sharedPlayCount, setSharedPlayCount] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     const controller = new AbortController();
-    requestRecap(value, controller.signal).then(setRecap).catch((failure) => {
+    requestRecapDetails(value, controller.signal).then((details) => {
+      if (controller.signal.aborted) return;
+      setRecap(details.recap);
+      setSharedPlayCount(details.sharedPlayCount ?? null);
+    }).catch((failure) => {
       if (!controller.signal.aborted) setError(failure.message);
     });
     return () => controller.abort();
@@ -57,6 +62,9 @@ export default function MonthlyRecap() {
         {error && <p role="alert">{error}</p>}
         {recap === undefined && !error && <p role="status">Loading recap…</p>}
         {recap === null && <h1 className="text-2xl font-bold text-green-900">Listen together more to unlock your recap</h1>}
+        {recap === null && sharedPlayCount !== null && (
+          <p>{sharedPlayCount} of 5 shared plays. Listen together {5 - sharedPlayCount} more {sharedPlayCount === 4 ? 'time' : 'times'} to unlock your {label} recap.</p>
+        )}
         {recap && <>
           <article ref={card} className="rounded-2xl border border-green-100 bg-white p-6">
             <h1 className="text-3xl font-bold leading-tight text-green-900">

@@ -25,7 +25,7 @@ it('counts real, device-scoped plays for the requested month and locks thin mont
       deviceKeys: { has: hashHistoryKey(key) },
       playedAt: { gte: new Date('2026-11-01T00:00:00Z'), lt: new Date('2026-12-01T00:00:00Z') },
     });
-    expect((await api().expect(200)).body).toEqual({ recap: null });
+    expect((await api().expect(200)).body).toEqual({ recap: null, sharedPlayCount: 1 });
     await request(app).get('/api/recap?month=2026-11').expect(401);
   } finally {
     clearInterval(cleanupInterval);
