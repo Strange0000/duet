@@ -116,7 +116,7 @@ function ListeningFilm() {
   return (
     <figure className="home-listening-film">
       <video ref={video} muted loop playsInline preload="none" poster="/home/listening-film.jpg"
-        aria-label="Two friends wearing headphones share a smile while listening together"
+        aria-label="Animated album sleeves fan apart as the host and guest playback counters come into sync"
         onPlay={() => setMoving(true)} onPause={() => setMoving(false)}>
         <source src="/home/listening-film.mp4" type="video/mp4" />
       </video>
@@ -213,6 +213,7 @@ function RoomTrackShelf({ onPlayTrack, roomLoading, roomError }) {
   const [songs, setSongs] = useState(ROOM_TRACKS);
   const [selectedTrack, setSelectedTrack] = useState(null);
   const shelfRef = useRef(null);
+  const [listView, setListView] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -233,7 +234,8 @@ function RoomTrackShelf({ onPlayTrack, roomLoading, roomError }) {
           <p>Pick a track to start a listening room you can share with friends.</p>
         </div>
         <div className="home-shelf-controls">
-          {[-1, 1].map((direction) => (
+          <button type="button" className="home-view-toggle" onClick={() => setListView(!listView)} aria-pressed={listView}>List view</button>
+          {!listView && [-1, 1].map((direction) => (
             <button
               type="button"
               key={direction}
@@ -249,7 +251,7 @@ function RoomTrackShelf({ onPlayTrack, roomLoading, roomError }) {
           ))}
         </div>
       </div>
-      <div className="home-shelf" ref={shelfRef}>
+      <div className="home-shelf" data-list={listView} ref={shelfRef}>
         {songs.map((song) => (
           <button
             type="button"
