@@ -38,13 +38,13 @@ it('puts the interactive sync preview on its own page and lets the listener play
   }
 });
 
-it('keeps one create-room action on the homepage and disables it while waiting', () => {
+it('keeps one create-room action in the lobby and disables it while waiting', () => {
   const container = document.createElement('div');
   document.body.appendChild(container);
   const root = createRoot(container);
   const calls = [];
   const render = (roomLoading) => act(() => root.render(
-    <LandingPage homeTheme="light" roomLoading={roomLoading} onCreateRoom={(source) => calls.push(source)} />,
+    <LandingPage page="studio" roomLoading={roomLoading} onCreateRoom={(source) => calls.push(source)} />,
   ));
   try {
     render(false);
@@ -80,9 +80,11 @@ it('opens the charcoal studio by default and persists the shared light appearanc
     expect(toggle.getAttribute('aria-label')).toBe('Switch to light mode');
     expect(container.querySelector('a[href="/sign-in"]')).not.toBeNull();
     expect(container.querySelector('a[href="/sign-up"]')).not.toBeNull();
-    expect(container.querySelector('a[href="/sync-demo"]')).not.toBeNull();
-    expect(container.querySelector('#playground')).toBeNull();
+    expect(container.querySelector('a[href="#playground"]')).not.toBeNull();
+    expect(container.querySelector('#playground')).not.toBeNull();
+    expect(container.querySelector('#room-features')).not.toBeNull();
     expect(container.querySelector('#live-rooms')).toBeNull();
+    expect(container.querySelector('a[href="/tracks"]')).toBeNull();
 
     act(() => toggle.click());
     expect(home.dataset.theme).toBe('light');

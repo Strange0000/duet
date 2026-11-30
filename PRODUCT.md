@@ -16,7 +16,7 @@ Duet keeps people listening to the same song at the same time. A host shares a r
 
 ## Capabilities and Constraints
 
-Accounts are optional. Guests keep a listener profile on their device. Signed-in listeners can keep a display name, picture, and colour across devices. A preset picture is available to everyone. A signed-in listener can upload a square JPG, PNG, or WebP under 2 MB.
+Accounts are optional. Guests keep a listener profile on their device. Signed-in listeners can keep a display name, picture, and colour across devices. A preset picture is available to everyone. A signed-in listener can crop a JPG, PNG, or WebP photo in the browser before saving a 512 px avatar.
 
 ## Brand Commitments
 

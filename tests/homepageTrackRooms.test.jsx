@@ -128,19 +128,19 @@ it('starts a shareable room on the exact track selected on the Tracks page', asy
     await act(async () => vi.dynamicImportSettled());
 
     const cards = [...container.querySelectorAll('.home-shelf-track')];
-    expect(cards).toHaveLength(10);
-    const selected = cards.find((button) => button.getAttribute('aria-label').startsWith('Play Blinding Lights'));
+    expect(cards).toHaveLength(5);
+    const selected = cards.find((button) => button.getAttribute('aria-label').startsWith('Play Boston'));
     await act(async () => selected.click());
     await act(async () => vi.dynamicImportSettled());
 
     expect(emitAck).toHaveBeenCalledWith('room:create', {
       name: 'Host',
       source: 'youtube',
-      initialTracks: [expect.objectContaining({ title: 'Blinding Lights', youtubeId: 'fHI8X4OXluQ' })],
+      initialTracks: [expect.objectContaining({ title: 'Boston', youtubeId: 'Xh0GyxWgKPs' })],
     }, 60000);
     expect(emitAck).toHaveBeenCalledWith('player:play', expect.objectContaining({ positionMs: 0 }));
     expect(window.location.pathname).toBe('/room/TRACK2');
-    expect(container.querySelector('h1')?.textContent).toBe('Blinding Lights');
+    expect(container.querySelector('h1')?.textContent).toBe('Boston');
   } finally {
     act(() => root.unmount());
     container.remove();

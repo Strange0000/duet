@@ -38,7 +38,7 @@ components:
 
 Duet uses a charcoal listening-studio palette with amber for the primary action, warm cream text, and muted sand for supporting copy. Georgia gives the homepage slogan and room track title an editorial voice. Manrope is the interface face.
 
-The homepage uses original record-booth photography with large, centered account actions. It also offers direct guest access and a short directory. Tracks, Live rooms, Sync demo, How it works, and Features have separate routes. The account pages use a split layout that puts the form first on phones. The listening room uses the same palette around playback, queue, chat, lobby, and lyrics. Existing room backdrops remain selectable.
+The homepage uses original record-booth photography with centered account actions, an interactive sync demo, and an explanation of how sessions work. A separate listening lobby contains room controls, discovery, and account shortcuts. Its light and dark modes share the same layout. The listening room uses the same palette around playback, queue, chat, lobby, and lyrics. Existing room backdrops remain selectable.
 
 ## Buttons
 
@@ -52,4 +52,4 @@ The shared button styles in `src/buttons.css` pick up their surface colours from
 
 ## Account and Settings
 
-Sign-in and signup have separate pages with email and Google entry options. The email flow asks for credentials on its next route. Ask for the display name when someone signs up, then offer an editable name, photo, and colour during listener setup. After setup or sign-in, open the listening studio. Room Settings opens the same listener editor.
+Sign-in and signup have separate pages with email and Google entry options. The email flow asks for credentials on its next route. Ask for the display name when someone signs up, then offer an editable name, photo, and colour during listener setup. The photo crop dialog previews the circular image before the account saves it. After setup or sign-in, open the listening lobby. Room Settings opens the same listener editor.

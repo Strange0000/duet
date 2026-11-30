@@ -1259,13 +1259,12 @@
 }
 .home-film-title small {
   margin-top: .2em;
-  font: 500 min(2.1cqw, .75rem)/1.1 var(--font-sans, sans-serif);
+  font: 500 clamp(11px, 2.1cqw, .75rem)/1.1 var(--font-sans, sans-serif);
   font-style: normal;
   letter-spacing: 0;
 }
 @media (max-width: 759px) {
   .home-film-title { font-size: min(4.5cqw, 1.1rem); }
-  .home-film-title small { font-size: min(2.1cqw, .6rem); }
 }
 .home-upcoming-empty { grid-column: 1 / -1; margin: 0; color: var(--home-muted); }
 .home-upcoming-empty a { color: var(--home-accent); font-weight: 700; text-underline-offset: .2em; }

@@ -3,7 +3,8 @@ import {
   ArrowLeft, ArrowRight, ChevronDown, Github, Headphones, Instagram, Linkedin, Link2, Phone,
   Moon, Pause, Play, Radio, RotateCcw, Sun, Users, Youtube,
 } from 'lucide-react';
-import { INITIAL_TRACKS, SEARCH_CATALOG, formatTime } from '../data/mockTracks';
+import { INITIAL_TRACKS, formatTime } from '../data/mockTracks';
+import { TRENDING_CHART, TRENDING_TRACKS } from '../data/trendingTracks';
 import { fetchSongArtwork } from '../utils/artworkApi';
 import { canUseSpotify, getStoredSpotifyAuth } from '../utils/spotifyAuth';
 import SpotifyConnectModal from './SpotifyConnectModal';
@@ -83,6 +84,8 @@ const PUBLIC_NAV = [
   ['/sync-demo', 'Sync demo', 'sync'],
   ['/how-it-works', 'How it works', 'guide'],
 ];
+const LANDING_NAV = [['/', 'Home', 'home'], ['#features', 'How it works', 'guide'], ['#playground', 'Sync demo', 'sync'], ['#room-features', 'Features', 'features']];
+const PLAYBACK_SOURCE_KEY = 'duet_studio_source';
 const PAGE_DETAILS = {
   live: ['Find a listening room', 'Join an open session now, or make plans for another night.'],
   tracks: ['Pick your first track', 'Choose a song to open a listening room with it in the queue.'],
@@ -115,9 +118,6 @@ const FAQS = [
     a: 'Mobile browsers require a tap before playing sound. It lets Duet start audio at the host’s current position.',
   },
 ];
-
-const ROOM_TRACKS = ['trk-1', 'trk-2', 'trk-5', 'trk-9', 'trk-7', 'trk-3', 'trk-4', 'trk-6', 'trk-8', 'trk-10']
-  .map((id) => SEARCH_CATALOG.find((track) => track.id === id));
 
 /* m5: turn a bare server/join error into a friendly message with a next step. */
 function friendlyRoomError(err) {
@@ -279,7 +279,7 @@ function SyncPlayground({ onOpenDemo }) {
 }
 
 function RoomTrackShelf({ onPlayTrack, roomLoading, roomError }) {
-  const [songs, setSongs] = useState(ROOM_TRACKS);
+  const [songs, setSongs] = useState(TRENDING_TRACKS);
   const [selectedTrack, setSelectedTrack] = useState(null);
   const shelfRef = useRef(null);
   const [listView, setListView] = useState(false);
@@ -312,7 +312,7 @@ function RoomTrackShelf({ onPlayTrack, roomLoading, roomError }) {
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all(ROOM_TRACKS.map(async (track) => {
+    Promise.all(TRENDING_TRACKS.map(async (track) => {
       const coverImage = await fetchSongArtwork(track.title, track.artist);
       return coverImage ? { ...track, coverImage } : track;
     })).then((updated) => {
@@ -325,8 +325,8 @@ function RoomTrackShelf({ onPlayTrack, roomLoading, roomError }) {
     <section className="home-section home-shell" aria-labelledby="home-room-tracks">
       <div className="home-section-intro">
         <div>
-          <h2 id="home-room-tracks">Play a song in a room.</h2>
-          <p>Pick a track to start a listening room you can share with friends.</p>
+          <h2 id="home-room-tracks">Trending tracks</h2>
+          <p>Pick a track to start a room. <a className="studio-chart-link" href={TRENDING_CHART.url}>{TRENDING_CHART.label}</a></p>
         </div>
         <div className="home-shelf-controls">
           <button type="button" className="home-view-toggle" onClick={() => setListView(!listView)} aria-pressed={listView}>List view</button>
@@ -397,13 +397,16 @@ export default function LandingPage({
   page = 'home',
 }) {
   const studio = page === 'studio';
-  const welcome = page === 'home' || studio;
+  const landing = page === 'home';
   const pageDetails = PAGE_DETAILS[page];
   const [joinCode, setJoinCode] = useState('');
   const [joinErr, setJoinErr] = useState('');
   const [connectOpen, setConnectOpen] = useState(false);
   const [spotifyModalOpen, setSpotifyModalOpen] = useState(false);
-  const [connectedSource, setConnectedSource] = useState(() => canUseSpotify() ? 'spotify' : 'youtube');
+  const [connectedSource, setConnectedSource] = useState(() => {
+    try { if (localStorage.getItem(PLAYBACK_SOURCE_KEY) === 'youtube') return 'youtube'; } catch { /* Use the default source. */ }
+    return canUseSpotify() ? 'spotify' : 'youtube';
+  });
   const [spotifyAuth, setSpotifyAuth] = useState(getStoredSpotifyAuth);
   const [homeTheme, setHomeTheme] = useState(getHomeTheme);
   const connectButtonRef = useRef(null);
@@ -427,12 +430,17 @@ export default function LandingPage({
   }, [connectOpen]);
 
 
+  function rememberSource(source) {
+    setConnectedSource(source);
+    try { localStorage.setItem(PLAYBACK_SOURCE_KEY, source); } catch { /* The current page still uses this source. */ }
+  }
+
   const selectSource = (source) => {
     setConnectOpen(false);
     if (source === 'spotify' && !canUseSpotify(spotifyAuth)) {
       setSpotifyModalOpen(true);
     } else {
-      setConnectedSource(source);
+      rememberSource(source);
       connectButtonRef.current?.focus();
     }
   };
@@ -466,11 +474,11 @@ export default function LandingPage({
         onClose={() => { setSpotifyModalOpen(false); connectButtonRef.current?.focus(); }}
         onConnected={() => {
           setSpotifyAuth(getStoredSpotifyAuth());
-          setConnectedSource('spotify');
+          rememberSource('spotify');
         }}
         onDisconnected={() => {
           setSpotifyAuth(null);
-          if (connectedSource === 'spotify') setConnectedSource('youtube');
+          if (connectedSource === 'spotify') rememberSource('youtube');
         }}
       />
 
@@ -478,13 +486,10 @@ export default function LandingPage({
         <div className="home-shell home-header-inner">
           <a href="/" className="home-brand" aria-label="Duet home"><img src="/duet-icon.svg" alt="" width="32" height="32" />Duet</a>
           <nav className="home-nav" aria-label="Main navigation">
-            {PUBLIC_NAV.map(([href, label, key]) => <a key={key} href={href} aria-current={page === key ? 'page' : undefined}>{label}</a>)}
+            {(landing ? LANDING_NAV : PUBLIC_NAV).map(([href, label, key]) => <a key={key} href={href} aria-current={page === key ? 'page' : undefined}>{label}</a>)}
           </nav>
           <div className="home-header-actions">
-            {studio ? <>
-              <a href="/history" className="home-account-link">History</a>
-              <a href="/profile" className="home-account-link">Profile</a>
-            </> : <a href="/studio" className="home-account-link">Studio</a>}
+            {!studio && <a href="/studio" className="home-account-link">Studio</a>}
             <button
               type="button"
               className="home-theme-toggle"
@@ -495,7 +500,7 @@ export default function LandingPage({
               {homeTheme === 'light' ? <Moon size={16} aria-hidden="true" /> : <Sun size={16} aria-hidden="true" />}
               <span>{homeTheme === 'light' ? 'Dark mode' : 'Light mode'}</span>
             </button>
-            <div className="home-source" data-connect-dropdown>
+            {!landing && <div className="home-source" data-connect-dropdown>
               <button
                 type="button"
                 ref={connectButtonRef}
@@ -518,7 +523,7 @@ export default function LandingPage({
                   </button>
                 </div>
               )}
-            </div>
+            </div>}
           </div>
         </div>
       </header>
@@ -529,19 +534,30 @@ export default function LandingPage({
           <h1>{pageDetails[0]}</h1>
           <p>{pageDetails[1]}</p>
         </header>}
-        {welcome && <section className="studio-hero home-shell" aria-labelledby="home-headline">
+        {landing && <section className="studio-hero home-shell" aria-labelledby="home-headline">
           <img className="studio-hero-photo" src="/home/duet-night-studio.webp" width="1536" height="864" fetchPriority="high" alt="A record and headphones in an amber-lit listening booth" />
           <div className="home-hero-copy">
             <div className="studio-intro">
               <h1 id="home-headline">Welcome to Duet</h1>
-              <p className="studio-slogan">{studio ? 'Listening studio' : <>One song.<br /><em>Same second.</em></>}</p>
-              <p className="home-hero-lead">{studio ? 'Start a room, pick up where you left off, or find a session to join.' : 'Start a listening room, invite a friend, and hear the same music at the same time.'}</p>
+              <p className="studio-slogan">One song.<br /><em>Same second.</em></p>
+              <p className="home-hero-lead">Start a listening room, invite a friend, and hear the same music at the same time.</p>
             </div>
-            {!studio && <div className="studio-account-entry" aria-label="Duet account">
+            <div className="studio-account-entry" aria-label="Duet account">
               <a href="/sign-in" className="studio-account-signin">Sign in</a>
               <a href="/sign-up" className="studio-account-signup">Sign up <ArrowRight size={20} aria-hidden="true" /></a>
-            </div>}
+            </div>
+            <a className="studio-guest-link" href="/studio">Continue as a guest <ArrowRight size={18} aria-hidden="true" /></a>
+          </div>
+        </section>}
+
+        {studio && <section className="home-shell studio-lobby" aria-labelledby="studio-lobby-title">
+          <header className="studio-page-heading">
+            <h1 id="studio-lobby-title">Listening lobby</h1>
+            <p>Start your own session, join a friend, or find something to play.</p>
+          </header>
+          <div className="studio-lobby-grid">
             <div className="home-hero-controls">
+              <h2>Start listening</h2>
               <div className="home-hero-actions">
                 <CreateRoomButton onClick={createRoom} loading={roomLoading} />
                 <button type="button" className="home-link" onClick={() => onOpenDemo()}>
@@ -574,17 +590,18 @@ export default function LandingPage({
                 </button>
               )}
             </div>
+            <nav className="studio-shortcuts" aria-label="Studio shortcuts">
+              <h2>Your studio</h2>
+              <a href="/tracks"><Headphones size={18} aria-hidden="true" /><span>Trending tracks</span><ArrowRight size={15} aria-hidden="true" /></a>
+              <a href="/scheduled"><Users size={18} aria-hidden="true" /><span>Schedule a room</span><ArrowRight size={15} aria-hidden="true" /></a>
+              <a href="/history"><RotateCcw size={18} aria-hidden="true" /><span>Listening history</span><ArrowRight size={15} aria-hidden="true" /></a>
+              <a href="/recap"><Radio size={18} aria-hidden="true" /><span>Monthly recap</span><ArrowRight size={15} aria-hidden="true" /></a>
+              <a href="/profile"><Users size={18} aria-hidden="true" /><span>Profile and settings</span><ArrowRight size={15} aria-hidden="true" /></a>
+            </nav>
           </div>
         </section>}
 
-        {studio && <nav className="home-shell studio-shortcuts" aria-label="Studio shortcuts">
-          <a href="/tracks"><Headphones size={18} aria-hidden="true" /> Browse tracks</a>
-          <a href="/live"><Radio size={18} aria-hidden="true" /> Find live rooms</a>
-          <a href="/scheduled"><Users size={18} aria-hidden="true" /> Schedule a room</a>
-          <a href="/history"><RotateCcw size={18} aria-hidden="true" /> Listening history</a>
-          <a href="/profile"><Radio size={18} aria-hidden="true" /> Profile and settings</a>
-        </nav>}
-        {page === 'live' && <section className="home-shell studio-workspace" aria-label="Find a room">
+        {(studio || page === 'live') && <section className="home-shell studio-workspace" aria-label="Find a room">
           <LiveRooms onJoin={(code) => onJoinRoom(code, connectedSource)} roomLoading={roomLoading} />
           <ComingUp />
         </section>}
@@ -595,12 +612,12 @@ export default function LandingPage({
           roomError={roomError}
         />}
 
-        {page === 'sync' && <div className="home-shell home-session-tools">
+        {(landing || page === 'sync') && <div className="home-shell home-session-tools">
           <SyncPlayground onOpenDemo={onOpenDemo} />
           <ListeningFilm />
         </div>}
 
-        {page === 'features' && <section className="home-section home-shell home-story" id="story">
+        {(landing || page === 'features') && <section className="home-section home-shell home-story" id="story">
           <div className="home-story-copy">
             <h2>Hear the drop together.</h2>
             <p>Queue up the tracks you keep coming back to and chat while you listen. When a friend joins, Duet catches them up to the host’s spot in the song.</p>
@@ -611,7 +628,7 @@ export default function LandingPage({
           </div>
         </section>}
 
-        {page === 'guide' && <section id="features" className="home-section home-shell">
+        {(landing || page === 'guide') && <section id="features" className="home-section home-shell">
           <div className="home-section-intro"><h2>From invite to play.</h2></div>
           <div className="home-steps">
             {STEPS.map(({ icon: Icon, title, body }) => (
@@ -624,7 +641,7 @@ export default function LandingPage({
           </div>
         </section>}
 
-        {page === 'features' && <section id="room-features" className="home-section home-shell studio-features">
+        {(landing || page === 'features') && <section id="room-features" className="home-section home-shell studio-features">
           <h2>Make the room yours</h2>
           <dl>
             <div><dt>Playback in sync</dt><dd>Play, pause, seek, or resync together. Follow synced lyrics when available.</dd></div>
@@ -636,7 +653,7 @@ export default function LandingPage({
           </dl>
         </section>}
 
-        {page === 'guide' && <section id="faq" className="home-section home-shell home-faq">
+        {(landing || page === 'guide') && <section id="faq" className="home-section home-shell home-faq">
           <h2>Common questions.</h2>
           <div>
             {FAQS.map(({ q, a }) => (
@@ -648,17 +665,10 @@ export default function LandingPage({
           </div>
         </section>}
 
-        {page === 'home' && <section className="home-shell studio-explore" aria-labelledby="studio-explore-title">
-          <h2 id="studio-explore-title">Explore Duet</h2>
-          <div>
-            <a href="/how-it-works"><strong>Start listening together</strong><span>Make a room, share the link, and press play.</span><ArrowRight aria-hidden="true" size={19} /></a>
-            <a href="/features"><strong>See what’s inside a room</strong><span>Shared queue, lyrics, voice, chat, and more.</span><ArrowRight aria-hidden="true" size={19} /></a>
-          </div>
-          <a className="studio-live-preview" href="/live">
-            <img src="/home/listening-together-small.webp" alt="" width="640" height="427" loading="lazy" />
-            <span><strong>Live rooms</strong>Join a public listening room when one is open.</span>
-            <ArrowRight aria-hidden="true" size={22} />
-          </a>
+        {landing && <section className="home-shell studio-finish" aria-labelledby="studio-finish-title">
+          <h2 id="studio-finish-title">Start your first session</h2>
+          <p>Create an account to save your profile, or head straight to the lobby as a guest.</p>
+          <div><a href="/sign-up">Sign up <ArrowRight size={18} aria-hidden="true" /></a><a href="/studio">Go to the lobby</a></div>
         </section>}
 
         {(page === 'guide' || page === 'features') && <section className="home-shell home-close">
@@ -679,8 +689,10 @@ export default function LandingPage({
           <h2>Duet</h2>
           <div className="studio-footer-links">
             <a href="/how-it-works">How it works</a><a href="/features">Room features</a>
-            <a href="/scheduled">Scheduled rooms</a><a href="/studio">Listening studio</a><a href="/tracks">Tracks</a>
-            <a href="/history">History</a><a href="/profile">Profile</a>
+            {landing ? <><a href="/sign-in">Sign in</a><a href="/sign-up">Sign up</a><a href="/studio">Listening lobby</a></> : <>
+              <a href="/scheduled">Scheduled rooms</a><a href="/studio">Listening lobby</a><a href="/tracks">Tracks</a>
+              <a href="/history">History</a><a href="/profile">Profile</a>
+            </>}
           </div>
         </div>
         <div>

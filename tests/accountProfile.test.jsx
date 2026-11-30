@@ -26,6 +26,11 @@ vi.mock('../src/services/accountClient', () => ({
   saveAccountProfile: services.save,
   supabaseUrl: 'https://example.test',
 }));
+vi.mock('../src/components/AvatarCrop', () => ({
+  default: function CropPreview({ file, onApply }) {
+    return <button type="button" onClick={() => onApply(file)}>Use this crop</button>;
+  },
+}));
 
 it('takes signup from email to a separate details route without putting the email in the URL', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
@@ -150,6 +155,9 @@ it('prefills the Google display name and keeps a photo ready to retry after a fa
     const input = element.querySelector('input[type="file"]');
     Object.defineProperty(input, 'files', { value: [file] });
     await act(async () => input.dispatchEvent(new Event('change', { bubbles: true })));
+    const apply = [...element.querySelectorAll('button')].find((item) => item.textContent === 'Use this crop');
+    expect(element.textContent).not.toContain('Selected picture');
+    await act(async () => apply.click());
     const save = element.querySelector('button[type="submit"]');
     await act(async () => save.click());
     expect(element.textContent).toMatch(/Selected picture.*Try the upload again/s);

@@ -22,10 +22,6 @@ const PUBLIC_PAGES = {
 const LEGACY_HOME_LINKS = {
   '#live-rooms': 'live',
   '#home-room-tracks': 'tracks',
-  '#playground': 'sync',
-  '#features': 'guide',
-  '#room-features': 'features',
-  '#faq': 'guide',
 };
 const loadRoomView = () => import('./components/RoomView');
 const RoomView = lazy(loadRoomView);
