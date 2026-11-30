@@ -1,3 +1,4 @@
+import RoomDialogHeading from './RoomDialogHeading';
 import { ListenerDot } from './ListenerProfile';
 import React, { useEffect, useState } from 'react';
 import { formatTime } from '../data/mockTracks';
@@ -117,7 +118,7 @@ export function SongNoteForm({ dialog, session, version, second }) {
   const [feedback, setFeedback] = useState('');
   const [busy, setBusy] = useState(false);
   return <dialog ref={dialog} className="room-sleep-dialog" aria-label="Add Note" onClose={() => setFeedback('')}>
-    <h2>Add Note at {formatTime(second)}</h2>
+    <RoomDialogHeading dialog={dialog}>Add Note at {formatTime(second)}</RoomDialogHeading>
     <form className="space-y-3" onSubmit={async (event) => {
       event.preventDefault();
       const form = event.currentTarget;
@@ -132,7 +133,7 @@ export function SongNoteForm({ dialog, session, version, second }) {
     }}>
       <label className="block">Your note<textarea className="block w-full rounded-lg border border-green-200 p-2" name="note" maxLength={240} required /></label>
       {feedback && <p role="alert">{feedback}</p>}
-      <button type="submit" className="room-button min-h-12" disabled={busy}>Save note</button>
+      <button type="submit" className="room-button min-h-12" data-tone="primary" disabled={busy}>Save note</button>
     </form>
     <form method="dialog"><button className="room-button min-h-12">Cancel</button></form>
   </dialog>;

@@ -343,3 +343,14 @@
     }
   }
 }
+
+@media (min-width: 1360px) {
+  .duet-room[data-compact="false"] .room-layout .room-desktop-tabs {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: .35rem;
+  }
+  .duet-room[data-compact="false"] .room-desktop-tabs .room-button {
+    padding-inline: .3rem;
+    font-size: .75rem;
+  }
+}

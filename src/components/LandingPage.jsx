@@ -328,6 +328,7 @@ export default function LandingPage({
 
   const createRoom = () => onCreateRoom(connectedSource);
   const [glass] = useState(getGlassAppearance);
+  const [heroPaused, setHeroPaused] = useState(false);
   const [heroImageFailed, setHeroImageFailed] = useState(false);
 
   return (
@@ -429,7 +430,7 @@ export default function LandingPage({
               )}
             </div>
           </div>
-          <figure className="home-hero-art">
+          <figure className="home-hero-art" data-paused={heroPaused}>
             <img
               src={heroImageFailed ? heroArtworkFallback : heroArtwork}
               srcSet={heroImageFailed ? undefined : `${heroArtworkSmall} 640w, ${heroArtwork} 1320w`}
@@ -440,12 +441,16 @@ export default function LandingPage({
               fetchPriority="high"
               alt="Lavender and plum headphones on a smoked violet surface"
             />
+            <span className="home-hero-light" aria-hidden="true" />
             <div className="home-sound-rings" aria-hidden="true"><i /><i /><i /></div>
             <div className="home-hero-spectrum" aria-hidden="true">
               {[22, 38, 53, 29, 66, 44, 77, 48, 33, 58, 40, 23].map((height, index) => (
                 <i key={index} style={{ '--bar-height': `${height}%`, animationDelay: `${index * 42}ms` }} />
               ))}
             </div>
+            <button type="button" className="home-motion-toggle" onClick={() => setHeroPaused((paused) => !paused)}>
+              {heroPaused ? 'Play animation' : 'Pause animation'}
+            </button>
           </figure>
         </section>
 

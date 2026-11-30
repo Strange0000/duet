@@ -1,3 +1,4 @@
+import RoomDialogHeading from './RoomDialogHeading';
 import React, { useEffect, useRef, useState } from 'react';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001';
@@ -82,14 +83,14 @@ export default function PlaylistImport({ disabled, onAdd, onDone }) {
     <button type="button" className="room-button min-h-12" disabled={disabled} onClick={() => dialog.current.showModal()}>Import playlist</button>
     <dialog className="room-sleep-dialog room-import-dialog" ref={dialog} aria-label="Import playlist"
       onClose={() => { request.current?.abort(); setBusy(false); }}>
-      <h2>Import playlist</h2>
+      <RoomDialogHeading dialog={dialog}>Import playlist</RoomDialogHeading>
       <form onSubmit={load} className="space-y-2">
         <label className="block">
           Paste a YouTube or Spotify playlist link
           <input className="mt-1 min-h-12 w-full rounded-lg border border-green-200 px-3" type="url" required value={link}
             onChange={(event) => setLink(event.target.value)} />
         </label>
-        <button type="submit" className="room-button min-h-12" disabled={busy}>Import</button>
+        <button type="submit" className="room-button min-h-12" data-tone="primary" disabled={busy}>Import</button>
       </form>
       {busy && <p role="status">{progress ? `Read ${progress.processed} of ${progress.total} songs` : 'Reading playlist…'}</p>}
       {error && <p role="alert">{error}</p>}

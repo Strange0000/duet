@@ -659,3 +659,38 @@
     width: 100%;
   }
 }
+
+/* Native modal dialogs keep their own light palette over dark room themes. */
+.duet-room dialog.room-sleep-dialog {
+  color-scheme: light;
+  --room-ink: #261c30;
+  --room-action: #593573;
+  --room-on-action: #fff;
+  --room-selection: #eadcf5;
+  --room-button-border: #cdbbd8;
+  --room-button-fill: #f6eff9;
+  --room-button-hover: #eee0f5;
+  color: var(--room-ink);
+  background: #fffafd;
+  border-color: var(--room-button-border);
+  max-height: calc(100dvh - 1rem);
+  overflow-y: auto;
+}
+
+.duet-room dialog.room-sleep-dialog .room-button { min-height: 48px; }
+.room-dialog-heading {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+  background: #fffafd;
+}
+.room-dialog-heading h2 { margin: 0; font-weight: 750; }
+.room-dialog-close { flex: none; }
+
+@media (max-width: 640px) {
+  .duet-room dialog.room-import-dialog { max-height: calc(100dvh - .5rem); }
+}

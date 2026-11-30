@@ -79,7 +79,7 @@ export default function RoomLyrics({ track, duration, playback, getSyncedPositio
   if (!lines.some((line) => line.text)) return <p className="room-lyrics-status" role="status">{unavailable}</p>;
 
   return (
-    <div ref={viewport} className="room-lyrics-scroll" aria-label="Synced lyrics" role="region" tabIndex={0}>
+    <div ref={viewport} className="room-lyrics-scroll" data-started={index >= 0} aria-label="Synced lyrics" role="region" tabIndex={0}>
       <ol className="room-lyrics-lines">
         {lines.map(({ timeMs, text }, lineIndex) => (
           <li
