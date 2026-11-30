@@ -113,8 +113,34 @@ describe('RoomView', () => {
       });
       expect(container.querySelector('.duet-room')).not.toBeNull();
       expect(container.textContent).toContain('Midnight City');
+      expect(container.querySelector('.room-lyrics-panel')).not.toBeNull();
     } finally {
       act(() => root.unmount());
+    }
+  });
+
+  it('makes lyrics available from the mobile navigation in the demo room', () => {
+    const originalMatchMedia = window.matchMedia;
+    window.matchMedia = vi.fn(() => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+    const ctx = makeCtx({ roomState: null, session: null, myParticipant: null, currentTrack: null });
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    try {
+      act(() => root.render(
+        <RoomContext.Provider value={ctx}>
+          <RoomView isDemo onLeave={() => {}} />
+        </RoomContext.Provider>
+      ));
+      const lyricsButton = [...container.querySelectorAll('.room-mobile-nav button')]
+        .find((button) => button.textContent.includes('Lyrics'));
+      expect(lyricsButton).toBeTruthy();
+      act(() => lyricsButton.click());
+      expect(container.querySelector('.room-activity-content .room-lyrics-panel')).not.toBeNull();
+    } finally {
+      act(() => root.unmount());
+      container.remove();
+      if (originalMatchMedia) window.matchMedia = originalMatchMedia;
+      else delete window.matchMedia;
     }
   });
 

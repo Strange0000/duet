@@ -115,11 +115,14 @@ function ListeningFilm() {
 
   return (
     <figure className="home-listening-film">
-      <video ref={video} muted loop playsInline preload="none" poster="/home/listening-film.jpg"
+      <video ref={video} muted loop playsInline preload="metadata" poster="/home/listening-film.jpg"
         aria-label="A floating Midnight City record reveals its title, tilts, and lands on a walnut turntable"
         onPlay={() => setMoving(true)} onPause={() => setMoving(false)}>
         <source src="/home/listening-film.mp4" type="video/mp4" />
       </video>
+      <span className="home-film-title" aria-label="Midnight City by M83">
+        <span>Midnight City</span><small>M83</small>
+      </span>
       <button type="button" aria-label={moving ? 'Pause hero film' : 'Play hero film'}
         onClick={() => moving ? video.current.pause() : video.current.play()?.catch(() => {})}>
         {moving ? <Pause size={16} /> : <Play size={16} />}
@@ -278,7 +281,7 @@ function RoomTrackShelf({ onPlayTrack, roomLoading, roomError }) {
         </div>
       </div>
       <div className="home-shelf" data-list={listView} ref={shelfRef}>
-        {songs.map((song) => (
+        {songs.map((song, index) => (
           <button
             type="button"
             className="home-shelf-track"
@@ -296,7 +299,8 @@ function RoomTrackShelf({ onPlayTrack, roomLoading, roomError }) {
                 alt=""
                 width="220"
                 height="220"
-                loading="lazy"
+                loading={index < 4 ? 'eager' : 'lazy'}
+                fetchPriority={index === 0 ? 'high' : 'auto'}
                 onError={(event) => {
                   const image = event.currentTarget;
                   if (!image.src.endsWith('/cover-soul.jpg')) image.src = '/cover-soul.jpg';

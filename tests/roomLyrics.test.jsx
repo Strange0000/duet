@@ -2,7 +2,7 @@
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import RoomLyrics from '../src/components/RoomLyrics';
+import RoomLyrics, { dedupeRepeatedStanzas, parseLrc } from '../src/components/RoomLyrics';
 import { getSyncedLyrics } from '../src/services/apiClient';
 
 vi.mock('../src/services/apiClient', () => ({ getSyncedLyrics: vi.fn() }));
@@ -33,6 +33,47 @@ function line(text) {
 }
 
 const track = { title: 'Test Track', artist: 'Test Artist' };
+
+it('removes consecutive repeated stanzas while preserving the original line timing', () => {
+  const lines = [
+    { timeMs: 1000, text: 'Waiting in a car' },
+    { timeMs: 2000, text: 'Waiting for the right time' },
+    { timeMs: 3000, text: 'Waiting in a car' },
+    { timeMs: 4000, text: 'Waiting for the right time' },
+    { timeMs: 5000, text: 'We are still here' },
+  ];
+  expect(dedupeRepeatedStanzas(lines)).toEqual([lines[0], lines[1], lines[4]]);
+});
+
+it('deduplicates repeated stanzas from the synced lyrics source', () => {
+  const lines = parseLrc([
+    '[00:01.00] Waiting in a car',
+    '[00:02.00] Waiting for the right time',
+    '[00:03.00] Waiting in a car',
+    '[00:04.00] Waiting for the right time',
+    '[00:05.00] Last line',
+  ].join('\n'));
+  expect(lines.map(({ text }) => text)).toEqual([
+    'Waiting in a car',
+    'Waiting for the right time',
+    'Last line',
+  ]);
+});
+
+it('starts a paused-at-zero lyric list at the first line', async () => {
+  getSyncedLyrics.mockResolvedValue('[00:01.00] Look at the horizon glow\n[00:03.00] Another line');
+  await render(
+    <RoomLyrics
+      track={track}
+      duration={180}
+      playback={{ playbackState: 'paused', anchorPositionMs: 0 }}
+      getSyncedPositionMs={(playback) => playback.anchorPositionMs}
+    />
+  );
+  expect(container.querySelector('.room-lyrics-scroll').scrollTop).toBe(0);
+  expect(line('Look at the horizon glow')).toBeTruthy();
+  expect(line('Look at the horizon glow').getAttribute('aria-current')).toBeNull();
+});
 
 it('follows the synced position and jumps immediately after a seek', async () => {
   getSyncedLyrics.mockResolvedValue('[00:01.00] First line\n[00:03.20] Second line\n[00:06] Third line');

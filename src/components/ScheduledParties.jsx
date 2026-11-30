@@ -38,7 +38,9 @@ export function ComingUp() {
   return <section className="home-shell home-upcoming" aria-label="Coming Up">
     <h2 className="text-2xl font-bold">Coming Up</h2>
     <a className="inline-flex min-h-12 items-center font-bold" href="/scheduled">Scheduled rooms</a>
-    {upcoming.length > 0 && <PartyList parties={upcoming} limit={3} />}
+    {upcoming.length > 0
+      ? <PartyList parties={upcoming} limit={3} />
+      : data && <p className="home-upcoming-empty">No upcoming rooms yet. <a href="/scheduled">Schedule one</a>.</p>}
   </section>;
 }
 

@@ -10,6 +10,9 @@ it('puts the interactive sync preview on the homepage and lets the listener play
   const root = createRoot(container);
   try {
     act(() => root.render(<LandingPage homeTheme="dark" />));
+    const film = container.querySelector('.home-listening-film');
+    expect(film.querySelector('video').getAttribute('poster')).toBe('/home/listening-film.jpg');
+    expect(film.querySelector('.home-film-title').textContent).toContain('Midnight City');
     const preview = container.querySelector('#playground');
     expect(preview.querySelector('[aria-label="Host scrubber"]')).not.toBeNull();
     const toggle = preview.querySelector('[aria-label="Play both players"]');
