@@ -57,6 +57,11 @@ export function createApp({ store: customStore, persistence, getLyrics, history,
   );
 
   app.use(express.json({ limit: '64kb' }));
+  app.use('/api/account', (error, _req, res, next) => {
+    if (error.type === 'entity.too.large') return res.status(413).json({ error: 'This request is too large.' });
+    if (error.type === 'entity.parse.failed') return res.status(400).json({ error: 'Invalid account request.' });
+    return next(error);
+  });
 
   const apiLimiter = rateLimit({
     windowMs: 60 * 1000,

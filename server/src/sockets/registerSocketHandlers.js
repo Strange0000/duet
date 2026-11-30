@@ -58,6 +58,8 @@ export function registerSocketHandlers(io, store, env, { searchSongRequests = se
       data.color = account.color;
     } else if (data.name === 'Guest') {
       data.name = account.name;
+      const room = store.getRoom(data.roomCode);
+      if (!data.color && room && store.availableListenerColors(room).includes(account.color)) data.color = account.color;
     }
   }
   // N-12: rate limiters keyed by participantId live at SERVER level (not in
@@ -526,8 +528,8 @@ export function registerSocketHandlers(io, store, env, { searchSongRequests = se
     });
 
     // ——— Participant Updates ———
-    socket.on('participant:update', (raw, ack) => {
-      const ctx = requireMembership(ack);
+    socket.on('participant:update', async (raw, ack) => {
+      let ctx = requireMembership(ack);
       if (!ctx) return;
       const v = validate(participantUpdateSchema, raw);
       if (!v.ok) return reply(ack, { ok: false, error: v.error });
@@ -540,7 +542,19 @@ export function registerSocketHandlers(io, store, env, { searchSongRequests = se
         });
       }
 
-      const res = store.updateParticipant(ctx.room.code, ctx.participant.id, v.data);
+      const { accountToken, ...changes } = v.data;
+      if (accountToken) {
+        const profile = await accounts?.roomProfile(accountToken).catch(() => null);
+        if (!profile) return reply(ack, { ok: false, error: 'Couldn’t load your account picture.' });
+        const current = requireMembership(ack);
+        if (!current) return;
+        if (current.room.code !== ctx.room.code || current.participant.id !== ctx.participant.id) {
+          return reply(ack, { ok: false, error: 'Your listening room changed.' });
+        }
+        ctx = current;
+        changes.avatar = profile.avatar;
+      }
+      const res = store.updateParticipant(ctx.room.code, ctx.participant.id, changes);
       if (res.error) return reply(ack, { ok: false, code: res.code, error: res.error });
 
       const serialized = store.serializeRoom(res.room);

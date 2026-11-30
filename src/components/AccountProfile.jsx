@@ -1,7 +1,12 @@
-import React, { useEffect, useState } from 'react';
-import { accountClient, accountsAvailable, requestAccount } from '../services/accountClient';
-import { loadListenerProfile } from '../utils/listenerProfile';
-import ListenerProfile from './ListenerProfile';
+import React, { useEffect, useRef, useState } from 'react';
+import { accountClient, accountsAvailable, requestAccount, saveAccountProfile } from '../services/accountClient';
+import ListenerProfile, { ListenerAvatar, ListenerDot } from './ListenerProfile';
+
+function initialProfile(user) {
+  const metadata = user.user_metadata ?? {};
+  const name = metadata.display_name || metadata.full_name || metadata.name;
+  return { name: typeof name === 'string' ? name.trim().slice(0, 32) : '', color: 'green' };
+}
 
 export default function AccountProfile() {
   const [session, setSession] = useState(null);
@@ -10,7 +15,12 @@ export default function AccountProfile() {
   const [mode, setMode] = useState('login');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
+  const [profileError, setProfileError] = useState('');
+  const [retry, setRetry] = useState(0);
+  const identity = useRef(null);
   const token = session?.access_token;
+  const id = session?.user.id;
+  const account = profile?.id === id ? profile : null;
 
   useEffect(() => {
     if (!accountsAvailable) return;
@@ -19,11 +29,15 @@ export default function AccountProfile() {
     accountClient().then(({ auth }) => {
       if (!active) return;
       subscription = auth.onAuthStateChange((event, next) => {
-        if (event === 'PASSWORD_RECOVERY') setMode('recovery');
-        if (!next) {
+        const nextId = next?.user.id ?? null;
+        if (identity.current !== nextId) {
+          identity.current = nextId;
           setProfile(null);
-          if (event === 'SIGNED_OUT') setMode('login');
+          setProfileError('');
+          setNotice('');
         }
+        if (event === 'PASSWORD_RECOVERY') setMode('recovery');
+        if (event === 'SIGNED_OUT') setMode('login');
         setSession(next);
         setLoaded(true);
       }).data.subscription;
@@ -36,11 +50,14 @@ export default function AccountProfile() {
   useEffect(() => {
     if (!token) return;
     const controller = new AbortController();
-    requestAccount(token, 'profile', { signal: controller.signal }).then(setProfile).catch((error) => {
-      if (!controller.signal.aborted) setNotice(error.message);
+    setProfileError('');
+    requestAccount(token, 'profile', { signal: controller.signal }).then((result) => {
+      if (!controller.signal.aborted && identity.current === id) setProfile({ ...result, id });
+    }).catch((error) => {
+      if (!controller.signal.aborted && identity.current === id) setProfileError(error.message);
     });
     return () => controller.abort();
-  }, [token]);
+  }, [token, id, retry]);
 
   async function run(work) {
     setBusy(true);
@@ -65,7 +82,11 @@ export default function AccountProfile() {
     const password = String(data.get('password') ?? '');
     await run(async (auth) => {
       if (mode === 'signup') {
-        const result = await auth.signUp({ email, password, options: { emailRedirectTo: returnUrl() } });
+        const displayName = String(data.get('displayName') ?? '').trim();
+        if (!displayName) throw new Error('Enter a display name.');
+        const result = await auth.signUp({ email, password, options: {
+          emailRedirectTo: returnUrl(), data: { display_name: displayName },
+        } });
         return { ...result, message: !result.data?.session ? 'Check your email to confirm your account.' : '' };
       }
       if (mode === 'reset') {
@@ -82,6 +103,7 @@ export default function AccountProfile() {
   }
 
   const accountHeading = { signup: 'Create an account', reset: 'Reset password', recovery: 'Choose a new password' };
+  const submitLabel = { signup: 'Continue', reset: 'Send reset link', recovery: 'Save new password' };
   if (!loaded) return <p role="status">Loading your profile…</p>;
 
   return (
@@ -90,45 +112,52 @@ export default function AccountProfile() {
         <section className="duet-account-card" aria-labelledby="duet-account-heading">
           <h2 id="duet-account-heading">{accountHeading[mode] || 'Sign in'}</h2>
           {mode !== 'recovery' && <p>Save your profile across devices. You can also keep listening as a guest.</p>}
-          <form className="space-y-3" onSubmit={submit}>
+          <form className="duet-account-form" onSubmit={submit} aria-busy={busy}>
+            {mode === 'signup' && <label>Display name<input required name="displayName" maxLength={32} autoComplete="nickname" /></label>}
             {mode !== 'recovery' && <label>Email<input required name="email" type="email" autoComplete="email" /></label>}
             {mode !== 'reset' && <label>Password<input required name="password" type="password"
               minLength={mode === 'login' ? undefined : 8} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} /></label>}
-            <button type="submit" className="duet-account-primary" disabled={busy}>
-              {mode === 'reset' ? 'Send reset link' : mode === 'recovery' ? 'Save new password' : accountHeading[mode] || 'Sign in'}
+            <button type="submit" data-tone="primary" disabled={busy}>
+              {busy ? 'Please wait…' : submitLabel[mode] || 'Sign in'}
             </button>
           </form>
           {mode !== 'recovery' && <div className="duet-account-actions">
-            {mode !== 'reset' && <button className="duet-account-button" disabled={busy} onClick={() => run((auth) =>
+            {mode !== 'reset' && <button type="button" disabled={busy} onClick={() => run((auth) =>
               auth.signInWithOAuth({ provider: 'google', options: { redirectTo: returnUrl() } }))}>Continue with Google</button>}
-            <button className="duet-account-button" onClick={() => { setNotice(''); setMode(mode === 'login' ? 'signup' : 'login'); }}>
+            <button type="button" disabled={busy} onClick={() => { setNotice(''); setMode(mode === 'login' ? 'signup' : 'login'); }}>
               {mode === 'login' ? 'Create an account' : 'Back to sign in'}
             </button>
-            {mode === 'login' && <button className="duet-account-button" onClick={() => { setNotice(''); setMode('reset'); }}>Forgot password?</button>}
+            {mode === 'login' && <button type="button" disabled={busy} onClick={() => { setNotice(''); setMode('reset'); }}>Forgot password?</button>}
           </div>}
         </section>
       )}
       {session && mode !== 'recovery' && <div className="duet-account-card">
-        <p>Signed in as <strong>{profile?.email || session.user.email}</strong></p>
-        <button className="duet-account-button" disabled={busy} onClick={() => run((auth) => auth.signOut())}>Sign out</button>
+        <div className="duet-account-identity">
+          <ListenerAvatar avatar={account?.profile?.avatar} />
+          <div>
+            {account?.profile && <p><ListenerDot color={account.profile.color} /><strong>{account.profile.name}</strong></p>}
+            <p>{session.user.email}</p>
+          </div>
+        </div>
+        <button type="button" data-tone="danger" disabled={busy} aria-busy={busy}
+          onClick={() => run((auth) => auth.signOut({ scope: 'local' }))}>{busy ? 'Signing out…' : 'Sign out'}</button>
       </div>}
       {notice && <p role="status">{notice}</p>}
       {!session && <section className="duet-account-card"><ListenerProfile /></section>}
-      {session && profile && mode !== 'recovery' && <section className="duet-account-card">
-        <ListenerProfile key={session.user.id} initial={profile.profile ?? loadListenerProfile()} saveOnDevice={false}
-          onSave={async (next) => {
-            const payload = { ...next };
-            if (payload.avatar?.startsWith('upload:')) delete payload.avatar;
-            const result = await requestAccount(token, 'profile', { method: 'PUT', body: payload });
-            setProfile((old) => ({ ...old, profile: result.profile }));
-          }}
-          onUpload={profile.canUpload ? async (file) => {
-            const result = await requestAccount(token, 'avatar', { method: 'PUT', body: file });
-            setProfile((old) => ({ ...old, profile: result.profile }));
-            return result.profile.avatar;
-          } : undefined}
-        />
-      </section>}
+      {session && mode !== 'recovery' && (
+        account ? <section className="duet-account-card">
+          <ListenerProfile key={id} initial={account.profile ?? initialProfile(session.user)} saveOnDevice={false}
+            onboarding={!account.profile} canUpload={account.canUpload}
+            onSave={async (next, picture) => {
+              const result = await saveAccountProfile(token, next, picture);
+              setProfile((old) => old?.id === id ? { ...old, profile: result.profile } : old);
+              return result.profile;
+            }}
+          />
+        </section> : profileError
+          ? <div role="alert"><p>{profileError}</p><button type="button" onClick={() => setRetry(retry + 1)}>Try again</button></div>
+          : <p role="status">Loading your listener profile…</p>
+      )}
     </div>
   );
 }

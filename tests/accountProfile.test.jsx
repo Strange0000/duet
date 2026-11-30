@@ -6,21 +6,24 @@ import AccountProfile from '../src/components/AccountProfile';
 import { loadListenerProfile, saveListenerProfile } from '../src/utils/listenerProfile';
 
 const services = vi.hoisted(() => ({
-  signInWithPassword: vi.fn(), signInWithOAuth: vi.fn(), signOut: vi.fn(), request: vi.fn(), change: null,
+  signInWithPassword: vi.fn(), signInWithOAuth: vi.fn(), signUp: vi.fn(), signOut: vi.fn(),
+  request: vi.fn(), save: vi.fn(), change: null, initialSession: null,
 }));
 vi.mock('../src/services/accountClient', () => ({
   accountsAvailable: true,
   accountClient: async () => ({ auth: {
     signInWithPassword: services.signInWithPassword,
     signInWithOAuth: services.signInWithOAuth,
+    signUp: services.signUp,
     signOut: services.signOut,
     onAuthStateChange(fn) {
       services.change = fn;
-      fn('INITIAL_SESSION', null);
+      fn('INITIAL_SESSION', services.initialSession);
       return { data: { subscription: { unsubscribe() {} } } };
     },
   } }),
   requestAccount: services.request,
+  saveAccountProfile: services.save,
   supabaseUrl: 'https://example.test',
 }));
 
@@ -57,6 +60,74 @@ it('uses email and password or Google while preserving the device guest profile'
     act(() => root.unmount());
     element.remove();
     localStorage.clear();
+    vi.unstubAllGlobals();
+  }
+});
+
+it('restores the same named profile and discards a prior account request', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const first = { access_token: 'first-token', user: { id: 'first', email: 'first@example.test' } };
+  const second = { access_token: 'second-token', user: { id: 'second', email: 'second@example.test' } };
+  let resolveFirst;
+  services.initialSession = first;
+  services.request.mockImplementation((token) => token === first.access_token
+    ? new Promise((resolve) => { resolveFirst = resolve; })
+    : Promise.resolve({ profile: { name: 'Second listener', color: 'gold', avatar: 'preset-3' } }));
+  const element = document.createElement('div');
+  const root = createRoot(element);
+  try {
+    await act(async () => root.render(<AccountProfile />));
+    expect(element.textContent).toContain('first@example.test');
+    await act(async () => services.change('SIGNED_IN', second));
+    await act(async () => resolveFirst({ profile: { name: 'First listener', color: 'blue' } }));
+    expect(element.textContent).toContain('Second listener');
+    expect(element.textContent).not.toMatch(/First listener|first@example/);
+    services.initialSession = second;
+    await act(async () => root.render(null));
+    await act(async () => root.render(<AccountProfile />));
+    expect(element.textContent).toContain('Second listener');
+    expect(element.textContent).toContain('second@example.test');
+  } finally {
+    act(() => root.unmount());
+    services.initialSession = null;
+    vi.unstubAllGlobals();
+  }
+});
+
+it('prefills the Google display name and keeps a photo ready to retry after a failed save', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal('URL', class extends URL {
+    static createObjectURL() { return 'blob:mock-preview'; }
+    static revokeObjectURL() {}
+  });
+  services.initialSession = {
+    access_token: 'google-token',
+    user: { id: 'google', email: 'google@example.test', user_metadata: { full_name: 'Google listener' } },
+  };
+  services.request.mockResolvedValue({ profile: null, canUpload: true });
+  const saved = { name: 'Google listener', color: 'green', avatar: 'upload:815cb6b9-7c61-4f27-b22a-5751c5313323:123' };
+  services.save.mockReset().mockRejectedValueOnce(new Error('Try the upload again.')).mockResolvedValueOnce({ profile: saved });
+  const element = document.createElement('div');
+  document.body.append(element);
+  const root = createRoot(element);
+  try {
+    await act(async () => root.render(<AccountProfile />));
+    expect(element.querySelector('.listener-name').value).toBe(saved.name);
+    const file = new File(['image'], 'portrait.png', { type: 'image/png' });
+    const input = element.querySelector('input[type="file"]');
+    Object.defineProperty(input, 'files', { value: [file] });
+    await act(async () => input.dispatchEvent(new Event('change', { bubbles: true })));
+    const save = element.querySelector('button[type="submit"]');
+    await act(async () => save.click());
+    expect(element.textContent).toMatch(/Selected picture.*Try the upload again/s);
+    expect(save.disabled).toBe(false);
+    await act(async () => save.click());
+    expect(services.save).toHaveBeenNthCalledWith(2, 'google-token', expect.objectContaining({ name: saved.name }), file);
+    expect(element.querySelector('.duet-account-identity strong').textContent).toBe(saved.name);
+  } finally {
+    act(() => root.unmount());
+    element.remove();
+    services.initialSession = null;
     vi.unstubAllGlobals();
   }
 });

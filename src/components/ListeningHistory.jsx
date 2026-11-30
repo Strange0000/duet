@@ -60,7 +60,7 @@ export default function ListeningHistory({ onBack, onReplay, settings = false })
       <div className="duet-library-inner space-y-6">
         <button className="min-h-12 rounded-xl px-3 text-green-800" onClick={onBack}>Back to Duet</button>
         <h1 className="text-3xl font-bold">{settings ? 'Profile and settings' : 'Listening history'}</h1>
-        <p className="text-zinc-600">Your guest history is available on this device.</p>
+        {!settings && <p className="text-zinc-600">Your guest history is available on this device.</p>}
         {error && <p role="alert">{error}</p>}
         {songQuery ? (
           <section className="space-y-3">
@@ -78,14 +78,14 @@ export default function ListeningHistory({ onBack, onReplay, settings = false })
           </section>
         ) : settings ? (
           <section className="space-y-3">
-            <a href="/history" className="flex min-h-12 items-center text-green-800">Listening history</a>
             <AccountProfile />
+            <a href="/history" className="flex min-h-12 items-center text-green-800">Listening history</a>
             <a href="/recap" className="flex min-h-12 items-center text-green-800">Recap</a>
             {confirmClear && <p>Clear listening history for this device?</p>}
             {confirmClear && <button className="min-h-12 px-4" onClick={() => setConfirmClear(false)}>Cancel</button>}
-            <button className="min-h-12 rounded-xl border px-4" disabled={busy}
+            <button data-tone="danger" disabled={busy} aria-busy={busy}
               onClick={confirmClear ? clear : () => setConfirmClear(true)}>
-              {confirmClear ? 'Clear now' : 'Clear History'}
+              {busy ? 'Clearing…' : confirmClear ? 'Clear now' : 'Clear History'}
             </button>
             {sessions?.length === 0 && <p role="status">History cleared.</p>}
           </section>

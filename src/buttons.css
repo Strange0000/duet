@@ -1,0 +1,141 @@
+/* The home and room themes supply the same three button variants. */
+#root {
+  --button-size: 44px;
+  --button-radius: .65rem;
+  --button-padding: .625rem .75rem;
+  --button-ink: #f5f1e4;
+  --button-surface: #251e33;
+  --button-edge: #81708e;
+  --button-primary: #d3baf7;
+  --button-primary-ink: #211629;
+  --button-danger: #ffb594;
+  --button-danger-ink: #32190c;
+  --button-focus: #d3baf7;
+  --button-disabled: #37343c;
+  --button-disabled-ink: #b5b0bc;
+}
+
+#root :is(.duet-home[data-theme="light"], .duet-library, .duet-room[data-appearance="light"], .duet-system-screen[data-theme="light"], .room-sleep-dialog) {
+  --button-ink: #26231f;
+  --button-surface: #fffdf7;
+  --button-edge: #a49a8b;
+  --button-primary: #ffb594;
+  --button-primary-ink: #32190c;
+  --button-danger: #593527;
+  --button-danger-ink: #fff8ef;
+  --button-focus: #754732;
+  --button-disabled: #e6e1d8;
+  --button-disabled-ink: #655f56;
+}
+
+#root :is(button, [role="button"]),
+#root input[type="file"]::file-selector-button {
+  --button-fill: var(--button-surface);
+  --button-color: var(--button-ink);
+  --button-border: var(--button-edge);
+  box-sizing: border-box;
+  min-block-size: var(--button-size);
+  min-inline-size: var(--button-size);
+  max-inline-size: 100%;
+  padding: var(--button-padding);
+  border: 1px solid var(--button-border);
+  border-radius: var(--button-radius);
+  background: var(--button-fill);
+  color: var(--button-color);
+  font-weight: 700;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+#root :is(button, [role="button"]):is([data-tone="primary"], .home-primary, .home-demo-play, .room-play) {
+  --button-fill: var(--button-primary);
+  --button-color: var(--button-primary-ink);
+  --button-border: var(--button-primary);
+}
+
+#root :is(button, [role="button"])[data-tone="danger"] {
+  --button-fill: var(--button-danger);
+  --button-color: var(--button-danger-ink);
+  --button-border: var(--button-danger);
+}
+
+#root :is(button, [role="button"]):is([aria-pressed="true"], [aria-checked="true"], [aria-current="true"], [aria-selected="true"], [data-active="true"], [aria-expanded="true"], [data-armed="true"]) {
+  --button-fill: color-mix(in srgb, var(--button-surface) 75%, var(--button-primary));
+  --button-border: var(--button-focus);
+  --button-color: var(--button-ink);
+}
+
+@media (hover: hover) {
+  #root :is(button, [role="button"]):hover:not(:disabled, [aria-disabled="true"]) {
+    background: color-mix(in srgb, var(--button-fill) 88%, var(--button-color));
+    border-color: var(--button-color);
+  }
+}
+
+#root :is(button, [role="button"]):active:not(:disabled, [aria-disabled="true"]) {
+  background: color-mix(in srgb, var(--button-fill) 76%, var(--button-color));
+  border-color: var(--button-color);
+}
+
+#root :is(button, [role="button"], input[type="file"]):focus-visible {
+  outline: 2px solid var(--button-focus);
+  outline-offset: 2px;
+}
+
+#root :is(button, [role="button"]):is(:disabled, [aria-disabled="true"]),
+#root input[type="file"]:disabled::file-selector-button {
+  background: var(--button-disabled);
+  border-color: var(--button-disabled-ink);
+  color: var(--button-disabled-ink);
+  filter: none;
+  opacity: 1;
+  cursor: not-allowed;
+}
+
+#root :is(button, [role="button"])[aria-busy="true"] { cursor: progress; }
+#root :is(button, [role="button"]) > svg { flex: none; }
+
+#root .room-queue-row:has([aria-current="true"]) {
+  --button-ink: #26231f;
+  --button-surface: #f5f1e4;
+  --button-edge: #81708e;
+  --button-focus: #754732;
+}
+
+#root .room-queue-row:has(.room-queue-upvote, .room-queue-actions button:nth-child(2)) { flex-wrap: wrap; }
+#root .room-queue-row:has(.room-queue-upvote, .room-queue-actions button:nth-child(2)) .room-queue-track { flex-basis: 100%; }
+#root .room-queue-actions { flex-wrap: wrap; }
+#root .room-queue-track :is(.room-queue-title, .room-queue-artist) { color: inherit; }
+#root .room-queue-track .room-queue-artist { opacity: .85; }
+
+@media (max-width: 599px) {
+  #root .duet-room:has(.room-header-listener) {
+    --room-top: calc(88px + env(safe-area-inset-top, 0px));
+  }
+
+  #root .room-header-identity:has(.room-header-listener) { flex-wrap: wrap; }
+  #root .room-header-listener {
+    order: 1;
+    flex-basis: 100%;
+    padding-block-start: .2rem;
+  }
+  #root .room-header-listener > span:last-child { max-inline-size: 100%; }
+  #root .room-header-actions { align-self: flex-start; }
+  #root .room-invite-short-label,
+  #root .room-volume-label { display: none; }
+  #root .room-volume-toggle { display: inline-grid; place-items: center; }
+  #root .room-mobile-nav .room-nav-icon { inline-size: 24px; }
+  #root .room-transport-buttons > button { flex-direction: column; gap: .25rem; }
+  #root .room-transport-step-label { white-space: nowrap; }
+}
+
+@media (max-width: 359px) {
+  #root .room-transport-step-label { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #root :is(button, [role="button"]) { transition: none; }
+}

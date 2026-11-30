@@ -7,6 +7,7 @@ import { createAccounts } from '../src/services/accounts.js';
 it('isolates optional profiles by verified identity and validates uploads before storage', async () => {
   const id = '815cb6b9-7c61-4f27-b22a-5751c5313323';
   const profiles = new Map();
+  let storageFailure = false;
   const prisma = { accountProfile: {
     findUnique: async ({ where }) => profiles.get(where.userId) ?? null,
     upsert: async ({ where, create, update }) => {
@@ -23,7 +24,8 @@ it('isolates optional profiles by verified identity and validates uploads before
         : new Response(null, { status: 401 });
     }
     expect(url).toBe(`https://accounts.example.test/storage/v1/object/avatars/${id}/avatar.webp`);
-    expect((await sharp(options.body).metadata()).format).toBe('webp');
+    expect(await sharp(options.body).metadata()).toMatchObject({ format: 'webp', width: 512, height: 512 });
+    if (storageFailure) throw new TypeError('storage connection closed');
     return new Response(null, { status: 200 });
   });
   const accounts = createAccounts(prisma, {
@@ -39,14 +41,34 @@ it('isolates optional profiles by verified identity and validates uploads before
     expect((await authorized(request(app).get('/api/account/profile')).expect(200)).body.profile).toEqual(form);
     expect(await accounts.roomProfile('verified-session')).toEqual(form);
 
-    await authorized(request(app).put('/api/account/avatar')).type('image/png').send(Buffer.from('invalid')).expect(400);
-    await authorized(request(app).put('/api/account/avatar')).type('image/png').send(Buffer.alloc(2 * 1024 * 1024 + 1)).expect(413);
+    const avatarRequest = (path = '/api/account/avatar') => authorized(request(app).put(path))
+      .set('Origin', 'http://localhost:5173').type('image/png').expect('Content-Type', /json/)
+      .expect('Access-Control-Allow-Origin', 'http://localhost:5173');
+    await request(app).options('/api/account/avatar')
+      .set('Origin', 'http://localhost:5173').set('Access-Control-Request-Method', 'PUT')
+      .set('Access-Control-Request-Headers', 'authorization, content-type')
+      .expect('Access-Control-Allow-Headers', 'authorization, content-type').expect(204);
+    await avatarRequest().send(Buffer.from('invalid')).expect(400);
+    await avatarRequest().send(Buffer.alloc(2 * 1024 * 1024 + 1)).expect(413);
+    await authorized(request(app).put('/api/account/avatar')).type('json').send('{').expect('Content-Type', /json/).expect(400);
     const image = (width, height) => sharp({ create: { width, height, channels: 3, background: '#333333' } }).png().toBuffer();
-    await authorized(request(app).put('/api/account/avatar')).type('image/png').send(await image(3, 5)).expect(400);
-    const result = await authorized(request(app).put('/api/account/avatar')).type('image/png').send(await image(4, 4)).expect(200);
+    await avatarRequest().send(await image(3, 5)).expect(400);
+    const square = await image(1600, 1600);
+    const result = await avatarRequest().send(square).expect(200);
     expect(result.body.profile.avatar).toMatch(new RegExp(`^upload:${id}:\\d+$`));
     expect(fields(await accounts.roomProfile('verified-session'))).toEqual({ name: form.name, color: form.color });
-    expect(fetcher.mock.calls.filter(([url]) => url.includes('/storage/'))).toHaveLength(1);
+
+    profiles.clear();
+    const staged = await avatarRequest('/api/account/avatar?stage=1').send(square).expect(200);
+    expect(await accounts.roomProfile('verified-session')).toBeNull();
+    await authorized(request(app).put('/api/account/profile')).send({
+      ...form, avatar: 'upload:00000000-0000-4000-8000-000000000000:123',
+    }).expect(400);
+    const completed = { ...form, avatar: staged.body.avatar };
+    await authorized(request(app).put('/api/account/profile')).send(completed).expect(200);
+    storageFailure = true;
+    await avatarRequest().send(square).expect(503, { error: 'Couldn’t upload your picture. Try again.' });
+    expect(await accounts.roomProfile('verified-session')).toEqual(completed);
   } finally {
     clearInterval(cleanupInterval);
   }

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { listenerColours, loadListenerProfile, saveListenerProfile } from '../utils/listenerProfile';
 import { supabaseUrl } from '../services/accountClient';
 
@@ -20,72 +20,96 @@ export function ListenerDot({ color }) {
     style={{ backgroundColor: fill }} aria-hidden="true" />;
 }
 
-export default function ListenerProfile({ available = Object.keys(listenerColours), initial, onSave, onCancel, joining, saveOnDevice = true, onUpload }) {
-  const [profile, setProfile] = useState(() => (initial?.name ? initial : loadListenerProfile()) ?? {
+export default function ListenerProfile({ available = Object.keys(listenerColours), initial, onSave, onCancel, joining, onboarding, saveOnDevice = true, canUpload }) {
+  const [profile, setProfile] = useState(() => initial ?? loadListenerProfile() ?? {
     name: `Guest ${Math.floor(Math.random() * 90) + 10}`, color: available[0],
   });
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState('');
+  const [picture, setPicture] = useState(null);
+  const [preview, setPreview] = useState('');
+  const pictureInput = useRef(null);
+  const pictureHint = useId();
   const color = available.includes(profile.color) ? profile.color : available[0];
 
-  return <form className="space-y-4" onSubmit={async (event) => {
+  useEffect(() => {
+    if (!picture) { setPreview(''); return; }
+    const url = URL.createObjectURL(picture);
+    setPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [picture]);
+
+  function selectAvatar(avatar) {
+    if (pictureInput.current) pictureInput.current.value = '';
+    setPicture(null);
+    setFeedback('');
+    setProfile((previous) => ({ ...previous, avatar }));
+  }
+
+  return <form className="listener-profile space-y-4" aria-busy={busy} onSubmit={async (event) => {
     event.preventDefault();
     const next = { name: profile.name.trim(), color, ...(profile.avatar !== undefined ? { avatar: profile.avatar } : {}) };
-    if (!next.name || !color) return;
+    if (!next.name || !color) {
+      setFeedback('Enter a name and choose an available colour.');
+      return;
+    }
     setBusy(true);
     setFeedback('');
     try {
-      const saveGuestProfile = await onSave?.(next);
-      if (saveOnDevice && saveGuestProfile !== false) saveListenerProfile(next);
+      const saved = await onSave?.(next, picture);
+      if (saveOnDevice && saved !== false) saveListenerProfile(next);
+      if (saved?.name) setProfile(saved);
+      if (pictureInput.current) pictureInput.current.value = '';
+      setPicture(null);
       if (!joining) setFeedback('Saved.');
     } catch (failure) { setFeedback(failure.message); }
     finally { setBusy(false); }
   }}>
-    <h2 className="text-2xl font-bold text-green-900">{joining ? 'Set up your room profile' : 'Listener profile'}</h2>
-    <fieldset className="space-y-2">
+    <h2 className="text-2xl font-bold">{joining ? 'Set up your room profile' : onboarding ? 'Set up your listener profile' : 'Listener profile'}</h2>
+    {onboarding && <p>Choose a picture and colour, then save your profile. You can change these in Settings.</p>}
+    <fieldset className="space-y-2" disabled={busy}>
       <legend>Profile picture</legend>
       <div className="listener-avatar-options">
         {presets.map((avatar, index) => <button type="button" key={avatar}
-          aria-label={`Picture ${index + 1}`} aria-pressed={profile.avatar === avatar}
-          onClick={() => setProfile({ ...profile, avatar })}>
+          aria-label={`Picture ${index + 1}`} aria-pressed={!picture && profile.avatar === avatar}
+          onClick={() => selectAvatar(avatar)}>
           <ListenerAvatar avatar={avatar} />
         </button>)}
-        <button type="button" aria-pressed={!profile.avatar} onClick={() => setProfile({ ...profile, avatar: null })}>None</button>
+        <button type="button" aria-pressed={!picture && !profile.avatar} onClick={() => selectAvatar(null)}>None</button>
       </div>
-      {profile.avatar?.startsWith('upload:') && <div className="flex items-center gap-2"><ListenerAvatar avatar={profile.avatar} /> Your uploaded picture</div>}
-      {onUpload && <label className="block">Upload a square picture
-        <input type="file" className="block max-w-full" accept="image/jpeg,image/png,image/webp" disabled={busy}
-          onChange={async (event) => {
+      {picture ? <div className="flex items-center gap-2">
+        {preview && <img className="listener-avatar" src={preview} alt="" />} <span>Selected picture</span>
+      </div> : profile.avatar?.startsWith('upload:') && <div className="flex items-center gap-2"><ListenerAvatar avatar={profile.avatar} /> Your uploaded picture</div>}
+      {canUpload && <label className="listener-upload">
+        <span>Upload a square picture</span>
+        <span id={pictureHint} className="listener-upload-hint" aria-hidden="true">JPG, PNG or WebP · under 2 MB</span>
+        <input ref={pictureInput} type="file" accept="image/jpeg,image/png,image/webp" aria-describedby={pictureHint}
+          onChange={(event) => {
             const input = event.currentTarget;
             const file = input.files?.[0];
-            input.value = '';
             if (!file) return;
             if (file.size >= 2 * 1024 * 1024 || !['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+              input.value = '';
+              setPicture(null);
               setFeedback(uploadError);
               return;
             }
-            setBusy(true);
             setFeedback('');
-            try {
-              const avatar = await onUpload(file);
-              setProfile((previous) => ({ ...previous, avatar }));
-              setFeedback('Picture saved.');
-            } catch (failure) { setFeedback(failure.message); }
-            finally { setBusy(false); }
+            setPicture(file);
           }} />
       </label>}
     </fieldset>
-    <label className="block">Name<input className="mt-1 block min-h-12 w-full rounded-xl border border-green-200 px-3"
-      required maxLength={32} value={profile.name}
+    <label className="block">Name<input className="listener-name"
+      required maxLength={32} value={profile.name} autoComplete="nickname" disabled={busy}
       onChange={(event) => setProfile({ ...profile, name: event.target.value })} /></label>
-    <fieldset>
+    <fieldset disabled={busy}>
       <legend>Colour</legend>
-      <div className="mt-2 grid grid-cols-3 gap-2">
+      <div className="listener-colour-options">
         {Object.entries(listenerColours).map(([name, fill]) => (
           <button type="button" key={name} aria-pressed={color === name} disabled={!available.includes(name)}
-            className="flex min-h-12 min-w-11 flex-col items-center gap-1 rounded-lg border border-transparent p-1 capitalize aria-pressed:border-green-800 disabled:opacity-45"
+            className="listener-colour"
             onClick={() => setProfile({ ...profile, color: name })}>
-            <span className="h-11 w-11 rounded-full" style={{ backgroundColor: fill }} aria-hidden="true" />
+            <span className="listener-colour-swatch" style={{ backgroundColor: fill }} aria-hidden="true" />
             {name}{!available.includes(name) && <small>Unavailable</small>}
           </button>
         ))}
@@ -94,9 +118,9 @@ export default function ListenerProfile({ available = Object.keys(listenerColour
     {!available.length && <p role="status">All colours are taken. The room may be full.</p>}
     {feedback && <p role="status">{feedback}</p>}
     <div className="flex flex-wrap gap-3">
-      <button type="submit" className="min-h-12 rounded-xl bg-green-800 px-4 font-bold text-white disabled:opacity-50"
-        disabled={busy || !color || !profile.name.trim()}>{joining ? 'Join' : 'Save profile'}</button>
-      {onCancel && <button type="button" className="min-h-12 px-4" onClick={onCancel}>Cancel</button>}
+      <button type="submit" data-tone="primary" aria-busy={busy}
+        disabled={busy || !color}>{busy ? (joining ? 'Joining…' : 'Saving…') : joining ? 'Join' : 'Save profile'}</button>
+      {onCancel && <button type="button" disabled={busy} onClick={onCancel}>Cancel</button>}
     </div>
   </form>;
 }

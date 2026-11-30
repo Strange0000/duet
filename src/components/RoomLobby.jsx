@@ -63,6 +63,7 @@ export default function RoomLobby({
                       </button>
                       <button
                         type="button"
+                        data-tone="primary"
                         disabled={respondingToJoin}
                         onClick={() => onRespondToJoin(request.id, true)}
                       >
