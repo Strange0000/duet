@@ -1,13 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  ArrowLeft, ArrowRight, ChevronDown, Github, Headphones, Instagram, Linkedin, Link2, Moon, Phone,
-  Pause, Play, Radio, RotateCcw, Sun, Users, Youtube,
+  ArrowLeft, ArrowRight, ChevronDown, Github, Headphones, Instagram, Linkedin, Link2, Phone,
+  Pause, Play, Radio, RotateCcw, Users, Youtube,
 } from 'lucide-react';
 import { INITIAL_TRACKS, SEARCH_CATALOG, formatTime } from '../data/mockTracks';
 import { fetchSongArtwork } from '../utils/artworkApi';
 import { canUseSpotify, getStoredSpotifyAuth } from '../utils/spotifyAuth';
 import SpotifyConnectModal from './SpotifyConnectModal';
-import { getGlassAppearance, HOME_THEME_KEY } from '../utils/appearance';
+import { getGlassAppearance } from '../utils/appearance';
 import { ComingUp } from './ScheduledParties';
 import { previousMonth, requestRecap } from '../services/historyClient';
 import './LandingPage.css';
@@ -96,9 +96,41 @@ function friendlyRoomError(err) {
   return text;
 }
 
+function ListeningFilm() {
+  const video = useRef(null);
+  const [moving, setMoving] = useState(false);
+
+  useEffect(() => {
+    const preference = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+    const player = video.current;
+    if (!preference || !player) return;
+    const update = () => {
+      if (preference.matches) player.pause();
+      else player.play()?.catch(() => {});
+    };
+    update();
+    preference.addEventListener?.('change', update);
+    return () => preference.removeEventListener?.('change', update);
+  }, []);
+
+  return (
+    <figure className="home-listening-film">
+      <video ref={video} muted loop playsInline preload="none" poster="/home/listening-film.jpg"
+        aria-label="A floating Midnight City record reveals its title, tilts, and lands on a walnut turntable"
+        onPlay={() => setMoving(true)} onPause={() => setMoving(false)}>
+        <source src="/home/listening-film.mp4" type="video/mp4" />
+      </video>
+      <button type="button" aria-label={moving ? 'Pause hero film' : 'Play hero film'}
+        onClick={() => moving ? video.current.pause() : video.current.play()?.catch(() => {})}>
+        {moving ? <Pause size={16} /> : <Play size={16} />}
+      </button>
+    </figure>
+  );
+}
+
 function SyncPlayground({ onOpenDemo }) {
   const [trackIndex, setTrackIndex] = useState(0);
-  const [playing, setPlaying] = useState(true);
+  const [playing, setPlaying] = useState(false);
   const [elapsed, setElapsed] = useState(102);
   const track = INITIAL_TRACKS[trackIndex];
   const progress = `${Math.min(100, elapsed / track.durationSec * 100)}%`;
@@ -110,11 +142,11 @@ function SyncPlayground({ onOpenDemo }) {
   }, [playing, track.durationSec]);
 
   return (
-    <section id="playground" className="home-section home-shell">
+    <section id="playground" className="home-sync-preview" aria-labelledby="home-sync-title">
       <div className="home-section-intro">
         <div>
-          <h2>Try the sync.</h2>
-          <p>Move the host’s playhead and watch the guest follow. This interactive preview runs without audio.</p>
+          <h2 id="home-sync-title">Try the sync</h2>
+          <p>Move the host’s playhead and watch the guest follow. Preview plays without audio.</p>
         </div>
         <button type="button" className="home-link" onClick={() => onOpenDemo(track)}>
           Open demo room <ArrowRight size={16} aria-hidden="true" />
@@ -181,6 +213,33 @@ function RoomTrackShelf({ onPlayTrack, roomLoading, roomError }) {
   const [songs, setSongs] = useState(ROOM_TRACKS);
   const [selectedTrack, setSelectedTrack] = useState(null);
   const shelfRef = useRef(null);
+  const [listView, setListView] = useState(false);
+
+  useEffect(() => {
+    const shelf = shelfRef.current;
+    if (listView || !shelf || !window.ResizeObserver) return;
+    let frame = 0;
+    const paint = () => {
+      frame = 0;
+      const center = shelf.scrollLeft + shelf.clientWidth / 2;
+      for (const card of shelf.children) {
+        const distance = (card.offsetLeft + card.offsetWidth / 2 - center) / shelf.clientWidth;
+        const tilt = Math.max(-1, Math.min(1, distance * 2));
+        card.style.setProperty('--cover-angle', (-tilt * 24) + 'deg');
+        card.style.setProperty('--cover-scale', String(1 - Math.abs(tilt) * .065));
+      }
+    };
+    const schedule = () => { if (!frame) frame = requestAnimationFrame(paint); };
+    const resize = new ResizeObserver(schedule);
+    resize.observe(shelf);
+    shelf.addEventListener('scroll', schedule, { passive: true });
+    paint();
+    return () => {
+      resize.disconnect();
+      shelf.removeEventListener('scroll', schedule);
+      cancelAnimationFrame(frame);
+    };
+  }, [listView]);
 
   useEffect(() => {
     let cancelled = false;
@@ -201,7 +260,8 @@ function RoomTrackShelf({ onPlayTrack, roomLoading, roomError }) {
           <p>Pick a track to start a listening room you can share with friends.</p>
         </div>
         <div className="home-shelf-controls">
-          {[-1, 1].map((direction) => (
+          <button type="button" className="home-view-toggle" onClick={() => setListView(!listView)} aria-pressed={listView}>List view</button>
+          {!listView && [-1, 1].map((direction) => (
             <button
               type="button"
               key={direction}
@@ -217,7 +277,7 @@ function RoomTrackShelf({ onPlayTrack, roomLoading, roomError }) {
           ))}
         </div>
       </div>
-      <div className="home-shelf" ref={shelfRef}>
+      <div className="home-shelf" data-list={listView} ref={shelfRef}>
         {songs.map((song) => (
           <button
             type="button"
@@ -263,8 +323,6 @@ export default function LandingPage({
   roomLoading,
   roomError,
   pendingApproval,
-  homeTheme,
-  setHomeTheme,
 }) {
   const [joinCode, setJoinCode] = useState('');
   const [joinErr, setJoinErr] = useState('');
@@ -273,7 +331,6 @@ export default function LandingPage({
   const [connectedSource, setConnectedSource] = useState(() => canUseSpotify() ? 'spotify' : 'youtube');
   const [spotifyAuth, setSpotifyAuth] = useState(getStoredSpotifyAuth);
   const connectButtonRef = useRef(null);
-  const nextTheme = homeTheme === 'light' ? 'dark' : 'light';
 
   useEffect(() => {
     if (!connectOpen) return;
@@ -293,14 +350,6 @@ export default function LandingPage({
     };
   }, [connectOpen]);
 
-  const toggleHomeTheme = () => {
-    setHomeTheme(nextTheme);
-    try {
-      localStorage.setItem(HOME_THEME_KEY, nextTheme);
-    } catch {
-      // The toggle remains usable without storage.
-    }
-  };
 
   const selectSource = (source) => {
     setConnectOpen(false);
@@ -325,10 +374,9 @@ export default function LandingPage({
 
   const createRoom = () => onCreateRoom(connectedSource);
   const [glass] = useState(getGlassAppearance);
-  const [heroPaused, setHeroPaused] = useState(false);
 
   return (
-    <div className="duet-home" data-theme={homeTheme} data-glass={glass ? 'on' : 'off'} id="home">
+    <div className="duet-home" data-theme="light" data-glass={glass ? 'on' : 'off'} id="home">
       <SpotifyConnectModal
         open={spotifyModalOpen}
         onClose={() => { setSpotifyModalOpen(false); connectButtonRef.current?.focus(); }}
@@ -353,10 +401,6 @@ export default function LandingPage({
           <div className="home-header-actions">
             <a href="/history" className="home-account-link">History</a>
             <a href="/profile" className="home-account-link">Profile</a>
-            <button type="button" className="home-icon-button" onClick={toggleHomeTheme} aria-label={`Switch to ${nextTheme} mode`} title={`Switch to ${nextTheme} mode`}>
-              {homeTheme === 'dark' ? <Sun size={18} aria-hidden="true" /> : <Moon size={18} aria-hidden="true" />}
-              <span>{nextTheme === 'light' ? 'Light' : 'Dark'}</span>
-            </button>
             <div className="home-source" data-connect-dropdown>
               <button
                 type="button"
@@ -388,6 +432,7 @@ export default function LandingPage({
 
       <main>
         <section className="home-hero home-shell" aria-labelledby="home-headline">
+          <ListeningFilm />
           <div className="home-hero-copy">
             <div className="home-hero-intro">
               <h1 id="home-headline">One song.<br /><span>Same second.</span></h1>
@@ -426,25 +471,6 @@ export default function LandingPage({
               )}
             </div>
           </div>
-          <figure className="home-hero-art" data-paused={heroPaused}>
-            <div className="home-vinyl-scene" aria-hidden="true">
-              <div className="home-vinyl-link"><span /></div>
-              {[0, 1].map((deck) => (
-                <div className="home-vinyl-deck" data-deck={deck} key={deck}>
-                  <div className="home-vinyl-record"><span className="home-vinyl-label" /></div>
-                  <span className="home-vinyl-arm" />
-                  <span className="home-vinyl-meter">
-                    {[4, 7, 5, 9, 6].map((height, index) => (
-                      <i key={index} style={{ '--meter-height': height, animationDelay: `${index * -90}ms` }} />
-                    ))}
-                  </span>
-                </div>
-              ))}
-            </div>
-            <button type="button" className="home-motion-toggle" onClick={() => setHeroPaused((paused) => !paused)}>
-              {heroPaused ? 'Play animation' : 'Pause animation'}
-            </button>
-          </figure>
         </section>
 
         <RoomTrackShelf
@@ -453,7 +479,21 @@ export default function LandingPage({
           roomError={roomError}
         />
 
-        <ComingUp />
+        <div className="home-shell home-session-tools">
+          <SyncPlayground onOpenDemo={onOpenDemo} />
+          <ComingUp />
+        </div>
+
+        <section className="home-section home-shell home-story" id="story">
+          <div className="home-story-copy">
+            <h2>Hear the drop together.</h2>
+            <p>Queue up the tracks you keep coming back to and chat while you listen. When a friend joins, Duet catches them up to the host’s spot in the song.</p>
+          </div>
+          <div className="home-story-sources">
+            <h3>Pick your playback source</h3>
+            <p>Use YouTube for free. Spotify Audio Only requires your own Spotify developer app (Client ID) and a Premium account for each Spotify listener.</p>
+          </div>
+        </section>
 
         <section id="features" className="home-section home-shell">
           <div className="home-section-intro"><h2>From invite to play.</h2></div>
@@ -465,27 +505,6 @@ export default function LandingPage({
                 <p>{body}</p>
               </div>
             ))}
-          </div>
-        </section>
-
-        <SyncPlayground onOpenDemo={onOpenDemo} />
-
-        <section className="home-section home-shell home-story" id="story">
-          <div className="home-story-art">
-            <img
-              src="/home/listening-together.webp"
-              srcSet="/home/listening-together-small.webp 640w, /home/listening-together.webp 1320w"
-              sizes="(max-width: 899px) 94vw, 52vw"
-              width="1320"
-              height="880"
-              loading="lazy"
-              alt="Two friends relaxing on a sofa while listening with headphones"
-            />
-          </div>
-          <div className="home-story-copy">
-            <h2>Hear the drop together.</h2>
-            <p>Queue up the tracks you keep coming back to and chat while you listen. When a friend joins, Duet catches them up to the host’s spot in the song.</p>
-            <p><strong>Pick your playback source.</strong> Use YouTube for free. Spotify Audio Only requires your own Spotify developer app (Client ID) and a Premium account for each Spotify listener.</p>
           </div>
         </section>
 

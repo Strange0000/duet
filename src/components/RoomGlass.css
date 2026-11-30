@@ -164,12 +164,6 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .duet-room :is(.room-listening, .room-activity-surface) {
-    animation: room-reveal 340ms cubic-bezier(.2,.7,.2,1) both;
-  }
-
-  .duet-room .room-activity-surface { animation-delay: 45ms; }
-
   .duet-room :is(.room-activity-content, .room-track-details, .room-video-details, .room-theme-options:not([hidden])) {
     animation: room-reveal 210ms ease-out both;
   }
@@ -693,4 +687,86 @@
 
 @media (max-width: 640px) {
   .duet-room dialog.room-import-dialog { max-height: calc(100dvh - .5rem); }
+}
+
+/* Listening desk. Keep each room theme visible through its surface and accent. */
+.duet-room {
+  --room-button-radius: 6px;
+  --room-surface: color-mix(in srgb, var(--room-canvas) 36%, #191b16);
+  --room-glass-bar: color-mix(in srgb, var(--room-surface) 94%, var(--room-accent));
+}
+
+.duet-room[data-appearance="light"] {
+  --room-surface: color-mix(in srgb, var(--room-paper) 44%, #fffcf2);
+  --room-glass-bar: color-mix(in srgb, var(--room-surface) 90%, var(--room-accent));
+}
+
+.duet-room :is(.room-header, .room-mobile-nav) {
+  border-color: var(--room-glass-edge);
+}
+
+.duet-room[data-glass="off"] :is(.room-player, .room-activity-surface, .room-partner, .room-lyrics-panel) {
+  background: var(--room-surface);
+  box-shadow: none;
+}
+
+.duet-room :is(.room-player, .room-activity-surface, .room-partner, .room-lyrics-panel, .room-dialog-surface, .room-settings, .room-share-dialog) {
+  border-radius: 8px;
+}
+
+.duet-room[data-glass="off"] .room-player { border-color: var(--room-glass-edge); }
+.duet-room .room-track-title { letter-spacing: -.055em; }
+.duet-room .room-header-identity { letter-spacing: -.035em; }
+.duet-room .room-code { letter-spacing: .06em; }
+
+.duet-room :is(.room-player-heading, .room-activity-heading) {
+  padding-bottom: .8rem;
+  border-bottom: 1px solid var(--room-glass-edge);
+}
+
+.duet-room :is(.room-player-heading, .room-activity-heading) :is(h1, h2) { letter-spacing: -.04em; }
+.duet-room :is(.room-queue > li, .room-lobby-person, .room-lobby-request) { border-radius: 6px; }
+
+@media (min-width: 768px) {
+  .duet-room[data-compact="false"] .room-layout {
+    grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
+  }
+}
+
+@media (min-width: 1200px) {
+  .duet-room[data-compact="false"] .room-layout.has-lyrics-panel {
+    grid-template-columns: minmax(0, 1.65fr) minmax(0, .75fr) minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .duet-room :is(.room-listening, .room-activity-surface, .room-lyrics-panel) {
+    animation: duet-enter var(--duet-enter-duration) var(--duet-ease) both;
+  }
+
+  .duet-room .room-activity-surface { animation-delay: 60ms; }
+}
+
+/* A queue alongside the listening stage, with lyrics beside the track. */
+@media(min-width:1024px){
+  .duet-room[data-compact="false"] .room-layout { grid-template-columns:minmax(17rem,.85fr) minmax(0,1.65fr); grid-template-areas:"activity player"; }
+  .duet-room[data-compact="false"] .room-layout.has-lyrics-panel { grid-template-columns:minmax(17rem,.85fr) minmax(0,1.65fr); grid-template-areas:"activity player" "lyrics player"; }
+  .duet-room[data-compact="false"] .room-layout.has-lyrics-panel > .room-activity { position:static; }
+  .duet-room .room-track-title { font-family:Georgia,serif; font-weight:400; }
+  .duet-room .room-activity-surface { padding:1.15rem; }
+}
+
+@media(prefers-reduced-motion:no-preference){
+  .room-playback-deck[data-playing="true"] .room-play svg { animation:duet-play-pulse 1.6s ease-in-out infinite; }
+  .room-queue > li { animation:duet-enter 220ms var(--duet-ease) both; }
+  .room-desktop-tabs button { transition:background-color var(--duet-control-duration) var(--duet-ease),color var(--duet-control-duration) var(--duet-ease); }
+}
+@keyframes duet-play-pulse { 50% { transform:scale(.94); } }
+
+@keyframes duet-message-in { from { opacity:.4; transform:translateY(7px); } to { opacity:1; transform:none; } }
+@media(prefers-reduced-motion:no-preference){
+ .duet-room .room-message { animation:duet-message-in 220ms var(--duet-ease) both; }
+ .duet-room :is(.room-search-result,.room-lobby-person,.room-track-details) { animation:duet-arrive 280ms var(--duet-ease) both; }
+ .duet-room :is(.room-dialog-surface,.room-settings,.room-sleep-dialog[open],.room-share-dialog[open]) { animation:duet-unfold 240ms var(--duet-ease) both; }
+ .duet-room .room-activity-content { animation:duet-message-in 220ms var(--duet-ease) both; }
 }

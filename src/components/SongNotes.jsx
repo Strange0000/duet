@@ -41,7 +41,7 @@ export function useSongNotes(session, version) {
       socket.off('notes:updated', refresh);
     };
   }, [roomCode, token, version]);
-  return saved?.roomCode === roomCode && saved?.version === version ? saved.notes : [];
+  return saved && saved.roomCode === roomCode && saved.version === version ? saved.notes : [];
 }
 
 export function notesAtPosition(notes, positionMs) {

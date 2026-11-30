@@ -35,7 +35,7 @@ function PartyList({ parties, limit }) {
 export function ComingUp() {
   const { data } = useParties();
   const upcoming = data?.parties.filter((party) => Date.parse(party.startsAt) > Date.now() - 900000) ?? [];
-  return <section className="home-shell py-8" aria-label="Coming Up">
+  return <section className="home-shell home-upcoming" aria-label="Coming Up">
     <h2 className="text-2xl font-bold">Coming Up</h2>
     <a className="inline-flex min-h-12 items-center font-bold" href="/scheduled">Scheduled rooms</a>
     {upcoming.length > 0 && <PartyList parties={upcoming} limit={3} />}
@@ -136,8 +136,8 @@ function PartyPlanner() {
 }
 
 export default function ScheduledParties({ roomId }) {
-  return <main className="min-h-screen bg-white px-5 py-8 text-zinc-900">
-    <div className="mx-auto max-w-lg space-y-5">
+  return <main className="duet-library">
+    <div className="duet-library-inner space-y-5">
       <a className="inline-flex min-h-12 items-center text-green-800" href={roomId ? '/scheduled' : '/'}>
         {roomId ? 'Scheduled rooms' : 'Back to Duet'}
       </a>

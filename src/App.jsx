@@ -32,7 +32,8 @@ function getRoomSessionToken(code) {
 function LoadingFallback({ message = 'Loading…', appearance = getHomeTheme() }) {
   return (
     <div
-      className={`flex min-h-screen items-center justify-center ${appearance === 'light' ? 'bg-[#f9f5f1] text-[#592a65]' : 'bg-[#18131b] text-[#ddb9e7]'}`}
+      className="duet-system-screen flex min-h-screen items-center justify-center"
+      data-theme={appearance}
       role="status"
     >
       <div className="flex flex-col items-center gap-3">
@@ -125,7 +126,7 @@ function RoomNotFoundScreen({ code, onCreateRoom, onJoinRoom, roomLoading }) {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-zinc-950 px-5 text-white">
+    <div className="duet-system-screen flex min-h-screen items-center justify-center px-5">
       <div className="w-full max-w-md text-center">
         <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-3xl bg-rose-500/15 text-rose-400">
           <svg className="h-8 w-8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -198,7 +199,7 @@ function DuetAppShell() {
     clearRoomError,
     setRoomError,
   } = useRoom();
-  const [homeTheme, setHomeTheme] = useState(getHomeTheme);
+  const [homeTheme] = useState(getHomeTheme);
   const [resolvingInvite, setResolvingInvite] = useState(() => Boolean(getInviteCode()));
   const [demoActive, setDemoActive] = useState(false);
   // The track selected in the sync playground (null = default).
@@ -386,8 +387,8 @@ function DuetAppShell() {
   }
 
   if (joinProfile && !pendingApproval) {
-    return <main className="min-h-screen bg-white px-5 py-8 text-zinc-900">
-      <div className="mx-auto max-w-sm">
+    return <main className="duet-library">
+      <div className="duet-library-inner" data-width="compact">
         <ListenerProfile available={joinProfile.available} joining onCancel={() => setJoinProfile(null)}
           onSave={async (profile) => {
             try {
@@ -451,8 +452,6 @@ function DuetAppShell() {
             roomLoading={roomLoading}
             roomError={spotifyCallbackError || roomError}
             pendingApproval={pendingApproval}
-            homeTheme={homeTheme}
-            setHomeTheme={setHomeTheme}
           />
         </Suspense>
       )}

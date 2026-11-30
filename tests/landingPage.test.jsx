@@ -4,23 +4,21 @@ import { createRoot } from 'react-dom/client';
 import { expect, it } from 'vitest';
 import LandingPage from '../src/components/LandingPage';
 
-it('renders two decks and lets the listener pause and resume the hero loop', () => {
+it('puts the interactive sync preview on the homepage and lets the listener play and pause both players', () => {
   const container = document.createElement('div');
   document.body.appendChild(container);
   const root = createRoot(container);
   try {
     act(() => root.render(<LandingPage homeTheme="dark" />));
-    const hero = container.querySelector('.home-hero-art');
-    const toggle = hero.querySelector('button');
-    expect(hero.querySelectorAll('.home-vinyl-record')).toHaveLength(2);
-    expect(hero.dataset.paused).toBe('false');
+    const preview = container.querySelector('#playground');
+    expect(preview.querySelector('[aria-label="Host scrubber"]')).not.toBeNull();
+    const toggle = preview.querySelector('[aria-label="Play both players"]');
 
     act(() => toggle.click());
-    expect(hero.dataset.paused).toBe('true');
-    expect(toggle.textContent.trim()).toBe('Play animation');
+    expect(toggle.getAttribute('aria-label')).toBe('Pause both players');
 
     act(() => toggle.click());
-    expect(hero.dataset.paused).toBe('false');
+    expect(toggle.getAttribute('aria-label')).toBe('Play both players');
   } finally {
     act(() => root.unmount());
     container.remove();
