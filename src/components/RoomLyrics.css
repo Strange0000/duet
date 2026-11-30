@@ -21,7 +21,7 @@
 
 .room-lyrics-scroll {
   position: relative;
-  --lyrics-height: clamp(14rem, 44vh, 25rem);
+  --lyrics-height: clamp(12rem, 36dvh, 21rem);
   height: var(--lyrics-height);
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -32,8 +32,10 @@
   margin: 0;
   padding: calc(var(--lyrics-height) / 2 - 1.125rem) 0;
   list-style: none;
-  font-size: 1rem;
-  line-height: 1.55;
+  max-width: 60ch;
+  margin-inline: auto;
+  font-size: clamp(1rem, 1.25vw, 1.2rem);
+  line-height: 1.6;
 }
 
 .room-lyrics-lines li {
@@ -106,3 +108,5 @@
   background: var(--room-field);
   color: var(--room-muted);
 }
+
+.duet-room[data-compact="true"] .room-lyrics-scroll { --lyrics-height: clamp(14rem, 52dvh, 28rem); }

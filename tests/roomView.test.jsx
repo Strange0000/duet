@@ -237,17 +237,18 @@ describe('RoomView', () => {
     }
   });
 
-  it('renders the desktop player, lyrics and activity as sibling panels', () => {
+  it('places desktop lyrics directly after the player in the listening column', () => {
     const container = document.createElement('div');
     const root = createRoot(container);
     document.body.appendChild(container);
 
     try {
       act(() => root.render(<RoomContext.Provider value={makeCtx({ changeSleepTimer: vi.fn() })}><RoomView /></RoomContext.Provider>));
-      const layout = container.querySelector('.room-layout.has-lyrics-panel');
+      const layout = container.querySelector('.room-layout');
       expect(layout).toBeTruthy();
       expect([...layout.children].map((panel) => panel.classList[0]))
-        .toEqual(['room-listening', 'room-lyrics-panel', 'room-activity']);
+        .toEqual(['room-listening', 'room-activity']);
+      expect(layout.querySelector('.room-listening > .room-player + .room-lyrics-panel')).toBeTruthy();
       const tools = layout.querySelector('[aria-label="Player tools"]');
       expect(tools.textContent).toContain('Player menu');
       expect(tools.textContent).toContain('Add Note');

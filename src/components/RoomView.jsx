@@ -1798,7 +1798,7 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
           </div>
         )}
 
-        <div className={`room-layout grid gap-4 sm:gap-6 ${showDesktopLyrics ? 'has-lyrics-panel' : ''}`}>
+        <div className="room-layout grid gap-4 sm:gap-6">
           {/* Left: Player */}
           <section className="room-listening min-w-0 space-y-4 sm:space-y-5">
             <div className="room-player">
@@ -2174,6 +2174,13 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
               )}
             </div>
 
+            {showDesktopLyrics && (
+              <section className="room-lyrics-panel" aria-labelledby="room-lyrics-title">
+                <h2 id="room-lyrics-title"><MicVocal size={18} aria-hidden="true" /> Lyrics</h2>
+                {lyrics}
+              </section>
+            )}
+
             {/* Partner Mirror */}
             <div className="room-partner rounded-3xl border border-white/[0.08] bg-white/[0.03] p-5 shadow-xl shadow-black/10 backdrop-blur-sm sm:p-6">
               <div className="flex flex-wrap items-center justify-between gap-4">
@@ -2236,13 +2243,6 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
               </div>
             </div>
           </section>
-
-          {showDesktopLyrics && (
-            <section className="room-lyrics-panel" aria-labelledby="room-lyrics-title">
-              <h2 id="room-lyrics-title"><MicVocal size={18} aria-hidden="true" /> Lyrics</h2>
-              {lyrics}
-            </section>
-          )}
 
           {/* Queue, search, chat and lobby */}
           <section ref={rightPanelRef} className="room-activity min-w-0">
