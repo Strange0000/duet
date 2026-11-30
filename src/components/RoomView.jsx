@@ -24,6 +24,7 @@ import {
   Lock,
   MessageCircle,
   Moon,
+  NotebookPen,
   Palette,
   Pause,
   Play,
@@ -1164,6 +1165,7 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
       .then((account) => setCanUploadPicture(Boolean(account?.canUpload))).catch(() => {});
   }
   const [noteDraft, setNoteDraft] = useState({ second: 0, version: null });
+  const [toolDetails, setToolDetails] = useState(null);
   const openNote = () => {
     setNoteDraft({
       second: Math.max(0, Math.floor((getSyncedPositionMs?.(roomState?.playback) ?? currentSec * 1000) / 1000)),
@@ -2170,41 +2172,48 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                 {playLoading && <span className="text-xs font-semibold text-zinc-400">Loading…</span>}
               </div>
 
-              {!isDemo && skipVote && currentTrack && queue.length > 1 && (
-                <div className="mt-3 flex min-w-0 flex-wrap items-center gap-2">
+              <div className="room-player-tools room-icon-toolbar" role="group" aria-label="Player tools">
+                {!isDemo && session?.sessionToken && setVoiceDucking && (
+                  <RoomVoice key={session.roomCode} session={session} participants={roomState?.participants ?? []}
+                    onDucking={setVoiceDucking} onMicState={sendMicState} connected={roomConnected} detailsTarget={toolDetails} />
+                )}
+                <RoomReactionBar
+                  disabled={!roomConnected}
+                  onReaction={isDemo ? sendDemoReaction : sendReaction}
+                  lastReceivedReaction={lastReceivedReaction}
+                  senderName={lastReactionSender ?? lastReceivedReaction?.senderName}
+                  senderColor={roomState?.participants?.find(({ id }) => id === lastReceivedReaction?.senderId)?.color}
+                  detailsTarget={toolDetails}
+                />
+                {!isDemo && changeSleepTimer && (
+                  <SleepTimer timer={sleepTimer} sleeping={locallySleeping} detailsTarget={toolDetails}
+                    onChange={changeSleepTimer} onResume={resumeLocalPlayback}
+                    onAddNote={currentTrack && session?.sessionToken ? openNote : undefined} />
+                )}
+                {!isDemo && session?.sessionToken && currentTrack && (
+                  <button type="button" className="room-button room-tool-icon" aria-label="Add Note" title="Add Note" onClick={openNote}>
+                    <NotebookPen size={19} aria-hidden="true" />
+                  </button>
+                )}
+                {!isDemo && skipVote && currentTrack && queue.length > 1 && (
                   <button
                     type="button"
-                    className="room-button min-h-12"
+                    className="room-button room-tool-icon"
+                    aria-label={`Vote to Skip ${skipVote.voterIds.length}/${skipVote.required}`}
+                    title={`Vote to Skip ${skipVote.voterIds.length}/${skipVote.required}`}
                     disabled={!roomConnected || skipVote.voterIds.includes(session?.participantId)}
                     onClick={() => sendCommand('room:vote-skip', { trackVersion: roomState.playback.trackVersion })}
                   >
-                    Vote to Skip {skipVote.voterIds.length}/{skipVote.required}
+                    <SkipForward size={19} aria-hidden="true" />
                   </button>
-                  {skipVoters.length > 0 && <span className="min-w-0 break-words text-xs">Voted: {skipVoters.map((person, index) => <React.Fragment key={person.id}>{index > 0 && ', '}<ListenerDot color={person.color} />{person.name}</React.Fragment>)}</span>}
-                </div>
+                )}
+              </div>
+              <div className="room-player-tool-details" ref={setToolDetails} />
+              {!isDemo && skipVote && currentTrack && queue.length > 1 && skipVoters.length > 0 && (
+                <p className="min-w-0 break-words text-xs">Voted: {skipVoters.map((person, index) => <React.Fragment key={person.id}>{index > 0 && ', '}<ListenerDot color={person.color} />{person.name}</React.Fragment>)}</p>
               )}
-
-              <RoomReactionBar
-                disabled={!roomConnected}
-                onReaction={isDemo ? sendDemoReaction : sendReaction}
-                lastReceivedReaction={lastReceivedReaction}
-                senderName={lastReactionSender ?? lastReceivedReaction?.senderName}
-                senderColor={roomState?.participants?.find(({ id }) => id === lastReceivedReaction?.senderId)?.color}
-              />
-              {!isDemo && (changeSleepTimer || (session?.sessionToken && currentTrack)) && (
-                <div className="room-player-tools" role="group" aria-label="Player tools">
-                  {changeSleepTimer && (
-                    <SleepTimer timer={sleepTimer} sleeping={locallySleeping}
-                      onChange={changeSleepTimer} onResume={resumeLocalPlayback}
-                      onAddNote={currentTrack && session?.sessionToken ? openNote : undefined} />
-                  )}
-                  {session?.sessionToken && currentTrack && (
-                    <>
-                      <button type="button" className="room-button min-h-12" onClick={openNote}>Add Note</button>
-                      <SongNoteForm dialog={noteDialog} session={session} version={noteDraft.version} second={noteDraft.second} />
-                    </>
-                  )}
-                </div>
+              {!isDemo && session?.sessionToken && currentTrack && (
+                <SongNoteForm dialog={noteDialog} session={session} version={noteDraft.version} second={noteDraft.second} />
               )}
               <div className="room-playback-options">
                 <div className="room-source flex flex-col gap-3 border-b border-white/5 pb-4 sm:flex-row sm:items-center sm:justify-between sm:pb-5">
@@ -2253,10 +2262,6 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                   </div>
                 )}
               </div>
-              {!isDemo && session?.sessionToken && setVoiceDucking && (
-                <RoomVoice key={session.roomCode} session={session} participants={roomState?.participants ?? []}
-                  onDucking={setVoiceDucking} onMicState={sendMicState} connected={roomConnected} />
-              )}
             </div>
           </section>
 
@@ -2362,9 +2367,17 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                   </button>
                 ))}
               </nav>
-              <div className="room-activity-heading">
-                <h2 ref={activityHeadingRef} tabIndex={-1}>{activityTitle}</h2>
-                {activeTab === 'queue' && <span>{queue.length} {queue.length === 1 ? 'song' : 'songs'}</span>}
+              <div className={`room-activity-heading${activeTab === 'queue' ? ' room-queue-heading' : ''}`}>
+                <div>
+                  <h2 ref={activityHeadingRef} tabIndex={-1}>{activityTitle}</h2>
+                  {activeTab === 'queue' && <span>{queue.length} {queue.length === 1 ? 'song' : 'songs'}</span>}
+                </div>
+                {activeTab === 'queue' && <div className="room-queue-tools" role="group" aria-label="Queue actions">
+                  <button type="button" className="room-button room-queue-tool" aria-label="Add song" title="Add song"
+                    disabled={!canAddTracks} onClick={() => navigateRoom('search')}><Plus size={20} aria-hidden="true" /></button>
+                  {!isDemo && <PlaylistImport disabled={!canAddTracks} onAdd={(tracks) => sendCommand('queue:import', { tracks })}
+                    onDone={(count) => showToast(`Added ${count} ${count === 1 ? 'song' : 'songs'} to queue`)} />}
+                </div>}
               </div>
 
               <div key={activeTab} className="room-activity-content">
@@ -2496,15 +2509,9 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
 
               {activeTab === 'queue' && (
                 <div className="room-queue mt-4 space-y-2 overflow-y-auto pr-1">
-                  {!isDemo && <div className="flex flex-wrap gap-2">
-                    {queue.length > 0 && <button type="button" className="room-button min-h-12" onClick={() => navigateRoom('search')}>Add song</button>}
-                    <PlaylistImport disabled={!canAddTracks} onAdd={(tracks) => sendCommand('queue:import', { tracks })}
-                      onDone={(count) => showToast(`Added ${count} ${count === 1 ? 'song' : 'songs'} to queue`)} />
-                  </div>}
                   {queue.length === 0 && (
                     <div className="room-empty-copy">
                       <p>The queue is empty.</p>
-                      <button type="button" onClick={() => navigateRoom('search')}>Add a song</button>
                     </div>
                   )}
                   {canControl && queue.length > 0 && !isDemo && (

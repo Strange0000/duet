@@ -213,10 +213,11 @@ describe('RoomView', () => {
       act(() => root.render(<RoomContext.Provider value={ctx}><RoomView /></RoomContext.Provider>));
       const group = container.querySelector('[aria-label="Reactions"]');
       const volume = container.querySelector('.room-volume');
-      expect(group.parentElement).toBe(volume.parentElement);
-      expect(group.previousElementSibling).toBe(volume);
+      const toolbar = volume.nextElementSibling;
+      expect(toolbar.classList.contains('room-icon-toolbar')).toBe(true);
+      expect(toolbar.contains(group)).toBe(true);
       const buttons = [...group.querySelectorAll('button')];
-      expect(buttons.map((button) => button.lastChild.textContent)).toEqual(['Heart', 'Fire', 'Wow', 'Clap']);
+      expect(buttons.map((button) => button.getAttribute('aria-label'))).toEqual(['Heart', 'Fire', 'Wow', 'Clap']);
       buttons.forEach((button) => act(() => button.click()));
       expect(sendReaction.mock.calls.flat()).toEqual(['❤️', '🔥', '😮', '👏']);
       const layers = container.querySelectorAll('.room-reaction-layer');
@@ -301,9 +302,17 @@ describe('RoomView', () => {
         .toEqual(['room-listening', 'room-console-listeners', 'room-activity']);
       expect(layout.querySelector('.room-console-listeners > .room-lyrics-panel')).toBeTruthy();
       expect(layout.querySelector('.room-console-listeners .studio-profile-panel')).toBeTruthy();
+      const queueHeading = layout.querySelector('.room-queue-heading');
+      expect(queueHeading.querySelector('h2')?.textContent).toBe('Queue');
+      expect([...queueHeading.querySelectorAll('.room-queue-tool')].map((button) => ({
+        label: button.getAttribute('aria-label'), icon: Boolean(button.querySelector('svg')), text: button.textContent,
+      }))).toEqual([
+        { label: 'Add song', icon: true, text: '' },
+        { label: 'Import playlist', icon: true, text: '' },
+      ]);
       const tools = layout.querySelector('[aria-label="Player tools"]');
-      expect(tools.textContent).toContain('Player menu');
-      expect(tools.textContent).toContain('Add Note');
+      expect(tools.querySelector('[aria-label="Player menu"]')).toBeTruthy();
+      expect(tools.querySelector('[aria-label="Add Note"]')).toBeTruthy();
       const transport = layout.querySelector('.room-transport');
       expect(transport.contains(tools)).toBe(false);
       const trackControls = transport.querySelector('[aria-label="Track controls"]');
@@ -335,7 +344,7 @@ describe('RoomView', () => {
       expect(container.querySelector('[aria-label="Play"]').disabled).toBe(true);
       expect(container.querySelector('[aria-label="Next"]').disabled).toBe(false);
       expect(container.textContent).toContain('Voted: Asha');
-      const vote = [...container.querySelectorAll('button')].find((button) => button.textContent === 'Vote to Skip 1/2');
+      const vote = container.querySelector('button[aria-label="Vote to Skip 1/2"]');
       act(() => vote.click());
       expect(ctx.sendCommand).toHaveBeenCalledWith('room:vote-skip', { trackVersion: 1 });
       const dialog = container.querySelector('[aria-labelledby="room-dj-offer-title"]');

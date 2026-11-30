@@ -1,12 +1,13 @@
 import RoomDialogHeading from './RoomDialogHeading';
 import React, { useEffect, useRef, useState } from 'react';
 import { Moon, MoreHorizontal } from 'lucide-react';
+import { createPortal } from 'react-dom';
 
 const OPTIONS = [
   [null, 'Off'], [15, '15 min'], [30, '30 min'], [45, '45 min'], [60, '1 hour'], ['end', 'End of queue'],
 ];
 
-export default function SleepTimer({ timer, sleeping, onChange, onResume, onAddNote }) {
+export default function SleepTimer({ timer, sleeping, onChange, onResume, onAddNote, detailsTarget }) {
   const dialog = useRef(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [now, setNow] = useState(Date.now);
@@ -19,11 +20,7 @@ export default function SleepTimer({ timer, sleeping, onChange, onResume, onAddN
   }, [timer?.deadline]);
 
   const remaining = Math.max(0, Math.ceil((timer?.deadline - now) / 60000));
-  return (
-    <div className="room-sleep-timer">
-      <button type="button" className="room-button" aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}>
-        <MoreHorizontal size={18} aria-hidden="true" /> Player menu
-      </button>
+  const details = <>
       {menuOpen && (
         <button type="button" className="room-button" onClick={() => {
           dialog.current.showModal();
@@ -42,6 +39,14 @@ export default function SleepTimer({ timer, sleeping, onChange, onResume, onAddN
         <p role="status">Sleep timer stopped your music. The room is still playing for others.</p>
         <button type="button" className="room-button" onClick={onResume}>Resume on this device</button>
       </div>}
+  </>;
+  return (
+    <div className="room-sleep-timer">
+      <button type="button" className="room-button room-tool-icon" aria-label="Player menu" title="Player menu"
+        aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}>
+        <MoreHorizontal size={20} aria-hidden="true" />
+      </button>
+      {detailsTarget ? createPortal(<div className="room-sleep-details">{details}</div>, detailsTarget) : details}
       <dialog ref={dialog} className="room-sleep-dialog" aria-label="Sleep Timer" onClose={() => setMenuOpen(false)}>
         <RoomDialogHeading dialog={dialog}>Sleep Timer</RoomDialogHeading>
         <div className="room-sleep-options">

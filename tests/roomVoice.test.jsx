@@ -21,7 +21,8 @@ it('starts with voice off and listens without enabling the mic', async () => {
   const fetchToken = vi.fn().mockResolvedValue({ ok: true, json: async () => ({}) });
   vi.stubGlobal('fetch', fetchToken);
   const click = async (label) => {
-    const button = Array.from(container.querySelectorAll('button')).find((node) => node.textContent.trim() === label);
+    const button = Array.from(container.querySelectorAll('button')).find((node) =>
+      (node.getAttribute('aria-label') || node.textContent.trim()) === label);
     expect(button).toBeTruthy();
     await act(async () => button.click());
   };

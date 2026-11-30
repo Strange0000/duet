@@ -1,5 +1,6 @@
 import RoomDialogHeading from './RoomDialogHeading';
 import React, { useEffect, useRef, useState } from 'react';
+import { ListPlus } from 'lucide-react';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001';
 
@@ -80,7 +81,8 @@ export default function PlaylistImport({ disabled, onAdd, onDone }) {
 
   const unavailable = [...(preview?.entries ?? []).filter((value) => !value.track), ...failures];
   return <>
-    <button type="button" className="room-button min-h-12" disabled={disabled} onClick={() => dialog.current.showModal()}>Import playlist</button>
+    <button type="button" className="room-button room-queue-tool" aria-label="Import playlist" title="Import playlist"
+      disabled={disabled} onClick={() => dialog.current.showModal()}><ListPlus size={20} aria-hidden="true" /></button>
     <dialog className="room-sleep-dialog room-import-dialog" ref={dialog} aria-label="Import playlist"
       onClose={() => { request.current?.abort(); setBusy(false); }}>
       <RoomDialogHeading dialog={dialog}>Import playlist</RoomDialogHeading>

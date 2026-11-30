@@ -76,11 +76,37 @@ it('uses the lobby to navigate to each studio tool', () => {
     expect([...rail.querySelectorAll('nav a')].map((link) => link.getAttribute('href'))).toEqual([
       '/studio', '/studio/create', '/studio/join', '/live', '/scheduled', '/tracks', '/history', '/recap', '/profile',
     ]);
-    expect(container.querySelector('.studio-profile-panel a[href="/profile"]')).not.toBeNull();
+    const profile = container.querySelector('button[aria-label="Your profile"]');
+    expect(profile.getAttribute('aria-expanded')).toBe('false');
+    act(() => profile.click());
+    expect(profile.getAttribute('aria-expanded')).toBe('true');
+    expect(container.querySelector('.studio-profile-popover:not([hidden]) a[href="/profile"]')).not.toBeNull();
     expect(container.querySelector('.home-join, .home-create-room, #live-rooms, #home-room-tracks')).toBeNull();
     expect(container.textContent).not.toMatch(/Sync demo|How it works/i);
   } finally {
     act(() => root.unmount());
+  }
+});
+
+it('lets desktop listeners hide and restore the studio sidebar', () => {
+  const container = document.createElement('div');
+  const root = createRoot(container);
+  localStorage.removeItem('duet_studio_sidebar');
+  try {
+    act(() => root.render(<LandingPage page="studio" />));
+    const rail = container.querySelector('.studio-app-rail');
+    const toggle = container.querySelector('.studio-app-menu');
+    expect(rail.hidden).toBe(false);
+    act(() => toggle.click());
+    expect(rail.hidden).toBe(true);
+    expect(toggle.getAttribute('aria-label')).toBe('Show sidebar');
+    expect(localStorage.getItem('duet_studio_sidebar')).toBe('hidden');
+    act(() => toggle.click());
+    expect(rail.hidden).toBe(false);
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+  } finally {
+    act(() => root.unmount());
+    localStorage.removeItem('duet_studio_sidebar');
   }
 });
 

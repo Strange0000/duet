@@ -10,7 +10,7 @@ import { canUseSpotify, getStoredSpotifyAuth } from '../utils/spotifyAuth';
 import SpotifyConnectModal from './SpotifyConnectModal';
 import { getGlassAppearance } from '../utils/appearance';
 import LiveRooms from './LiveRooms';
-import StudioShell, { StudioProfilePanel, useStudioAppearance } from './StudioShell';
+import StudioShell, { useStudioAppearance } from './StudioShell';
 import { previousMonth, requestRecap } from '../services/historyClient';
 import './LandingPage.css';
 
@@ -518,7 +518,6 @@ export default function LandingPage({
               <a className="studio-app-button" href="/studio/join">Join by code</a>
             </div>
           </header>
-          <StudioProfilePanel />
           <div className="studio-lobby-links">
             {lastRoomCode && <a className="studio-lobby-recent" href="/studio/join">
               <RotateCcw size={19} aria-hidden="true" /><span>Rejoin your last room <strong>{lastRoomCode}</strong></span><ArrowRight size={18} aria-hidden="true" />

@@ -23,7 +23,8 @@ afterEach(() => {
 });
 
 function click(label) {
-  const button = Array.from(container.querySelectorAll('button')).find((node) => node.textContent.trim() === label);
+  const button = Array.from(container.querySelectorAll('button')).find((node) =>
+    (node.getAttribute('aria-label') || node.textContent.trim()) === label);
   expect(button).toBeTruthy();
   act(() => button.click());
 }

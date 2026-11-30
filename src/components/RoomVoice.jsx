@@ -1,11 +1,12 @@
 import { listenerColours } from '../utils/listenerProfile';
 import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
-import { Mic, MicOff } from 'lucide-react';
+import { Mic, MicOff, PhoneOff } from 'lucide-react';
+import { createPortal } from 'react-dom';
 import { API_URL } from '../services/apiClient';
 
 const VoiceAudio = lazy(() => import('./VoiceAudio'));
 
-export default function RoomVoice({ session, participants, onDucking, onMicState, connected = true }) {
+export default function RoomVoice({ session, participants, onDucking, onMicState, connected = true, detailsTarget }) {
   const roomRef = useRef(null);
   const activeAttempt = useRef(null);
   const [room, setRoom] = useState(null);
@@ -103,18 +104,8 @@ export default function RoomVoice({ session, participants, onDucking, onMicState
     onMicState?.(false);
   }
 
-  return (
-    <section className="room-voice" aria-label="Voice chat">
-      <div className="room-sleep-timer">
-        <button className="room-button" type="button" disabled={busy} onClick={() => {
-          if (room) void setMicrophone(room, muted);
-          else setAsking(!asking);
-        }}>
-          {muted ? <MicOff size={18} aria-hidden="true" /> : <Mic size={18} aria-hidden="true" />}
-          {room ? muted ? 'Unmute mic' : 'Mute mic' : 'Mic'}
-        </button>
-        {room && <button type="button" className="room-button" data-tone="danger" onClick={resetVoice}>Leave Voice</button>}
-      </div>
+  const micLabel = room ? muted ? 'Unmute mic' : 'Mute mic' : 'Mic';
+  const voiceDetails = <>
       {asking && <div className="room-sleep-status">
         <p>Duet needs your mic so friends can hear you.</p>
         <div className="room-sleep-timer">
@@ -122,16 +113,31 @@ export default function RoomVoice({ session, participants, onDucking, onMicState
           <button type="button" className="room-button" onClick={() => join(false)}>Listen only</button>
         </div>
       </div>}
-      {busy ? <p role="status">Joining voice…</p> : !room && <p>Voice is off</p>}
+      {busy ? <p role="status">Joining voice…</p> : !room && <p className={detailsTarget ? 'sr-only' : undefined}>Voice is off</p>}
       {room && muted && <p className="room-voice-muted" role="status">You are muted</p>}
       {feedback && <p role="status">{feedback}</p>}
-      <p>Headphones recommended. Voice is live only and never recorded.</p>
+      {(asking || room) && <p>Headphones recommended. Voice is live only and never recorded.</p>}
       {speakers.length > 0 && <ul aria-label="Speaking now">
         {participants.filter(({ id }) => speakers.includes(id)).map(({ id, name, color }) => (
           <li key={id}><span className="room-speaking-dot" style={{ backgroundColor: listenerColours[color] }} aria-hidden="true" />{name} is speaking</li>
         ))}
       </ul>}
       {room && <Suspense fallback={null}><VoiceAudio room={room} /></Suspense>}
+  </>;
+  return (
+    <section className="room-voice" aria-label="Voice chat">
+      <div className="room-sleep-timer">
+        <button className="room-button room-tool-icon" type="button" disabled={busy} aria-busy={busy}
+          aria-label={micLabel} title={micLabel} aria-expanded={!room ? asking : undefined} onClick={() => {
+            if (room) void setMicrophone(room, muted);
+            else setAsking(!asking);
+          }}>
+          {muted ? <MicOff size={18} aria-hidden="true" /> : <Mic size={18} aria-hidden="true" />}
+        </button>
+        {room && <button type="button" className="room-button room-tool-icon" data-tone="danger" aria-label="Leave Voice" title="Leave Voice"
+          onClick={resetVoice}><PhoneOff size={18} aria-hidden="true" /></button>}
+      </div>
+      {detailsTarget ? createPortal(<div className="room-voice-details">{voiceDetails}</div>, detailsTarget) : voiceDetails}
     </section>
   );
 }
