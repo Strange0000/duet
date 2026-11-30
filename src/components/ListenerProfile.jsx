@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { listenerColours, loadListenerProfile, saveListenerProfile } from '../utils/listenerProfile';
 import { supabaseUrl } from '../services/accountClient';
 
@@ -28,6 +28,8 @@ export default function ListenerProfile({ available = Object.keys(listenerColour
   const [feedback, setFeedback] = useState('');
   const [picture, setPicture] = useState(null);
   const [preview, setPreview] = useState('');
+  const pictureInput = useRef(null);
+  const pictureHint = useId();
   const color = available.includes(profile.color) ? profile.color : available[0];
 
   useEffect(() => {
@@ -38,6 +40,7 @@ export default function ListenerProfile({ available = Object.keys(listenerColour
   }, [picture]);
 
   function selectAvatar(avatar) {
+    if (pictureInput.current) pictureInput.current.value = '';
     setPicture(null);
     setFeedback('');
     setProfile((previous) => ({ ...previous, avatar }));
@@ -56,6 +59,7 @@ export default function ListenerProfile({ available = Object.keys(listenerColour
       const saved = await onSave?.(next, picture);
       if (saveOnDevice && saved !== false) saveListenerProfile(next);
       if (saved?.name) setProfile(saved);
+      if (pictureInput.current) pictureInput.current.value = '';
       setPicture(null);
       if (!joining) setFeedback('Saved.');
     } catch (failure) { setFeedback(failure.message); }
@@ -78,14 +82,15 @@ export default function ListenerProfile({ available = Object.keys(listenerColour
       </div> : profile.avatar?.startsWith('upload:') && <div className="flex items-center gap-2"><ListenerAvatar avatar={profile.avatar} /> Your uploaded picture</div>}
       {canUpload && <label className="listener-upload">
         <span>Upload a square picture</span>
-        <span className="listener-upload-hint" aria-hidden="true">JPG, PNG or WebP · under 2 MB</span>
-        <input type="file" accept="image/jpeg,image/png,image/webp"
+        <span id={pictureHint} className="listener-upload-hint" aria-hidden="true">JPG, PNG or WebP · under 2 MB</span>
+        <input ref={pictureInput} type="file" accept="image/jpeg,image/png,image/webp" aria-describedby={pictureHint}
           onChange={(event) => {
             const input = event.currentTarget;
             const file = input.files?.[0];
-            input.value = '';
             if (!file) return;
             if (file.size >= 2 * 1024 * 1024 || !['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+              input.value = '';
+              setPicture(null);
               setFeedback(uploadError);
               return;
             }
