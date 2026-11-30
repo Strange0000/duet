@@ -8,9 +8,6 @@ import { fetchSongArtwork } from '../utils/artworkApi';
 import { canUseSpotify, getStoredSpotifyAuth } from '../utils/spotifyAuth';
 import SpotifyConnectModal from './SpotifyConnectModal';
 import { getGlassAppearance, HOME_THEME_KEY } from '../utils/appearance';
-import heroArtwork from '../assets/duet-headphones.webp';
-import heroArtworkSmall from '../assets/duet-headphones-small.webp';
-import heroArtworkFallback from '../assets/duet-headphones-fallback.jpg?inline';
 import { ComingUp } from './ScheduledParties';
 import { previousMonth, requestRecap } from '../services/historyClient';
 import './LandingPage.css';
@@ -329,7 +326,6 @@ export default function LandingPage({
   const createRoom = () => onCreateRoom(connectedSource);
   const [glass] = useState(getGlassAppearance);
   const [heroPaused, setHeroPaused] = useState(false);
-  const [heroImageFailed, setHeroImageFailed] = useState(false);
 
   return (
     <div className="duet-home" data-theme={homeTheme} data-glass={glass ? 'on' : 'off'} id="home">
@@ -431,21 +427,18 @@ export default function LandingPage({
             </div>
           </div>
           <figure className="home-hero-art" data-paused={heroPaused}>
-            <img
-              src={heroImageFailed ? heroArtworkFallback : heroArtwork}
-              srcSet={heroImageFailed ? undefined : `${heroArtworkSmall} 640w, ${heroArtwork} 1320w`}
-              onError={heroImageFailed ? undefined : () => setHeroImageFailed(true)}
-              sizes="(max-width: 899px) 94vw, 55vw"
-              width="1320"
-              height="990"
-              fetchPriority="high"
-              alt="Lavender and plum headphones on a smoked violet surface"
-            />
-            <span className="home-hero-light" aria-hidden="true" />
-            <div className="home-sound-rings" aria-hidden="true"><i /><i /><i /></div>
-            <div className="home-hero-spectrum" aria-hidden="true">
-              {[22, 38, 53, 29, 66, 44, 77, 48, 33, 58, 40, 23].map((height, index) => (
-                <i key={index} style={{ '--bar-height': `${height}%`, animationDelay: `${index * 42}ms` }} />
+            <div className="home-vinyl-scene" aria-hidden="true">
+              <div className="home-vinyl-link"><span /></div>
+              {[0, 1].map((deck) => (
+                <div className="home-vinyl-deck" data-deck={deck} key={deck}>
+                  <div className="home-vinyl-record"><span className="home-vinyl-label" /></div>
+                  <span className="home-vinyl-arm" />
+                  <span className="home-vinyl-meter">
+                    {[4, 7, 5, 9, 6].map((height, index) => (
+                      <i key={index} style={{ '--meter-height': height, animationDelay: `${index * -90}ms` }} />
+                    ))}
+                  </span>
+                </div>
               ))}
             </div>
             <button type="button" className="home-motion-toggle" onClick={() => setHeroPaused((paused) => !paused)}>
