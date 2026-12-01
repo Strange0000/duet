@@ -141,7 +141,7 @@ export default function AccountProfile({ startMode = 'login', page = false }) {
     <div className="duet-account">
       {accountsAvailable && (!session || mode === 'recovery') && (
         <section className="duet-account-card" aria-labelledby="duet-account-heading">
-          <h2 id="duet-account-heading" tabIndex={-1}>{page && email && ['signup', 'login'].includes(mode)
+          <h2 id="duet-account-heading" className={choosingEmail ? 'sr-only' : undefined} tabIndex={-1}>{page && email && ['signup', 'login'].includes(mode)
             ? (mode === 'signup' ? 'Set up your account' : 'Enter your password') : accountHeading[mode] || 'Sign in'}</h2>
           {mode !== 'recovery' && <p>{page && email ? email : 'Save your profile across devices. You can also keep listening as a guest.'}</p>}
           {choosingEmail ? <form className="duet-account-form" onSubmit={nextStep}>

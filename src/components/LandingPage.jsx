@@ -91,7 +91,7 @@ const PAGE_DETAILS = {
   create: ['Create a room', 'Start a listening session and share its invite link.'],
   join: ['Join by code', 'Enter the six-character code from your host.'],
   live: ['Find a listening room', 'Join a public listening session.'],
-  tracks: ['Pick your first track', 'Choose a song to open a listening room with it in the queue.'],
+  tracks: ['Trending tracks', 'Choose a song to open a listening room with it in the queue.'],
   sync: ['Try the sync demo', 'Play or scrub the host’s track to see the guest follow along.'],
   guide: ['How Duet works', 'Start a listening room and get a friend in sync.'],
   features: ['Inside a room', 'Everything you can do while you listen together.'],
@@ -326,11 +326,8 @@ function RoomTrackShelf({ onPlayTrack, roomLoading, roomError }) {
 
   return (
     <section className="home-section home-shell" aria-labelledby="home-room-tracks">
-      <div className="home-section-intro">
-        <div>
-          <h2 id="home-room-tracks">Trending tracks</h2>
-          <p>Pick a track to start a room. <a className="studio-chart-link" href={TRENDING_CHART.url}>{TRENDING_CHART.label}</a></p>
-        </div>
+      <div className="home-section-intro studio-shelf-heading">
+        <a className="studio-chart-link" href={TRENDING_CHART.url}>{TRENDING_CHART.label}</a>
         <div className="home-shelf-controls">
           <button type="button" className="home-view-toggle" onClick={() => setListView(!listView)} aria-pressed={listView}>List view</button>
           {!listView && [-1, 1].map((direction) => (
@@ -489,9 +486,9 @@ export default function LandingPage({
             </div>;
 
   const main = <main className="home-studio-main">
-        {pageDetails && <header className="home-shell studio-page-heading">
-          {(roomAction || page === 'live' || page === 'tracks') && <a className="studio-back" href="/studio"><ArrowLeft size={16} aria-hidden="true" /> Back to lobby</a>}
-          <h1>{pageDetails[0]}</h1>
+        {pageDetails && !roomAction && <header className="home-shell studio-page-heading">
+          {(page === 'live' || page === 'tracks') && <a className="studio-back" href="/studio"><ArrowLeft size={16} aria-hidden="true" /> Back to lobby</a>}
+          <h1 id={page === 'tracks' ? 'home-room-tracks' : undefined}>{pageDetails[0]}</h1>
           <p>{pageDetails[1]}</p>
         </header>}
         {landing && <section className="studio-hero home-shell" aria-labelledby="home-headline">
@@ -525,17 +522,22 @@ export default function LandingPage({
             {lastRoomCode && <a className="studio-lobby-recent" href="/studio/join">
               <RotateCcw size={19} aria-hidden="true" /><span>Rejoin your last room <strong>{lastRoomCode}</strong></span><ArrowRight size={18} aria-hidden="true" />
             </a>}
-            <nav className="studio-lobby-discover" aria-label="Discover">
-              <a href="/live"><Radio size={19} aria-hidden="true" /><span><strong>Live rooms</strong>See who’s listening now</span></a>
-              <a href="/tracks"><Headphones size={19} aria-hidden="true" /><span><strong>Trending tracks</strong>Find your first song</span></a>
-              <a href="/scheduled"><CalendarDays size={19} aria-hidden="true" /><span><strong>Scheduled rooms</strong>Plan a session for later</span></a>
+            <h2 id="studio-discover-title">Discover</h2>
+            <nav className="studio-lobby-discover" aria-labelledby="studio-discover-title">
+              <a href="/live"><Radio size={20} aria-hidden="true" /><span><strong>Live rooms</strong>See who’s listening now</span><ArrowRight size={17} aria-hidden="true" /></a>
+              <a href="/tracks"><Headphones size={20} aria-hidden="true" /><span><strong>Trending tracks</strong>Find your first song</span><ArrowRight size={17} aria-hidden="true" /></a>
+              <a href="/scheduled"><CalendarDays size={20} aria-hidden="true" /><span><strong>Scheduled rooms</strong>Plan a session for later</span><ArrowRight size={17} aria-hidden="true" /></a>
             </nav>
             <RecapBanner />
           </div>
         </section>}
 
-        {roomAction && <section className="home-shell studio-room-actions studio-action-art" aria-label={pageDetails[0]}>
+        {roomAction && <>
+          <a className="studio-back" href="/studio"><ArrowLeft size={16} aria-hidden="true" /> Back to lobby</a>
+          <section className="home-shell studio-room-actions studio-action-art" aria-labelledby="studio-room-action-title">
           <div>
+            <h1 id="studio-room-action-title">{pageDetails[0]}</h1>
+            <p className="studio-action-intro">{pageDetails[1]}</p>
             {page === 'create' ? <CreateRoomButton onClick={createRoom} loading={roomLoading} /> : <>
               <form className="home-join" onSubmit={handleJoin}>
                 <label htmlFor="home-room-code">Room code</label>
@@ -565,7 +567,8 @@ export default function LandingPage({
             {(joinErr || roomError) && <p className="home-form-error" role="alert">{joinErr || friendlyRoomError(roomError)}</p>}
           </div>
           <img src={`/home/studio/${page}.webp`} alt="" />
-        </section>}
+          </section>
+        </>}
 
         {page === 'live' && <LiveRooms onJoin={(code) => onJoinRoom(code, connectedSource)} roomLoading={roomLoading} />}
 

@@ -15,9 +15,9 @@ export const GLASS_APPEARANCE_KEY = 'duet_room_glass';
 
 export function getGlassAppearance() {
   try {
-    return localStorage.getItem(GLASS_APPEARANCE_KEY) === 'on';
+    return localStorage.getItem(GLASS_APPEARANCE_KEY) !== 'off';
   } catch {
-    return false;
+    return true;
   }
 }
 

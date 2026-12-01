@@ -43,7 +43,12 @@ export default function LiveRooms({ onJoin, roomLoading }) {
             </li>
           ))}
         </ul>
-      ) : <p role="status">{rooms ? 'No rooms are live right now.' : 'Looking for live rooms…'}</p>}
+      ) : rooms ? (
+        <div className="studio-live-empty">
+          <p role="status">No rooms are live right now.</p>
+          <a className="studio-app-button" href="/studio/create">Create a room</a>
+        </div>
+      ) : <p role="status">Looking for live rooms…</p>}
     </section>
   );
 }

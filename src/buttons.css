@@ -15,7 +15,7 @@
   --button-disabled-ink: #b5b0bc;
 }
 
-#root :is(.duet-home[data-theme="light"], .duet-library, .duet-room[data-appearance="light"], .duet-system-screen[data-theme="light"], .room-sleep-dialog) {
+#root :is(.duet-home[data-theme="light"], .duet-library[data-theme="light"], .duet-room[data-appearance="light"], .duet-system-screen[data-theme="light"], .room-sleep-dialog) {
   --button-ink: #26231f;
   --button-surface: #fffdf7;
   --button-edge: #a49a8b;

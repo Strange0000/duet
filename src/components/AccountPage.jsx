@@ -14,7 +14,7 @@ export default function AccountPage({ mode }) {
         <a className="studio-brand" href="/" aria-label="Duet home">
           <img src="/duet-icon.svg" alt="" width="36" height="36" /> Duet
         </a>
-        <h1>Welcome to Duet</h1>
+        <h1>{mode === 'signup' ? 'Create your Duet account' : 'Sign in to Duet'}</h1>
         <AccountProfile startMode={mode} page />
         <div className="studio-auth-links">
           <a href="/"><ArrowLeft size={16} aria-hidden="true" /> Back to home</a>

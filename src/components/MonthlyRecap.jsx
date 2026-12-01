@@ -60,18 +60,20 @@ export default function MonthlyRecap({ appearance = getHomeTheme() }) {
     <main className="duet-library" data-theme={appearance}>
       <div className="duet-library-inner space-y-5" data-width="compact">
         <a className="inline-flex min-h-12 items-center text-green-800" href="/studio">Back to lobby</a>
+        <h1>Monthly recap</h1>
         {error && <p role="alert">{error}</p>}
         {recap === undefined && !error && <p role="status">Loading recap…</p>}
-        {recap === null && <h1 className="text-2xl font-bold text-green-900">Listen together more to unlock your recap</h1>}
-        {recap === null && sharedPlayCount !== null && (
-          <p>{sharedPlayCount} of 5 shared plays. Listen together {5 - sharedPlayCount} more {sharedPlayCount === 4 ? 'time' : 'times'} to unlock your {label} recap.</p>
-        )}
+        {recap === null && <section className="studio-library-panel">
+          <h2>Listen together more to unlock your recap</h2>
+          {sharedPlayCount !== null && <p>{sharedPlayCount} of 5 shared plays. Listen together {5 - sharedPlayCount} more {sharedPlayCount === 4 ? 'time' : 'times'} to unlock your {label} recap.</p>}
+          <a className="studio-app-button" href="/studio/create">Create a room</a>
+        </section>}
         {recap && <>
           <article ref={card} className="rounded-2xl border border-green-100 bg-white p-6">
-            <h1 className="text-3xl font-bold leading-tight text-green-900">
+            <h2 className="text-3xl font-bold leading-tight">
               {recap.listeners.length === 2 ? 'You two heard' : 'You heard'}{' '}
               <span className="text-amber-700">{recap.songCount}</span> songs together in {label}
-            </h1>
+            </h2>
             <dl className="mt-6 divide-y divide-green-100">
               {stats.map(([name, stat]) => (
                 <div key={name} className="flex justify-between gap-4 py-3">

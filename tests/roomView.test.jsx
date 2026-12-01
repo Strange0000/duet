@@ -562,10 +562,12 @@ describe('RoomView', () => {
       ));
       act(() => container.querySelector('[aria-label="Room settings"]').click());
       const toggle = container.querySelector('.room-glass-toggle');
-      act(() => toggle.click());
       expect(toggle.getAttribute('aria-checked')).toBe('true');
       expect(container.querySelector('.duet-room').dataset.glass).toBe('on');
-      expect(localStorage.getItem('duet_room_glass')).toBe('on');
+      act(() => toggle.click());
+      expect(toggle.getAttribute('aria-checked')).toBe('false');
+      expect(container.querySelector('.duet-room').dataset.glass).toBe('off');
+      expect(localStorage.getItem('duet_room_glass')).toBe('off');
       expect(ctx.sendCommand).not.toHaveBeenCalled();
     } finally {
       act(() => root.unmount());
@@ -730,10 +732,11 @@ describe('RoomView', () => {
     const container = document.createElement('div');
     document.body.appendChild(container);
     const root = createRoot(container);
-    const renderSource = (nextSource) => {
+    const renderSource = (nextSource, playerState = 'paused') => {
       act(() => root.render(
         <RoomContext.Provider value={{
           ...ctx,
+          playerState,
           myParticipant: { ...ctx.myParticipant, source: nextSource },
         }}>
           <RoomView onLeave={() => {}} />
@@ -748,8 +751,11 @@ describe('RoomView', () => {
       expect(container.textContent).not.toContain('Audio Only plays synced test tones.');
 
       renderSource('youtube');
-      expect(container.querySelector('.room-video')).not.toBeNull();
+      expect(container.querySelector('.room-video').dataset.keepPoster).toBe('true');
       expect(ctx.initPlayerForSource).toHaveBeenLastCalledWith('youtube', expect.any(HTMLElement));
+
+      renderSource('youtube', 'playing');
+      expect(container.querySelector('.room-video').dataset.keepPoster).toBe('false');
     } finally {
       act(() => root.unmount());
       container.remove();
