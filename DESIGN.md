@@ -2,15 +2,15 @@
 name: Duet
 description: "Duet is a social network for music. One song. Same second."
 colors:
-  blush: "#fce4ec"
-  maroon: "#3d0a1e"
-  panel: "#4a1020"
-  rose: "#e8b4c0"
-  action: "#c62835"
-  action-hover: "#a8202e"
-  on-dark: "#fff7fa"
-  disabled: "#ded8da"
-  disabled-ink: "#51474b"
+  paper: "#f3f2ea"
+  atlantic: "#102439"
+  panel: "#1c354b"
+  mist: "#bed5df"
+  action: "#274fca"
+  action-hover: "#193da7"
+  on-dark: "#fffdf6"
+  disabled: "#cbd2d5"
+  disabled-ink: "#425362"
 typography:
   display:
     fontFamily: "Georgia, Times New Roman, serif"
@@ -43,7 +43,7 @@ Show Duet as a social network for music from the first screen. Give Community, P
 
 ## Palette and visual direction
 
-The front matter records the Pink Maroon preview as the starting reference. Choose a different palette for the rebuild. Compare two or three distinct directions using the same representative landing, room, and Community screens. Pick one, document the decision, and update the front matter and shared tokens to match it.
+Atlantic blue anchors the listening room and frames the artwork. Warm paper keeps long feeds readable in daylight. Cobalt marks actions across the landing page, Community, and playback. The landing composition uses opposing photographic sleeves around a centred invitation. Community pairs a reading column with discovery links on wide screens.
 
 Build light and dark versions of the chosen palette. Define page, panel, raised, text, muted text, divider, action, focus, and status roles. Apply those roles to the actual UI, including navigation, forms, menus, overlays, player controls, and the install prompt. Check contrast on photographs and glass surfaces as well as solid backgrounds. Glass is an optional appearance layer for the full Studio and room layouts and is enabled by default for a fresh preference.
 

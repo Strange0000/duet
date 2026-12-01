@@ -17,11 +17,13 @@ const destinations = [
     ['/studio/create', 'Create a room', Plus],
     ['/studio/join', 'Join by code', Ticket],
     ['/live', 'Live rooms', Radio],
+    ['/scheduled', 'Scheduled rooms', CalendarDays],
+    ['/tracks', 'Trending tracks', Headphones],
+  ]],
+  ['Community', [
     ['/community', 'Community', UsersRound],
     ['/messages', 'Messages', MessageCircle],
     ['/notifications', 'Notifications', Bell],
-    ['/scheduled', 'Scheduled rooms', CalendarDays],
-    ['/tracks', 'Trending tracks', Headphones],
   ]],
   ['Your account', [
     ['/history', 'Listening history', History],

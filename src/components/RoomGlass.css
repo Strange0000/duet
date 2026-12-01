@@ -488,10 +488,10 @@
 /* Frosted surfaces with a clear highlight along the lit edge. */
 @media not all and (prefers-reduced-transparency: reduce) {
   #root .studio-room[data-glass="on"] {
-    --room-glass-panel: var(--pm-maroon);
-    --room-glass-bar: var(--pm-pink);
-    --room-glass-edge: var(--pm-border);
-    --room-field: var(--pm-panel);
+    --room-glass-panel: var(--deep);
+    --room-glass-bar: var(--canvas);
+    --room-glass-edge: var(--hairline);
+    --room-field: var(--raised);
     --room-button-fill: color-mix(in srgb, var(--room-ink) 9%, transparent);
     --room-frost: blur(14px) saturate(140%);
   }
@@ -505,17 +505,17 @@
 
   #root .studio-room[data-glass="on"] :is(.room-player, .room-activity-surface, .room-partner, .room-lyrics-panel) {
     background: var(--room-glass-panel);
-    border-top-color: var(--pm-border);
+    border-top-color: var(--hairline);
     backdrop-filter: var(--room-frost);
     -webkit-backdrop-filter: var(--room-frost);
-    box-shadow: inset 0 1px var(--pm-border);
+    box-shadow: inset 0 1px var(--hairline);
   }
 
   #root .studio-room[data-glass="on"] :where(
     .room-settings, .room-metrics, .room-notifications, .room-dialog-surface, .room-share-dialog,
     .room-sleep-dialog, .room-voice-popover, .spotify-connect-panel, .backdrop-picker .room-theme-options:not([hidden])
   ) {
-    background: var(--pm-maroon);
+    background: var(--deep);
     border-color: var(--room-glass-edge);
     backdrop-filter: var(--room-frost);
     -webkit-backdrop-filter: var(--room-frost);

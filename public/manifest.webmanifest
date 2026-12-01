@@ -1,6 +1,6 @@
 {
-  "background_color": "#fce4ec",
-  "description": "Two phones. One song. Same second. Private synchronized listening rooms.",
+  "background_color": "#102439",
+  "description": "A social network for music. Share songs and listen together.",
   "display": "standalone",
   "icons": [
     {
@@ -20,5 +20,5 @@
   "orientation": "any",
   "short_name": "Duet",
   "start_url": "/",
-  "theme_color": "#fce4ec"
+  "theme_color": "#102439"
 }

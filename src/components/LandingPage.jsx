@@ -408,9 +408,10 @@ function LobbyWelcome() {
   return <header className="studio-lobby-welcome">
     <div className="studio-lobby-welcome-copy">
       <h1 id="studio-lobby-title">Good evening, {name}</h1>
-      <p>Start a room or join a friend. Your music, in sync.</p>
+      <p>Pick up where you left off, or find your next song in Community.</p>
       <div className="studio-lobby-controls">
-        <a className="studio-app-button" data-variant="primary" href="/studio/create">Start <ArrowRight size={17} aria-hidden="true" /></a>
+        <a className="studio-app-button" data-variant="primary" href="/community">Open Community <Users size={17} aria-hidden="true" /></a>
+        <a className="studio-app-button" href="/studio/create">Start <ArrowRight size={17} aria-hidden="true" /></a>
         <a className="studio-app-button" href="/studio/join">Join by code</a>
       </div>
     </div>
@@ -528,12 +529,12 @@ export default function LandingPage({
           <p>{pageDetails[1]}</p>
         </header>}
         {landing && <section className="studio-hero home-shell" aria-labelledby="home-headline">
-          <img className="studio-hero-photo" src="/home/duet-hero-maroon.webp" width="1536" height="864" fetchPriority="high" alt="A turntable and two pairs of headphones in a rose-lit listening room" />
+          <div className="sleeve-pair" aria-hidden="true"><img className="sleeve-crowd" src="/home/studio/chat.webp" alt="" /><img className="studio-hero-photo" src="/home/duet-hero-maroon.webp" width="1536" height="864" fetchPriority="high" alt="" /></div>
           <div className="home-hero-copy">
             <div className="studio-intro">
               <h1 id="home-headline">Welcome to Duet</h1>
               <p className="studio-slogan">One song. <em>Same second.</em></p>
-              <p className="home-hero-lead">Start a listening room, invite a friend, and hear the same music at the same time.</p>
+              <p className="home-hero-lead">Find a song worth sharing. Follow the listener behind it, then play it together in a room.</p>
             </div>
             <div className="studio-account-entry" aria-label="Duet account">
               <a href="/sign-in" className="studio-account-signin">Sign in</a>
@@ -698,7 +699,7 @@ export default function LandingPage({
       </> : <>
       <header className="home-header">
         <div className="home-shell home-header-inner">
-          <a href="/" className="home-brand" aria-label="Duet home"><img src="/duet-icon-rose.svg" alt="" width="32" height="32" />Duet</a>
+          <a href="/" className="home-brand" aria-label="Duet home"><img src="/duet-icon.svg" alt="" width="32" height="32" />Duet</a>
           <nav className="home-nav" aria-label="Main navigation">
             {(landing ? LANDING_NAV : PUBLIC_NAV).map(([href, label, key]) => <a key={key} href={href} aria-current={page === key ? 'page' : undefined}>{label}</a>)}
           </nav>
@@ -714,7 +715,7 @@ export default function LandingPage({
       {main}
       <footer className="home-shell home-footer">
         <div className="home-footer-contact">
-          <a href="/" className="home-brand" aria-label="Duet home"><img src="/duet-icon-rose.svg" alt="" width="32" height="32" />Duet</a>
+          <a href="/" className="home-brand" aria-label="Duet home"><img src="/duet-icon.svg" alt="" width="32" height="32" />Duet</a>
           <p>Built by <strong>Sumit Jaiswal (Strange)</strong></p>
           <a className="home-link" href="tel:+917005319072"><Phone size={17} aria-hidden="true" />7005319072</a>
         </div>

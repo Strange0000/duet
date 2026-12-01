@@ -287,7 +287,7 @@ export default function CommunityPage({ onListen }) {
   const path = shared ? postPath(shared) : tab === 'events' ? null : '/posts?feed=' + tab;
   const posts = useCommunityData(path, token);
 
-  return <main className="social-page">
+  return <main className="social-page community-layout"><div className="community-stream">
     <header className="social-page-header"><h1>{shared ? 'Community post' : 'Community'}</h1>
       {shared ? <a className="studio-app-button" href="/community">Back to feed</a>
         : <div className="social-profile-actions">
@@ -314,5 +314,10 @@ export default function CommunityPage({ onListen }) {
           {viewer.data?.profile ? <button type="button" data-tone="primary" onClick={() => draftRef.current?.focus()}>Create your first post</button>
             : <a className="studio-app-button" href={token ? '/settings/profile' : '/sign-in'}>Create your first post</a>}
         </div>} />}
+  </div>
+    <aside className="community-discovery" aria-label="Music discovery">
+      <a href="/tracks"><img src="/home/studio/queue.webp" alt="" /><span><Music2 size={19} />Trending tracks</span></a>
+      <a href="/live"><img src="/home/listening-together-small.webp" alt="" /><span><Headphones size={19} />Live listening rooms</span></a>
+    </aside>
   </main>;
 }
