@@ -1,6 +1,7 @@
 import { ListenerDot } from './ListenerProfile';
 import AccountProfile from './AccountProfile';
 import RoomSwitch from './RoomSwitch';
+import { ArrowLeft, ArrowRight, BarChart3, History } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 import { searchMusicBackend } from '../services/apiClient';
 import { groupHistory, requestHistory } from '../services/historyClient';
@@ -58,14 +59,10 @@ export default function ListeningHistory({ onBack, onReplay, view = 'history', a
   }
 
   return (
-    <main className="duet-library" data-theme={appearance}>
+    <main className="duet-library" data-theme={appearance} data-view={view}>
       <div className="duet-library-inner space-y-6">
-        <button className="min-h-12 rounded-xl px-3 text-green-800" onClick={onBack}>Back to lobby</button>
+        <button className="studio-back studio-library-back" onClick={onBack}><ArrowLeft size={16} aria-hidden="true" /> Back to lobby</button>
         <h1 className="text-3xl font-bold">{{ profile: 'Profile', settings: 'Settings', history: 'Listening history' }[view]}</h1>
-        {view === 'settings' && <section className="space-y-3" aria-labelledby="studio-settings-appearance">
-          <h2 className="text-xl font-bold" id="studio-settings-appearance">Appearance</h2>
-          <RoomSwitch className="studio-settings-switch" checked={glass} onChange={onGlassChange}>Glass mode</RoomSwitch>
-        </section>}
         {view === 'history' && <p className="text-zinc-600">Your guest history is available on this device.</p>}
         {error && <p role="alert">{error}</p>}
         {view === 'profile' ? <AccountProfile /> : songQuery ? (
@@ -83,18 +80,26 @@ export default function ListeningHistory({ onBack, onReplay, view = 'history', a
             ) : <p>No playable matches found.</p>}
           </section>
         ) : view === 'settings' ? (
-          <section className="space-y-3">
-            <h2 className="text-xl font-bold">Listening data</h2>
-            <a href="/history" className="flex min-h-12 items-center text-green-800">Listening history</a>
-            <a href="/recap" className="flex min-h-12 items-center text-green-800">Recap</a>
-            {confirmClear && <p>Clear listening history for this device?</p>}
-            {confirmClear && <button className="min-h-12 px-4" onClick={() => setConfirmClear(false)}>Cancel</button>}
-            <button data-tone="danger" disabled={busy} aria-busy={busy}
-              onClick={confirmClear ? clear : () => setConfirmClear(true)}>
-              {busy ? 'Clearing…' : confirmClear ? 'Clear now' : 'Clear History'}
-            </button>
-            {sessions?.length === 0 && <p role="status">History cleared.</p>}
-          </section>
+          <div className="studio-settings-layout">
+            <section className="studio-library-panel" aria-labelledby="studio-settings-appearance">
+              <h2 id="studio-settings-appearance">Appearance</h2>
+              <RoomSwitch className="studio-settings-switch" checked={glass} onChange={onGlassChange}>Glass mode</RoomSwitch>
+            </section>
+            <section className="studio-library-panel" aria-labelledby="studio-settings-data">
+              <h2 id="studio-settings-data">Listening data</h2>
+              <a href="/history" className="studio-settings-link"><History size={17} aria-hidden="true" /> Listening history <ArrowRight size={16} aria-hidden="true" /></a>
+              <a href="/recap" className="studio-settings-link"><BarChart3 size={17} aria-hidden="true" /> Monthly recap <ArrowRight size={16} aria-hidden="true" /></a>
+              {confirmClear && <p>Clear listening history for this device?</p>}
+              <div className="studio-settings-actions">
+                {confirmClear && <button type="button" onClick={() => setConfirmClear(false)}>Cancel</button>}
+                <button type="button" data-tone="danger" disabled={busy} aria-busy={busy}
+                  onClick={confirmClear ? clear : () => setConfirmClear(true)}>
+                  {busy ? 'Clearing…' : confirmClear ? 'Clear now' : 'Clear History'}
+                </button>
+              </div>
+              {sessions?.length === 0 && <p role="status">History cleared.</p>}
+            </section>
+          </div>
         ) : sessions ? (
           sessions.length ? Object.entries(groupHistory(sessions)).map(([label, entries]) => entries.length > 0 && (
             <section className="space-y-4" key={label}>

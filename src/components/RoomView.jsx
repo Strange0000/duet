@@ -537,6 +537,7 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
   const currentSec = isDemo
     ? demoTime
     : Math.round((syncMetrics.reportedPositionMs || 0) / 1000);
+  const keepVideoPoster = currentSec === 0 && !isPlaying && !serverPlaying && !playerError;
   // N-06: while scrubbing, show the dragged position instead of the
   // server-reported one so the slider does not snap back mid-drag.
   const displaySec = scrubSec ?? currentSec;
@@ -1889,7 +1890,7 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
           <section className="room-listening min-w-0 space-y-4 sm:space-y-5">
             <div className="room-player">
               <div className="room-player-heading">
-                <div>
+                <div className="room-player-heading-line">
                   <h1 tabIndex={-1} ref={playerHeadingRef}>Now playing</h1>
                   {isDemo ? (
                     <span className="room-sync-status">Demo room</span>
@@ -1958,7 +1959,7 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                           )}
                         </div>
                       )}
-                      <div className="room-video relative overflow-hidden rounded-2xl border border-white/10 bg-black">
+                      <div className="room-video relative overflow-hidden rounded-2xl border border-white/10 bg-black" data-keep-poster={keepVideoPoster}>
                         <div className="studio-video-poster" aria-hidden="true">
                           {currentTrack.coverImage ? <img src={currentTrack.coverImage} alt="" /> : <Disc3 size={64} />}
                         </div>
