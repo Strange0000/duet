@@ -113,11 +113,6 @@
   & .room-status-dot:is([data-status="buffering"], [data-status="syncing"]) { background: #fcd48c; }
   & .room-status-dot[data-status="error"] { background: #fda4af; }
 
-  & .room-theme-options:not([hidden]) {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    margin-bottom: 1rem;
-  }
-
   & .room-source {
     padding-block: 0.75rem;
     border-block: 1px solid var(--room-edge);

@@ -1,12 +1,15 @@
 import { listenerColours } from '../utils/listenerProfile';
-import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
-import { Mic, MicOff } from 'lucide-react';
+import React, { lazy, Suspense, useEffect, useId, useRef, useState } from 'react';
+import { Mic, MicOff, PhoneOff } from 'lucide-react';
 import { API_URL } from '../services/apiClient';
 
 const VoiceAudio = lazy(() => import('./VoiceAudio'));
 
 export default function RoomVoice({ session, participants, onDucking, onMicState, connected = true }) {
   const roomRef = useRef(null);
+  const menu = useRef(null);
+  const trigger = useRef(null);
+  const panelId = useId();
   const activeAttempt = useRef(null);
   const [room, setRoom] = useState(null);
   const [muted, setMuted] = useState(false);
@@ -39,7 +42,6 @@ export default function RoomVoice({ session, participants, onDucking, onMicState
   async function join(enableMic) {
     const attempt = new AbortController();
     activeAttempt.current = attempt;
-    setAsking(false);
     setBusy(true);
     setFeedback('');
     try {
@@ -103,34 +105,59 @@ export default function RoomVoice({ session, participants, onDucking, onMicState
     onMicState?.(false);
   }
 
-  return (
-    <section className="room-voice" aria-label="Voice chat">
-      <div className="room-sleep-timer">
-        <button className="room-button" type="button" disabled={busy} onClick={() => {
-          if (room) void setMicrophone(room, muted);
-          else setAsking(!asking);
-        }}>
-          {muted ? <MicOff size={18} aria-hidden="true" /> : <Mic size={18} aria-hidden="true" />}
-          {room ? muted ? 'Unmute mic' : 'Mute mic' : 'Mic'}
-        </button>
-        {room && <button type="button" className="room-button" data-tone="danger" onClick={resetVoice}>Leave Voice</button>}
-      </div>
-      {asking && <div className="room-sleep-status">
+  useEffect(() => {
+    if (!asking) return;
+    const outside = (event) => { if (!menu.current?.contains(event.target)) setAsking(false); };
+    const escape = (event) => {
+      if (event.key !== 'Escape') return;
+      setAsking(false);
+      trigger.current?.focus();
+    };
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('pointerdown', outside);
+      document.removeEventListener('keydown', escape);
+    };
+  }, [asking]);
+
+  const voiceDetails = <>
+      {!busy && !room && <div>
         <p>Duet needs your mic so friends can hear you.</p>
         <div className="room-sleep-timer">
           <button type="button" className="room-button" onClick={() => join(true)}>Join with mic</button>
           <button type="button" className="room-button" onClick={() => join(false)}>Listen only</button>
         </div>
       </div>}
-      {busy ? <p role="status">Joining voice…</p> : !room && <p>Voice is off</p>}
+      {busy && <p role="status">Joining voice…</p>}
       {room && muted && <p className="room-voice-muted" role="status">You are muted</p>}
       {feedback && <p role="status">{feedback}</p>}
-      <p>Headphones recommended. Voice is live only and never recorded.</p>
+      {(asking || room) && <p>Headphones recommended. Voice is live only and never recorded.</p>}
       {speakers.length > 0 && <ul aria-label="Speaking now">
         {participants.filter(({ id }) => speakers.includes(id)).map(({ id, name, color }) => (
           <li key={id}><span className="room-speaking-dot" style={{ backgroundColor: listenerColours[color] }} aria-hidden="true" />{name} is speaking</li>
         ))}
       </ul>}
+  </>;
+  return (
+    <section className="room-voice room-voice-menu" aria-label="Voice chat" ref={menu}>
+      <button ref={trigger} className="room-button room-tool-icon" type="button" aria-busy={busy}
+        aria-label="Mic" title="Voice chat" aria-controls={panelId} aria-expanded={asking} onClick={() => setAsking((open) => !open)}>
+        {muted ? <MicOff size={18} aria-hidden="true" /> : <Mic size={18} aria-hidden="true" />}
+      </button>
+      {!room && !busy && <span className="sr-only">Voice is off</span>}
+      <div id={panelId} className="room-voice-popover" hidden={!asking}>
+        <h2>Voice chat</h2>
+        {room && <div className="room-sleep-timer">
+          <button type="button" className="room-button" onClick={() => setMicrophone(room, muted)}>
+            {muted ? 'Unmute mic' : 'Mute mic'}
+          </button>
+          <button type="button" className="room-button" data-tone="danger" onClick={resetVoice}>
+            <PhoneOff size={16} aria-hidden="true" /> Leave Voice
+          </button>
+        </div>}
+        {voiceDetails}
+      </div>
       {room && <Suspense fallback={null}><VoiceAudio room={room} /></Suspense>}
     </section>
   );

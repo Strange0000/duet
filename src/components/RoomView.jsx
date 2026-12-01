@@ -1,6 +1,6 @@
 import ListenerProfile, { ListenerAvatar, ListenerDot } from './ListenerProfile';
 import { listenerColours } from '../utils/listenerProfile';
-import { SongNoteForm, SongNoteList, SongNotePopups, useSongNotes } from './SongNotes';
+import { SongNoteList, SongNotePopups, useSongNotes } from './SongNotes';
 import ChatSongRequest from './ChatSongRequest';
 import PlaylistImport from './PlaylistImport';
 import RoomVoice from './RoomVoice';
@@ -12,7 +12,6 @@ import {
   ArrowUp,
   AudioLines,
   Bell,
-  ChevronDown,
   Check,
   Clock,
   Copy,
@@ -24,7 +23,6 @@ import {
   Lock,
   MessageCircle,
   Moon,
-  Palette,
   Pause,
   Play,
   Plus,
@@ -62,10 +60,11 @@ import RoomLyrics from './RoomLyrics';
 import { RoomReactionBar, RoomReactionFloats } from './RoomReactions';
 import RoomSwitch from './RoomSwitch';
 import ThemeBackground, { THEME_CONFIG } from './ThemeBackground';
+import BackdropPicker from './BackdropPicker';
 import './RoomView.css';
 import './RoomDesktop.css';
 import './RoomGlass.css';
-import { getGlassAppearance, getHomeTheme, getRoomAppearance, GLASS_APPEARANCE_KEY, ROOM_APPEARANCE_KEY } from '../utils/appearance';
+import { getGlassAppearance, getHomeTheme, getRoomAppearance, saveGlassAppearance, ROOM_APPEARANCE_KEY } from '../utils/appearance';
 
 const THEME_STYLES = THEME_CONFIG;
 
@@ -394,18 +393,13 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
   const [glass, setGlass] = useState(getGlassAppearance);
   const toggleGlass = (enabled) => {
     setGlass(enabled);
-    try {
-      localStorage.setItem(GLASS_APPEARANCE_KEY, enabled ? 'on' : 'off');
-    } catch {
-      // The setting still applies for this visit.
-    }
+    saveGlassAppearance(enabled);
   };
   const [showNotifications, setShowNotifications] = useState(false);
   const [respondingToJoin, setRespondingToJoin] = useState(false);
   const [chatToast, setChatToast] = useState(null);
   const [notifications, setNotifications] = useState([]);
   const [showMetrics, setShowMetrics] = useState(false);
-  const [showThemes, setShowThemes] = useState(false);
   const [showPrivacy, setShowPrivacy] = useState(false);
   const [showSessionSummary, setShowSessionSummary] = useState(false);
   const [showSpotifyModal, setShowSpotifyModal] = useState(false);
@@ -419,11 +413,24 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
   const seekTimerRef = useRef(null);
   const scrubSecRef = useRef(null);
   const rightPanelRef = useRef(null);
+  const headerRef = useRef(null);
+  useEffect(() => {
+    const header = headerRef.current;
+    if (!isMobileLayout || !header || typeof ResizeObserver === 'undefined') return;
+    const room = header.parentElement;
+    const syncHeaderHeight = () => room.style.setProperty('--room-top', `${header.offsetHeight}px`);
+    syncHeaderHeight();
+    const observer = new ResizeObserver(syncHeaderHeight);
+    observer.observe(header);
+    return () => {
+      observer.disconnect();
+      room.style.removeProperty('--room-top');
+    };
+  }, [isMobileLayout]);
   const activityHeadingRef = useRef(null);
   const playerHeadingRef = useRef(null);
   const chatMessagesRef = useRef(null);
   const followChatRef = useRef(true);
-  const themePickerRef = useRef(null);
   const [toast, setToast] = useState(null);
   // N-06: local scrub position while dragging, so the slider follows the
   // drag immediately while the server seek is debounced (see handleSeek).
@@ -1152,7 +1159,6 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
   const showDesktopLyrics = !isMobileLayout;
   const noteVersion = roomState?.playback?.trackVersion;
   const notes = useSongNotes(isDemo ? null : session, noteVersion);
-  const noteDialog = useRef(null);
   const profileDialog = useRef(null);
   const [editingProfile, setEditingProfile] = useState(false);
   const [canUploadPicture, setCanUploadPicture] = useState(false);
@@ -1163,14 +1169,7 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
     accountSessionToken().then((token) => token && requestAccount(token, 'profile'))
       .then((account) => setCanUploadPicture(Boolean(account?.canUpload))).catch(() => {});
   }
-  const [noteDraft, setNoteDraft] = useState({ second: 0, version: null });
-  const openNote = () => {
-    setNoteDraft({
-      second: Math.max(0, Math.floor((getSyncedPositionMs?.(roomState?.playback) ?? currentSec * 1000) / 1000)),
-      version: noteVersion,
-    });
-    noteDialog.current.showModal();
-  };
+  const [toolDetails, setToolDetails] = useState(null);
   const lyrics = (
     <>
       <RoomLyrics
@@ -1255,8 +1254,9 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
 
   return (
     <div
-      className="duet-room relative min-h-screen overflow-x-hidden"
+      className="duet-room studio-room relative min-h-screen overflow-x-hidden"
       data-compact={isMobileLayout}
+      data-demo={isDemo}
       data-appearance={activeAppearance}
       data-glass={glass ? 'on' : 'off'}
       style={{
@@ -1413,7 +1413,7 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
       )}
 
       {/* Header */}
-      <header className="room-header sticky top-0 z-30 border-b border-white/5 bg-zinc-950/90 backdrop-blur-xl">
+      <header ref={headerRef} className="room-header sticky top-0 z-30 border-b border-white/5 bg-zinc-950/90 backdrop-blur-xl">
         {/* Room identity and actions */}
         <div className="room-header-row mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-3 gap-y-2 px-3 py-2.5 sm:px-8">
           <div className="room-header-identity flex items-center gap-2">
@@ -1427,7 +1427,7 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
             </button>
             <div className="room-wordmark flex shrink-0 items-center gap-1.5 sm:gap-2" role="img" aria-label="Duet">
               <span className="room-brand-icon flex h-7 w-7 items-center justify-center rounded-lg bg-white text-zinc-950" aria-hidden="true">
-                <Radio className="h-3.5 w-3.5" />
+                <img src="/duet-icon.svg" alt="" width="24" height="24" />
               </span>
               <span className="room-brand-name font-display text-base font-bold tracking-tight" aria-hidden="true">Duet</span>
             </div>
@@ -1457,6 +1457,22 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
           </div>
 
           <div className="room-header-actions flex shrink-0 items-center gap-1.5 sm:gap-2">
+            <div className="room-header-appearance" role="group" aria-label="Room appearance">
+              <button
+                type="button"
+                className="room-button grid min-h-11 min-w-11 place-items-center"
+                aria-label={activeAppearance === 'dark' ? 'Switch room to light mode' : 'Switch room to dark mode'}
+                title={activeAppearance === 'dark' ? 'Switch room to light mode' : 'Switch room to dark mode'}
+                onClick={() => chooseRoomAppearance(activeAppearance === 'dark' ? 'light' : 'dark')}
+              >
+                {activeAppearance === 'dark' ? <Sun size={18} aria-hidden="true" /> : <Moon size={18} aria-hidden="true" />}
+              </button>
+              <BackdropPicker theme={theme} canChoose={isDemo || canControl} onChange={changeTheme} />
+            </div>
+            {!isDemo && session?.sessionToken && setVoiceDucking && (
+              <RoomVoice key={session.roomCode} session={session} participants={roomState?.participants ?? []}
+                onDucking={setVoiceDucking} onMicState={sendMicState} connected={roomConnected} />
+            )}
             {!isDemo && (
               <button
                 onClick={handleShareInvite}
@@ -1868,7 +1884,7 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
           </div>
         )}
 
-        <div className="room-layout grid gap-4 sm:gap-6">
+        <div className="room-layout room-console-layout grid gap-4 sm:gap-6">
           {/* Left: Player */}
           <section className="room-listening min-w-0 space-y-4 sm:space-y-5">
             <div className="room-player">
@@ -1896,70 +1912,6 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                     </button>
                   )}
                 </div>
-                <div className="flex shrink-0 items-center gap-2">
-                  <button
-                    type="button"
-                    className="room-button grid min-h-11 min-w-11 place-items-center"
-                    aria-label={activeAppearance === 'dark' ? 'Switch room to light mode' : 'Switch room to dark mode'}
-                    title={activeAppearance === 'dark' ? 'Switch room to light mode' : 'Switch room to dark mode'}
-                    onClick={() => chooseRoomAppearance(activeAppearance === 'dark' ? 'light' : 'dark')}
-                  >
-                    {activeAppearance === 'dark' ? <Sun size={18} aria-hidden="true" /> : <Moon size={18} aria-hidden="true" />}
-                  </button>
-                  <button
-                    ref={themePickerRef}
-                    type="button"
-                    className="room-theme-trigger"
-                    aria-expanded={showThemes}
-                    aria-controls="room-theme-options"
-                    aria-label={`Room theme: ${themeConfig.name}`}
-                    onClick={() => setShowThemes((open) => !open)}
-                  >
-                    <Palette size={20} aria-hidden="true" />
-                    <span>
-                      <span>Theme</span>
-                      <strong>{themeConfig.name}</strong>
-                    </span>
-                    <ChevronDown size={14} aria-hidden="true" />
-                  </button>
-                </div>
-              </div>
-              <div
-                id="room-theme-options"
-                className="room-theme-options"
-                role="group"
-                aria-label="Room themes"
-                hidden={!showThemes}
-                onKeyDown={(event) => {
-                  if (event.key === 'Escape') {
-                    setShowThemes(false);
-                    themePickerRef.current?.focus();
-                  }
-                }}
-              >
-                {!isDemo && !canControl && <p>The host chooses the room theme.</p>}
-                {Object.values(THEME_STYLES).map((option) => (
-                  <button
-                    key={option.id}
-                    type="button"
-                    aria-pressed={theme === option.id}
-                    disabled={!isDemo && !canControl}
-                    style={{ '--swatch-accent': option.accent, '--swatch-secondary': option.secondary, '--swatch-canvas': option.canvas }}
-                    onClick={() => {
-                      changeTheme(option.id);
-                      setShowThemes(false);
-                      themePickerRef.current?.focus();
-                    }}
-                  >
-                    <span
-                      className="room-theme-swatch"
-                      style={{ '--swatch-image': `url(/themes/${option.id}-thumb.webp)` }}
-                      aria-hidden="true"
-                    />
-                    <span className="room-theme-name">{option.name}</span>
-                    {theme === option.id && <Check size={14} aria-hidden="true" />}
-                  </button>
-                ))}
               </div>
               {/* Source Switcher */}
               {pendingJoins.length > 0 && (
@@ -2007,6 +1959,9 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                         </div>
                       )}
                       <div className="room-video relative overflow-hidden rounded-2xl border border-white/10 bg-black">
+                        <div className="studio-video-poster" aria-hidden="true">
+                          {currentTrack.coverImage ? <img src={currentTrack.coverImage} alt="" /> : <Disc3 size={64} />}
+                        </div>
                         <div ref={ytContainerRef} className="room-video-frame relative aspect-video min-h-[200px] w-full" />
                         {reactionFloats}
                       </div>
@@ -2136,6 +2091,23 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                       <RefreshCw size={15} aria-hidden="true" /> Resync
                     </button>
                   </div>
+                  <div className="room-icon-toolbar" role="group" aria-label="Player tools">
+                    <RoomReactionBar disabled={!roomConnected} onReaction={isDemo ? sendDemoReaction : sendReaction}
+                      lastReceivedReaction={lastReceivedReaction} senderName={lastReactionSender ?? lastReceivedReaction?.senderName}
+                      senderColor={roomState?.participants?.find(({ id }) => id === lastReceivedReaction?.senderId)?.color}
+                      detailsTarget={toolDetails} />
+                    {!isDemo && changeSleepTimer && <SleepTimer timer={sleepTimer} sleeping={locallySleeping} detailsTarget={toolDetails}
+                      onChange={changeSleepTimer} onResume={resumeLocalPlayback} />}
+                    {!isDemo && skipVote && currentTrack && queue.length > 1 && (
+                      <button type="button" className="room-button room-tool-icon"
+                        aria-label={`Vote to Skip ${skipVote.voterIds.length}/${skipVote.required}`}
+                        title={`Vote to Skip ${skipVote.voterIds.length}/${skipVote.required}`}
+                        disabled={!roomConnected || skipVote.voterIds.includes(session?.participantId)}
+                        onClick={() => sendCommand('room:vote-skip', { trackVersion: roomState.playback.trackVersion })}>
+                        <SkipForward size={19} aria-hidden="true" />
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
 
@@ -2166,41 +2138,9 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                 {playLoading && <span className="text-xs font-semibold text-zinc-400">Loading…</span>}
               </div>
 
-              {!isDemo && skipVote && currentTrack && queue.length > 1 && (
-                <div className="mt-3 flex min-w-0 flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    className="room-button min-h-12"
-                    disabled={!roomConnected || skipVote.voterIds.includes(session?.participantId)}
-                    onClick={() => sendCommand('room:vote-skip', { trackVersion: roomState.playback.trackVersion })}
-                  >
-                    Vote to Skip {skipVote.voterIds.length}/{skipVote.required}
-                  </button>
-                  {skipVoters.length > 0 && <span className="min-w-0 break-words text-xs">Voted: {skipVoters.map((person, index) => <React.Fragment key={person.id}>{index > 0 && ', '}<ListenerDot color={person.color} />{person.name}</React.Fragment>)}</span>}
-                </div>
-              )}
-
-              <RoomReactionBar
-                disabled={!roomConnected}
-                onReaction={isDemo ? sendDemoReaction : sendReaction}
-                lastReceivedReaction={lastReceivedReaction}
-                senderName={lastReactionSender ?? lastReceivedReaction?.senderName}
-                senderColor={roomState?.participants?.find(({ id }) => id === lastReceivedReaction?.senderId)?.color}
-              />
-              {!isDemo && (changeSleepTimer || (session?.sessionToken && currentTrack)) && (
-                <div className="room-player-tools" role="group" aria-label="Player tools">
-                  {changeSleepTimer && (
-                    <SleepTimer timer={sleepTimer} sleeping={locallySleeping}
-                      onChange={changeSleepTimer} onResume={resumeLocalPlayback}
-                      onAddNote={currentTrack && session?.sessionToken ? openNote : undefined} />
-                  )}
-                  {session?.sessionToken && currentTrack && (
-                    <>
-                      <button type="button" className="room-button min-h-12" onClick={openNote}>Add Note</button>
-                      <SongNoteForm dialog={noteDialog} session={session} version={noteDraft.version} second={noteDraft.second} />
-                    </>
-                  )}
-                </div>
+              <div className="room-player-tool-details" ref={setToolDetails} />
+              {!isDemo && skipVote && currentTrack && queue.length > 1 && skipVoters.length > 0 && (
+                <p className="min-w-0 break-words text-xs">Voted: {skipVoters.map((person, index) => <React.Fragment key={person.id}>{index > 0 && ', '}<ListenerDot color={person.color} />{person.name}</React.Fragment>)}</p>
               )}
               <div className="room-playback-options">
                 <div className="room-source flex flex-col gap-3 border-b border-white/5 pb-4 sm:flex-row sm:items-center sm:justify-between sm:pb-5">
@@ -2249,12 +2189,10 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                   </div>
                 )}
               </div>
-              {!isDemo && session?.sessionToken && setVoiceDucking && (
-                <RoomVoice key={session.roomCode} session={session} participants={roomState?.participants ?? []}
-                  onDucking={setVoiceDucking} onMicState={sendMicState} connected={roomConnected} />
-              )}
             </div>
+          </section>
 
+          <aside className="room-console-listeners" aria-label="Room details">
             {showDesktopLyrics && (
               <section className="room-lyrics-panel" aria-labelledby="room-lyrics-title">
                 <h2 id="room-lyrics-title"><MicVocal size={18} aria-hidden="true" /> Lyrics</h2>
@@ -2267,7 +2205,7 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <div className="flex min-w-0 items-center gap-3.5">
                   <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white/5 text-zinc-300 ring-1 ring-white/10">
-                    <Smartphone className="h-5 w-5" />
+                    {partnerParticipant?.avatar ? <ListenerAvatar avatar={partnerParticipant.avatar} /> : <Smartphone className="h-5 w-5" />}
                   </div>
                   <div>
                     {isDemo ? (
@@ -2323,15 +2261,11 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                 )}
               </div>
             </div>
-          </section>
+          </aside>
 
           {/* Queue, search, chat and lobby */}
           <section ref={rightPanelRef} className="room-activity min-w-0">
             <div className="room-activity-surface flex flex-col">
-              <div className="room-activity-heading">
-                <h2 ref={activityHeadingRef} tabIndex={-1}>{activityTitle}</h2>
-                {activeTab === 'queue' && <span>{queue.length} {queue.length === 1 ? 'song' : 'songs'}</span>}
-              </div>
               <nav aria-label="Room activity" className="room-desktop-tabs grid grid-cols-4 gap-2 border-b border-white/5 pb-4">
                 {ROOM_NAVIGATION.slice(1).map(({ id, label, icon: Icon }) => (
                   <button
@@ -2347,6 +2281,18 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                   </button>
                 ))}
               </nav>
+              <div className={`room-activity-heading${activeTab === 'queue' ? ' room-queue-heading' : ''}`}>
+                <div>
+                  <h2 ref={activityHeadingRef} tabIndex={-1}>{activityTitle}</h2>
+                  {activeTab === 'queue' && <span>{queue.length} {queue.length === 1 ? 'song' : 'songs'}</span>}
+                </div>
+                {activeTab === 'queue' && <div className="room-queue-tools" role="group" aria-label="Queue actions">
+                  <button type="button" className="room-button room-queue-tool" aria-label="Add song" title="Add song"
+                    disabled={!canAddTracks} onClick={() => navigateRoom('search')}><Plus size={20} aria-hidden="true" /></button>
+                  {!isDemo && <PlaylistImport disabled={!canAddTracks} onAdd={(tracks) => sendCommand('queue:import', { tracks })}
+                    onDone={(count) => showToast(`Added ${count} ${count === 1 ? 'song' : 'songs'} to queue`)} />}
+                </div>}
+              </div>
 
               <div key={activeTab} className="room-activity-content">
               {isMobileLayout && activeTab === 'lyrics' && (
@@ -2477,15 +2423,9 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
 
               {activeTab === 'queue' && (
                 <div className="room-queue mt-4 space-y-2 overflow-y-auto pr-1">
-                  {!isDemo && <div className="flex flex-wrap gap-2">
-                    {queue.length > 0 && <button type="button" className="room-button min-h-12" onClick={() => navigateRoom('search')}>Add song</button>}
-                    <PlaylistImport disabled={!canAddTracks} onAdd={(tracks) => sendCommand('queue:import', { tracks })}
-                      onDone={(count) => showToast(`Added ${count} ${count === 1 ? 'song' : 'songs'} to queue`)} />
-                  </div>}
                   {queue.length === 0 && (
                     <div className="room-empty-copy">
                       <p>The queue is empty.</p>
-                      <button type="button" onClick={() => navigateRoom('search')}>Add a song</button>
                     </div>
                   )}
                   {canControl && queue.length > 0 && !isDemo && (
@@ -2543,10 +2483,14 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                             )}
                           </span>
                           <span className="block min-w-0 flex-1">
-                            <span className={`room-queue-title block min-w-0 text-sm font-bold ${isCurr ? 'text-zinc-950' : 'text-white'}`} title={track.title}>
-                              {track.title}
+                            <span className="room-queue-title-line">
+                              <span className={`room-queue-title block min-w-0 text-sm font-bold ${isCurr ? 'text-zinc-950' : 'text-white'}`} title={track.title}>
+                                {track.title}
+                              </span>
+                              {item.queueItemId === nextUp && <span className="room-queue-next" title="Next up" aria-label="Next up">
+                                <SkipForward size={12} aria-hidden="true" />
+                              </span>}
                             </span>
-                            {item.queueItemId === nextUp && <span className="block text-xs font-semibold">Next up</span>}
                             <span className={`room-queue-artist block text-xs ${isCurr ? 'text-zinc-600' : 'text-zinc-500'}`} title={artistLine + attribution + request}>
                               {artistLine}
                               {track.autoDj ? ' · Auto-DJ pick' : item.addedByName && <>

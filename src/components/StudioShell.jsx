@@ -1,0 +1,217 @@
+import React, { useEffect, useId, useRef, useState } from 'react';
+import { ArrowUpRight, CalendarDays, ChartNoAxesCombined, Headphones, History, House, Menu, Moon, PanelLeftClose, PanelLeftOpen, Plus, Radio, Settings, Sun, Ticket, UserRound, X } from 'lucide-react';
+import { accountClient, accountsAvailable, requestAccount } from '../services/accountClient';
+import { getGlassAppearance, getHomeTheme, LANDING_THEME_KEY, saveGlassAppearance } from '../utils/appearance';
+import { loadListenerProfile } from '../utils/listenerProfile';
+import { ListenerAvatar, ListenerDot } from './ListenerProfile';
+import BackdropPicker from './BackdropPicker';
+import { THEME_CONFIG } from './ThemeBackground';
+
+const SIDEBAR_KEY = 'duet_studio_sidebar';
+const LOBBY_THEME_KEY = 'duet_lobby_backdrop';
+const COMPACT_STUDIO = '(max-width: 760px)';
+
+const destinations = [
+  ['Listening', [
+    ['/studio', 'Lobby', House],
+    ['/studio/create', 'Create a room', Plus],
+    ['/studio/join', 'Join by code', Ticket],
+    ['/live', 'Live rooms', Radio],
+    ['/scheduled', 'Scheduled rooms', CalendarDays],
+    ['/tracks', 'Trending tracks', Headphones],
+  ]],
+  ['Your account', [
+    ['/history', 'Listening history', History],
+    ['/recap', 'Monthly recap', ChartNoAxesCombined],
+    ['/profile', 'Profile', UserRound],
+    ['/settings', 'Settings', Settings],
+  ]],
+];
+
+export function useStudioAppearance() {
+  const [theme, setTheme] = useState(getHomeTheme);
+  function toggleTheme() {
+    const next = theme === 'light' ? 'dark' : 'light';
+    setTheme(next);
+    try { localStorage.setItem(LANDING_THEME_KEY, next); } catch { /* Use the selected theme for this visit. */ }
+  }
+  return [theme, toggleTheme];
+}
+
+function StudioProfileMenu() {
+  const [guest, setGuest] = useState(loadListenerProfile);
+  const [account, setAccount] = useState(null);
+  const [loading, setLoading] = useState(accountsAvailable);
+  const [open, setOpen] = useState(false);
+  const menu = useRef(null);
+  const trigger = useRef(null);
+  const panelId = useId();
+
+  useEffect(() => {
+    const client = accountClient();
+    if (!client) return;
+    let active = true;
+    let subscription;
+    let request;
+    // Supabase holds an auth lock during its callback. The account fetch is independent.
+    client.then(({ auth }) => {
+      if (!active) return;
+      subscription = auth.onAuthStateChange((_event, session) => {
+        request?.abort();
+        if (!session) {
+          setAccount(null);
+          setLoading(false);
+          return;
+        }
+        const controller = new AbortController();
+        request = controller;
+        const user = session.user;
+        const metadata = user.user_metadata || {};
+        setAccount((current) => current?.id === user.id ? current : {
+          id: user.id,
+          name: metadata.display_name || metadata.full_name || 'Listener',
+        });
+        setLoading(false);
+        requestAccount(session.access_token, 'profile', { signal: controller.signal }).then(({ profile }) => {
+          if (active && !controller.signal.aborted && profile) setAccount({ ...profile, id: user.id });
+        }).catch(() => { /* The session name remains available. */ });
+      }).data.subscription;
+    }).catch(() => { if (active) setLoading(false); });
+    return () => {
+      active = false;
+      request?.abort();
+      subscription?.unsubscribe();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    const closeOutside = (event) => {
+      if (!menu.current?.contains(event.target)) setOpen(false);
+    };
+    const closeOnEscape = (event) => {
+      if (event.key !== 'Escape') return;
+      setOpen(false);
+      trigger.current?.focus();
+    };
+    document.addEventListener('pointerdown', closeOutside);
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.removeEventListener('pointerdown', closeOutside);
+      document.removeEventListener('keydown', closeOnEscape);
+    };
+  }, [open]);
+
+  const profile = loading ? null : account || guest;
+  return <div className="studio-profile-menu" ref={menu}>
+    <button type="button" ref={trigger} className="studio-app-icon studio-profile-trigger" aria-label="Your profile"
+      title="Your profile" aria-controls={panelId} aria-expanded={open} onClick={() => {
+        if (!open && !account) setGuest(loadListenerProfile());
+        setOpen(!open);
+      }}>
+      {profile?.avatar ? <ListenerAvatar avatar={profile.avatar} /> : <UserRound size={19} aria-hidden="true" />}
+    </button>
+    <aside id={panelId} className="studio-profile-panel studio-profile-popover" aria-label="Your profile" hidden={!open}>
+      <div className="studio-profile-identity" aria-busy={loading}>
+        <div className="studio-profile-avatar">
+          {profile?.avatar ? <ListenerAvatar avatar={profile.avatar} /> : <UserRound size={25} aria-hidden="true" />}
+        </div>
+        <div>
+          <p className="studio-profile-name">{loading ? 'Loading profile…' : profile?.name || 'Guest listener'}</p>
+          {!loading && <p className="studio-profile-type"><ListenerDot color={profile?.color} />{account ? 'Signed in' : 'Guest profile'}</p>}
+        </div>
+      </div>
+      <a className="studio-app-button" href="/profile">Edit profile <ArrowUpRight size={16} aria-hidden="true" /></a>
+      <a className="studio-profile-signin" href="/settings">Settings</a>
+      {!account && !loading && <a className="studio-profile-signin" href="/sign-in">Sign in</a>}
+    </aside>
+  </div>;
+}
+
+export default function StudioShell({ path, theme, onThemeChange, toolbar, children }) {
+  const [uncontrolledTheme, toggleUncontrolledTheme] = useStudioAppearance();
+  const [compact, setCompact] = useState(() => Boolean(window.matchMedia?.(COMPACT_STUDIO).matches));
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [backdrop, setBackdrop] = useState(() => {
+    try {
+      const saved = localStorage.getItem(LOBBY_THEME_KEY);
+      if (Object.hasOwn(THEME_CONFIG, saved)) return saved;
+    } catch { /* Use the Studio backdrop when storage is unavailable. */ }
+    return 'studio';
+  });
+  const [glass, setGlass] = useState(getGlassAppearance);
+  const [sidebarOpen, setSidebarOpen] = useState(() => {
+    try { return localStorage.getItem(SIDEBAR_KEY) !== 'hidden'; } catch { return true; }
+  });
+  const appearance = theme || uncontrolledTheme;
+  const nextTheme = appearance === 'light' ? 'dark' : 'light';
+  const navigationOpen = compact ? menuOpen : sidebarOpen;
+  const navigationLabel = compact
+    ? (navigationOpen ? 'Hide sidebar' : 'Show sidebar')
+    : (navigationOpen ? 'Collapse sidebar' : 'Expand sidebar');
+  const NavigationIcon = compact ? (navigationOpen ? X : Menu) : (navigationOpen ? PanelLeftClose : PanelLeftOpen);
+
+  useEffect(() => {
+    const media = window.matchMedia?.(COMPACT_STUDIO);
+    if (!media) return;
+    const update = () => setCompact(media.matches);
+    media.addEventListener?.('change', update);
+    return () => media.removeEventListener?.('change', update);
+  }, []);
+
+  function toggleNavigation() {
+    if (compact) {
+      setMenuOpen(!menuOpen);
+      return;
+    }
+    const next = !sidebarOpen;
+    setSidebarOpen(next);
+    try { localStorage.setItem(SIDEBAR_KEY, next ? 'shown' : 'hidden'); } catch { /* Keep the current layout for this visit. */ }
+  }
+
+  function chooseBackdrop(next) {
+    setBackdrop(next);
+    try { localStorage.setItem(LOBBY_THEME_KEY, next); } catch { /* Keep the backdrop for this visit. */ }
+  }
+
+  function chooseGlass(enabled) {
+    setGlass(enabled);
+    saveGlassAppearance(enabled);
+  }
+
+  const backdropConfig = THEME_CONFIG[backdrop];
+  return <div className="studio-application" data-theme={appearance} data-sidebar-open={navigationOpen}
+    data-backdrop={backdrop} data-glass={glass ? 'on' : 'off'}
+    style={backdropConfig ? { '--studio-backdrop': `url(${backdropConfig.image})` } : undefined}>
+    <header className="studio-app-toolbar">
+      <div className="studio-app-toolbar-start">
+        <a className="studio-app-brand" href="/studio" aria-label="Duet lobby">
+          <img src="/duet-icon.svg" alt="" width="30" height="30" />{navigationOpen && <span>Duet</span>}
+        </a>
+        <button type="button" className="studio-app-icon studio-app-menu" aria-label={navigationLabel} title={navigationLabel}
+          aria-expanded={navigationOpen} aria-controls="studio-navigation" onClick={toggleNavigation}>
+          <NavigationIcon size={19} aria-hidden="true" />
+        </button>
+      </div>
+      <div className="studio-app-toolbar-actions">
+        {toolbar}
+        <BackdropPicker lobby theme={backdrop} onChange={chooseBackdrop} glass={glass} onGlassChange={chooseGlass} />
+        <button type="button" className="studio-app-icon studio-app-theme" aria-label={`Switch to ${nextTheme} mode`}
+          title={`Switch to ${nextTheme} mode`} onClick={onThemeChange || toggleUncontrolledTheme}>
+          {nextTheme === 'light' ? <Sun size={18} aria-hidden="true" /> : <Moon size={18} aria-hidden="true" />}
+        </button>
+        <StudioProfileMenu />
+      </div>
+    </header>
+    <aside className="studio-app-rail" id="studio-navigation" hidden={compact && !navigationOpen}>
+      {destinations.map(([heading, items]) => <nav key={heading} aria-label={heading}>
+        <h2>{heading}</h2>
+        {items.map(([href, label, Icon]) => <a key={href} href={href} aria-label={label} title={label} aria-current={path === href ? 'page' : undefined}>
+          <Icon size={17} aria-hidden="true" /><span>{label}</span>
+        </a>)}
+      </nav>)}
+      <a className="studio-app-site-link" href="/" aria-label="Visit Duet website" title="Visit Duet website"><span>Visit Duet website</span><ArrowUpRight size={15} aria-hidden="true" /></a>
+    </aside>
+    <div className="studio-app-content">{typeof children === 'function' ? children(appearance, { glass, chooseGlass }) : children}</div>
+  </div>;
+}

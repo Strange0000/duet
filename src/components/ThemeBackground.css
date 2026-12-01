@@ -40,16 +40,6 @@
     linear-gradient(180deg, transparent 25%, color-mix(in srgb, var(--room-canvas) 64%, transparent) 84%, var(--room-canvas));
 }
 
-.room-ambient[data-theme="midnight"] .room-ambient-motion {
-  background:
-    radial-gradient(1.5px 1.5px at 20px 30px, #fff, transparent),
-    radial-gradient(1.5px 1.5px at 85px 125px, #c4b5fd, transparent),
-    radial-gradient(1px 1px at 146px 63px, #e9d5ff, transparent),
-    radial-gradient(2px 2px at 240px 191px, #cab5ff, transparent);
-  background-size: 251px 207px;
-  animation: midnight-drift 9s ease-in-out infinite alternate;
-}
-
 .room-ambient[data-theme="aurora"] .room-ambient-motion {
   background:
     radial-gradient(ellipse 24% 65% at 39% 4%, #43ffc397, transparent 88%),
@@ -81,11 +71,6 @@
 .room-ambient[data-theme="minimal"] .room-ambient-motion {
   background: linear-gradient(118deg, transparent 33%, #e4e4e43d 48%, transparent 65%);
   animation: minimal-light 12s ease-in-out infinite alternate;
-}
-
-@keyframes midnight-drift {
-  from { transform: translate(-1%, -2%); opacity: 0.47; }
-  to { transform: translate(3%, 3%); opacity: 0.95; }
 }
 
 @keyframes aurora-sweep {
@@ -143,7 +128,7 @@
   from { opacity: 0; }
 }
 
-@media (prefers-reduced-transparency: no-preference) {
+@media not all and (prefers-reduced-transparency: reduce) {
   .duet-room[data-glass="on"] .room-ambient-image {
     opacity: .96;
   }

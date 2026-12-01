@@ -26,6 +26,44 @@ vi.mock('../src/services/accountClient', () => ({
   saveAccountProfile: services.save,
   supabaseUrl: 'https://example.test',
 }));
+vi.mock('../src/components/AvatarCrop', () => ({
+  default: function CropPreview({ file, onApply }) {
+    return <button type="button" onClick={() => onApply(file)}>Use this crop</button>;
+  },
+}));
+
+it('takes signup from email to a separate details route without putting the email in the URL', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  window.history.replaceState(null, '', '/sign-up');
+  services.signUp.mockResolvedValue({ data: { session: null } });
+  const element = document.createElement('div');
+  document.body.append(element);
+  const root = createRoot(element);
+  try {
+    await act(async () => root.render(<AccountProfile startMode="signup" page />));
+    expect(element.querySelector('[name="password"]')).toBeNull();
+    expect(element.textContent).toContain('Continue with Google');
+    element.querySelector('[name="email"]').value = 'night@example.test';
+    await act(async () => element.querySelector('button[type="submit"]').click());
+    expect(location.pathname + location.search).toBe('/sign-up/details');
+    expect(element.querySelector('[name="email"]').value).toBe('night@example.test');
+    expect(element.querySelector('[name="displayName"]').required).toBe(true);
+    expect(element.querySelector('[name="password"]').required).toBe(true);
+    element.querySelector('[name="displayName"]').value = 'Night Listener';
+    element.querySelector('[name="password"]').value = 'Duet-test-123456';
+    await act(async () => element.querySelector('button[type="submit"]').click());
+    expect(services.signUp).toHaveBeenCalledWith(expect.objectContaining({
+      email: 'night@example.test',
+      options: expect.objectContaining({ data: { display_name: 'Night Listener' } }),
+    }));
+    expect(element.textContent).toContain('Check your email to confirm your account.');
+  } finally {
+    act(() => root.unmount());
+    element.remove();
+    window.history.replaceState(null, '', '/');
+    vi.unstubAllGlobals();
+  }
+});
 
 it('uses email and password or Google while preserving the device guest profile', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
@@ -117,6 +155,9 @@ it('prefills the Google display name and keeps a photo ready to retry after a fa
     const input = element.querySelector('input[type="file"]');
     Object.defineProperty(input, 'files', { value: [file] });
     await act(async () => input.dispatchEvent(new Event('change', { bubbles: true })));
+    const apply = [...element.querySelectorAll('button')].find((item) => item.textContent === 'Use this crop');
+    expect(element.textContent).not.toContain('Selected picture');
+    await act(async () => apply.click());
     const save = element.querySelector('button[type="submit"]');
     await act(async () => save.click());
     expect(element.textContent).toMatch(/Selected picture.*Try the upload again/s);

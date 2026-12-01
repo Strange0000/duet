@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-30T16:47:52Z",
+  "title": "Design System: Duet",
+  "extensions": {
+    "breakpoints": [
+      { "name": "compact-studio", "value": "620px" },
+      { "name": "compact-room", "value": "767px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Start a room or submit the current step.",
+      "html": "<button class=\"duet-primary\">Create a Room</button>",
+      "css": ".duet-primary{min-height:44px;border:1px solid #ffb768;border-radius:.65rem;padding:.625rem .75rem;background:#ffb768;color:#25180c;font:700 1rem/1.25 Manrope,system-ui,sans-serif}.duet-primary:hover{background:#ffd1a0}.duet-primary:focus-visible{outline:2px solid #ffb768;outline-offset:2px}"
+    }
+  ],
+  "narrative": {
+    "northStar": "A shared listening studio",
+    "overview": "Charcoal surfaces and amber controls connect the homepage, account pages, and the room. The public homepage gives guests immediate access and links to focused pages for the other features.",
+    "keyCharacteristics": ["Centered account actions", "Original record-booth photography", "Separate discovery and playback pages"]
+  }
+}

@@ -1,12 +1,14 @@
 import { ListenerDot } from './ListenerProfile';
 import AccountProfile from './AccountProfile';
+import RoomSwitch from './RoomSwitch';
 import React, { useEffect, useState } from 'react';
 import { searchMusicBackend } from '../services/apiClient';
 import { groupHistory, requestHistory } from '../services/historyClient';
+import { getHomeTheme } from '../utils/appearance';
 
 const REPLAY_TRACK_LIMIT = 50;
 
-export default function ListeningHistory({ onBack, onReplay, settings = false }) {
+export default function ListeningHistory({ onBack, onReplay, view = 'history', appearance = getHomeTheme(), glass, onGlassChange }) {
   const [sessions, setSessions] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -33,13 +35,13 @@ export default function ListeningHistory({ onBack, onReplay, settings = false })
   }
 
   useEffect(() => {
-    if (settings) return;
+    if (view !== 'history') return;
     const controller = new AbortController();
     requestHistory({ signal: controller.signal }).then(setSessions).catch((failure) => {
       if (!controller.signal.aborted) setError(failure.message);
     });
     return () => controller.abort();
-  }, [settings]);
+  }, [view]);
 
   async function clear() {
     setBusy(true);
@@ -56,13 +58,17 @@ export default function ListeningHistory({ onBack, onReplay, settings = false })
   }
 
   return (
-    <main className="duet-library">
+    <main className="duet-library" data-theme={appearance}>
       <div className="duet-library-inner space-y-6">
-        <button className="min-h-12 rounded-xl px-3 text-green-800" onClick={onBack}>Back to Duet</button>
-        <h1 className="text-3xl font-bold">{settings ? 'Profile and settings' : 'Listening history'}</h1>
-        {!settings && <p className="text-zinc-600">Your guest history is available on this device.</p>}
+        <button className="min-h-12 rounded-xl px-3 text-green-800" onClick={onBack}>Back to lobby</button>
+        <h1 className="text-3xl font-bold">{{ profile: 'Profile', settings: 'Settings', history: 'Listening history' }[view]}</h1>
+        {view === 'settings' && <section className="space-y-3" aria-labelledby="studio-settings-appearance">
+          <h2 className="text-xl font-bold" id="studio-settings-appearance">Appearance</h2>
+          <RoomSwitch className="studio-settings-switch" checked={glass} onChange={onGlassChange}>Glass mode</RoomSwitch>
+        </section>}
+        {view === 'history' && <p className="text-zinc-600">Your guest history is available on this device.</p>}
         {error && <p role="alert">{error}</p>}
-        {songQuery ? (
+        {view === 'profile' ? <AccountProfile /> : songQuery ? (
           <section className="space-y-3">
             <button className="min-h-12 text-green-800" onClick={() => setSongQuery('')}>Back to sessions</button>
             <h2 className="font-bold">Search results for {songQuery}</h2>
@@ -76,9 +82,9 @@ export default function ListeningHistory({ onBack, onReplay, settings = false })
               ))}</ul>
             ) : <p>No playable matches found.</p>}
           </section>
-        ) : settings ? (
+        ) : view === 'settings' ? (
           <section className="space-y-3">
-            <AccountProfile />
+            <h2 className="text-xl font-bold">Listening data</h2>
             <a href="/history" className="flex min-h-12 items-center text-green-800">Listening history</a>
             <a href="/recap" className="flex min-h-12 items-center text-green-800">Recap</a>
             {confirmClear && <p>Clear listening history for this device?</p>}

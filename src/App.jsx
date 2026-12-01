@@ -1,6 +1,7 @@
 import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { RoomProvider, useRoom } from './context/RoomContext';
 import ListenerProfile from './components/ListenerProfile';
+import StudioShell from './components/StudioShell';
 import { availableListenerColours } from './utils/listenerProfile';
 import { accountSessionToken, requestAccount } from './services/accountClient';
 import { getHomeTheme } from './utils/appearance';
@@ -10,6 +11,21 @@ const ScheduledParties = lazy(() => import('./components/ScheduledParties'));
 const MonthlyRecap = lazy(() => import('./components/MonthlyRecap'));
 const ListeningHistory = lazy(() => import('./components/ListeningHistory'));
 const LandingPage = lazy(() => import('./components/LandingPage'));
+const AccountPage = lazy(() => import('./components/AccountPage'));
+const PUBLIC_PAGES = {
+  '/live': 'live',
+  '/tracks': 'tracks',
+  '/sync-demo': 'sync',
+  '/how-it-works': 'guide',
+  '/features': 'features',
+  '/studio': 'studio',
+  '/studio/create': 'create',
+  '/studio/join': 'join',
+};
+const LEGACY_HOME_LINKS = {
+  '#live-rooms': 'live',
+  '#home-room-tracks': 'tracks',
+};
 const loadRoomView = () => import('./components/RoomView');
 const RoomView = lazy(loadRoomView);
 
@@ -201,9 +217,16 @@ function DuetAppShell() {
     clearRoomError,
     setRoomError,
   } = useRoom();
-  const [homeTheme] = useState(getHomeTheme);
+  const homeTheme = getHomeTheme();
   const [resolvingInvite, setResolvingInvite] = useState(() => Boolean(getInviteCode()));
-  const [demoActive, setDemoActive] = useState(false);
+  const [demoActive, setDemoActive] = useState(() => window.location.pathname === '/demo');
+  const [studioAuthReturn] = useState(() => {
+    if (window.location.pathname !== '/profile' || !/(?:access_token=|[?&]code=)/.test(location.hash + location.search)) return false;
+    if (new URLSearchParams(location.hash.slice(1)).get('type') === 'signup') return true;
+    try {
+      return sessionStorage.getItem('duet-studio-after-auth') === 'yes';
+    } catch { return false; }
+  });
   // The track selected in the sync playground (null = default).
   const [demoTrack, setDemoTrack] = useState(null);
   // M9: demo state lives here so leaving/re-entering the demo preserves its
@@ -226,6 +249,12 @@ function DuetAppShell() {
   });
   const joinAttemptedRef = useRef(null);
   const spotifyCallbackStartedRef = useRef(false);
+  const publicReturnPath = useRef(Object.hasOwn(PUBLIC_PAGES, location.pathname) ? location.pathname : '/');
+
+  useEffect(() => {
+    if (!studioAuthReturn) return;
+    try { sessionStorage.removeItem('duet-studio-after-auth'); } catch { /* The callback still works. */ }
+  }, [studioAuthReturn]);
 
   const clearError = () => {
     if (typeof clearRoomError === 'function') clearRoomError();
@@ -354,6 +383,7 @@ function DuetAppShell() {
     setDemoTrack(track || null);
     if (track) setDemoState(null);
     setRoomNotFound(null);
+    window.history.replaceState({ duetFrom: window.location.pathname }, '', '/demo');
     setDemoActive(true);
   };
 
@@ -362,7 +392,9 @@ function DuetAppShell() {
     setRoomNotFound(null);
     clearError();
     if (window.location.pathname !== '/') {
-      window.history.replaceState(null, '', '/');
+      const demoReturn = demoActive && window.history.state?.duetFrom;
+      const returnTo = demoReturn && Object.hasOwn(PUBLIC_PAGES, demoReturn) ? demoReturn : publicReturnPath.current;
+      window.history.replaceState(null, '', returnTo);
     }
   };
 
@@ -388,13 +420,13 @@ function DuetAppShell() {
   if (roomState) {
     return (
       <Suspense fallback={<LoadingFallback message="Opening your room…" appearance={homeTheme} />}>
-        <RoomView isDemo={false} onLeave={handleLeave} appearance={homeTheme} />
+        <RoomView isDemo={false} onLeave={() => window.location.replace('/studio')} appearance={homeTheme} />
       </Suspense>
     );
   }
 
   if (joinProfile && !pendingApproval) {
-    return <main className="duet-library">
+    return <StudioShell path="/studio/join">{(theme) => <main className="duet-library" data-theme={theme}>
       <div className="duet-library-inner" data-width="compact">
         <ListenerProfile available={joinProfile.available} initial={joinProfile.account?.profile}
           saveOnDevice={!joinProfile.account} joining onCancel={() => setJoinProfile(null)}
@@ -413,7 +445,7 @@ function DuetAppShell() {
             }
           }} />
       </div>
-    </main>;
+    </main>}</StudioShell>;
   }
 
   if (resolvingInvite && !roomNotFound) {
@@ -421,25 +453,35 @@ function DuetAppShell() {
   }
 
   const page = window.location.pathname;
+  if (studioAuthReturn || /^\/(sign-in|sign-up)(\/details)?\/?$/.test(page)) {
+    return <Suspense fallback={<LoadingFallback />}><AccountPage mode={page.startsWith('/sign-up') ? 'signup' : 'login'} /></Suspense>;
+  }
   const partyCode = /^\/party\/([A-Z2-9]{6})\/?$/i.exec(page)?.[1]?.toUpperCase();
   if (partyCode || page === '/scheduled') {
-    return <Suspense fallback={<LoadingFallback />}><ScheduledParties roomId={partyCode} /></Suspense>;
+    return <StudioShell path="/scheduled">{(theme) =>
+      <Suspense fallback={<LoadingFallback appearance={theme} />}><ScheduledParties roomId={partyCode} appearance={theme} /></Suspense>
+    }</StudioShell>;
   }
   if (page === '/recap') {
-    return <Suspense fallback={<LoadingFallback />}><MonthlyRecap /></Suspense>;
+    return <StudioShell path={page}>{(theme) =>
+      <Suspense fallback={<LoadingFallback appearance={theme} />}><MonthlyRecap appearance={theme} /></Suspense>
+    }</StudioShell>;
   }
-  if (page === '/history' || page === '/profile') {
+  if (page === '/history' || page === '/profile' || page === '/settings') {
     return (
-      <Suspense fallback={<LoadingFallback />}>
+      <StudioShell path={page}>{(theme, { glass, chooseGlass }) => <Suspense fallback={<LoadingFallback appearance={theme} />}>
         <ListeningHistory
-          settings={page === '/profile'}
-          onBack={() => window.location.assign('/')}
+          appearance={theme}
+          glass={glass}
+          onGlassChange={chooseGlass}
+          view={page.slice(1)}
+          onBack={() => window.location.assign('/studio')}
           onReplay={async (tracks, replaySessionId) => {
             const result = await createRoom({ name: 'Host', source: 'youtube', initialTracks: tracks, replaySessionId });
             if (!result?.ok) throw new Error(result?.error || 'Could not replay this session.');
           }}
         />
-      </Suspense>
+      </Suspense>}</StudioShell>
     );
   }
 
@@ -455,6 +497,7 @@ function DuetAppShell() {
       ) : (
         <Suspense fallback={<LoadingFallback appearance={homeTheme} />}>
           <LandingPage
+            page={PUBLIC_PAGES[page.replace(/\/$/, '')] || (page === '/' && LEGACY_HOME_LINKS[location.hash]) || 'home'}
             onCreateRoom={handleCreateRoom}
             onJoinRoom={handleJoinRoom}
             onOpenDemo={handleOpenDemo}

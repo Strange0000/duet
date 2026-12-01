@@ -1,9 +1,10 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { listenerColours, loadListenerProfile, saveListenerProfile } from '../utils/listenerProfile';
 import { supabaseUrl } from '../services/accountClient';
+import AvatarCrop from './AvatarCrop';
 
 const presets = Array.from({ length: 8 }, (_, index) => `preset-${index + 1}`);
-const uploadError = 'Please choose a square JPG, PNG, or WebP image under 2 MB.';
+const uploadError = 'Choose a JPG, PNG, or WebP photo under 12 MB.';
 
 export function ListenerAvatar({ avatar }) {
   const upload = /^upload:([a-f\d-]{36}):(\d+)$/i.exec(avatar ?? '');
@@ -27,6 +28,7 @@ export default function ListenerProfile({ available = Object.keys(listenerColour
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState('');
   const [picture, setPicture] = useState(null);
+  const [cropSource, setCropSource] = useState(null);
   const [preview, setPreview] = useState('');
   const pictureInput = useRef(null);
   const pictureHint = useId();
@@ -46,7 +48,7 @@ export default function ListenerProfile({ available = Object.keys(listenerColour
     setProfile((previous) => ({ ...previous, avatar }));
   }
 
-  return <form className="listener-profile space-y-4" aria-busy={busy} onSubmit={async (event) => {
+  return <><form className="listener-profile space-y-4" aria-busy={busy} onSubmit={async (event) => {
     event.preventDefault();
     const next = { name: profile.name.trim(), color, ...(profile.avatar !== undefined ? { avatar: profile.avatar } : {}) };
     if (!next.name || !color) {
@@ -81,21 +83,20 @@ export default function ListenerProfile({ available = Object.keys(listenerColour
         {preview && <img className="listener-avatar" src={preview} alt="" />} <span>Selected picture</span>
       </div> : profile.avatar?.startsWith('upload:') && <div className="flex items-center gap-2"><ListenerAvatar avatar={profile.avatar} /> Your uploaded picture</div>}
       {canUpload && <label className="listener-upload">
-        <span>Upload a square picture</span>
-        <span id={pictureHint} className="listener-upload-hint" aria-hidden="true">JPG, PNG or WebP · under 2 MB</span>
+        <span>Choose a profile photo</span>
+        <span id={pictureHint} className="listener-upload-hint" aria-hidden="true">JPG, PNG or WebP · under 12 MB · crop before saving</span>
         <input ref={pictureInput} type="file" accept="image/jpeg,image/png,image/webp" aria-describedby={pictureHint}
           onChange={(event) => {
             const input = event.currentTarget;
             const file = input.files?.[0];
             if (!file) return;
-            if (file.size >= 2 * 1024 * 1024 || !['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+            if (!file.size || file.size >= 12 * 1024 * 1024 || !['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
               input.value = '';
-              setPicture(null);
               setFeedback(uploadError);
               return;
             }
             setFeedback('');
-            setPicture(file);
+            setCropSource(file);
           }} />
       </label>}
     </fieldset>
@@ -122,5 +123,12 @@ export default function ListenerProfile({ available = Object.keys(listenerColour
         disabled={busy || !color}>{busy ? (joining ? 'Joining…' : 'Saving…') : joining ? 'Join' : 'Save profile'}</button>
       {onCancel && <button type="button" disabled={busy} onClick={onCancel}>Cancel</button>}
     </div>
-  </form>;
+  </form>
+    {cropSource && <AvatarCrop file={cropSource}
+      onCancel={() => {
+        if (pictureInput.current) pictureInput.current.value = '';
+        setCropSource(null);
+      }}
+      onApply={(cropped) => { setPicture(cropped); setCropSource(null); }} />}
+  </>;
 }

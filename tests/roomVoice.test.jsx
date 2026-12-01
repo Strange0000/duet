@@ -21,20 +21,28 @@ it('starts with voice off and listens without enabling the mic', async () => {
   const fetchToken = vi.fn().mockResolvedValue({ ok: true, json: async () => ({}) });
   vi.stubGlobal('fetch', fetchToken);
   const click = async (label) => {
-    const button = Array.from(container.querySelectorAll('button')).find((node) => node.textContent.trim() === label);
+    const button = Array.from(container.querySelectorAll('button')).find((node) =>
+      (node.getAttribute('aria-label') || node.textContent.trim()) === label);
     expect(button).toBeTruthy();
     await act(async () => button.click());
   };
   try {
     act(() => root.render(<RoomVoice session={{ roomCode: 'ABC234' }} participants={[]} onDucking={vi.fn()} />));
+    const popup = container.querySelector('.room-voice-popover');
+    expect(popup.hidden).toBe(true);
     expect(container.textContent).toContain('Voice is off');
     expect(fetchToken).not.toHaveBeenCalled();
     await click('Mic');
+    expect(popup.hidden).toBe(false);
     expect(container.textContent).toContain('Duet needs your mic so friends can hear you.');
     expect(fetchToken).not.toHaveBeenCalled();
     await click('Listen only');
     await act(async () => { await vi.dynamicImportSettled(); });
     expect(container.textContent).toContain('You are muted');
+    act(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })));
+    expect(popup.hidden).toBe(true);
+    await click('Mic');
+    expect(popup.textContent).toContain('You are muted');
     await click('Leave Voice');
     expect(container.textContent).toContain('Voice is off');
   } finally {

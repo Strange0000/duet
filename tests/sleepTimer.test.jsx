@@ -23,12 +23,13 @@ afterEach(() => {
 });
 
 function click(label) {
-  const button = Array.from(container.querySelectorAll('button')).find((node) => node.textContent.trim() === label);
+  const button = Array.from(container.querySelectorAll('button')).find((node) =>
+    (node.getAttribute('aria-label') || node.textContent.trim()) === label);
   expect(button).toBeTruthy();
   act(() => button.click());
 }
 
-it('shows the selected countdown and cancels it from its label', () => {
+it('opens from the sleeping emoji and shows and cancels the selected countdown', () => {
   function Timer() {
     const [timer, setTimer] = useState(null);
     return <SleepTimer timer={timer} onChange={(option) => {
@@ -42,17 +43,16 @@ it('shows the selected countdown and cancels it from its label', () => {
     dialog.open = false;
     dialog.dispatchEvent(new Event('close'));
   };
-  click('Player menu');
   click('Sleep Timer');
   expect(dialog.open).toBe(true);
   click('Close');
   expect(dialog.open).toBe(false);
-  click('Player menu');
   click('Sleep Timer');
   click('15 min');
-  expect(container.textContent).toContain('Stops in 15 min');
+  click('Sleep Timer');
+  expect(dialog.textContent).toContain('Stops in 15 min');
   act(() => vi.advanceTimersByTime(60000));
   expect(container.textContent).toContain('Stops in 14 min');
-  click('Stops in 14 min');
+  click('Off');
   expect(container.textContent).not.toContain('Stops in');
 });

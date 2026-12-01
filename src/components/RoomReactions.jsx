@@ -1,5 +1,6 @@
 import { ListenerDot } from './ListenerProfile';
 import React from 'react';
+import { createPortal } from 'react-dom';
 import './RoomReactions.css';
 
 const REACTIONS = [
@@ -9,10 +10,8 @@ const REACTIONS = [
   { label: 'Clap', emoji: '👏' },
 ];
 
-export function RoomReactionBar({ disabled, onReaction, lastReceivedReaction, senderName, senderColor }) {
-  return (
-    <div className="room-reactions" role="group" aria-label="Reactions">
-      <div className="room-reaction-status" role="status">
+export function RoomReactionBar({ disabled, onReaction, lastReceivedReaction, senderName, senderColor, detailsTarget }) {
+  const status = <div className="room-reaction-status" role="status">
         {lastReceivedReaction && (
           <span
             key={lastReceivedReaction.id}
@@ -22,11 +21,14 @@ export function RoomReactionBar({ disabled, onReaction, lastReceivedReaction, se
             {lastReceivedReaction.emoji} <ListenerDot color={senderColor} />{senderName}
           </span>
         )}
-      </div>
+      </div>;
+  return (
+    <div className="room-reactions" role="group" aria-label="Reactions">
+      {detailsTarget ? createPortal(status, detailsTarget) : status}
       {REACTIONS.map(({ label, emoji }) => (
-        <button key={label} type="button" disabled={disabled} onClick={() => onReaction(emoji)}>
+        <button key={label} type="button" className="room-tool-icon" aria-label={label} title={label}
+          disabled={disabled} onClick={() => onReaction(emoji)}>
           <span aria-hidden="true">{emoji}</span>
-          {label}
         </button>
       ))}
     </div>

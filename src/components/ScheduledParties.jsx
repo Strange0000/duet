@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { partyLocalTime, partyPushSubscription, requestParties } from '../services/partyClient';
+import { getHomeTheme } from '../utils/appearance';
 
 const button = 'inline-flex min-h-12 items-center rounded-xl border border-green-200 px-4 font-bold text-green-900 disabled:opacity-50';
 const input = 'block min-h-12 w-full rounded-xl border border-green-200 px-3';
@@ -179,11 +180,11 @@ function PartyPlanner() {
   </>;
 }
 
-export default function ScheduledParties({ roomId }) {
-  return <main className="duet-library">
+export default function ScheduledParties({ roomId, appearance = getHomeTheme() }) {
+  return <main className="duet-library" data-theme={appearance}>
     <div className="duet-library-inner party-page space-y-5">
-      <a className="inline-flex min-h-12 items-center text-green-800" href={roomId ? '/scheduled' : '/'}>
-        {roomId ? 'Scheduled rooms' : 'Back to Duet'}
+      <a className="inline-flex min-h-12 items-center text-green-800" href={roomId ? '/scheduled' : '/studio'}>
+        {roomId ? 'Scheduled rooms' : 'Back to lobby'}
       </a>
       {roomId ? <PartyInvite roomId={roomId} /> : <PartyPlanner />}
     </div>

@@ -1,0 +1,54 @@
+import React, { useEffect, useId, useRef, useState } from 'react';
+import { Check, Palette } from 'lucide-react';
+import { THEME_CONFIG } from './ThemeBackground';
+import RoomSwitch from './RoomSwitch';
+
+const studioBackdrop = { id: 'studio', name: 'Studio', image: '/home/studio/lobby.webp' };
+const roomBackdrops = Object.values(THEME_CONFIG);
+const lobbyBackdrops = [studioBackdrop, ...roomBackdrops];
+
+export default function BackdropPicker({ theme, onChange, lobby = false, canChoose = true, glass, onGlassChange }) {
+  const [open, setOpen] = useState(false);
+  const picker = useRef(null);
+  const trigger = useRef(null);
+  const lobbyPanelId = useId();
+  const panelId = lobby ? lobbyPanelId : 'room-theme-options';
+  const options = lobby ? lobbyBackdrops : roomBackdrops;
+  const current = options.find((option) => option.id === theme) || options[0];
+  const label = `${lobby ? 'Lobby' : 'Room'} theme: ${current.name}`;
+
+  function close() {
+    setOpen(false);
+    trigger.current?.focus();
+  }
+
+  useEffect(() => {
+    if (!open) return;
+    const dismiss = (event) => {
+      if (!picker.current?.contains(event.target)) setOpen(false);
+    };
+    document.addEventListener('pointerdown', dismiss);
+    return () => document.removeEventListener('pointerdown', dismiss);
+  }, [open]);
+
+  return <div className="backdrop-picker" ref={picker} onKeyDown={(event) => {
+    if (open && event.key === 'Escape') close();
+  }}>
+    <button ref={trigger} type="button" className={lobby ? 'studio-app-icon' : 'room-button room-theme-trigger'}
+      aria-label={label} title={label} aria-expanded={open} aria-controls={panelId} onClick={() => setOpen(!open)}>
+      <Palette size={18} aria-hidden="true" />
+    </button>
+    <div id={panelId} className="room-theme-options" role="group" aria-label={lobby ? 'Lobby themes' : 'Room themes'} hidden={!open}>
+      {!canChoose && <p>The host chooses the room theme.</p>}
+      {options.map((option) => (
+        <button key={option.id} type="button" className="backdrop-option" aria-pressed={current.id === option.id} disabled={!canChoose}
+          onClick={() => { onChange(option.id); close(); }}>
+          <img className="room-theme-swatch" src={option.id === 'studio' ? option.image : `/themes/${option.id}-thumb.webp`} alt="" loading="lazy" />
+          <span>{option.name}</span>
+          {current.id === option.id && <Check size={14} aria-hidden="true" />}
+        </button>
+      ))}
+      {lobby && <RoomSwitch className="backdrop-glass-toggle" checked={glass} onChange={onGlassChange}>Glass mode</RoomSwitch>}
+    </div>
+  </div>;
+}

@@ -212,11 +212,11 @@ describe('RoomView', () => {
     try {
       act(() => root.render(<RoomContext.Provider value={ctx}><RoomView /></RoomContext.Provider>));
       const group = container.querySelector('[aria-label="Reactions"]');
-      const volume = container.querySelector('.room-volume');
-      expect(group.parentElement).toBe(volume.parentElement);
-      expect(group.previousElementSibling).toBe(volume);
+      const toolbar = container.querySelector('.room-transport .room-icon-toolbar');
+      expect(toolbar.classList.contains('room-icon-toolbar')).toBe(true);
+      expect(toolbar.contains(group)).toBe(true);
       const buttons = [...group.querySelectorAll('button')];
-      expect(buttons.map((button) => button.lastChild.textContent)).toEqual(['Heart', 'Fire', 'Wow', 'Clap']);
+      expect(buttons.map((button) => button.getAttribute('aria-label'))).toEqual(['Heart', 'Fire', 'Wow', 'Clap']);
       buttons.forEach((button) => act(() => button.click()));
       expect(sendReaction.mock.calls.flat()).toEqual(['❤️', '🔥', '😮', '👏']);
       const layers = container.querySelectorAll('.room-reaction-layer');
@@ -288,7 +288,7 @@ describe('RoomView', () => {
     }
   });
 
-  it('places desktop lyrics directly after the player in the listening column', () => {
+  it('puts desktop lyrics in the room sidebar and player tools below playback controls', () => {
     const container = document.createElement('div');
     const root = createRoot(container);
     document.body.appendChild(container);
@@ -298,13 +298,22 @@ describe('RoomView', () => {
       const layout = container.querySelector('.room-layout');
       expect(layout).toBeTruthy();
       expect([...layout.children].map((panel) => panel.classList[0]))
-        .toEqual(['room-listening', 'room-activity']);
-      expect(layout.querySelector('.room-listening > .room-player + .room-lyrics-panel')).toBeTruthy();
-      const tools = layout.querySelector('[aria-label="Player tools"]');
-      expect(tools.textContent).toContain('Player menu');
-      expect(tools.textContent).toContain('Add Note');
+        .toEqual(['room-listening', 'room-console-listeners', 'room-activity']);
+      expect(layout.querySelector('.room-console-listeners > .room-lyrics-panel')).toBeTruthy();
+      expect(layout.querySelector('.room-console-listeners .studio-profile-panel')).toBeNull();
+      const queueHeading = layout.querySelector('.room-queue-heading');
+      expect(queueHeading.querySelector('h2')?.textContent).toBe('Queue');
+      expect([...queueHeading.querySelectorAll('.room-queue-tool')].map((button) => ({
+        label: button.getAttribute('aria-label'), icon: Boolean(button.querySelector('svg')), text: button.textContent,
+      }))).toEqual([
+        { label: 'Add song', icon: true, text: '' },
+        { label: 'Import playlist', icon: true, text: '' },
+      ]);
       const transport = layout.querySelector('.room-transport');
-      expect(transport.contains(tools)).toBe(false);
+      const tools = transport.querySelector('[aria-label="Player tools"]');
+      expect(tools.querySelector('button[aria-label="Sleep Timer"]').textContent.trim()).toBe('😴');
+      expect(container.querySelector('[aria-label="Add Note"]')).toBeNull();
+      expect(transport.querySelector('.room-transport-support').nextElementSibling).toBe(tools);
       const trackControls = transport.querySelector('[aria-label="Track controls"]');
       expect([...trackControls.querySelectorAll('button')].map((button) => button.textContent.trim()))
         .toEqual(['Previous', 'Play', 'Next']);
@@ -334,7 +343,7 @@ describe('RoomView', () => {
       expect(container.querySelector('[aria-label="Play"]').disabled).toBe(true);
       expect(container.querySelector('[aria-label="Next"]').disabled).toBe(false);
       expect(container.textContent).toContain('Voted: Asha');
-      const vote = [...container.querySelectorAll('button')].find((button) => button.textContent === 'Vote to Skip 1/2');
+      const vote = container.querySelector('button[aria-label="Vote to Skip 1/2"]');
       act(() => vote.click());
       expect(ctx.sendCommand).toHaveBeenCalledWith('room:vote-skip', { trackVersion: 1 });
       const dialog = container.querySelector('[aria-labelledby="room-dj-offer-title"]');
@@ -362,7 +371,7 @@ describe('RoomView', () => {
       const next = container.querySelector('[aria-label="Upvote Instant Crush"]');
       expect(next.getAttribute('aria-pressed')).toBe('true');
       expect(next.textContent).toBe('1');
-      expect(next.closest('.room-queue-row').textContent).toContain('Next up');
+      expect(next.closest('.room-queue-row').querySelector('.room-queue-title-line [aria-label="Next up"]')).toBeTruthy();
       expect(next.closest('.room-queue-row').textContent).toContain('by Host');
       expect(container.querySelector('[aria-label="Upvote Midnight City"]')).toBeNull();
       act(() => next.click());
@@ -675,7 +684,7 @@ describe('RoomView', () => {
     }
   });
 
-  it('inherits light mode while exposing all six shared room themes', () => {
+  it('inherits light mode and exposes the appearance controls in the room navbar', () => {
     const ctx = makeCtx();
     ctx.roomState.settings.theme = 'ocean';
     const container = document.createElement('div');
@@ -691,15 +700,28 @@ describe('RoomView', () => {
       ));
       expect(container.querySelector('.duet-room').dataset.appearance).toBe('light');
       expect(container.querySelector('.room-ambient').dataset.theme).toBe('ocean');
-      act(() => container.querySelector('.room-theme-trigger').click());
-      const options = container.querySelector('#room-theme-options');
+      const header = container.querySelector('.room-header');
+      const toggle = header.querySelector('button[aria-label="Switch room to dark mode"]');
+      expect(toggle).toBeTruthy();
+      act(() => toggle.click());
+      expect(container.querySelector('.duet-room').dataset.appearance).toBe('dark');
+      expect(toggle.getAttribute('aria-label')).toBe('Switch room to light mode');
+      const picker = header.querySelector('.room-theme-trigger');
+      const options = header.querySelector('#room-theme-options');
+      expect(container.querySelector('.room-player-heading .room-theme-trigger')).toBeNull();
+      expect(options.hidden).toBe(true);
+      act(() => picker.click());
       expect(options.hidden).toBe(false);
       expect(options.querySelectorAll('.room-theme-swatch')).toHaveLength(6);
       expect(options.querySelector('[aria-pressed="true"]').textContent).toContain('Deep Ocean');
+      act(() => picker.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+      expect(options.hidden).toBe(true);
+      expect(document.activeElement).toBe(picker);
     } finally {
       act(() => root.unmount());
       container.remove();
       localStorage.removeItem('duet_home_theme');
+      localStorage.removeItem('duet_room_appearance');
     }
   });
 

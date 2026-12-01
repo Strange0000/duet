@@ -105,9 +105,6 @@
   --button-focus: #754732;
 }
 
-#root .room-queue-row:has(.room-queue-upvote, .room-queue-actions button:nth-child(2)) { flex-wrap: wrap; }
-#root .room-queue-row:has(.room-queue-upvote, .room-queue-actions button:nth-child(2)) .room-queue-track { flex-basis: 100%; }
-#root .room-queue-actions { flex-wrap: wrap; }
 #root .room-queue-track :is(.room-queue-title, .room-queue-artist) { color: inherit; }
 #root .room-queue-track .room-queue-artist { opacity: .85; }
 

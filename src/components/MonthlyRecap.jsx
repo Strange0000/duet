@@ -2,6 +2,7 @@ import { ListenerDot } from './ListenerProfile';
 import React, { useEffect, useRef, useState } from 'react';
 import { toBlob } from 'html-to-image';
 import { previousMonth, requestRecapDetails } from '../services/historyClient';
+import { getHomeTheme } from '../utils/appearance';
 
 export async function recapImage(card, month) {
   const blob = await toBlob(card, { pixelRatio: 2, backgroundColor: '#fff' });
@@ -9,7 +10,7 @@ export async function recapImage(card, month) {
   return new File([blob], `duet-recap-${month}.png`, { type: 'image/png' });
 }
 
-export default function MonthlyRecap() {
+export default function MonthlyRecap({ appearance = getHomeTheme() }) {
   const { value, label } = previousMonth();
   const card = useRef(null);
   const [recap, setRecap] = useState(undefined);
@@ -56,9 +57,9 @@ export default function MonthlyRecap() {
     ['Longest session', `${Number((recap.longestSessionSeconds / 60).toFixed(1))} min`],
   ] : [];
   return (
-    <main className="duet-library">
+    <main className="duet-library" data-theme={appearance}>
       <div className="duet-library-inner space-y-5" data-width="compact">
-        <a className="inline-flex min-h-12 items-center text-green-800" href="/profile">Back to profile</a>
+        <a className="inline-flex min-h-12 items-center text-green-800" href="/studio">Back to lobby</a>
         {error && <p role="alert">{error}</p>}
         {recap === undefined && !error && <p role="status">Loading recap…</p>}
         {recap === null && <h1 className="text-2xl font-bold text-green-900">Listen together more to unlock your recap</h1>}

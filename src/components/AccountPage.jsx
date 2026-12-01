@@ -1,0 +1,26 @@
+import React from 'react';
+import { ArrowLeft, ArrowRight } from 'lucide-react';
+import AccountProfile from './AccountProfile';
+import { getHomeTheme } from '../utils/appearance';
+
+export default function AccountPage({ mode }) {
+  return (
+    <main className="studio-auth" data-theme={getHomeTheme()}>
+      <div className="studio-auth-art">
+        <img src={mode === 'signup' ? '/home/studio/sign-up.webp' : '/home/studio/sign-in.webp'} alt="" />
+        <p>One song.<br /><em>Same second.</em></p>
+      </div>
+      <div className="studio-auth-content">
+        <a className="studio-brand" href="/" aria-label="Duet home">
+          <img src="/duet-icon.svg" alt="" width="36" height="36" /> Duet
+        </a>
+        <h1>Welcome to Duet</h1>
+        <AccountProfile startMode={mode} page />
+        <div className="studio-auth-links">
+          <a href="/"><ArrowLeft size={16} aria-hidden="true" /> Back to home</a>
+          <a href="/studio">Continue as a guest <ArrowRight size={16} aria-hidden="true" /></a>
+        </div>
+      </div>
+    </main>
+  );
+}
