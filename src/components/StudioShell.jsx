@@ -224,5 +224,9 @@ export default function StudioShell({ path, theme, onThemeChange, toolbar, child
       <a className="studio-app-site-link" href="/" aria-label="Visit Duet website" title="Visit Duet website"><span>Visit Duet website</span><ArrowUpRight size={15} aria-hidden="true" /></a>
     </aside>
     <div className="studio-app-content">{typeof children === 'function' ? children(appearance, { glass, chooseGlass }) : children}</div>
+    <nav className="studio-mobile-dock" aria-label="Quick navigation">
+      {[[House, 'Lobby', '/studio'], [Radio, 'Live', '/live'], [UsersRound, 'Feed', '/community'], [MessageCircle, 'Inbox', '/messages']].map(([Icon, label, href]) =>
+        <a key={href} href={href} aria-current={path === href ? 'page' : undefined}><Icon size={19} aria-hidden="true" />{label}</a>)}
+    </nav>
   </div>;
 }

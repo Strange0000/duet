@@ -316,6 +316,11 @@ export default function CommunityPage({ onListen }) {
         </div>} />}
   </div>
     <aside className="community-discovery" aria-label="Music discovery">
+      <section className="feed-room-entry">
+        <Headphones size={26} aria-hidden="true" /><h2>Listen together</h2>
+        <a className="studio-app-button" data-variant="primary" href="/studio/create">Create a room</a>
+        <a className="studio-app-button" href="/studio/join">Join by code</a>
+      </section>
       <a href="/tracks"><img src="/home/studio/queue.webp" alt="" /><span><Music2 size={19} />Trending tracks</span></a>
       <a href="/live"><img src="/home/listening-together-small.webp" alt="" /><span><Headphones size={19} />Live listening rooms</span></a>
     </aside>

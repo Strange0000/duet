@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft, ArrowRight, ChevronDown, Github, Headphones, Instagram, Linkedin, Link2, Phone,
-  CalendarDays, Moon, Pause, Play, Radio, RotateCcw, Sun, Users, Youtube,
+  Bell, CalendarDays, ChartNoAxesCombined, History, MessageCircle, Settings, UserRound, Moon, Pause, Play, Radio, RotateCcw, Sun, Users, Youtube,
 } from 'lucide-react';
 import { INITIAL_TRACKS, formatTime } from '../data/mockTracks';
 import { TRENDING_CHART, TRENDING_TRACKS } from '../data/trendingTracks';
@@ -10,9 +10,10 @@ import { canUseSpotify, getStoredSpotifyAuth } from '../utils/spotifyAuth';
 import SpotifyConnectModal from './SpotifyConnectModal';
 import { getGlassAppearance } from '../utils/appearance';
 import LiveRooms from './LiveRooms';
+import GuestAccountReminder from './GuestAccountReminder';
 import StudioShell, { useStudioAppearance } from './StudioShell';
 import { previousMonth, requestHistory, requestRecap } from '../services/historyClient';
-import { useCommunityData, useCommunitySession } from '../services/communityClient';
+import { communityPhoto, useCommunityData, useCommunitySession } from '../services/communityClient';
 import { loadListenerProfile } from '../utils/listenerProfile';
 import './LandingPage.css';
 
@@ -387,7 +388,7 @@ function RoomTrackShelf({ onPlayTrack, roomLoading, roomError }) {
   );
 }
 
-function LobbyWelcome() {
+function LobbyWelcome({ children }) {
   const session = useCommunitySession();
   const token = session?.access_token;
   const { data } = useCommunityData(token ? '/me' : null, token);
@@ -405,21 +406,39 @@ function LobbyWelcome() {
   }, []);
 
   const name = data?.profile?.name || session?.user?.user_metadata?.display_name || guest?.name || 'listener';
+  const hour = new Date().getHours();
+  const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
   return <header className="studio-lobby-welcome">
     <div className="studio-lobby-welcome-copy">
-      <h1 id="studio-lobby-title">Good evening, {name}</h1>
-      <p>Pick up where you left off, or find your next song in Community.</p>
-      <div className="studio-lobby-controls">
-        <a className="studio-app-button" data-variant="primary" href="/community">Open Community <Users size={17} aria-hidden="true" /></a>
-        <a className="studio-app-button" href="/studio/create">Start <ArrowRight size={17} aria-hidden="true" /></a>
-        <a className="studio-app-button" href="/studio/join">Join by code</a>
-      </div>
+      <h1 id="studio-lobby-title">{greeting}, {name}</h1>
+      <p>Open a room and choose the first track, or use a friend’s code to listen along.</p>
+      {children}
     </div>
     <section className="studio-lobby-stat" aria-label="Listening statistics">
       <span className="studio-stat-ring"><strong>{hours === null || hours === false ? '—' : new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 }).format(hours)}<small>{typeof hours === 'number' ? 'h' : ''}</small></strong></span>
       <div><h2>Total hours listened</h2><p>{hours === false ? 'History unavailable' : hours === null ? 'Loading history…' : 'On this device'}</p></div>
     </section>
   </header>;
+}
+
+function LobbyCommunity() {
+  const session = useCommunitySession();
+  const feed = useCommunityData(session === undefined ? null : '/posts?feed=for-you', session?.access_token);
+  const posts = feed.data?.posts?.slice(0, 3) || [];
+  return <section className="lobby-dispatch" aria-labelledby="dispatch-title">
+    <header><h2 id="dispatch-title">From the community</h2><a href="/community">Open feed <ArrowRight size={16} aria-hidden="true" /></a></header>
+    {feed.error ? <p role="status">The feed is unavailable. <button type="button" onClick={feed.refresh}>Retry</button></p>
+      : !feed.data ? <p role="status">Loading posts…</p>
+      : posts.length ? <ul>{posts.map(post => <li key={post.id}>
+        <a href={'/community?post=' + encodeURIComponent(post.id)}>
+          {post.hasPhoto || post.song?.coverImage
+            ? <img src={post.hasPhoto ? communityPhoto(post.id) : post.song.coverImage} alt="" loading="lazy" />
+            : <span className="dispatch-initial" aria-hidden="true">{post.author.name.slice(0,1)}</span>}
+          <span><strong>{post.song?.title || post.text}</strong><small>{post.author.name}</small></span>
+          <ArrowRight aria-hidden="true" size={16} />
+        </a>
+      </li>)}</ul> : <p>The feed is quiet. <a href="/community">Share the first post.</a></p>}
+  </section>;
 }
 
 export default function LandingPage({
@@ -494,6 +513,27 @@ export default function LandingPage({
     onJoinRoom(code, connectedSource);
   };
 
+  const joinForm = (
+    <form className="home-join" onSubmit={handleJoin}>
+                <label htmlFor="home-room-code">Room code</label>
+                <div>
+                  <input
+                    id="home-room-code"
+                    type="text"
+                    autoCapitalize="characters"
+                    autoComplete="off"
+                    maxLength={8}
+                    value={joinCode}
+                    onChange={(event) => { setJoinCode(event.target.value.toUpperCase()); setJoinErr(''); }}
+                    aria-label="Room code"
+                    placeholder="Enter room code"
+                  />
+                  <button type="submit" data-tone="primary" disabled={roomLoading} aria-busy={roomLoading}>
+                    {roomLoading ? 'Joining…' : 'Join'} <ArrowRight size={15} aria-hidden="true" />
+                  </button>
+                </div>
+              </form>
+  );
   const createRoom = () => onCreateRoom(connectedSource);
   const [glass] = useState(getGlassAppearance);
   const playbackPicker = !studio && STUDIO_PATHS[page] && <div className="home-source" data-connect-dropdown>
@@ -545,7 +585,14 @@ export default function LandingPage({
         </section>}
 
         {studio && <section className="studio-lobby" aria-labelledby="studio-lobby-title">
-          <LobbyWelcome />
+          <LobbyWelcome>
+            <div className="lobby-room-launcher">
+              <CreateRoomButton onClick={createRoom} loading={roomLoading} />
+              {joinForm}
+            </div>
+            {(joinErr || roomError) && <p role="alert">{joinErr || friendlyRoomError(roomError)}</p>}
+          </LobbyWelcome>
+          <LobbyCommunity />
           <div className="studio-lobby-links">
             {lastRoomCode && <a className="studio-lobby-recent" href="/studio/join">
               <RotateCcw size={19} aria-hidden="true" /><span>Rejoin your last room <strong>{lastRoomCode}</strong></span><ArrowRight size={18} aria-hidden="true" />
@@ -557,6 +604,15 @@ export default function LandingPage({
               <a href="/tracks"><Headphones size={20} aria-hidden="true" /><span><strong>Trending tracks</strong>Find your first song</span><ArrowRight size={17} aria-hidden="true" /></a>
               <a href="/scheduled"><CalendarDays size={20} aria-hidden="true" /><span><strong>Scheduled rooms</strong>Plan a session for later</span><ArrowRight size={17} aria-hidden="true" /></a>
             </nav>
+            <div className="lobby-directory">
+              {[
+                ['Social activity', [[MessageCircle, 'Messages', '/messages'], [Bell, 'Notifications', '/notifications'], [UserRound, 'Profile', '/profile']]],
+                ['Your listening', [[History, 'Listening history', '/history'], [ChartNoAxesCombined, 'Monthly recap', '/recap'], [Settings, 'Settings', '/settings']]],
+              ].map(([group, links]) => <section key={group}>
+                <h2>{group}</h2>
+                {links.map(([Icon, label, href]) => <a key={href} href={href}><Icon size={19} aria-hidden="true" />{label}<ArrowRight size={16} aria-hidden="true" /></a>)}
+              </section>)}
+            </div>
             <RecapBanner />
           </div>
         </section>}
@@ -568,25 +624,7 @@ export default function LandingPage({
             <h1 id="studio-room-action-title">{pageDetails[0]}</h1>
             <p className="studio-action-intro">{pageDetails[1]}</p>
             {page === 'create' ? <CreateRoomButton onClick={createRoom} loading={roomLoading} /> : <>
-              <form className="home-join" onSubmit={handleJoin}>
-                <label htmlFor="home-room-code">Room code</label>
-                <div>
-                  <input
-                    id="home-room-code"
-                    type="text"
-                    autoCapitalize="characters"
-                    autoComplete="off"
-                    maxLength={8}
-                    value={joinCode}
-                    onChange={(event) => { setJoinCode(event.target.value.toUpperCase()); setJoinErr(''); }}
-                    aria-label="Room code"
-                    placeholder="Enter room code"
-                  />
-                  <button type="submit" data-tone="primary" disabled={roomLoading} aria-busy={roomLoading}>
-                    {roomLoading ? 'Joining…' : 'Join'} <ArrowRight size={15} aria-hidden="true" />
-                  </button>
-                </div>
-              </form>
+              {joinForm}
               {lastRoomCode && (
                 <button type="button" className="home-link home-rejoin" onClick={() => onJoinRoom(lastRoomCode, connectedSource)} disabled={roomLoading}>
                   <RotateCcw size={14} aria-hidden="true" /> Rejoin {lastRoomCode}
@@ -658,6 +696,9 @@ export default function LandingPage({
               ['chat', 'Talk while you listen', 'Use chat, reactions, and voice when it’s available.'],
               ['privacy', 'Open or private sessions', 'List a room live, schedule one for later, or use an invite with host approval.'],
               ['sleep', 'Settle in for the night', 'Set a sleep timer, change the room backdrop, or switch between YouTube and Spotify Audio Only.'],
+              ['create', 'A feed for your music', 'Share photos and songs, comment, and open a listening room from a track someone posted.'],
+              ['join', 'Keep in touch', 'Follow a listener, send a private message, and see replies and reactions in Notifications.'],
+              ['lobby', 'Find your next listen', 'Browse trending tracks, explore live rooms, or make plans in Scheduled rooms.'],
               ['personal', 'Make it yours', 'Give your listener a name, picture, and colour. Revisit your listening history and monthly recap.'],
             ].map(([image, title, description]) => (
               <article key={image}>
@@ -684,7 +725,7 @@ export default function LandingPage({
         {landing && <section className="home-shell studio-finish" aria-labelledby="studio-finish-title">
           <h2 id="studio-finish-title">Start your first session</h2>
           <p>Create an account to save your profile, or head straight to the lobby as a guest.</p>
-          <div><a href="/sign-up">Sign up <ArrowRight size={18} aria-hidden="true" /></a><a href="/studio">Go to the lobby</a></div>
+          <div><a href="/studio/create">Create a room <ArrowRight size={18} aria-hidden="true" /></a><a href="/studio/join">Join by code</a><a href="/studio">Go to the lobby</a></div>
         </section>}
 
         {(page === 'guide' || page === 'features') && <section className="home-shell home-close">
@@ -735,7 +776,7 @@ export default function LandingPage({
         <div>
           <h2>Duet</h2>
           <div className="studio-footer-links">
-            <a href="/how-it-works">How it works</a><a href="/features">Room features</a>
+            <a href="/how-it-works">How it works</a><a href="/features">Room features</a><a href="/community">Community</a>
             {landing ? <><a href="/sign-in">Sign in</a><a href="/sign-up">Sign up</a><a href="/studio">Listening lobby</a></> : <>
               <a href="/scheduled">Scheduled rooms</a><a href="/studio">Listening lobby</a><a href="/tracks">Tracks</a>
               <a href="/history">History</a><a href="/profile">Profile</a>
@@ -759,6 +800,7 @@ export default function LandingPage({
         </div>
       </footer>
 
+      {landing && <GuestAccountReminder />}
       <dialog id="duet-privacy-modal" className="home-privacy" aria-labelledby="home-privacy-heading">
         <h2 id="home-privacy-heading">Privacy & Data</h2>
         <p>Rooms are temporary. Messages, queue entries, and session information are deleted when a room closes.</p>

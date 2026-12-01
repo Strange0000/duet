@@ -81,7 +81,9 @@ it('uses the lobby to navigate to each studio tool', () => {
     act(() => profile.click());
     expect(profile.getAttribute('aria-expanded')).toBe('true');
     expect(container.querySelector('.studio-profile-popover:not([hidden]) a[href="/profile"]')).not.toBeNull();
-    expect(container.querySelector('.home-join, .home-create-room, #live-rooms, #home-room-tracks')).toBeNull();
+    expect(container.querySelector('.studio-lobby-welcome .home-join')).not.toBeNull();
+    expect(container.querySelector('.studio-lobby-welcome .home-create-room')).not.toBeNull();
+    expect(container.querySelector('#live-rooms, #home-room-tracks')).toBeNull();
     expect(container.textContent).not.toMatch(/Sync demo|How it works/i);
   } finally {
     act(() => root.unmount());
