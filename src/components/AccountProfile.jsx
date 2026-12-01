@@ -22,6 +22,7 @@ export default function AccountProfile({ startMode = 'login', page = false, acco
   const identity = useRef(null);
   const blockStoredSession = useRef(Boolean(accountReturn?.error));
   const acceptedReturn = useRef(false);
+  const redirecting = useRef(false);
   const token = session?.access_token;
   const id = session?.user.id;
   const account = profile?.id === id ? profile : null;
@@ -34,7 +35,9 @@ export default function AccountProfile({ startMode = 'login', page = false, acco
   }, [page]);
 
   useEffect(() => {
-    if (page && session && account?.profile && mode !== 'recovery') window.location.replace(accountReturn?.destination ?? '/studio');
+    if (!page || !session || !account?.profile || mode === 'recovery' || redirecting.current) return;
+    redirecting.current = true;
+    window.location.replace(accountReturn?.destination ?? '/studio');
   }, [page, session, account?.profile, mode, accountReturn]);
 
   function showSession(next) {
