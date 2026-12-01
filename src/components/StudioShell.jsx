@@ -1,6 +1,6 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { ArrowUpRight, CalendarDays, ChartNoAxesCombined, Headphones, History, House, Menu, Moon, PanelLeftClose, PanelLeftOpen, Plus, Radio, Settings, Sun, Ticket, UserRound, X } from 'lucide-react';
-import { accountClient, accountsAvailable, requestAccount } from '../services/accountClient';
+import { accountClient, accountsAvailable, onAccountProfileSaved, requestAccount } from '../services/accountClient';
 import { getGlassAppearance, getHomeTheme, LANDING_THEME_KEY, saveGlassAppearance } from '../utils/appearance';
 import { loadListenerProfile } from '../utils/listenerProfile';
 import { ListenerAvatar, ListenerDot } from './ListenerProfile';
@@ -53,33 +53,39 @@ function StudioProfileMenu() {
     let active = true;
     let subscription;
     let request;
+    let currentSession;
+    function loadAccount(session) {
+      currentSession = session;
+      request?.abort();
+      if (!session) {
+        setAccount(null);
+        setLoading(false);
+        return;
+      }
+      const controller = new AbortController();
+      request = controller;
+      const user = session.user;
+      const metadata = user.user_metadata || {};
+      setAccount((current) => current?.id === user.id ? current : {
+        id: user.id,
+        name: metadata.display_name || metadata.full_name || 'Listener',
+      });
+      setLoading(false);
+      requestAccount(session.access_token, 'profile', { signal: controller.signal }).then(({ accountId, profile }) => {
+        if (active && !controller.signal.aborted && profile && (!accountId || accountId === user.id)) setAccount({ ...profile, id: user.id });
+      }).catch(() => { /* The session name remains available. */ });
+    }
+    const unsubscribeSaved = onAccountProfileSaved((accountId) => {
+      if (currentSession?.user.id === accountId) loadAccount(currentSession);
+    });
     // Supabase holds an auth lock during its callback. The account fetch is independent.
     client.then(({ auth }) => {
-      if (!active) return;
-      subscription = auth.onAuthStateChange((_event, session) => {
-        request?.abort();
-        if (!session) {
-          setAccount(null);
-          setLoading(false);
-          return;
-        }
-        const controller = new AbortController();
-        request = controller;
-        const user = session.user;
-        const metadata = user.user_metadata || {};
-        setAccount((current) => current?.id === user.id ? current : {
-          id: user.id,
-          name: metadata.display_name || metadata.full_name || 'Listener',
-        });
-        setLoading(false);
-        requestAccount(session.access_token, 'profile', { signal: controller.signal }).then(({ profile }) => {
-          if (active && !controller.signal.aborted && profile) setAccount({ ...profile, id: user.id });
-        }).catch(() => { /* The session name remains available. */ });
-      }).data.subscription;
+      if (active) subscription = auth.onAuthStateChange((_event, session) => loadAccount(session)).data.subscription;
     }).catch(() => { if (active) setLoading(false); });
     return () => {
       active = false;
       request?.abort();
+      unsubscribeSaved();
       subscription?.unsubscribe();
     };
   }, []);

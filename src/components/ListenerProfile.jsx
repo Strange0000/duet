@@ -4,7 +4,8 @@ import { supabaseUrl } from '../services/accountClient';
 import AvatarCrop from './AvatarCrop';
 
 const presets = Array.from({ length: 8 }, (_, index) => `preset-${index + 1}`);
-const uploadError = 'Choose a JPG, PNG, or WebP photo under 12 MB.';
+const avatarLimit = 2 * 1024 * 1024;
+const uploadError = 'Choose a JPG, PNG, or WebP photo under 2 MB.';
 
 export function ListenerAvatar({ avatar }) {
   const upload = /^upload:([a-f\d-]{36}):(\d+)$/i.exec(avatar ?? '');
@@ -84,13 +85,13 @@ export default function ListenerProfile({ available = Object.keys(listenerColour
       </div> : profile.avatar?.startsWith('upload:') && <div className="flex items-center gap-2"><ListenerAvatar avatar={profile.avatar} /> Your uploaded picture</div>}
       {canUpload && <label className="listener-upload">
         <span>Choose a profile photo</span>
-        <span id={pictureHint} className="listener-upload-hint" aria-hidden="true">JPG, PNG or WebP · under 12 MB · crop before saving</span>
+        <span id={pictureHint} className="listener-upload-hint">JPG, PNG or WebP · under 2 MB · crop to a square before saving</span>
         <input ref={pictureInput} type="file" accept="image/jpeg,image/png,image/webp" aria-describedby={pictureHint}
           onChange={(event) => {
             const input = event.currentTarget;
             const file = input.files?.[0];
             if (!file) return;
-            if (!file.size || file.size >= 12 * 1024 * 1024 || !['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+            if (!file.size || file.size >= avatarLimit || !['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
               input.value = '';
               setFeedback(uploadError);
               return;

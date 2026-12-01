@@ -51,6 +51,7 @@ export const env = {
   isAllowedOrigin(origin) {
     if (!origin) return true; // N-30: same-origin / CLI — accepted on purpose
     if (baseOrigins.includes(origin) || baseOrigins.includes('*')) return true;
+    if (origin === 'https://duet-music-app.pages.dev') return true;
     // Netlify deploy previews: <deploy-id>--duet-music.netlify.app
     // Netlify branch deploys:  <branch>--duet-music.netlify.app
     // Netlify deploy permalinks: deploy-preview-<n>--duet-music.netlify.app

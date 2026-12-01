@@ -49,7 +49,7 @@ import { usesAppleMobilePlayback } from '../players/YouTubePlayer';
 import { resolveNowPlayingDurationSec } from '../utils/playbackSync';
 import { useRoom } from '../context/RoomContext';
 import { searchMusicBackend } from '../services/apiClient';
-import { accountSessionToken, requestAccount, saveAccountProfile } from '../services/accountClient';
+import { accountSessionToken, onAccountProfileSaved, requestAccount, saveAccountProfile } from '../services/accountClient';
 import { generateCommandId } from '../services/socketClient';
 import { resolveYouTubeTrack, searchRealSongs } from '../utils/artworkApi';
 import { canUseSpotify, getStoredSpotifyAuth } from '../utils/spotifyAuth';
@@ -480,6 +480,16 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
   }, [roomCode]);
   const isHost = isDemo ? demoRole === 'host' : session?.role === 'host';
   const roomConnected = isDemo || connectionStatus === 'connected';
+  useEffect(() => {
+    if (isDemo || !roomConnected) return;
+    let active = true;
+    const unsubscribe = onAccountProfileSaved(async (accountId) => {
+      if (!accountId) return;
+      const accountToken = await accountSessionToken(accountId);
+      if (active && accountToken) await sendCommand('participant:update', { accountToken }).catch(() => {});
+    }, { includeCurrentTab: false });
+    return () => { active = false; unsubscribe(); };
+  }, [isDemo, roomConnected, sendCommand]);
   const hasRoomControl = isHost || (!isDemo && Boolean(roomState?.settings?.allowGuestControl));
   const canControl = roomConnected && hasRoomControl;
   const djId = isDemo ? null : roomState?.currentDjId;

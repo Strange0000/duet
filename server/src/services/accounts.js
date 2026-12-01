@@ -19,7 +19,7 @@ export async function prepareAvatar(bytes, mimeType) {
     const meta = await image.metadata();
     const format = { 'image/jpeg': 'jpeg', 'image/png': 'png', 'image/webp': 'webp' }[mimeType];
     if (!format || format !== meta.format || meta.width !== meta.height || (meta.pages ?? 1) !== 1) throw new Error();
-    return await image.resize({ width: 512, height: 512, withoutEnlargement: true }).webp({ quality: 85 }).toBuffer();
+    return await image.resize(512, 512).webp({ quality: 85 }).toBuffer();
   } catch {
     throw new Error(imageMessage);
   }
@@ -60,7 +60,7 @@ export function createAccounts(prisma, config, fetcher = fetch) {
   };
 
   router.get('/profile', authorized(async (req, res) => {
-    res.json({ email: req.accountUser.email, profile: await find(req.accountUser.id), canUpload: Boolean(SUPABASE_SERVICE_ROLE_KEY) });
+    res.json({ accountId: req.accountUser.id, email: req.accountUser.email, profile: await find(req.accountUser.id), canUpload: Boolean(SUPABASE_SERVICE_ROLE_KEY) });
   }));
   router.put('/profile', authorized(async (req, res) => {
     const uploaded = typeof req.body?.avatar === 'string' ? uploadReference.exec(req.body.avatar) : null;
@@ -70,14 +70,15 @@ export function createAccounts(prisma, config, fetcher = fetch) {
     const input = profileInput.safeParse(uploaded ? { ...req.body, avatar: undefined } : req.body);
     if (!input.success) return res.status(400).json({ error: 'Enter a name and choose a colour.' });
     if (uploaded) input.data.avatar = req.body.avatar;
-    res.json({ profile: await save(req.accountUser.id, input.data) });
+    res.json({ accountId: req.accountUser.id, profile: await save(req.accountUser.id, input.data) });
   }));
-  const readImage = express.raw({ limit, type: ['image/jpeg', 'image/png', 'image/webp'] });
+  const readImage = express.raw({ limit, inflate: false, type: ['image/jpeg', 'image/png', 'image/webp'] });
   router.put('/avatar', (req, res, next) => readImage(req, res, (error) => {
     if (error) return res.status(error.status === 413 ? 413 : 400).json({ error: imageMessage });
     next();
   }), authorized(async (req, res) => {
     if (!SUPABASE_SERVICE_ROLE_KEY) return res.status(503).json({ error: 'Picture uploads are unavailable.' });
+    if (!req.is(['image/jpeg', 'image/png', 'image/webp'])) return res.status(415).json({ error: imageMessage });
     let image;
     try {
       image = await prepareAvatar(req.body, req.get('Content-Type'));

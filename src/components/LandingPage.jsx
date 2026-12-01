@@ -492,7 +492,7 @@ export default function LandingPage({
           <p>{pageDetails[1]}</p>
         </header>}
         {landing && <section className="studio-hero home-shell" aria-labelledby="home-headline">
-          <img className="studio-hero-photo" src="/home/duet-night-studio.webp" width="1536" height="864" fetchPriority="high" alt="A record and headphones in an amber-lit listening booth" />
+          <img className="studio-hero-photo" src="/home/duet-hero-maroon.webp" width="1536" height="864" fetchPriority="high" alt="A turntable and two pairs of headphones in a rose-lit listening room" />
           <div className="home-hero-copy">
             <div className="studio-intro">
               <h1 id="home-headline">Welcome to Duet</h1>

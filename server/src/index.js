@@ -58,6 +58,7 @@ export function createApp({ store: customStore, persistence, getLyrics, history,
 
   app.use(express.json({ limit: '64kb' }));
   app.use('/api/account', (error, _req, res, next) => {
+    if (error.message === 'Origin not allowed by CORS') return res.status(403).json({ error: 'This origin cannot access Duet accounts.' });
     if (error.type === 'entity.too.large') return res.status(413).json({ error: 'This request is too large.' });
     if (error.type === 'entity.parse.failed') return res.status(400).json({ error: 'Invalid account request.' });
     return next(error);
@@ -68,6 +69,7 @@ export function createApp({ store: customStore, persistence, getLyrics, history,
     max: 120,
     standardHeaders: true,
     legacyHeaders: false,
+    message: { error: 'Too many requests. Try again in a minute.' },
   });
   app.use('/api/', apiLimiter);
 

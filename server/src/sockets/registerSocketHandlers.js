@@ -545,13 +545,17 @@ export function registerSocketHandlers(io, store, env, { searchSongRequests = se
       const { accountToken, ...changes } = v.data;
       if (accountToken) {
         const profile = await accounts?.roomProfile(accountToken).catch(() => null);
-        if (!profile) return reply(ack, { ok: false, error: 'Couldn’t load your account picture.' });
+        if (!profile) return reply(ack, { ok: false, error: 'Couldn’t load your account profile.' });
         const current = requireMembership(ack);
         if (!current) return;
         if (current.room.code !== ctx.room.code || current.participant.id !== ctx.participant.id) {
           return reply(ack, { ok: false, error: 'Your listening room changed.' });
         }
         ctx = current;
+        if (Object.keys(changes).length === 0) {
+          changes.name = profile.name;
+          if (store.availableListenerColors(ctx.room, ctx.participant.id).includes(profile.color)) changes.color = profile.color;
+        }
         changes.avatar = profile.avatar;
       }
       const res = store.updateParticipant(ctx.room.code, ctx.participant.id, changes);

@@ -7,7 +7,7 @@ export default function AccountPage({ mode, accountReturn }) {
   return (
     <main className="studio-auth" data-theme={getHomeTheme()}>
       <div className="studio-auth-art">
-        <img src={mode === 'signup' ? '/home/studio/sign-up.webp' : '/home/studio/sign-in.webp'} alt="" />
+        <img src={mode === 'signup' ? '/home/studio/sign-up-maroon.webp' : '/home/studio/sign-in-maroon.webp'} alt="" fetchPriority="high" />
         <p>One song.<br /><em>Same second.</em></p>
       </div>
       <div className="studio-auth-content">

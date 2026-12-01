@@ -7,11 +7,12 @@ import { loadListenerProfile, saveListenerProfile } from '../src/utils/listenerP
 
 const services = vi.hoisted(() => ({
   signInWithPassword: vi.fn(), signInWithOAuth: vi.fn(), signUp: vi.fn(), signOut: vi.fn(),
-  request: vi.fn(), save: vi.fn(), change: null, initialSession: null,
+  initialize: vi.fn(), request: vi.fn(), save: vi.fn(), change: null, initialSession: null,
 }));
 vi.mock('../src/services/accountClient', () => ({
   accountsAvailable: true,
   accountClient: async () => ({ auth: {
+    initialize: services.initialize,
     signInWithPassword: services.signInWithPassword,
     signInWithOAuth: services.signInWithOAuth,
     signUp: services.signUp,
@@ -24,6 +25,7 @@ vi.mock('../src/services/accountClient', () => ({
   } }),
   requestAccount: services.request,
   saveAccountProfile: services.save,
+  onAccountProfileSaved: () => () => {},
   supabaseUrl: 'https://example.test',
 }));
 vi.mock('../src/components/AvatarCrop', () => ({
@@ -119,7 +121,7 @@ it('restores the same named profile and discards a prior account request', async
   const root = createRoot(element);
   try {
     await act(async () => root.render(<AccountProfile />));
-    expect(element.textContent).toContain('first@example.test');
+    expect(element.textContent).not.toContain('first@example.test');
     await act(async () => services.change('SIGNED_IN', second));
     await act(async () => resolveFirst({ profile: { name: 'First listener', color: 'blue' } }));
     expect(element.textContent).toContain('Second listener');
@@ -173,6 +175,36 @@ it('prefills the Google display name and keeps a photo ready to retry after a fa
     act(() => root.unmount());
     element.remove();
     services.initialSession = null;
+    vi.unstubAllGlobals();
+  }
+});
+
+it('ignores the stored account when an OAuth return belongs to a different session', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  services.initialSession = { access_token: 'old-token', user: { id: 'old', email: 'old@example.test' } };
+  const next = { access_token: 'new-token', user: { id: 'new', email: 'new@example.test' } };
+  services.initialize.mockResolvedValue({ error: null });
+  services.signInWithPassword.mockResolvedValue({ data: { session: next } });
+  services.request.mockClear().mockResolvedValue({
+    accountId: 'new', profile: { name: 'New listener', color: 'blue' },
+  });
+  const element = document.createElement('div');
+  document.body.append(element);
+  const root = createRoot(element);
+  try {
+    await act(async () => root.render(<AccountProfile accountReturn={{ incomingToken: 'different-token' }} />));
+    expect(element.textContent).toContain('This sign-in link didn’t work.');
+    expect(services.request).not.toHaveBeenCalled();
+    element.querySelector('[name="email"]').value = 'new@example.test';
+    element.querySelector('[name="password"]').value = 'duet-test-password';
+    await act(async () => element.querySelector('button[type="submit"]').click());
+    expect(element.textContent).toContain('New listener');
+    expect(element.textContent).not.toContain('old@example.test');
+  } finally {
+    act(() => root.unmount());
+    element.remove();
+    services.initialSession = null;
+    window.history.replaceState(null, '', '/');
     vi.unstubAllGlobals();
   }
 });

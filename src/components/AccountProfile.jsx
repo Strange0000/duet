@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { accountClient, accountsAvailable, requestAccount, saveAccountProfile } from '../services/accountClient';
+import { accountClient, accountsAvailable, onAccountProfileSaved, requestAccount, saveAccountProfile } from '../services/accountClient';
 import ListenerProfile, { ListenerAvatar, ListenerDot } from './ListenerProfile';
 
 function initialProfile(user) {
@@ -8,7 +8,7 @@ function initialProfile(user) {
   return { name: typeof name === 'string' ? name.trim().slice(0, 32) : '', color: 'green' };
 }
 
-export default function AccountProfile({ startMode = 'login', page = false, accountReturn = null }) {
+export default function AccountProfile({ startMode = 'login', page = false, accountReturn = null, settings = false }) {
   const [session, setSession] = useState(null);
   const [loaded, setLoaded] = useState(!accountsAvailable);
   const [profile, setProfile] = useState(null);
@@ -20,6 +20,8 @@ export default function AccountProfile({ startMode = 'login', page = false, acco
   const [profileError, setProfileError] = useState('');
   const [retry, setRetry] = useState(0);
   const identity = useRef(null);
+  const blockStoredSession = useRef(Boolean(accountReturn?.error));
+  const acceptedReturn = useRef(false);
   const token = session?.access_token;
   const id = session?.user.id;
   const account = profile?.id === id ? profile : null;
@@ -32,32 +34,52 @@ export default function AccountProfile({ startMode = 'login', page = false, acco
   }, [page]);
 
   useEffect(() => {
-    if (page && session && account?.profile && mode !== 'recovery') window.location.replace('/studio');
-  }, [page, session, account?.profile, mode]);
+    if (page && session && account?.profile && mode !== 'recovery') window.location.replace(accountReturn?.destination ?? '/studio');
+  }, [page, session, account?.profile, mode, accountReturn]);
+
+  function showSession(next) {
+    const nextId = next?.user.id ?? null;
+    if (identity.current !== nextId) {
+      identity.current = nextId;
+      setProfile(null);
+      setProfileError('');
+      setNotice('');
+    }
+    setSession(next);
+    setLoaded(true);
+  }
 
   useEffect(() => {
     if (!accountsAvailable) return;
     let active = true;
     let subscription;
-    accountClient().then(({ auth }) => {
+    function rejectReturn() {
+      blockStoredSession.current = true;
+      setLoaded(true);
+      setMode('login');
+      setNotice('This sign-in link didn’t work. Try signing in again.');
+      window.history.replaceState(null, '', '/sign-in');
+    }
+    accountClient().then(async ({ auth }) => {
+      if (accountReturn && !accountReturn.error && !acceptedReturn.current) {
+        const { error } = await auth.initialize();
+        if (!active) return;
+        // A failed return can leave a prior account in Supabase's storage.
+        if (error || (accountReturn.hasCode && new URLSearchParams(location.search).has('code'))) rejectReturn();
+      }
       if (!active) return;
       subscription = auth.onAuthStateChange((event, next) => {
-        const nextId = next?.user.id ?? null;
-        if (identity.current !== nextId) {
-          identity.current = nextId;
-          setProfile(null);
-          setProfileError('');
-          setNotice('');
+        if (blockStoredSession.current) { setLoaded(true); return; }
+        if (accountReturn && !acceptedReturn.current) {
+          if (!next || (accountReturn.incomingToken && next.access_token !== accountReturn.incomingToken)) {
+            rejectReturn();
+            return;
+          }
+          acceptedReturn.current = true;
         }
         if (event === 'PASSWORD_RECOVERY') setMode('recovery');
         if (event === 'SIGNED_OUT') setMode('login');
-        if (event === 'INITIAL_SESSION' && accountReturn && !accountReturn.error && !next) {
-          setMode('login');
-          setNotice('This sign-in link didn’t work. Try signing in again.');
-          window.history.replaceState(null, '', '/sign-in');
-        }
-        setSession(next);
-        setLoaded(true);
+        showSession(next);
       }).data.subscription;
     }).catch(() => {
       if (active) { setLoaded(true); setNotice('Sign-in is unavailable right now.'); }
@@ -70,20 +92,34 @@ export default function AccountProfile({ startMode = 'login', page = false, acco
     const controller = new AbortController();
     setProfileError('');
     requestAccount(token, 'profile', { signal: controller.signal }).then((result) => {
-      if (!controller.signal.aborted && identity.current === id) setProfile({ ...result, id });
+      if (controller.signal.aborted || identity.current !== id) return;
+      if (result.accountId && result.accountId !== id) {
+        setProfileError('Your sign-in changed. Reload this page to continue.');
+        return;
+      }
+      setProfile({ ...result, id });
     }).catch((error) => {
       if (!controller.signal.aborted && identity.current === id) setProfileError(error.message);
     });
     return () => controller.abort();
   }, [token, id, retry]);
 
+  useEffect(() => id ? onAccountProfileSaved((accountId) => {
+    if (accountId === id) setRetry((attempt) => attempt + 1);
+  }) : undefined, [id]);
+
   async function run(work) {
     setBusy(true);
     setNotice('');
     try {
       const { auth } = await accountClient();
-      const { error, message } = await work(auth);
+      const { error, message, data } = await work(auth);
       if (error) throw error;
+      if (blockStoredSession.current && data?.session) {
+        blockStoredSession.current = false;
+        acceptedReturn.current = true;
+        showSession(data.session);
+      }
       if (message) setNotice(message);
     } catch (error) {
       const message = {
@@ -146,7 +182,7 @@ export default function AccountProfile({ startMode = 'login', page = false, acco
 
   return (
     <div className="duet-account">
-      {accountsAvailable && (!session || mode === 'recovery') && (
+      {accountsAvailable && (!session || mode === 'recovery') && !settings && (
         <section className="duet-account-card" aria-labelledby="duet-account-heading">
           <h2 id="duet-account-heading" className={choosingEmail ? 'sr-only' : undefined} tabIndex={-1}>{page && email && ['signup', 'login'].includes(mode)
             ? (mode === 'signup' ? 'Set up your account' : 'Enter your password') : accountHeading[mode] || 'Sign in'}</h2>
@@ -177,12 +213,12 @@ export default function AccountProfile({ startMode = 'login', page = false, acco
         </section>
       )}
       {page && !accountsAvailable && <p role="status">Account sign-in is unavailable. You can still start or join a room as a guest.</p>}
-      {session && mode !== 'recovery' && <div className="duet-account-card">
+      {session && account && mode !== 'recovery' && <div className="duet-account-card">
         <div className="duet-account-identity">
           <ListenerAvatar avatar={account?.profile?.avatar} />
           <div>
-            {account?.profile && <p><ListenerDot color={account.profile.color} /><strong>{account.profile.name}</strong></p>}
-            <p>{session.user.email}</p>
+            <p><ListenerDot color={account.profile?.color} /><strong>{account.profile?.name || initialProfile(session.user).name || 'Listener'}</strong></p>
+            <p>{account.email ?? session.user.email}</p>
           </div>
         </div>
         <button type="button" data-tone="danger" disabled={busy} aria-busy={busy}

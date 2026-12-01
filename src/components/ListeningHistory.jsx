@@ -81,6 +81,7 @@ export default function ListeningHistory({ onBack, onReplay, view = 'history', a
           </section>
         ) : view === 'settings' ? (
           <div className="studio-settings-layout">
+            <div className="studio-settings-profile"><AccountProfile settings /></div>
             <section className="studio-library-panel" aria-labelledby="studio-settings-appearance">
               <h2 id="studio-settings-appearance">Appearance</h2>
               <RoomSwitch className="studio-settings-switch" checked={glass} onChange={onGlassChange}>Glass mode</RoomSwitch>

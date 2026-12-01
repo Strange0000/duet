@@ -41,7 +41,12 @@ function getAccountReturn() {
     return { error: error === 'access_denied' ? 'Sign-in was cancelled. You can try again.' : 'This sign-in link didn’t work. Try signing in again.' };
   }
   if (query.get('code') || hash.get('access_token')) {
-    return { recovery: hash.get('type') === 'recovery' };
+    return {
+      recovery: hash.get('type') === 'recovery',
+      incomingToken: hash.get('access_token'),
+      hasCode: query.has('code'),
+      destination: location.pathname.startsWith('/profile') ? '/profile' : '/studio',
+    };
   }
   return null;
 }
