@@ -34,19 +34,31 @@ export async function communityRequest(path, token, { method = 'GET', body, sign
   return data;
 }
 
-export function useCommunityData(path, token) {
+export function useCommunityData(path, token, { pollMs } = {}) {
   const [result, setResult] = useState(null);
   const [revision, setRevision] = useState(0);
   useEffect(() => {
     if (!path) return;
     const controller = new AbortController();
-    communityRequest(path, token, { signal: controller.signal }).then((data) => {
-      if (!controller.signal.aborted) setResult({ path, token, revision, data });
-    }).catch((error) => {
-      if (!controller.signal.aborted) setResult({ path, token, revision, error: error.message });
-    });
-    return () => controller.abort();
-  }, [path, token, revision]);
+    let pending = false;
+    function load() {
+      if (pending) return;
+      pending = true;
+      communityRequest(path, token, { signal: controller.signal }).then((data) => {
+        if (!controller.signal.aborted) setResult({ path, token, revision, data });
+      }).catch((error) => {
+        if (!controller.signal.aborted) setResult((current) =>
+          pollMs && current?.data && current.path === path && current.token === token && current.revision === revision
+            ? current : { path, token, revision, error: error.message });
+      }).finally(() => { pending = false; });
+    }
+    load();
+    const timer = pollMs ? setInterval(() => { if (!document.hidden) load(); }, pollMs) : null;
+    return () => {
+      controller.abort();
+      if (timer !== null) clearInterval(timer);
+    };
+  }, [path, token, revision, pollMs]);
   const current = result?.path === path && result?.token === token && result?.revision === revision ? result : null;
   return {
     data: current?.data, error: current?.error,

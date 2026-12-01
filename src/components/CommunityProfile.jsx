@@ -1,10 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Settings, X } from 'lucide-react';
-import { accountClient, requestAccount, saveAccountProfile } from '../services/accountClient';
-import { useCommunityData, useCommunitySession } from '../services/communityClient';
-import { CommunityAvatar, FollowControl, Posts, profilePath, ShareControl } from './CommunityPage';
+import { Disc3, MessageCircle, Settings, X } from 'lucide-react';
+import { accountClient, accountsAvailable, requestAccount, saveAccountProfile } from '../services/accountClient';
+import { communityPhoto, useCommunityData, useCommunitySession } from '../services/communityClient';
+import { CommunityAvatar, FollowControl, Posts, postLink, profilePath, ShareControl } from './CommunityPage';
 import ListenerProfile from './ListenerProfile';
-import { saveListenerProfile } from '../utils/listenerProfile';
+import { loadListenerProfile, saveListenerProfile } from '../utils/listenerProfile';
 import './Community.css';
 
 const tabs = [['posts', 'Posts'], ['rooms', 'Rooms hosted'], ['about', 'About']];
@@ -28,13 +28,15 @@ function PeopleDialog({ handle, kind, token, close }) {
 
 function ProfileContent({ handle, viewer, token, onListen }) {
   const [tab, setTab] = useState('posts');
+  const [layout, setLayout] = useState('grid');
   const [showPeople, setShowPeople] = useState(null);
   const path = '/profiles/' + encodeURIComponent(handle);
-  const resource = useCommunityData(path, token);
+  const own = viewer?.handle === handle;
+  const ownSummary = own && viewer.counts ? viewer : null;
+  const resource = useCommunityData(ownSummary ? null : path, token);
   const posts = useCommunityData(tab === 'posts' ? '/posts?author=' + encodeURIComponent(handle) : null, token);
   const hosted = useCommunityData(tab === 'rooms' ? path + '/rooms' : null, token);
-  const profile = resource.data?.profile;
-  const own = viewer?.handle === handle;
+  const profile = ownSummary ?? resource.data?.profile;
   if (resource.error) return <main className="social-page"><h1>Profile</h1><p role="alert">{resource.error} <button type="button" onClick={resource.refresh}>Try again</button></p></main>;
   if (!profile) return <main className="social-page"><p role="status">Loading profile…</p></main>;
 
@@ -48,17 +50,18 @@ function ProfileContent({ handle, viewer, token, onListen }) {
       {profile.bio && <p className="social-bio">{profile.bio}</p>}
       {profile.genres.length > 0 && <ul className="social-genres" aria-label="Favourite genres">{profile.genres.map((genre) => <li key={genre}>{genre}</li>)}</ul>}
       <div className="social-profile-actions">
-        {own ? <a className="studio-app-button" data-variant="primary" href="/settings/profile">Edit profile</a>
+        {own ? <><a className="studio-app-button" data-variant="primary" href="/settings/profile">Edit profile</a><ShareControl path={profilePath(handle)} label="Share profile" /></>
           : <>
             <FollowControl subject={profile} viewer={viewer} token={token} onChange={(state) => resource.update(({ profile: current }) => ({
               profile: { ...current, ...state, counts: { ...current.counts,
                 followers: current.counts.followers + Number(state.following) - Number(current.following) } },
             }))} />
-            <button type="button" disabled aria-describedby="message-reason">Message</button>
+            {profile.following ? <a className="studio-app-button" href={'/messages?to=' + encodeURIComponent(handle)}><MessageCircle size={16} aria-hidden="true" /> Message</a>
+              : <button type="button" disabled aria-describedby="message-reason">Message</button>}
             <ShareControl path={profilePath(handle)} label="Share profile" />
           </>}
       </div>
-      {!own && <p className="social-muted" id="message-reason">Follow to message. Messaging arrives in Phase 2.</p>}
+      {!own && !profile.following && <p className="social-muted" id="message-reason">Follow this listener to start a conversation.</p>}
       <div className="social-stats" aria-label="Profile statistics">
         <button type="button" onClick={() => setTab('posts')}><strong>{profile.counts.posts}</strong> Posts</button>
         <button type="button" onClick={() => setShowPeople('followers')}><strong>{profile.counts.followers}</strong> Followers</button>
@@ -68,8 +71,23 @@ function ProfileContent({ handle, viewer, token, onListen }) {
     <nav className="social-tabs" aria-label="Profile sections">
       {tabs.map(([value, label]) => <button type="button" key={value} aria-pressed={tab === value} onClick={() => setTab(value)}>{label}</button>)}
     </nav>
-    {tab === 'posts' && <Posts resource={posts} viewer={viewer} token={token} onListen={onListen}
-      showFollow={false} empty={<p className="social-empty">No posts yet.</p>} />}
+    {tab === 'posts' && <>
+      {Boolean(posts.data?.posts.length) && <div className="social-profile-layout" aria-label="Post layout" role="group">
+        <button type="button" aria-pressed={layout === 'grid'} onClick={() => setLayout('grid')}>Grid</button>
+        <button type="button" aria-pressed={layout === 'feed'} onClick={() => setLayout('feed')}>Feed</button>
+      </div>}
+      {layout === 'grid' && posts.data?.posts.length ? <ul className="social-profile-grid" aria-label="Posts">
+        {posts.data.posts.map(({ id, text, song, hasPhoto }) => <li key={id}>
+          <a href={postLink(id)} aria-label={text || song?.title || 'Photo post'}>
+            {hasPhoto ? <img src={communityPhoto(id)} alt="" loading="lazy" /> : <>
+              <Disc3 size={24} aria-hidden="true" /><span>{song?.title || text}</span>
+            </>}
+          </a>
+        </li>)}
+      </ul> : <Posts resource={posts} viewer={viewer} token={token} onListen={onListen}
+        showFollow={false} empty={<div className="social-empty"><p>No posts yet.</p>
+          {own && <a className="studio-app-button" href="/community">Create a post</a>}</div>} />}
+    </>}
     {tab === 'rooms' && <section className="social-empty" aria-label="Rooms hosted">
       {hosted.error ? <p role="alert">{hosted.error} <button type="button" onClick={hosted.refresh}>Retry</button></p>
         : !hosted.data ? <p role="status">Loading rooms…</p> : hosted.data.rooms.length ? <ul className="social-hosted">
@@ -88,10 +106,32 @@ function ProfileContent({ handle, viewer, token, onListen }) {
   </main>;
 }
 
-export default function CommunityProfile({ handle, edit, onListen, fallback }) {
+function GuestProfile({ unavailable }) {
+  const guest = loadListenerProfile();
+  return <main className="social-page">
+    <header className="social-page-header"><h1>Profile</h1></header>
+    <section className="social-card social-profile">
+      <div className="social-profile-info"><CommunityAvatar profile={guest} />
+        <div><strong>{guest?.name || 'Guest listener'}</strong><p className="social-muted">Saved on this device</p></div>
+      </div>
+      <p className="social-profile-summary">Choose the name and picture people see when you join a room.</p>
+      <div className="social-profile-actions"><a className="studio-app-button" href="/settings/profile">Edit guest profile</a></div>
+    </section>
+    <section className="social-empty social-profile-account">
+      <h2>Make a Community profile</h2>
+      <p>Keep your profile across devices, publish posts, and connect with other listeners.</p>
+      {unavailable ? <p>Account sign-in is unavailable right now.</p> : <div className="social-profile-actions">
+        <a className="studio-app-button" data-variant="primary" href="/sign-up">Create an account</a>
+        <a className="studio-app-button" href="/sign-in">Sign in</a>
+      </div>}
+    </section>
+  </main>;
+}
+
+export default function CommunityProfile({ handle, edit, onListen }) {
   const session = useCommunitySession();
   const token = session?.access_token;
-  const account = useCommunityData(token ? '/me' : null, token);
+  const account = useCommunityData(token && !edit ? '/me' : null, token);
   const [editable, setEditable] = useState(null);
   const [editError, setEditError] = useState('');
   const [signingOut, setSigningOut] = useState(false);
@@ -108,21 +148,21 @@ export default function CommunityProfile({ handle, edit, onListen, fallback }) {
   }, [edit, token, attempt]);
 
   if (!handle && session === null) {
-    if (!edit) return fallback;
+    if (!edit) return <GuestProfile unavailable={!accountsAvailable} />;
     return <main className="social-page"><h1>Edit profile</h1><section className="social-card social-edit">
       <p className="social-muted">Your guest profile stays on this device.</p>
-      <ListenerProfile social saveOnDevice={false} onCancel={() => window.location.assign('/profile')}
+      <ListenerProfile saveOnDevice={false} onCancel={() => window.location.assign('/profile')}
         onSave={(next) => { saveListenerProfile(next); window.location.assign('/profile'); }} />
     </section></main>;
   }
-  if (session === undefined || (token && !account.data && !account.error)) return <main className="social-page"><p role="status">Loading your profile…</p></main>;
-  if (account.error && !handle) return <main className="social-page"><h1>Profile</h1><p role="alert">{account.error} <button type="button" onClick={account.refresh}>Retry</button></p></main>;
+  if (session === undefined || (token && !edit && !account.data && !account.error)) return <main className="social-page"><p role="status">Loading your profile…</p></main>;
+  if (account.error && !handle) return <main className="social-page"><h1>Profile</h1><div className="social-empty social-profile-account"><p role="alert">{account.error}</p><button type="button" onClick={account.refresh}>Retry</button><a className="studio-app-button" href="/settings/profile">Edit profile</a></div></main>;
   if (edit) {
-    const available = editable?.token === token;
+    const available = Boolean(editable && editable.token === token);
     return <main className="social-page"><div className="social-page-header"><h1>Edit profile</h1></div>
       {available ? <section className="social-card social-edit">
         <ListenerProfile key={session.user.id} social saveOnDevice={false} canUpload={editable.canUpload}
-          initial={profile || { name: session.user.user_metadata?.display_name || 'Listener', color: 'green' }}
+          initial={editable.profile || { name: session.user.user_metadata?.display_name || session.user.user_metadata?.full_name || '', color: 'green' }}
           onCancel={() => window.location.assign('/profile')}
           onSave={async (next, picture) => {
             const result = await saveAccountProfile(token, next, picture);
@@ -146,6 +186,12 @@ export default function CommunityProfile({ handle, edit, onListen, fallback }) {
       </div>}
     </main>;
   }
-  if (!handle && !profile) return fallback;
+  if (!handle && !profile) return <main className="social-page">
+    <h1>Set up your profile</h1>
+    <section className="social-empty social-profile-account">
+      <p>Add a name, profile picture, and bio before you publish a post or message another listener.</p>
+      <a className="studio-app-button" data-variant="primary" href="/settings/profile">Set up profile</a>
+    </section>
+  </main>;
   return <ProfileContent handle={handle || profile.handle} viewer={profile} token={token} onListen={onListen} />;
 }

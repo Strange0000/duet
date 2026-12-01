@@ -58,6 +58,24 @@ model AccountProfile {
   posts      CommunityPost[]
   comments   CommunityComment[]
   hosted     CommunityHostedRoom[]
+  activitySeenAt DateTime?
+  sentMessages CommunityMessage[] @relation("MessageSender")
+  receivedMessages CommunityMessage[] @relation("MessageRecipient")
+}
+
+model CommunityMessage {
+  id          String         @id @default(cuid())
+  senderId    String
+  recipientId String
+  text        String
+  createdAt   DateTime       @default(now())
+  readAt      DateTime?
+  sender      AccountProfile @relation("MessageSender", fields: [senderId], references: [userId], onDelete: Cascade)
+  recipient   AccountProfile @relation("MessageRecipient", fields: [recipientId], references: [userId], onDelete: Cascade)
+
+  @@index([senderId, createdAt])
+  @@index([recipientId, createdAt])
+  @@index([senderId, recipientId, createdAt])
 }
 
 model ProfileFollow {
@@ -104,6 +122,7 @@ model CommunityPhoto {
 }
 
 model CommunityLike {
+  createdAt DateTime @default(now())
   postId String
   userId String
   post   CommunityPost @relation(fields: [postId], references: [id], onDelete: Cascade)

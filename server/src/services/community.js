@@ -91,9 +91,15 @@ export function createCommunity(prisma, accounts, liveRooms = () => []) {
   const readUpload = express.raw({ type: 'multipart/form-data', limit: photoLimit + 16384, inflate: false });
 
   router.get('/me', handle(async (req, res) => {
-    const viewer = await getViewer(req);
-    const profile = viewer && await prisma.accountProfile.findUnique({ where: { userId: viewer.userId }, select: { ...publicFields, color: true } });
-    res.json({ profile });
+    const token = req.get('Authorization')?.match(/^Bearer (\S+)$/i)?.[1];
+    const account = token && await accounts?.authenticate(token);
+    const result = account && await prisma.accountProfile.findUnique({
+      where: { userId: account.id },
+      select: { ...publicFields, color: true, _count: { select: { posts: true, followers: true, following: true } } },
+    });
+    if (!result) return res.json({ profile: null });
+    const { _count, ...profile } = result;
+    res.json({ profile: { ...profile, counts: _count } });
   }));
 
   router.get('/profiles/:handle', handle(async (req, res) => {
@@ -148,6 +154,136 @@ export function createCommunity(prisma, accounts, liveRooms = () => []) {
     }
     const saved = await prisma.profileFollow.findUnique({ where });
     res.json({ following: Boolean(saved), muted: Boolean(saved?.muted) });
+  }));
+
+  const messageFields = { id: true, senderId: true, text: true, createdAt: true, readAt: true };
+  const messageSummary = ({ senderId, ...message }, viewerId) => ({ ...message, mine: senderId === viewerId });
+  const messagePair = (first, second) => ({
+    OR: [{ senderId: first, recipientId: second }, { senderId: second, recipientId: first }],
+  });
+  const messagePeer = (handle) => byHandle(handle, { userId: true, ...publicFields });
+
+  router.get('/inbox', signedIn, handle(async (req, res) => {
+    const viewerId = req.viewer.userId;
+    const [sent, received, unread] = await Promise.all([
+      prisma.communityMessage.findMany({
+        where: { senderId: viewerId }, distinct: ['recipientId'], orderBy: latest, take: 50,
+        select: { ...messageFields, recipient: { select: publicFields } },
+      }),
+      prisma.communityMessage.findMany({
+        where: { recipientId: viewerId }, distinct: ['senderId'], orderBy: latest, take: 50,
+        select: { ...messageFields, sender: { select: publicFields } },
+      }),
+      prisma.communityMessage.findMany({
+        where: { recipientId: viewerId, readAt: null }, distinct: ['senderId'], select: { senderId: true },
+      }),
+    ]);
+    const unreadFrom = new Set(unread.map(({ senderId }) => senderId));
+    const threads = new Map();
+    const recent = [...sent, ...received].sort((a, b) => b.createdAt - a.createdAt || b.id.localeCompare(a.id));
+    for (const { recipient, sender, ...message } of recent) {
+      const peer = recipient || sender;
+      if (!threads.has(peer.handle)) threads.set(peer.handle, {
+        peer, last: messageSummary(message, viewerId), unread: Boolean(sender && unreadFrom.has(message.senderId)),
+      });
+      else if (sender && unreadFrom.has(message.senderId)) threads.get(peer.handle).unread = true;
+    }
+    res.json({ threads: [...threads.values()].slice(0, 50) });
+  }));
+
+  router.get('/inbox/:handle', signedIn, handle(async (req, res) => {
+    const target = await messagePeer(req.params.handle);
+    const viewerId = req.viewer.userId;
+    if (!target || target.userId === viewerId) return res.status(404).json({ error: 'This listener could not be found.' });
+    const { userId, ...peer } = target;
+    const messages = await prisma.communityMessage.findMany({
+      where: messagePair(viewerId, userId), select: messageFields, orderBy: latest, take: 50,
+    });
+    const following = messages.length || await prisma.profileFollow.findUnique({
+      where: { followerId_targetId: { followerId: viewerId, targetId: userId } }, select: { followerId: true },
+    });
+    res.json({ peer, messages: messages.reverse().map((message) => messageSummary(message, viewerId)), canSend: Boolean(following) });
+  }));
+
+  router.post('/inbox/:handle', limit, signedIn, handle(async (req, res) => {
+    const input = z.string().trim().min(1).max(1000).safeParse(req.body?.text);
+    if (!input.success) return res.status(400).json({ error: 'Enter a message of 1 to 1,000 characters.' });
+    const target = await messagePeer(req.params.handle);
+    const senderId = req.viewer.userId;
+    if (!target || target.userId === senderId) return res.status(404).json({ error: 'This listener could not be found.' });
+    const recipientId = target.userId;
+    const [following, existing] = await Promise.all([
+      prisma.profileFollow.findUnique({
+        where: { followerId_targetId: { followerId: senderId, targetId: recipientId } }, select: { followerId: true },
+      }),
+      prisma.communityMessage.findFirst({ where: messagePair(senderId, recipientId), select: { id: true } }),
+    ]);
+    if (!following && !existing) return res.status(403).json({ error: 'Follow this listener to start a conversation.' });
+    const message = await prisma.communityMessage.create({
+      data: { senderId, recipientId, text: input.data }, select: messageFields,
+    });
+    res.status(201).json({ message: messageSummary(message, senderId) });
+  }));
+
+  router.put('/inbox/:handle/read', signedIn, handle(async (req, res) => {
+    const target = await messagePeer(req.params.handle);
+    const recipientId = req.viewer.userId;
+    if (!target || typeof req.body?.through !== 'string') return res.status(400).json({ error: 'Choose a received message.' });
+    const senderId = target.userId;
+    const boundary = await prisma.communityMessage.findFirst({
+      where: { id: req.body.through, senderId, recipientId }, select: { createdAt: true, id: true },
+    });
+    if (!boundary) return res.status(404).json({ error: 'This message could not be found.' });
+    await prisma.communityMessage.updateMany({
+      where: {
+        senderId, recipientId, readAt: null,
+        OR: [{ createdAt: { lt: boundary.createdAt } }, { createdAt: boundary.createdAt, id: { lte: boundary.id } }],
+      },
+      data: { readAt: new Date() },
+    });
+    res.sendStatus(204);
+  }));
+
+  router.get('/activity', signedIn, handle(async (req, res) => {
+    const userId = req.viewer.userId;
+    const [profile, follows, likes, comments] = await Promise.all([
+      prisma.accountProfile.findUnique({ where: { userId }, select: { activitySeenAt: true } }),
+      prisma.profileFollow.findMany({
+        where: { targetId: userId }, orderBy: { createdAt: 'desc' }, take: 30,
+        select: { createdAt: true, follower: { select: publicFields } },
+      }),
+      prisma.communityLike.findMany({
+        where: { post: { authorId: userId }, userId: { not: userId } }, orderBy: { createdAt: 'desc' }, take: 30,
+        select: { createdAt: true, postId: true, userId: true },
+      }),
+      prisma.communityComment.findMany({
+        where: { post: { authorId: userId }, authorId: { not: userId } }, orderBy: latest, take: 30,
+        select: { id: true, text: true, createdAt: true, postId: true, author: { select: publicFields } },
+      }),
+    ]);
+    const actors = new Map((await prisma.accountProfile.findMany({
+      where: { userId: { in: [...new Set(likes.map((like) => like.userId))] } },
+      select: { userId: true, ...publicFields },
+    })).map(({ userId: actorId, ...actor }) => [actorId, actor]));
+    const entries = [
+      ...follows.map(({ follower, createdAt }) => ({ id: 'follow-' + follower.handle, type: 'follow', actor: follower, createdAt })),
+      ...likes.filter((like) => actors.has(like.userId)).map(({ userId: actorId, ...like }) => ({
+        ...like, id: 'like-' + like.postId + '-' + actors.get(actorId).handle, type: 'like', actor: actors.get(actorId),
+      })),
+      ...comments.map(({ author, ...comment }) => ({ ...comment, type: 'comment', actor: author })),
+    ].sort((a, b) => b.createdAt - a.createdAt).slice(0, 50);
+    res.json({ entries: entries.map((entry) => ({ ...entry, unread: !profile?.activitySeenAt || entry.createdAt > profile.activitySeenAt })) });
+  }));
+
+  router.put('/activity/read', signedIn, handle(async (req, res) => {
+    const input = z.string().datetime().safeParse(req.body?.through);
+    if (!input.success) return res.status(400).json({ error: 'Choose a valid activity timestamp.' });
+    const through = new Date(Math.min(Date.now(), Date.parse(input.data)));
+    await prisma.accountProfile.updateMany({
+      where: { userId: req.viewer.userId, OR: [{ activitySeenAt: null }, { activitySeenAt: { lt: through } }] },
+      data: { activitySeenAt: through },
+    });
+    res.sendStatus(204);
   }));
 
   router.get('/posts', handle(async (req, res) => {

@@ -97,3 +97,31 @@
   .social-post-actions, .social-compose-tools { gap: .35rem; }
   #root .social-post-actions :is(button, .studio-app-button) { padding-inline: .55rem; }
 }
+
+.social-profile-summary, .social-profile-account { margin-block-start: .85rem; }
+.social-profile-account h2 { font-weight: 700; }
+.social-profile-layout, .social-inbox-toolbar { display: flex; justify-content: flex-end; gap: .45rem; margin-block: .75rem; }
+.social-profile-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .4rem; }
+.social-profile-grid a { display: grid; place-content: center; justify-items: center; gap: .4rem; aspect-ratio: 1; overflow: hidden; border: 1px solid var(--studio-line); border-radius: .4rem; background: var(--pm-panel); color: var(--pm-white); }
+.social-profile-grid a:has(img) { display: block; }
+.social-profile-grid img { width: 100%; height: 100%; object-fit: cover; }
+.social-profile-grid a > span { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; padding-inline: .5rem; text-align: center; font-size: .8rem; }
+.social-inbox-list { display: grid; gap: .5rem; }
+.social-inbox-row { display: flex; align-items: center; gap: .7rem; padding: .75rem; color: var(--pm-maroon); background: var(--pm-white); border: 1px solid var(--studio-line); border-radius: var(--button-radius); }
+.social-inbox-row[data-unread="true"] { background: var(--pm-panel); color: var(--pm-white); }
+.social-inbox-row:hover { text-decoration: underline; text-underline-offset: .18rem; }
+.social-inbox-row > span:nth-child(2) { flex: 1; min-width: 0; display: grid; gap: .15rem; }
+.social-inbox-row > span > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.social-inbox-row small, .social-inbox-row time { font-size: .75rem; }
+.social-thread { display: grid; overflow: hidden; }
+.social-inbox-header { display: flex; align-items: center; flex-wrap: wrap; gap: .65rem; border-bottom: 1px solid var(--pm-border); padding: .75rem; }
+.social-inbox-header .social-person { flex: 1; }
+.social-thread-messages { display: flex; flex-direction: column; gap: .65rem; padding: 1rem; }
+.social-thread-messages li { width: fit-content; max-width: 84%; padding: .65rem .8rem; background: var(--pm-panel); border-radius: .7rem; white-space: pre-wrap; }
+.social-thread-messages li[data-mine="true"] { align-self: end; background: var(--pm-pink); color: var(--pm-maroon); }
+.social-thread-messages time { font-size: .72rem; }
+.social-thread-empty { margin: .75rem; }
+.social-thread-empty a { text-decoration: underline; }
+.social-message-form { display: flex; align-items: end; gap: .5rem; padding: .75rem; border-top: 1px solid var(--pm-border); }
+.social-message-form label { flex: 1; min-width: 0; }
+.social-message-form textarea { display: block; width: 100%; }

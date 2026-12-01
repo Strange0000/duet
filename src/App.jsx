@@ -15,6 +15,7 @@ const LandingPage = lazy(() => import('./components/LandingPage'));
 const AccountPage = lazy(() => import('./components/AccountPage'));
 const CommunityPage = lazy(() => import('./components/CommunityPage'));
 const CommunityProfile = lazy(() => import('./components/CommunityProfile'));
+const CommunityInbox = lazy(() => import('./components/CommunityInbox'));
 const PUBLIC_PAGES = {
   '/live': 'live',
   '/tracks': 'tracks',
@@ -498,12 +499,16 @@ function DuetAppShell() {
   if (page === '/community' || page === '/community/') {
     return <StudioShell path="/community"><Suspense fallback={<LoadingFallback />}><CommunityPage onListen={listenTogether} /></Suspense></StudioShell>;
   }
+  if (page === '/messages' || page === '/notifications') {
+    return <StudioShell path={page}><Suspense fallback={<LoadingFallback />}>
+      <CommunityInbox activity={page === '/notifications'} />
+    </Suspense></StudioShell>;
+  }
   const profileHandle = /^\/profile\/([a-z0-9-]{1,64})\/?$/.exec(page)?.[1];
   if (page === '/profile' || page === '/settings/profile' || profileHandle) {
     return <StudioShell path={page === '/settings/profile' ? '/settings' : '/profile'}>{(theme) =>
       <Suspense fallback={<LoadingFallback appearance={theme} />}>
         <CommunityProfile handle={profileHandle} edit={page === '/settings/profile'}
-          fallback={<ListeningHistory appearance={theme} view="profile" onBack={() => window.location.assign('/studio')} />}
           onListen={listenTogether} />
       </Suspense>
     }</StudioShell>;

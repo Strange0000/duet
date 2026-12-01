@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
-import { Camera, ChevronDown, Disc3, Headphones, Heart, MessageCircle, Music2, Share2, X } from 'lucide-react';
+import { Bell, Camera, ChevronDown, Disc3, Headphones, Heart, MessageCircle, Music2, Share2, X } from 'lucide-react';
 import { INITIAL_TRACKS } from '../data/mockTracks';
 import { searchMusicBackend } from '../services/apiClient';
 import { communityPhoto, communityRequest, shareCommunityPath, useCommunityData, useCommunitySession } from '../services/communityClient';
@@ -8,7 +8,7 @@ import './Community.css';
 
 export const profilePath = (handle) => '/profile/' + encodeURIComponent(handle);
 const postPath = (id) => '/posts/' + encodeURIComponent(id);
-const postLink = (id) => '/community?post=' + encodeURIComponent(id);
+export const postLink = (id) => '/community?post=' + encodeURIComponent(id);
 const date = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 const photoTypes = ['image/jpeg', 'image/png', 'image/webp'];
 
@@ -288,7 +288,13 @@ export default function CommunityPage({ onListen }) {
   const posts = useCommunityData(path, token);
 
   return <main className="social-page">
-    <header className="social-page-header"><h1>{shared ? 'Community post' : 'Community'}</h1>{shared && <a className="studio-app-button" href="/community">Back to feed</a>}</header>
+    <header className="social-page-header"><h1>{shared ? 'Community post' : 'Community'}</h1>
+      {shared ? <a className="studio-app-button" href="/community">Back to feed</a>
+        : <div className="social-profile-actions">
+          <a className="studio-app-button" href="/messages" aria-label="Messages" title="Messages"><MessageCircle size={18} aria-hidden="true" /></a>
+          <a className="studio-app-button" href="/notifications" aria-label="Notifications" title="Notifications"><Bell size={18} aria-hidden="true" /></a>
+        </div>}
+    </header>
     {!shared && <>
       {viewer.error && <p role="alert">{viewer.error} <button type="button" onClick={viewer.refresh}>Retry</button></p>}
       {session === undefined || (token && !viewer.data && !viewer.error) ? <p role="status">Loading your profile…</p>
