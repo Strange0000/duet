@@ -88,7 +88,7 @@ it('uses the lobby to navigate to each studio tool', () => {
   }
 });
 
-it('lets desktop listeners hide and restore the studio sidebar', () => {
+it('keeps studio destinations accessible when the desktop sidebar collapses', () => {
   const container = document.createElement('div');
   const root = createRoot(container);
   localStorage.removeItem('duet_studio_sidebar');
@@ -99,18 +99,45 @@ it('lets desktop listeners hide and restore the studio sidebar', () => {
     const brand = container.querySelector('.studio-app-brand');
     expect(rail.hidden).toBe(false);
     expect(brand.textContent).toBe('Duet');
+    expect(brand.nextElementSibling).toBe(toggle);
     act(() => toggle.click());
-    expect(rail.hidden).toBe(true);
-    expect(toggle.getAttribute('aria-label')).toBe('Show sidebar');
+    expect(rail.hidden).toBe(false);
+    expect(toggle.getAttribute('aria-label')).toBe('Expand sidebar');
+    expect(rail.querySelector('a[aria-label="Create a room"]').getAttribute('href')).toBe('/studio/create');
     expect(localStorage.getItem('duet_studio_sidebar')).toBe('hidden');
-    expect(brand.textContent).toBe('Duet');
+    expect(brand.textContent).toBe('');
     expect(brand.querySelector('img')).toBeTruthy();
     act(() => toggle.click());
     expect(rail.hidden).toBe(false);
+    expect(brand.textContent).toBe('Duet');
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
   } finally {
     act(() => root.unmount());
     localStorage.removeItem('duet_studio_sidebar');
+  }
+});
+
+it('saves a listener’s lobby backdrop and Glass mode independently of light and dark mode', () => {
+  const container = document.createElement('div');
+  const root = createRoot(container);
+  try {
+    act(() => root.render(<LandingPage page="studio" />));
+    const studio = container.querySelector('.studio-application');
+    const picker = container.querySelector('button[aria-label="Lobby theme: Studio"]');
+    expect(studio.dataset.backdrop).toBe('studio');
+    act(() => picker.click());
+    const option = [...container.querySelectorAll('.backdrop-option')].find((button) => button.textContent === 'Deep Ocean');
+    act(() => option.click());
+    expect(studio.dataset.backdrop).toBe('ocean');
+    expect(localStorage.getItem('duet_lobby_backdrop')).toBe('ocean');
+    act(() => picker.click());
+    act(() => container.querySelector('.backdrop-glass-toggle').click());
+    expect(studio.dataset.glass).toBe('on');
+    expect(localStorage.getItem('duet_room_glass')).toBe('on');
+  } finally {
+    act(() => root.unmount());
+    localStorage.removeItem('duet_lobby_backdrop');
+    localStorage.removeItem('duet_room_glass');
   }
 });
 

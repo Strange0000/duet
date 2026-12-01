@@ -23,7 +23,6 @@ import {
   Lock,
   MessageCircle,
   Moon,
-  Palette,
   Pause,
   Play,
   Plus,
@@ -61,10 +60,11 @@ import RoomLyrics from './RoomLyrics';
 import { RoomReactionBar, RoomReactionFloats } from './RoomReactions';
 import RoomSwitch from './RoomSwitch';
 import ThemeBackground, { THEME_CONFIG } from './ThemeBackground';
+import BackdropPicker from './BackdropPicker';
 import './RoomView.css';
 import './RoomDesktop.css';
 import './RoomGlass.css';
-import { getGlassAppearance, getHomeTheme, getRoomAppearance, GLASS_APPEARANCE_KEY, ROOM_APPEARANCE_KEY } from '../utils/appearance';
+import { getGlassAppearance, getHomeTheme, getRoomAppearance, saveGlassAppearance, ROOM_APPEARANCE_KEY } from '../utils/appearance';
 
 const THEME_STYLES = THEME_CONFIG;
 
@@ -393,18 +393,13 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
   const [glass, setGlass] = useState(getGlassAppearance);
   const toggleGlass = (enabled) => {
     setGlass(enabled);
-    try {
-      localStorage.setItem(GLASS_APPEARANCE_KEY, enabled ? 'on' : 'off');
-    } catch {
-      // The setting still applies for this visit.
-    }
+    saveGlassAppearance(enabled);
   };
   const [showNotifications, setShowNotifications] = useState(false);
   const [respondingToJoin, setRespondingToJoin] = useState(false);
   const [chatToast, setChatToast] = useState(null);
   const [notifications, setNotifications] = useState([]);
   const [showMetrics, setShowMetrics] = useState(false);
-  const [showThemes, setShowThemes] = useState(false);
   const [showPrivacy, setShowPrivacy] = useState(false);
   const [showSessionSummary, setShowSessionSummary] = useState(false);
   const [showSpotifyModal, setShowSpotifyModal] = useState(false);
@@ -436,7 +431,6 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
   const playerHeadingRef = useRef(null);
   const chatMessagesRef = useRef(null);
   const followChatRef = useRef(true);
-  const themePickerRef = useRef(null);
   const [toast, setToast] = useState(null);
   // N-06: local scrub position while dragging, so the slider follows the
   // drag immediately while the server seek is debounced (see handleSeek).
@@ -633,15 +627,6 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
     }
     knownParticipantIdsRef.current = currentIds;
   }, [isDemo, roomState, session?.participantId]);
-
-  useEffect(() => {
-    if (!showThemes) return;
-    const closeOutside = (event) => {
-      if (!event.target.closest('[data-room-appearance]')) setShowThemes(false);
-    };
-    document.addEventListener('pointerdown', closeOutside);
-    return () => document.removeEventListener('pointerdown', closeOutside);
-  }, [showThemes]);
 
   // Close notification popover on outside click
   useEffect(() => {
@@ -1472,13 +1457,7 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
           </div>
 
           <div className="room-header-actions flex shrink-0 items-center gap-1.5 sm:gap-2">
-            <div className="room-header-appearance" data-room-appearance
-              role="group" aria-label="Room appearance"
-              onKeyDown={(event) => {
-                if (!showThemes || event.key !== 'Escape') return;
-                setShowThemes(false);
-                themePickerRef.current?.focus();
-              }}>
+            <div className="room-header-appearance" role="group" aria-label="Room appearance">
               <button
                 type="button"
                 className="room-button grid min-h-11 min-w-11 place-items-center"
@@ -1488,49 +1467,7 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
               >
                 {activeAppearance === 'dark' ? <Sun size={18} aria-hidden="true" /> : <Moon size={18} aria-hidden="true" />}
               </button>
-              <button
-                ref={themePickerRef}
-                type="button"
-                className="room-theme-trigger room-button"
-                aria-expanded={showThemes}
-                aria-controls="room-theme-options"
-                aria-label={`Room theme: ${themeConfig.name}`}
-                title={`Room theme: ${themeConfig.name}`}
-                onClick={() => setShowThemes((open) => !open)}
-              >
-                <Palette size={18} aria-hidden="true" />
-              </button>
-              <div
-                id="room-theme-options"
-                className="room-theme-options"
-                role="group"
-                aria-label="Room themes"
-                hidden={!showThemes}
-              >
-                {!isDemo && !canControl && <p>The host chooses the room theme.</p>}
-                {Object.values(THEME_STYLES).map((option) => (
-                  <button
-                    key={option.id}
-                    type="button"
-                    aria-pressed={theme === option.id}
-                    disabled={!isDemo && !canControl}
-                    style={{ '--swatch-accent': option.accent, '--swatch-secondary': option.secondary, '--swatch-canvas': option.canvas }}
-                    onClick={() => {
-                      changeTheme(option.id);
-                      setShowThemes(false);
-                      themePickerRef.current?.focus();
-                    }}
-                  >
-                    <span
-                      className="room-theme-swatch"
-                      style={{ '--swatch-image': `url(/themes/${option.id}-thumb.webp)` }}
-                      aria-hidden="true"
-                    />
-                    <span className="room-theme-name">{option.name}</span>
-                    {theme === option.id && <Check size={14} aria-hidden="true" />}
-                  </button>
-                ))}
-              </div>
+              <BackdropPicker theme={theme} canChoose={isDemo || canControl} onChange={changeTheme} />
             </div>
             {!isDemo && session?.sessionToken && setVoiceDucking && (
               <RoomVoice key={session.roomCode} session={session} participants={roomState?.participants ?? []}

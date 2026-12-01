@@ -21,6 +21,10 @@ export function getGlassAppearance() {
   }
 }
 
+export function saveGlassAppearance(enabled) {
+  try { localStorage.setItem(GLASS_APPEARANCE_KEY, enabled ? 'on' : 'off'); } catch { /* Keep the in-memory preference. */ }
+}
+
 export const ROOM_APPEARANCE_KEY = 'duet_room_appearance';
 
 export function getRoomAppearance() {

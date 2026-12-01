@@ -1,11 +1,14 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
-import { ArrowUpRight, CalendarDays, Headphones, History, House, Menu, Moon, PanelLeftClose, PanelLeftOpen, Plus, Radio, Settings, Sun, Ticket, UserRound, X } from 'lucide-react';
+import { ArrowUpRight, CalendarDays, ChartNoAxesCombined, Headphones, History, House, Menu, Moon, PanelLeftClose, PanelLeftOpen, Plus, Radio, Settings, Sun, Ticket, UserRound, X } from 'lucide-react';
 import { accountClient, accountsAvailable, requestAccount } from '../services/accountClient';
-import { getHomeTheme, LANDING_THEME_KEY } from '../utils/appearance';
+import { getGlassAppearance, getHomeTheme, LANDING_THEME_KEY, saveGlassAppearance } from '../utils/appearance';
 import { loadListenerProfile } from '../utils/listenerProfile';
 import { ListenerAvatar, ListenerDot } from './ListenerProfile';
+import BackdropPicker from './BackdropPicker';
+import { THEME_CONFIG } from './ThemeBackground';
 
 const SIDEBAR_KEY = 'duet_studio_sidebar';
+const LOBBY_THEME_KEY = 'duet_lobby_backdrop';
 const COMPACT_STUDIO = '(max-width: 760px)';
 
 const destinations = [
@@ -19,7 +22,7 @@ const destinations = [
   ]],
   ['Your account', [
     ['/history', 'Listening history', History],
-    ['/recap', 'Monthly recap', Radio],
+    ['/recap', 'Monthly recap', ChartNoAxesCombined],
     ['/profile', 'Profile', UserRound],
     ['/settings', 'Settings', Settings],
   ]],
@@ -129,13 +132,23 @@ export default function StudioShell({ path, theme, onThemeChange, toolbar, child
   const [uncontrolledTheme, toggleUncontrolledTheme] = useStudioAppearance();
   const [compact, setCompact] = useState(() => Boolean(window.matchMedia?.(COMPACT_STUDIO).matches));
   const [menuOpen, setMenuOpen] = useState(false);
+  const [backdrop, setBackdrop] = useState(() => {
+    try {
+      const saved = localStorage.getItem(LOBBY_THEME_KEY);
+      if (Object.hasOwn(THEME_CONFIG, saved)) return saved;
+    } catch { /* Use the Studio backdrop when storage is unavailable. */ }
+    return 'studio';
+  });
+  const [glass, setGlass] = useState(getGlassAppearance);
   const [sidebarOpen, setSidebarOpen] = useState(() => {
     try { return localStorage.getItem(SIDEBAR_KEY) !== 'hidden'; } catch { return true; }
   });
   const appearance = theme || uncontrolledTheme;
   const nextTheme = appearance === 'light' ? 'dark' : 'light';
   const navigationOpen = compact ? menuOpen : sidebarOpen;
-  const navigationLabel = navigationOpen ? 'Hide sidebar' : 'Show sidebar';
+  const navigationLabel = compact
+    ? (navigationOpen ? 'Hide sidebar' : 'Show sidebar')
+    : (navigationOpen ? 'Collapse sidebar' : 'Expand sidebar');
   const NavigationIcon = compact ? (navigationOpen ? X : Menu) : (navigationOpen ? PanelLeftClose : PanelLeftOpen);
 
   useEffect(() => {
@@ -156,19 +169,33 @@ export default function StudioShell({ path, theme, onThemeChange, toolbar, child
     try { localStorage.setItem(SIDEBAR_KEY, next ? 'shown' : 'hidden'); } catch { /* Keep the current layout for this visit. */ }
   }
 
-  return <div className="studio-application" data-theme={appearance} data-sidebar-open={navigationOpen}>
+  function chooseBackdrop(next) {
+    setBackdrop(next);
+    try { localStorage.setItem(LOBBY_THEME_KEY, next); } catch { /* Keep the backdrop for this visit. */ }
+  }
+
+  function chooseGlass(enabled) {
+    setGlass(enabled);
+    saveGlassAppearance(enabled);
+  }
+
+  const backdropConfig = THEME_CONFIG[backdrop];
+  return <div className="studio-application" data-theme={appearance} data-sidebar-open={navigationOpen}
+    data-backdrop={backdrop} data-glass={glass ? 'on' : 'off'}
+    style={backdropConfig ? { '--studio-backdrop': `url(${backdropConfig.image})` } : undefined}>
     <header className="studio-app-toolbar">
       <div className="studio-app-toolbar-start">
+        <a className="studio-app-brand" href="/studio" aria-label="Duet lobby">
+          <img src="/duet-icon.svg" alt="" width="30" height="30" />{navigationOpen && <span>Duet</span>}
+        </a>
         <button type="button" className="studio-app-icon studio-app-menu" aria-label={navigationLabel} title={navigationLabel}
           aria-expanded={navigationOpen} aria-controls="studio-navigation" onClick={toggleNavigation}>
           <NavigationIcon size={19} aria-hidden="true" />
         </button>
-        <a className="studio-app-brand" href="/studio" aria-label="Duet lobby">
-          <img src="/duet-icon.svg" alt="" width="30" height="30" /><span>Duet</span>
-        </a>
       </div>
       <div className="studio-app-toolbar-actions">
         {toolbar}
+        <BackdropPicker lobby theme={backdrop} onChange={chooseBackdrop} glass={glass} onGlassChange={chooseGlass} />
         <button type="button" className="studio-app-icon studio-app-theme" aria-label={`Switch to ${nextTheme} mode`}
           title={`Switch to ${nextTheme} mode`} onClick={onThemeChange || toggleUncontrolledTheme}>
           {nextTheme === 'light' ? <Sun size={18} aria-hidden="true" /> : <Moon size={18} aria-hidden="true" />}
@@ -176,15 +203,15 @@ export default function StudioShell({ path, theme, onThemeChange, toolbar, child
         <StudioProfileMenu />
       </div>
     </header>
-    <aside className="studio-app-rail" id="studio-navigation" hidden={!navigationOpen}>
+    <aside className="studio-app-rail" id="studio-navigation" hidden={compact && !navigationOpen}>
       {destinations.map(([heading, items]) => <nav key={heading} aria-label={heading}>
         <h2>{heading}</h2>
-        {items.map(([href, label, Icon]) => <a key={href} href={href} aria-current={path === href ? 'page' : undefined}>
+        {items.map(([href, label, Icon]) => <a key={href} href={href} aria-label={label} title={label} aria-current={path === href ? 'page' : undefined}>
           <Icon size={17} aria-hidden="true" /><span>{label}</span>
         </a>)}
       </nav>)}
-      <a className="studio-app-site-link" href="/">Visit Duet website <ArrowUpRight size={15} aria-hidden="true" /></a>
+      <a className="studio-app-site-link" href="/" aria-label="Visit Duet website" title="Visit Duet website"><span>Visit Duet website</span><ArrowUpRight size={15} aria-hidden="true" /></a>
     </aside>
-    <div className="studio-app-content">{typeof children === 'function' ? children(appearance) : children}</div>
+    <div className="studio-app-content">{typeof children === 'function' ? children(appearance, { glass, chooseGlass }) : children}</div>
   </div>;
 }

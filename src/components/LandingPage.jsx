@@ -467,12 +467,13 @@ export default function LandingPage({
                 type="button"
                 ref={connectButtonRef}
                 className="home-source-button"
+                aria-label={connectedSource === 'youtube' ? 'Playback source: YouTube' : 'Playback source: Audio Only'}
                 aria-expanded={connectOpen}
                 aria-controls="home-source-options"
                 onClick={() => setConnectOpen((open) => !open)}
               >
                 {connectedSource === 'youtube' ? <Youtube size={16} aria-hidden="true" /> : <Headphones size={16} aria-hidden="true" />}
-                {connectedSource === 'youtube' ? 'YouTube' : 'Audio Only'}
+                <span>{connectedSource === 'youtube' ? 'YouTube' : 'Audio Only'}</span>
                 <ChevronDown size={14} aria-hidden="true" />
               </button>
               {connectOpen && (

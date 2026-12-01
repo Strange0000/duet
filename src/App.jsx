@@ -469,9 +469,11 @@ function DuetAppShell() {
   }
   if (page === '/history' || page === '/profile' || page === '/settings') {
     return (
-      <StudioShell path={page}>{(theme) => <Suspense fallback={<LoadingFallback appearance={theme} />}>
+      <StudioShell path={page}>{(theme, { glass, chooseGlass }) => <Suspense fallback={<LoadingFallback appearance={theme} />}>
         <ListeningHistory
           appearance={theme}
+          glass={glass}
+          onGlassChange={chooseGlass}
           view={page.slice(1)}
           onBack={() => window.location.assign('/studio')}
           onReplay={async (tracks, replaySessionId) => {
