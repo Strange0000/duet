@@ -1,6 +1,6 @@
 ---
 name: Duet
-description: One song. Same second.
+description: "Duet is a social network for music. One song. Same second."
 colors:
   blush: "#fce4ec"
   maroon: "#3d0a1e"
@@ -37,6 +37,10 @@ components:
 
 # Duet design
 
+## Product hierarchy
+
+Show Duet as a social network for music from the first screen. Give Community, Profile, Messages, and Notifications clear places in the app shell. Make it easy to move from a shared song to the listener who posted it, a conversation, or a synced room. Keep the direct Create room and Join by code paths easy to find for guests and returning listeners.
+
 ## Palette and visual direction
 
 The front matter records the Pink Maroon preview as the starting reference. Choose a different palette for the rebuild. Compare two or three distinct directions using the same representative landing, room, and Community screens. Pick one, document the decision, and update the front matter and shared tokens to match it.
@@ -55,11 +59,11 @@ Reuse a symbol for the same action everywhere. Pair icons with text in expanded 
 
 | Surface | Layout requirements |
 | --- | --- |
-| Landing | Lead with Duet’s slogan, strong music imagery, and prominent Sign in and Sign up actions grouped at the centre of the hero. Keep guest entry visible. Follow with the sync demo, how it works, feature explanations, and footer. Link to Community and Studio. Keep the room directory and track library on dedicated routes. |
+| Landing | Lead with Duet’s slogan, strong music imagery, and prominent Sign in and Sign up actions grouped at the centre of the hero. Keep guest entry visible. Make music discovery, sharing, and listening together visible in the hero copy and feature sections. Follow with the sync demo, how it works, and footer. Link to Community and Studio. Keep the room directory and track library on dedicated routes. |
 | Sign-in and sign-up | Use separate full pages with the Duet mark above the form and distinct artwork. Centre and clearly label the form. Separate account method selection, credentials, and avatar setup. Keep the session, retry, and recovery states legible. |
 | Studio | Use a fixed left rail with the brand mark first, the collapse control beside it, and icons still available when closed. Show the wordmark in the expanded rail. Keep the profile menu on the right. Use separate pages for each tool. Keep Profile and Settings distinct. |
 | Room | Keep the room identity and appearance controls in the navbar. Place transport and reactions by the player, with the mic accessible beside playback and off initially. Use a compact voice popover. Put Add song and Import playlist beside the Queue heading. Keep each queue row compact, with clear song and artist text plus full titles available. Give lyrics a dedicated, readable viewport. On phones, make Player, Queue, Chat, and Lobby easy to switch between. |
-| Community and profiles | Use a readable feed with a clear composer and discoverable post actions. Give profiles a header, follower and following counts, and grid and feed views of posts. Give Messages and Notifications their own views with clear unread states. Use Instagram-style interaction patterns where useful and keep Duet’s own app identity. |
+| Community and profiles | Make music discovery the centre of the feed. Use a clear composer and give song posts a visible track, artist, and Listen Together action when the song is playable. Give profiles a header, follower and following counts, and grid and feed views of posts. Give Messages and Notifications their own views with clear unread states. Use Instagram-style interaction patterns where useful and keep Duet’s own app identity. |
 
 ## Controls and states
 
