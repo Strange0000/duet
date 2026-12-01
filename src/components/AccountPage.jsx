@@ -12,7 +12,7 @@ export default function AccountPage({ mode, accountReturn }) {
       </div>
       <div className="studio-auth-content">
         <a className="studio-brand" href="/" aria-label="Duet home">
-          <img src="/duet-icon.svg" alt="" width="36" height="36" /> Duet
+          <img src="/duet-icon-rose.svg" alt="" width="36" height="36" /> Duet
         </a>
         <h1>{mode === 'signup' ? 'Create your Duet account' : 'Sign in to Duet'}</h1>
         <AccountProfile startMode={mode} page accountReturn={accountReturn} />

@@ -670,7 +670,7 @@ export default function LandingPage({
       </> : <>
       <header className="home-header">
         <div className="home-shell home-header-inner">
-          <a href="/" className="home-brand" aria-label="Duet home"><img src="/duet-icon.svg" alt="" width="32" height="32" />Duet</a>
+          <a href="/" className="home-brand" aria-label="Duet home"><img src="/duet-icon-rose.svg" alt="" width="32" height="32" />Duet</a>
           <nav className="home-nav" aria-label="Main navigation">
             {(landing ? LANDING_NAV : PUBLIC_NAV).map(([href, label, key]) => <a key={key} href={href} aria-current={page === key ? 'page' : undefined}>{label}</a>)}
           </nav>
@@ -686,7 +686,7 @@ export default function LandingPage({
       {main}
       <footer className="home-shell home-footer">
         <div className="home-footer-contact">
-          <a href="/" className="home-brand" aria-label="Duet home"><img src="/duet-icon.svg" alt="" width="32" height="32" />Duet</a>
+          <a href="/" className="home-brand" aria-label="Duet home"><img src="/duet-icon-rose.svg" alt="" width="32" height="32" />Duet</a>
           <p>Built by <strong>Sumit Jaiswal (Strange)</strong></p>
           <a className="home-link" href="tel:+917005319072"><Phone size={17} aria-hidden="true" />7005319072</a>
         </div>
