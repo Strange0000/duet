@@ -32,6 +32,20 @@ const RoomView = lazy(loadRoomView);
 const LAST_ROOM_KEY = 'duet_last_room';
 const SESSION_STORAGE_KEY = 'duet_active_session';
 
+function getAccountReturn() {
+  if (location.pathname !== '/' && !/^\/profile\/?$/.test(location.pathname)) return null;
+  const query = new URLSearchParams(location.search);
+  const hash = new URLSearchParams(location.hash.slice(1));
+  const error = query.get('error_code') || hash.get('error_code') || query.get('error') || hash.get('error');
+  if (error) {
+    return { error: error === 'access_denied' ? 'Sign-in was cancelled. You can try again.' : 'This sign-in link didn’t work. Try signing in again.' };
+  }
+  if (query.get('code') || hash.get('access_token')) {
+    return { recovery: hash.get('type') === 'recovery' };
+  }
+  return null;
+}
+
 function getInviteCode(pathname = window.location.pathname) {
   return /^\/room\/([A-Z2-9]{6})\/?$/i.exec(pathname)?.[1].toUpperCase() || null;
 }
@@ -220,13 +234,7 @@ function DuetAppShell() {
   const homeTheme = getHomeTheme();
   const [resolvingInvite, setResolvingInvite] = useState(() => Boolean(getInviteCode()));
   const [demoActive, setDemoActive] = useState(() => window.location.pathname === '/demo');
-  const [studioAuthReturn] = useState(() => {
-    if (window.location.pathname !== '/profile' || !/(?:access_token=|[?&]code=)/.test(location.hash + location.search)) return false;
-    if (new URLSearchParams(location.hash.slice(1)).get('type') === 'signup') return true;
-    try {
-      return sessionStorage.getItem('duet-studio-after-auth') === 'yes';
-    } catch { return false; }
-  });
+  const [accountReturn] = useState(getAccountReturn);
   // The track selected in the sync playground (null = default).
   const [demoTrack, setDemoTrack] = useState(null);
   // M9: demo state lives here so leaving/re-entering the demo preserves its
@@ -252,9 +260,8 @@ function DuetAppShell() {
   const publicReturnPath = useRef(Object.hasOwn(PUBLIC_PAGES, location.pathname) ? location.pathname : '/');
 
   useEffect(() => {
-    if (!studioAuthReturn) return;
-    try { sessionStorage.removeItem('duet-studio-after-auth'); } catch { /* The callback still works. */ }
-  }, [studioAuthReturn]);
+    if (accountReturn?.error) window.history.replaceState(null, '', '/sign-in');
+  }, [accountReturn]);
 
   const clearError = () => {
     if (typeof clearRoomError === 'function') clearRoomError();
@@ -453,8 +460,8 @@ function DuetAppShell() {
   }
 
   const page = window.location.pathname;
-  if (studioAuthReturn || /^\/(sign-in|sign-up)(\/details)?\/?$/.test(page)) {
-    return <Suspense fallback={<LoadingFallback />}><AccountPage mode={page.startsWith('/sign-up') ? 'signup' : 'login'} /></Suspense>;
+  if (accountReturn || /^\/(sign-in|sign-up)(\/details)?\/?$/.test(page)) {
+    return <Suspense fallback={<LoadingFallback />}><AccountPage mode={page.startsWith('/sign-up') ? 'signup' : 'login'} accountReturn={accountReturn} /></Suspense>;
   }
   const partyCode = /^\/party\/([A-Z2-9]{6})\/?$/i.exec(page)?.[1]?.toUpperCase();
   if (partyCode || page === '/scheduled') {

@@ -3,7 +3,7 @@ import { ArrowLeft, ArrowRight } from 'lucide-react';
 import AccountProfile from './AccountProfile';
 import { getHomeTheme } from '../utils/appearance';
 
-export default function AccountPage({ mode }) {
+export default function AccountPage({ mode, accountReturn }) {
   return (
     <main className="studio-auth" data-theme={getHomeTheme()}>
       <div className="studio-auth-art">
@@ -15,7 +15,7 @@ export default function AccountPage({ mode }) {
           <img src="/duet-icon.svg" alt="" width="36" height="36" /> Duet
         </a>
         <h1>{mode === 'signup' ? 'Create your Duet account' : 'Sign in to Duet'}</h1>
-        <AccountProfile startMode={mode} page />
+        <AccountProfile startMode={mode} page accountReturn={accountReturn} />
         <div className="studio-auth-links">
           <a href="/"><ArrowLeft size={16} aria-hidden="true" /> Back to home</a>
           <a href="/studio">Continue as a guest <ArrowRight size={16} aria-hidden="true" /></a>

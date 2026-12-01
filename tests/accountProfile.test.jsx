@@ -69,7 +69,7 @@ it('uses email and password or Google while preserving the device guest profile'
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   const guest = { name: 'Guest listener', color: 'gold', avatar: 'preset-5' };
   saveListenerProfile(guest);
-  services.signInWithPassword.mockResolvedValue({});
+  services.signInWithPassword.mockResolvedValueOnce({ error: { code: 'email_not_confirmed' } }).mockResolvedValue({});
   services.signInWithOAuth.mockResolvedValue({});
   services.signOut.mockImplementation(async () => { services.change('SIGNED_OUT', null); return {}; });
   services.request.mockResolvedValue({ email: 'person@example.test', profile: { name: 'Cloud listener', color: 'blue' }, canUpload: true });
@@ -86,6 +86,10 @@ it('uses email and password or Google while preserving the device guest profile'
     element.querySelector('input[type="email"]').value = 'person@example.test';
     await act(async () => button('Sign in').click());
     expect(services.signInWithPassword).toHaveBeenCalledWith({ email: 'person@example.test', password: 'test-password' });
+    expect(element.textContent).toContain('Confirm your email using the link in your inbox');
+    expect(button('Sign in').disabled).toBe(false);
+    await act(async () => button('Sign in').click());
+    expect(element.textContent).not.toContain('Confirm your email using the link in your inbox');
     await act(async () => button('Continue with Google').click());
     expect(services.signInWithOAuth).toHaveBeenCalledWith(expect.objectContaining({ provider: 'google' }));
     await act(async () => services.change('SIGNED_IN', { access_token: 'mock-session', user: { id: 'user', email: 'person@example.test' } }));

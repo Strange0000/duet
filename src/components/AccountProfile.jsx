@@ -8,15 +8,15 @@ function initialProfile(user) {
   return { name: typeof name === 'string' ? name.trim().slice(0, 32) : '', color: 'green' };
 }
 
-export default function AccountProfile({ startMode = 'login', page = false }) {
+export default function AccountProfile({ startMode = 'login', page = false, accountReturn = null }) {
   const [session, setSession] = useState(null);
   const [loaded, setLoaded] = useState(!accountsAvailable);
   const [profile, setProfile] = useState(null);
-  const [mode, setMode] = useState(startMode);
+  const [mode, setMode] = useState(() => accountReturn?.recovery ? 'recovery' : startMode);
   const [email, setEmail] = useState(() => page && location.pathname.endsWith('/details') ? history.state?.duetEmail || '' : '');
   const accountRoute = startMode === 'signup' ? '/sign-up' : '/sign-in';
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState('');
+  const [notice, setNotice] = useState(accountReturn?.error || '');
   const [profileError, setProfileError] = useState('');
   const [retry, setRetry] = useState(0);
   const identity = useRef(null);
@@ -51,6 +51,11 @@ export default function AccountProfile({ startMode = 'login', page = false }) {
         }
         if (event === 'PASSWORD_RECOVERY') setMode('recovery');
         if (event === 'SIGNED_OUT') setMode('login');
+        if (event === 'INITIAL_SESSION' && accountReturn && !accountReturn.error && !next) {
+          setMode('login');
+          setNotice('This sign-in link didn’t work. Try signing in again.');
+          window.history.replaceState(null, '', '/sign-in');
+        }
         setSession(next);
         setLoaded(true);
       }).data.subscription;
@@ -58,7 +63,7 @@ export default function AccountProfile({ startMode = 'login', page = false }) {
       if (active) { setLoaded(true); setNotice('Sign-in is unavailable right now.'); }
     });
     return () => { active = false; subscription?.unsubscribe(); };
-  }, []);
+  }, [accountReturn]);
 
   useEffect(() => {
     if (!token) return;
@@ -81,7 +86,12 @@ export default function AccountProfile({ startMode = 'login', page = false }) {
       if (error) throw error;
       if (message) setNotice(message);
     } catch (error) {
-      setNotice(error.message);
+      const message = {
+        email_not_confirmed: 'Confirm your email using the link in your inbox, then sign in.',
+        invalid_credentials: 'That email and password don’t match. Try again or reset your password.',
+        over_email_send_rate_limit: 'Email delivery is temporarily limited. Wait a little before trying again.',
+      }[error.code];
+      setNotice(message || error.message || 'Sign-in is unavailable right now. Try again.');
     } finally {
       setBusy(false);
     }
@@ -99,9 +109,6 @@ export default function AccountProfile({ startMode = 'login', page = false }) {
   }
 
   function google() {
-    if (page) {
-      try { sessionStorage.setItem('duet-studio-after-auth', 'yes'); } catch { /* The profile page is still available. */ }
-    }
     return run((auth) => auth.signInWithOAuth({ provider: 'google', options: { redirectTo: returnUrl() } }));
   }
 
@@ -194,7 +201,11 @@ export default function AccountProfile({ startMode = 'login', page = false }) {
             }}
           />
         </section> : profileError
-          ? <div role="alert"><p>{profileError}</p><button type="button" onClick={() => setRetry(retry + 1)}>Try again</button></div>
+          ? <div role="alert">
+            <p>{profileError}</p>
+            <button type="button" onClick={() => setRetry((attempt) => attempt + 1)}>Try again</button>
+            {page && <a href="/studio">Continue to the listening lobby</a>}
+          </div>
           : <p role="status">Loading your listener profile…</p>
       )}
     </div>

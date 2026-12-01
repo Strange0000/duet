@@ -87,6 +87,26 @@ vi.mock('../src/components/RoomView.jsx', () => ({
   },
 }));
 
+it('returns a cancelled Google callback to the sign-in page with a retry message', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  window.history.replaceState(null, '', '/profile#error=access_denied&error_code=access_denied');
+  const container = document.createElement('div');
+  document.body.append(container);
+  const root = createRoot(container);
+  try {
+    await act(async () => root.render(<App />));
+    await act(async () => vi.dynamicImportSettled());
+    expect(location.pathname + location.hash).toBe('/sign-in');
+    expect(container.querySelector('h1').textContent).toBe('Sign in to Duet');
+    expect(container.textContent).toContain('Sign-in was cancelled. You can try again.');
+  } finally {
+    act(() => root.unmount());
+    container.remove();
+    window.history.replaceState(null, '', '/');
+    vi.unstubAllGlobals();
+  }
+});
+
 it('starts a shareable room on the exact track selected on the Tracks page', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.stubGlobal('YT', { Player: vi.fn() });
