@@ -125,6 +125,8 @@ it('saves a listener’s lobby backdrop and Glass mode independently of light an
     const studio = container.querySelector('.studio-application');
     const picker = container.querySelector('button[aria-label="Lobby theme: Studio"]');
     expect(studio.dataset.backdrop).toBe('studio');
+    expect(studio.dataset.glass).toBe('on');
+    expect(localStorage.getItem('duet_room_glass')).toBeNull();
     act(() => picker.click());
     const option = [...container.querySelectorAll('.backdrop-option')].find((button) => button.textContent === 'Deep Ocean');
     act(() => option.click());
@@ -132,8 +134,8 @@ it('saves a listener’s lobby backdrop and Glass mode independently of light an
     expect(localStorage.getItem('duet_lobby_backdrop')).toBe('ocean');
     act(() => picker.click());
     act(() => container.querySelector('.backdrop-glass-toggle').click());
-    expect(studio.dataset.glass).toBe('on');
-    expect(localStorage.getItem('duet_room_glass')).toBe('on');
+    expect(studio.dataset.glass).toBe('off');
+    expect(localStorage.getItem('duet_room_glass')).toBe('off');
   } finally {
     act(() => root.unmount());
     localStorage.removeItem('duet_lobby_backdrop');
@@ -151,6 +153,7 @@ it('opens the charcoal studio by default and persists the shared light appearanc
     const home = container.querySelector('.duet-home');
     const toggle = container.querySelector('.home-theme-toggle');
     expect(home.dataset.theme).toBe('dark');
+    expect(home.dataset.glass).toBe('on');
     expect(toggle.getAttribute('aria-label')).toBe('Switch to light mode');
     expect(container.querySelector('a[href="/sign-in"]')).not.toBeNull();
     expect(container.querySelector('a[href="/sign-up"]')).not.toBeNull();

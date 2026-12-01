@@ -562,10 +562,12 @@ describe('RoomView', () => {
       ));
       act(() => container.querySelector('[aria-label="Room settings"]').click());
       const toggle = container.querySelector('.room-glass-toggle');
-      act(() => toggle.click());
       expect(toggle.getAttribute('aria-checked')).toBe('true');
       expect(container.querySelector('.duet-room').dataset.glass).toBe('on');
-      expect(localStorage.getItem('duet_room_glass')).toBe('on');
+      act(() => toggle.click());
+      expect(toggle.getAttribute('aria-checked')).toBe('false');
+      expect(container.querySelector('.duet-room').dataset.glass).toBe('off');
+      expect(localStorage.getItem('duet_room_glass')).toBe('off');
       expect(ctx.sendCommand).not.toHaveBeenCalled();
     } finally {
       act(() => root.unmount());
