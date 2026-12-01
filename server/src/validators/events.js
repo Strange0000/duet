@@ -37,6 +37,7 @@ export const createRoomSchema = z.object({
   avatar: presetAvatar.optional(),
   accountToken,
   initialTracks: z.array(trackSchema).max(50).optional(),
+  isPublic: z.boolean().optional(),
   replaySessionId: z.string().max(90).optional(),
   historyKey: z.string().regex(/^[a-f0-9]{64}$/).optional(),
 });

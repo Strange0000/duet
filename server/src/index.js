@@ -16,12 +16,13 @@ import { createScheduledParties, partyInput } from './services/scheduledParties.
 import { createSongNotes, noteTrackKey } from './services/songNotes.js';
 import { createVoiceTokenIssuer } from './services/voiceTokens.js';
 import { createAccounts } from './services/accounts.js';
+import { createCommunity } from './services/community.js';
 import { RoomPersistence } from './stores/roomPersistence.js';
 import { RoomStore } from './stores/roomStore.js';
 import { registerSocketHandlers } from './sockets/registerSocketHandlers.js';
 import { unifiedSearch, lookupYouTubeVideo, resolveYouTubeTrack } from './services/searchService.js';
 
-export function createApp({ store: customStore, persistence, getLyrics, history, searchSongRequests, autoDj, parties, songNotes, accounts, playlistImport = createPlaylistImporter(), issueVoiceToken = createVoiceTokenIssuer(env) } = {}) {
+export function createApp({ store: customStore, persistence, getLyrics, history, searchSongRequests, autoDj, parties, songNotes, accounts, communityDb, playlistImport = createPlaylistImporter(), issueVoiceToken = createVoiceTokenIssuer(env) } = {}) {
   const app = express();
   const server = http.createServer(app);
 
@@ -361,6 +362,7 @@ export function createApp({ store: customStore, persistence, getLyrics, history,
   });
 
   if (accounts) app.use('/api/account', accounts.router);
+  if (communityDb) app.use('/api/community', createCommunity(communityDb, accounts, () => store.listLiveRooms()));
   registerSocketHandlers(io, store, env, { searchSongRequests, autoDj, songNotes, accounts });
 
   const cleanupInterval = setInterval(() => {
@@ -410,7 +412,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const prisma = new PrismaClient({ datasourceUrl: env.DATABASE_URL });
   const persistence = new RoomPersistence(prisma);
   const parties = createScheduledParties({ prisma, persistence });
-  const { server, io, cleanupInterval, snapshotInterval, restore, savePlayback } = createApp({ persistence, parties, accounts: createAccounts(prisma, env), songNotes: createSongNotes(prisma), getLyrics: createLyricsService(prisma), history: createListeningHistory(prisma), playlistImport: createPlaylistImporter({ prisma }), autoDj: createAutoDj({ prisma }) });
+  const { server, io, cleanupInterval, snapshotInterval, restore, savePlayback } = createApp({ persistence, parties, accounts: createAccounts(prisma, env), communityDb: prisma, songNotes: createSongNotes(prisma), getLyrics: createLyricsService(prisma), history: createListeningHistory(prisma), playlistImport: createPlaylistImporter({ prisma }), autoDj: createAutoDj({ prisma }) });
   try {
     await restore();
   } catch {

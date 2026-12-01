@@ -11,7 +11,9 @@ import SpotifyConnectModal from './SpotifyConnectModal';
 import { getGlassAppearance } from '../utils/appearance';
 import LiveRooms from './LiveRooms';
 import StudioShell, { useStudioAppearance } from './StudioShell';
-import { previousMonth, requestRecap } from '../services/historyClient';
+import { previousMonth, requestHistory, requestRecap } from '../services/historyClient';
+import { useCommunityData, useCommunitySession } from '../services/communityClient';
+import { loadListenerProfile } from '../utils/listenerProfile';
 import './LandingPage.css';
 
 function CreateRoomButton({ onClick, loading }) {
@@ -385,6 +387,40 @@ function RoomTrackShelf({ onPlayTrack, roomLoading, roomError }) {
   );
 }
 
+function LobbyWelcome() {
+  const session = useCommunitySession();
+  const token = session?.access_token;
+  const { data } = useCommunityData(token ? '/me' : null, token);
+  const [guest] = useState(loadListenerProfile);
+  const [hours, setHours] = useState(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    requestHistory({ signal: controller.signal }).then((sessions) => {
+      if (controller.signal.aborted) return;
+      const seconds = sessions.flatMap(({ plays }) => plays).reduce((sum, play) => sum + play.secondsListened, 0);
+      setHours(seconds / 3600);
+    }).catch(() => { if (!controller.signal.aborted) setHours(false); });
+    return () => controller.abort();
+  }, []);
+
+  const name = data?.profile?.name || session?.user?.user_metadata?.display_name || guest?.name || 'listener';
+  return <header className="studio-lobby-welcome">
+    <div className="studio-lobby-welcome-copy">
+      <h1 id="studio-lobby-title">Good evening, {name}</h1>
+      <p>Start a room or join a friend. Your music, in sync.</p>
+      <div className="studio-lobby-controls">
+        <a className="studio-app-button" data-variant="primary" href="/studio/create">Start <ArrowRight size={17} aria-hidden="true" /></a>
+        <a className="studio-app-button" href="/studio/join">Join by code</a>
+      </div>
+    </div>
+    <section className="studio-lobby-stat" aria-label="Listening statistics">
+      <span className="studio-stat-ring"><strong>{hours === null || hours === false ? '—' : new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 }).format(hours)}<small>{typeof hours === 'number' ? 'h' : ''}</small></strong></span>
+      <div><h2>Total hours listened</h2><p>{hours === false ? 'History unavailable' : hours === null ? 'Loading history…' : 'On this device'}</p></div>
+    </section>
+  </header>;
+}
+
 export default function LandingPage({
   onCreateRoom,
   onJoinRoom,
@@ -496,7 +532,7 @@ export default function LandingPage({
           <div className="home-hero-copy">
             <div className="studio-intro">
               <h1 id="home-headline">Welcome to Duet</h1>
-              <p className="studio-slogan">One song.<br /><em>Same second.</em></p>
+              <p className="studio-slogan">One song. <em>Same second.</em></p>
               <p className="home-hero-lead">Start a listening room, invite a friend, and hear the same music at the same time.</p>
             </div>
             <div className="studio-account-entry" aria-label="Duet account">
@@ -508,16 +544,7 @@ export default function LandingPage({
         </section>}
 
         {studio && <section className="studio-lobby" aria-labelledby="studio-lobby-title">
-          <header className="studio-lobby-welcome">
-            <div className="studio-lobby-welcome-copy">
-              <h1 id="studio-lobby-title">Listening lobby</h1>
-              <p>Start a room or join a friend. Your music, in sync.</p>
-              <div className="studio-lobby-controls">
-                <a className="studio-app-button" data-variant="primary" href="/studio/create">Create a room <ArrowRight size={17} aria-hidden="true" /></a>
-                <a className="studio-app-button" href="/studio/join">Join by code</a>
-              </div>
-            </div>
-          </header>
+          <LobbyWelcome />
           <div className="studio-lobby-links">
             {lastRoomCode && <a className="studio-lobby-recent" href="/studio/join">
               <RotateCcw size={19} aria-hidden="true" /><span>Rejoin your last room <strong>{lastRoomCode}</strong></span><ArrowRight size={18} aria-hidden="true" />
@@ -525,6 +552,7 @@ export default function LandingPage({
             <h2 id="studio-discover-title">Discover</h2>
             <nav className="studio-lobby-discover" aria-labelledby="studio-discover-title">
               <a href="/live"><Radio size={20} aria-hidden="true" /><span><strong>Live rooms</strong>See who’s listening now</span><ArrowRight size={17} aria-hidden="true" /></a>
+              <a href="/community"><Users size={20} aria-hidden="true" /><span><strong>Community</strong>Find songs to share</span><ArrowRight size={17} aria-hidden="true" /></a>
               <a href="/tracks"><Headphones size={20} aria-hidden="true" /><span><strong>Trending tracks</strong>Find your first song</span><ArrowRight size={17} aria-hidden="true" /></a>
               <a href="/scheduled"><CalendarDays size={20} aria-hidden="true" /><span><strong>Scheduled rooms</strong>Plan a session for later</span><ArrowRight size={17} aria-hidden="true" /></a>
             </nav>
