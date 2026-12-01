@@ -74,7 +74,7 @@ it('uses the lobby to navigate to each studio tool', () => {
     act(() => root.render(<LandingPage page="studio" />));
     const rail = container.querySelector('.studio-app-rail');
     expect([...rail.querySelectorAll('nav a')].map((link) => link.getAttribute('href'))).toEqual([
-      '/studio', '/studio/create', '/studio/join', '/live', '/scheduled', '/tracks', '/history', '/recap', '/profile', '/settings',
+      '/studio', '/studio/create', '/studio/join', '/live', '/community', '/scheduled', '/tracks', '/history', '/recap', '/profile', '/settings',
     ]);
     const profile = container.querySelector('button[aria-label="Your profile"]');
     expect(profile.getAttribute('aria-expanded')).toBe('false');

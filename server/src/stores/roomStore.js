@@ -316,7 +316,7 @@ export class RoomStore {
     };
   }
 
-  createRoom({ name = 'Host', source = 'youtube', initialTracks = [], avatar = null, color = listenerColors[0] } = {}, { deferSave = false } = {}) {
+  createRoom({ name = 'Host', source = 'youtube', initialTracks = [], avatar = null, color = listenerColors[0], isPublic = false } = {}, { deferSave = false } = {}) {
     const code = generateSecureRoomCode((c) => this.rooms.has(c));
     const now = this._now();
     const participantId = generateId('usr');
@@ -350,7 +350,7 @@ export class RoomStore {
       hostGraceTimer: null,
       processedCommands: new Set(),
       settings: {
-        isPublic: false,
+        isPublic,
         allowGuestQueue: true,
         allowGuestControl: false,
         requireApproval: false,

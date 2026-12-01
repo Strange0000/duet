@@ -2,14 +2,16 @@
 name: Duet
 description: One song. Same second.
 colors:
-  amber: "#ffb768"
-  amber-ink: "#25180c"
-  charcoal: "#141517"
-  panel: "#1d1e21"
-  raised: "#26272a"
-  divider: "#454345"
-  cream: "#f8f2e8"
-  sand: "#c4bbb1"
+  pink: "#fce4ec"
+  maroon: "#3d0a1e"
+  panel: "#4a1020"
+  primary: "#e53935"
+  danger: "#e5484d"
+  muted: "#e8b4c0"
+  white: "#ffffff"
+  black: "#000000"
+  disabled: "#ded8da"
+  disabled-ink: "#51474b"
 typography:
   display:
     fontFamily: "Georgia, Times New Roman, serif"
@@ -19,26 +21,26 @@ typography:
     fontFamily: "Manrope, system-ui, sans-serif"
     fontWeight: 400
 rounded:
-  control: ".65rem"
+  control: "12px"
   hero: "1.25rem"
 components:
   button-primary:
-    backgroundColor: "{colors.amber}"
-    textColor: "{colors.amber-ink}"
+    backgroundColor: "{colors.primary}"
+    textColor: "{colors.white}"
     rounded: "{rounded.control}"
     padding: ".625rem .75rem"
   button-secondary:
-    backgroundColor: "{colors.raised}"
-    textColor: "{colors.cream}"
+    backgroundColor: "{colors.white}"
+    textColor: "{colors.maroon}"
     rounded: "{rounded.control}"
     padding: ".625rem .75rem"
 ---
 
 # Duet design
 
-Duet uses a charcoal listening-studio palette with amber for the primary action, warm cream text, and muted sand for supporting copy. Georgia gives the homepage slogan and room track title an editorial voice. Manrope is the interface face.
+Duet uses Pink Maroon. Soft pink surrounds maroon cards and panels. Red marks primary actions and destructive controls. Cards use white text with muted rose for supporting copy. The Duet mark is three black faders. Georgia is the display face and Manrope is the interface face.
 
-The homepage uses original record-booth photography with centered account actions, an interactive sync demo, and distinct artwork for each listening feature. The lobby, sign-in, sign-up, room creation, and join pages each have their own image. The listening lobby uses a collapsible desktop icon rail and a hideable mobile menu, with dedicated Profile and Settings pages. The Duet mark stays at the left edge before the sidebar button. The wordmark appears when the sidebar is expanded. The toolbar offers a personal backdrop and Glass mode alongside the light and dark toggle. Listening rooms use an activity rail, a central player, and a lyrics column. The Add Song and Import Playlist icons sit beside the Queue heading. Reactions, the sleeping emoji, and skip voting sit below the playback controls. The room navbar contains the light and dark toggle, shared backdrop picker, and mic. The mic opens a compact voice popover.
+The homepage retains the record-booth photography, centered account actions, and interactive sync demo. The lobby uses a collapsible desktop icon rail and a hideable mobile menu. A listening statistic shows actual history for the device. Community and public profiles use a single readable feed column. Rooms keep the activity rail, central player, and lyrics column. The mic opens a voice popover next to Play and Pause. The microphone starts off.
 
 ## Buttons
 
@@ -48,7 +50,7 @@ The homepage uses original record-booth photography with centered account action
 | Secondary | Navigation, utility actions, choices, and icon controls |
 | Danger | Leave, sign out, delete, clear, or end a room |
 
-The shared button styles in `src/buttons.css` pick up their surface colours from `src/studio.css`. Pressed and selected states are distinct, and a focus ring remains visible for keyboard users. Use native buttons for actions and anchors for navigation.
+The shared button styles in `src/buttons.css` take palette values from `src/pinkMaroon.css`. Secondary buttons use white backgrounds on pink pages and white outlines on maroon cards. Controls use 12 px corners, 600 font weight, and a minimum height of 44 px. Disabled Save and Post controls show the reason. Use native buttons for actions and anchors for navigation.
 
 ## Account and Settings
 

@@ -245,7 +245,7 @@ html, body, #root { margin: 0; border: 0; }
       --studio-glass-sheen: color-mix(in srgb, white 26%, transparent);
     }
 
-    #root .studio-application[data-glass="on"] :is(
+    #root .studio-application[data-glass="on"] :where(
       .studio-app-toolbar, .studio-app-rail, .studio-lobby-welcome-copy, .studio-lobby-recent,
       .studio-lobby-discover a, .studio-room-actions, .duet-library-inner, .studio-library-panel,
       .studio-profile-popover, .home-source-dropdown, .backdrop-picker .room-theme-options:not([hidden])

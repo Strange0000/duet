@@ -1,5 +1,5 @@
 {
-  "background_color": "#12130f",
+  "background_color": "#fce4ec",
   "description": "Two phones. One song. Same second. Private synchronized listening rooms.",
   "display": "standalone",
   "icons": [
@@ -20,5 +20,5 @@
   "orientation": "any",
   "short_name": "Duet",
   "start_url": "/",
-  "theme_color": "#09090b"
+  "theme_color": "#fce4ec"
 }

@@ -1,0 +1,184 @@
+#root {
+  --pm-pink: #fce4ec;
+  --pm-maroon: #3d0a1e;
+  --pm-panel: #4a1020;
+  --pm-primary: #e53935;
+  --pm-danger: #e5484d;
+  --pm-muted: #e8b4c0;
+  --pm-white: #fff;
+  --pm-border: rgb(255 255 255 / 12%);
+  --pm-disabled: #ded8da;
+  --pm-disabled-text: #51474b;
+  --button-size: 44px;
+  --button-radius: 12px;
+}
+
+#root,
+#root :is(.duet-studio-home[data-workspace="true"], .studio-application, .duet-library, .duet-system-screen, .studio-room, .room-sleep-dialog)[data-theme],
+#root .studio-room[data-appearance] {
+  --studio-ground: var(--pm-pink);
+  --studio-panel: var(--pm-maroon);
+  --studio-raised: var(--pm-panel);
+  --studio-line: color-mix(in srgb, var(--pm-maroon) 30%, transparent);
+  --studio-ink: var(--pm-maroon);
+  --studio-muted: color-mix(in srgb, var(--pm-maroon) 78%, var(--pm-pink));
+  --studio-accent: var(--pm-maroon);
+  --studio-accent-ink: var(--pm-white);
+  --button-surface: var(--pm-white);
+  --button-ink: var(--pm-maroon);
+  --button-edge: var(--pm-maroon);
+  --button-focus: var(--pm-maroon);
+  --button-primary: var(--pm-primary);
+  --button-primary-ink: var(--pm-white);
+  --button-danger: var(--pm-danger);
+  --button-danger-ink: #000;
+  --button-disabled: var(--pm-disabled);
+  --button-disabled-ink: var(--pm-disabled-text);
+}
+
+#root :is(
+  .studio-lobby-welcome, .studio-lobby-discover a, .studio-room-actions,
+  .studio-library-panel, .studio-profile-popover, .duet-account-card:not(.studio-auth *), .party-card,
+  .studio-room .room-player, .studio-room .room-activity-surface, .studio-room .room-lyrics-panel,
+  .studio-room .room-partner, .room-voice-popover, .room-dialog-surface, .room-share-dialog,
+  .room-notifications, .room-settings, .room-metrics, .room-theme-options, .spotify-connect-panel, .social-card, .social-dialog, .avatar-crop
+) {
+  --studio-ink: var(--pm-white);
+  --studio-muted: var(--pm-muted);
+  --studio-accent: var(--pm-muted);
+  --studio-line: var(--pm-border);
+  --button-surface: transparent;
+  --button-ink: var(--pm-white);
+  --button-edge: var(--pm-white);
+  --button-focus: var(--pm-muted);
+  color: var(--pm-white);
+  color-scheme: dark;
+}
+
+#root :is(.duet-studio-home[data-workspace="true"], .duet-library, .studio-application[data-glass], .studio-room[data-appearance], .duet-system-screen) {
+  background: var(--pm-pink);
+  color: var(--pm-maroon);
+  color-scheme: light;
+}
+#root :is(.studio-app-brand, .home-brand, .studio-brand) img,
+#root .room-brand-icon { background: var(--pm-pink); border-radius: var(--button-radius); }
+#root .room-brand-icon img { background: none; }
+
+#root .studio-application[data-glass] :is(.studio-app-toolbar, .studio-app-rail) { background: var(--pm-pink); border-color: var(--studio-line); }
+#root .studio-app-rail a[aria-current="page"] { background: var(--pm-maroon); color: var(--pm-white); }
+#root :is(.studio-lobby-welcome, .studio-room-actions, .studio-library-panel, .studio-profile-popover, .party-card) {
+  background: var(--pm-maroon);
+  border-color: var(--pm-border);
+}
+#root .studio-application[data-glass] .studio-lobby-welcome {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(13rem, .45fr);
+  align-items: center;
+  gap: 1.1rem;
+  background: var(--pm-maroon);
+}
+#root .studio-application[data-glass] .studio-lobby-welcome-copy { padding: 0; background: none; border: 0; backdrop-filter: none; }
+#root .studio-lobby-welcome p { color: var(--pm-muted); }
+#root .studio-lobby-welcome h1 { overflow-wrap: anywhere; }
+#root .studio-application[data-glass] .studio-lobby-discover a { background: var(--pm-panel); border-color: var(--pm-border); }
+#root .studio-lobby-discover a:is(:hover, :focus-visible) { border-color: var(--pm-muted); }
+#root .studio-lobby-stat { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; padding: .9rem; border: 1px solid var(--pm-border); border-radius: var(--button-radius); background: var(--pm-panel); }
+#root .studio-lobby-stat h2 { font: 600 1rem var(--font-sans); }
+#root .studio-lobby-stat p { margin: .2rem 0 0; font-size: .8rem; }
+.studio-stat-ring { display: grid; flex: none; width: 4.65rem; aspect-ratio: 1; place-items: center; border: 2px solid var(--pm-muted); border-radius: 50%; color: var(--pm-white); font: 600 1.3rem var(--font-sans); }
+.studio-stat-ring small { font-size: .8rem; margin-inline-start: .1rem; }
+
+#root :is(button, [role="button"], .studio-app-button) {
+  min-block-size: var(--button-size);
+  border-radius: var(--button-radius);
+  font-weight: 600;
+}
+#root :is(.studio-app-button) {
+  --pm-anchor-fill: var(--button-surface);
+  --pm-anchor-text: var(--button-ink);
+  --pm-anchor-border: var(--button-edge);
+  background: var(--pm-anchor-fill);
+  color: var(--pm-anchor-text);
+  border: 1px solid var(--pm-anchor-border);
+}
+#root .studio-application[data-glass] .studio-lobby-welcome .studio-app-button:not([data-variant="primary"]) {
+  background: var(--button-surface); border-color: var(--button-edge); color: var(--button-ink);
+}
+#root :is(.studio-app-button[data-variant="primary"], .studio-primary-link) {
+  --pm-anchor-fill: var(--pm-primary);
+  --pm-anchor-text: var(--pm-white);
+  --pm-anchor-border: var(--pm-primary);
+}
+#root :is(.studio-app-button):hover { background: color-mix(in srgb, var(--pm-anchor-fill) 86%, var(--pm-anchor-text)); }
+#root :is(button, a, textarea, input, select, summary):focus-visible { outline: 2px solid var(--button-focus); outline-offset: 3px; }
+#root :is(button, [role="button"]):is([data-tone="primary"], .room-play, .home-primary, .home-demo-play):not(:disabled),
+#root :is(.studio-app-button[data-variant="primary"], .studio-primary-link) {
+  text-shadow: 0 1px 1px var(--pm-maroon);
+}
+
+#root .studio-room[data-appearance] {
+  --room-canvas: var(--pm-pink);
+  --room-paper: var(--pm-pink);
+  --room-accent: var(--pm-muted);
+  --room-secondary: var(--pm-primary);
+  --room-light-accent: var(--pm-maroon);
+  --room-action: var(--pm-primary);
+  --room-on-action: var(--pm-white);
+  --room-ink: var(--pm-maroon);
+  --room-muted: var(--studio-muted);
+  --room-edge: var(--studio-line);
+  --room-glass-edge: var(--studio-line);
+  --room-glass-bar: var(--pm-pink);
+  --room-surface: var(--pm-maroon);
+  --room-selection: var(--pm-muted);
+  --room-glass-panel: var(--pm-maroon);
+  --room-field: var(--pm-panel);
+  --room-danger: var(--pm-danger);
+  --button-surface: var(--pm-white);
+  --button-edge: var(--pm-maroon);
+}
+#root .studio-room :is(.room-player, .room-activity-surface, .room-partner, .room-lyrics-panel, .room-dialog-surface, .room-share-dialog, .room-notifications, .room-settings, .room-metrics, .room-voice-popover, .room-sleep-dialog, .spotify-connect-panel, .room-theme-options) {
+  --room-ink: var(--pm-white);
+  --room-muted: var(--pm-muted);
+  --room-edge: var(--pm-border);
+  --room-glass-edge: var(--pm-border);
+  --room-button-border: var(--pm-white);
+  --room-button-fill: transparent;
+  --room-button-hover: var(--pm-panel);
+  --room-field: var(--pm-panel);
+  background: var(--pm-maroon);
+  border-color: var(--pm-border);
+  color: var(--pm-white);
+  color-scheme: dark;
+}
+#root .studio-room[data-glass="on"] :is(.room-player, .room-activity-surface, .room-partner, .room-lyrics-panel) {
+  background: var(--pm-maroon);
+  border-color: var(--pm-border);
+  box-shadow: none;
+}
+#root .studio-room :is(.room-header, .room-mobile-nav) {
+  background: var(--pm-pink);
+  color: var(--pm-maroon);
+  border-color: var(--studio-line);
+}
+#root .studio-room .room-mobile-nav button[aria-current] { background: var(--pm-maroon); color: var(--pm-white); }
+#root .studio-room .room-ambient { opacity: .12; filter: grayscale(1); }
+#root .studio-room .room-queue-track[aria-current="true"] { color: var(--pm-white); background: var(--pm-panel); border-color: var(--pm-muted); }
+#root .studio-room :is(.room-progress, .room-volume) .room-range {
+  --room-track-fill: linear-gradient(to right, var(--pm-muted) var(--room-range-fill, 0%), var(--pm-border) var(--room-range-fill, 0%));
+}
+#root .studio-room .room-player .room-transport-buttons:has(.room-voice-menu) {
+  position: relative;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.28fr) 44px minmax(0, 1fr);
+  width: min(100%, 31.5rem);
+}
+#root .studio-room .room-transport-buttons .room-voice-menu { display: grid; place-items: center; position: static; padding: 0; margin: 0; border: 0; }
+#root .studio-room .room-transport-buttons .room-voice-popover { z-index: 40; inset-inline-end: 0; width: min(19rem, 100%); }
+#root .studio-room :is(.room-status-dot[data-status="in-sync"], .room-mic-on) { background: var(--pm-muted); }
+#root .studio-room :is(.text-violet-200, .text-violet-300, .text-violet-400, .text-emerald-300, .text-emerald-400) { color: var(--pm-muted); }
+#root .avatar-crop { background: var(--pm-maroon); border-color: var(--pm-border); }
+#root .studio-room :is(.bg-violet-500\/10, .bg-violet-500\/15, .bg-emerald-500\/15) { background: var(--pm-panel); }
+
+@media (max-width: 900px) {
+  #root .studio-application[data-glass] .studio-lobby-welcome { grid-template-columns: minmax(0, 1fr); }
+}
