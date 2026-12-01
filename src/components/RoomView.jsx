@@ -1142,7 +1142,6 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
     : undefined;
   const reactionFloats = <RoomReactionFloats reactions={roomReactions} />;
 
-  const themeConfig = THEME_STYLES[theme] || THEME_STYLES.midnight;
   const changeTheme = (nextTheme) => {
     if (isDemo) setDemoTheme(nextTheme);
     else sendCommand('room:settings', { theme: nextTheme });
@@ -1260,13 +1259,6 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
       data-demo={isDemo}
       data-appearance={activeAppearance}
       data-glass={glass ? 'on' : 'off'}
-      style={{
-        '--room-accent': themeConfig.accent,
-        '--room-secondary': themeConfig.secondary,
-        '--room-canvas': themeConfig.canvas,
-        '--room-paper': themeConfig.paper,
-        '--room-light-accent': themeConfig.lightAccent,
-      }}
     >
       {/* Theme Living Ambient Stage */}
       <ThemeBackground theme={theme} />
@@ -1470,10 +1462,6 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
               </button>
               <BackdropPicker theme={theme} canChoose={isDemo || canControl} onChange={changeTheme} />
             </div>
-            {!isDemo && session?.sessionToken && setVoiceDucking && (
-              <RoomVoice key={session.roomCode} session={session} participants={roomState?.participants ?? []}
-                onDucking={setVoiceDucking} onMicState={sendMicState} connected={roomConnected} />
-            )}
             {!isDemo && (
               <button
                 onClick={handleShareInvite}
@@ -2044,7 +2032,7 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                       }`}
                       style={{
                         '--room-range-fill': `${progressPct}%`,
-                        background: `linear-gradient(to right, ${themeConfig.accent} ${progressPct}%, var(--room-edge) ${progressPct}%)`,
+                        background: `linear-gradient(to right, var(--room-action) ${progressPct}%, var(--room-edge) ${progressPct}%)`,
                       }}
                     />
                       {durationKnown && notes.map((note) => (
@@ -2077,6 +2065,10 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                         : isPlaying ? <Pause size={18} aria-hidden="true" /> : <Play size={18} aria-hidden="true" />}
                       {playLoading ? 'Loading…' : isPlaying ? 'Pause' : 'Play'}
                     </button>
+                    {!isDemo && session?.sessionToken && setVoiceDucking && (
+                      <RoomVoice key={session.roomCode} session={session} participants={roomState?.participants ?? []}
+                        onDucking={setVoiceDucking} onMicState={sendMicState} connected={roomConnected} />
+                    )}
                     <button type="button" className="room-button" onClick={() => handleStep(1)} disabled={!canStep} aria-label="Next">
                       <SkipForward size={18} aria-hidden="true" /> <span className="room-transport-step-label">Next</span>
                     </button>

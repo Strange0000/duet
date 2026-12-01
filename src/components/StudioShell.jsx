@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
-import { ArrowUpRight, CalendarDays, ChartNoAxesCombined, Headphones, History, House, Menu, Moon, PanelLeftClose, PanelLeftOpen, Plus, Radio, Settings, Sun, Ticket, UserRound, X } from 'lucide-react';
+import { ArrowUpRight, CalendarDays, ChartNoAxesCombined, Headphones, History, House, Menu, Moon, PanelLeftClose, PanelLeftOpen, Plus, Radio, Settings, Sun, Ticket, UserRound, UsersRound, X } from 'lucide-react';
 import { accountClient, accountsAvailable, requestAccount } from '../services/accountClient';
 import { getGlassAppearance, getHomeTheme, LANDING_THEME_KEY, saveGlassAppearance } from '../utils/appearance';
 import { loadListenerProfile } from '../utils/listenerProfile';
@@ -17,6 +17,7 @@ const destinations = [
     ['/studio/create', 'Create a room', Plus],
     ['/studio/join', 'Join by code', Ticket],
     ['/live', 'Live rooms', Radio],
+    ['/community', 'Community', UsersRound],
     ['/scheduled', 'Scheduled rooms', CalendarDays],
     ['/tracks', 'Trending tracks', Headphones],
   ]],

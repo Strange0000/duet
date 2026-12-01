@@ -16,11 +16,11 @@ Duet keeps people listening to the same song at the same time. A host shares a r
 
 ## Capabilities and Constraints
 
-Accounts are optional. Guests keep a listener profile on their device. Signed-in listeners can keep a display name, picture, and colour across devices. A preset picture is available to everyone. A signed-in listener can crop a JPG, PNG, or WebP photo in the browser before saving a 512 px avatar.
+Accounts are optional. Guests keep a listener profile on their device. Signed-in listeners can customize a public profile, follow listeners, and share a short caption, photo, or playable song. A preset picture is available to everyone. A signed-in listener can crop a JPG, PNG, or WebP photo in the browser before saving a 512 px avatar.
 
 ## Brand Commitments
 
-The homepage welcomes listeners with “One song. Same second.” Duet keeps its existing mark and uses a charcoal and amber studio identity across the homepage, account flow, and listening rooms. Light appearance and room backdrops remain available.
+The homepage welcomes listeners with “One song. Same second.” Soft pink pages, maroon cards, red actions, and a black fader mark define the interface.
 
 ## Accessibility & Inclusion
 

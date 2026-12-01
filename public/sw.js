@@ -3,8 +3,8 @@
 // is never served when the network is up (a stale shell produced a blank
 // page). Same-origin JS/CSS assets use runtime caching: successful GET
 // responses are cached and served cache-first.
-const CACHE_NAME = 'duet-shell-v3';
-const RUNTIME_CACHE = 'duet-runtime-v2';
+const CACHE_NAME = 'duet-shell-v4';
+const RUNTIME_CACHE = 'duet-runtime-v3';
 const SHELL_ASSETS = ['/', '/index.html', '/manifest.webmanifest', '/duet-icon.svg', '/hero-phones.jpg'];
 
 self.addEventListener('install', (event) => {

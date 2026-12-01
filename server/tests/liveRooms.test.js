@@ -44,10 +44,10 @@ it('keeps join approval intact and broadcasts mic changes only inside the live r
   const send = (socket, name, payload) => socket.timeout(1000).emitWithAck(name, payload);
   try {
     await Promise.all(clients.map((socket) => once(socket, 'connect')));
-    const { roomCode } = await send(host, 'room:create', { name: 'Host' });
+    const { roomCode } = await send(host, 'room:create', { name: 'Host', isPublic: true });
     await send(outsider, 'room:create', { name: 'Elsewhere' });
-    await send(host, 'room:settings', { isPublic: true, requireApproval: true });
     expect((await request(app).get('/api/rooms/live').expect(200)).body.rooms[0].roomCode).toBe(roomCode);
+    await send(host, 'room:settings', { requireApproval: true });
     const pending = await send(guest, 'room:join', { roomCode, name: 'Guest', avatar: 'preset-3' });
     expect(pending.pendingApproval).toBe(true);
     const joined = once(guest, 'room:joined');

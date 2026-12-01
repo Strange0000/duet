@@ -9,12 +9,12 @@ it('isolates optional profiles by verified identity and validates uploads before
   const profiles = new Map();
   let storageFailure = false;
   const prisma = { accountProfile: {
-    findUnique: async ({ where }) => profiles.get(where.userId) ?? null,
-    upsert: async ({ where, create, update }) => {
+    findUnique: async ({ where, select }) => fieldsFor(profiles.get(where.userId), select),
+    upsert: async ({ where, create, update, select }) => {
       const data = profiles.has(where.userId) ? { ...profiles.get(where.userId), ...update } : { ...create };
       delete data.userId;
       profiles.set(where.userId, data);
-      return data;
+      return fieldsFor(data, select);
     },
   } };
   const fetcher = vi.fn(async (url, options) => {
@@ -75,3 +75,4 @@ it('isolates optional profiles by verified identity and validates uploads before
 });
 
 const fields = ({ name, color }) => ({ name, color });
+const fieldsFor = (data, select) => data ? Object.fromEntries(Object.entries(data).filter(([key]) => select[key])) : null;

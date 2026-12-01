@@ -1,7 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="112" fill="#ffb768"/>
-  <!-- Duet "D" + music note mark -->
-  <path d="M186 388V124h84c74 0 124 50 124 132s-50 132-124 132h-84zm56-56h26c44 0 70-28 70-76s-26-76-70-76h-26v152z" fill="#25180c"/>
-  <circle cx="352" cy="392" r="26" fill="#25180c"/>
-  <rect x="372" y="252" width="10" height="140" rx="5" fill="#25180c"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="black">
+  <path d="M13 10h4v44h-4zm17 0h4v44h-4zm17 0h4v44h-4z"/>
+  <rect x="8" y="19" width="14" height="9" rx="2"/>
+  <rect x="25" y="35" width="14" height="9" rx="2"/>
+  <rect x="42" y="23" width="14" height="9" rx="2"/>
 </svg>
