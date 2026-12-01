@@ -306,7 +306,7 @@ export default function CommunityPage({ onListen }) {
       </nav>
     </>}
     {posted && <p className="social-notice" role="status">Post published.</p>}
-    {!shared && tab === 'events' ? <p className="social-empty">Events come in Phase 2</p>
+    {!shared && tab === 'events' ? <p className="social-empty">Find upcoming listening parties in <a className="home-link" href="/scheduled">Scheduled rooms</a>.</p>
       : <Posts resource={posts} token={token} viewer={viewer.data?.profile} onListen={onListen}
         onFollow={(_handle, state) => { if (state.muted || tab === 'following') posts.refresh(); }}
         empty={<div className="social-empty">

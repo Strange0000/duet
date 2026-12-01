@@ -21,7 +21,7 @@ typography:
     fontWeight: 400
 rounded:
   control: "12px"
-  hero: "1.25rem"
+  hero: "8px"
 components:
   button-primary:
     backgroundColor: "{colors.action}"

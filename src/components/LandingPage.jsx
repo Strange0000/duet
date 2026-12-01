@@ -607,6 +607,19 @@ export default function LandingPage({
           roomError={roomError}
         />}
 
+        {landing && <section className="home-shell landing-community" aria-labelledby="community-invite">
+          <div className="community-cover-strip" aria-hidden="true">
+            <img src="/cover-instant.jpg" alt="" loading="lazy" />
+            <img src="/cover-midnight.jpg" alt="" loading="lazy" />
+            <img src="/cover-indie.jpg" alt="" loading="lazy" />
+          </div>
+          <div>
+            <h2 id="community-invite">Who put you onto that song?</h2>
+            <p>Post a track, tell the story behind it, and follow the people whose picks you keep saving.</p>
+            <a className="home-link" href="/community">Explore Community <ArrowRight size={18} aria-hidden="true" /></a>
+          </div>
+        </section>}
+
         {(landing || page === 'sync') && <div className="home-shell home-session-tools">
           <SyncPlayground onOpenDemo={onOpenDemo} />
           <ListeningFilm />

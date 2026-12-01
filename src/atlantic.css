@@ -284,3 +284,36 @@
   #root .studio-auth-art { position: relative; order: 1; height: 11rem; }
   #root .studio-feature-grid img { aspect-ratio: 1; }
 }
+.landing-community {
+  display: grid; grid-template-columns: minmax(0,.9fr) minmax(0,1fr); align-items: center;
+  gap: clamp(1.25rem,5vw,5rem); padding: clamp(1.5rem,4vw,4rem) 0;
+  border-block: 1px solid var(--studio-line);
+}
+.landing-community h2 { font: 400 clamp(2rem,4vw,4.5rem)/1.02 var(--studio-display); letter-spacing: -.045em; max-width: 15ch; }
+.landing-community p { margin: .85rem 0; max-width: 42ch; color: var(--studio-muted); }
+.community-cover-strip { display: flex; justify-content: center; align-items: center; padding: 1.6rem 1rem; }
+.community-cover-strip img { width: 30%; aspect-ratio: 1; object-fit: cover; border: 3px solid #fffaeb; box-shadow: 0 6px 14px #07142338; }
+.community-cover-strip img:first-child { transform: rotate(-10deg) translateX(5%); }
+.community-cover-strip img:nth-child(2) { z-index: 1; transform: translateY(-7%); }
+.community-cover-strip img:last-child { transform: rotate(10deg) translateX(-5%); }
+#root .studio-application[data-glass] .studio-lobby-discover a {
+  position: relative; isolation: isolate; overflow: hidden; min-height: 9rem; align-items: end;
+}
+.studio-lobby-discover a::before {
+  content: ''; position: absolute; inset: 0; z-index: -1;
+  background: linear-gradient(0deg,#102439 0%,#102439b8 45%,#10243933),var(--destination-art) center / cover;
+}
+.studio-lobby-discover a[href="/live"] { --destination-art: url('/home/listening-together-small.webp'); }
+.studio-lobby-discover a[href="/community"] { --destination-art: url('/home/studio/chat.webp'); }
+.studio-lobby-discover a[href="/tracks"] { --destination-art: url('/home/studio/queue.webp'); }
+.studio-lobby-discover a[href="/scheduled"] { --destination-art: url('/home/studio/sleep.webp'); }
+@media(max-width:680px) {
+  .landing-community { grid-template-columns: 1fr; gap: .5rem; }
+  .community-cover-strip { max-width: 22rem; margin-inline: auto; }
+}
+@media(prefers-reduced-transparency: reduce) {
+  #root .studio-application[data-glass="on"], #root .studio-room[data-glass="on"] { background: var(--canvas); }
+  #root .studio-room[data-glass="on"] .room-ambient { opacity: 0; }
+  #root .studio-room[data-glass="on"] :is(.room-player, .room-activity-surface, .room-partner, .room-lyrics-panel),
+  #root .studio-application[data-glass="on"] .social-card { background: var(--deep); backdrop-filter: none; }
+}
