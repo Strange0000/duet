@@ -2,14 +2,15 @@
 name: Duet
 description: One song. Same second.
 colors:
-  amber: "#ffb768"
-  amber-ink: "#25180c"
-  charcoal: "#141517"
-  panel: "#1d1e21"
-  raised: "#26272a"
-  divider: "#454345"
-  cream: "#f8f2e8"
-  sand: "#c4bbb1"
+  blush: "#fce4ec"
+  maroon: "#3d0a1e"
+  panel: "#4a1020"
+  rose: "#e8b4c0"
+  action: "#c62835"
+  action-hover: "#a8202e"
+  on-dark: "#fff7fa"
+  disabled: "#ded8da"
+  disabled-ink: "#51474b"
 typography:
   display:
     fontFamily: "Georgia, Times New Roman, serif"
@@ -19,37 +20,49 @@ typography:
     fontFamily: "Manrope, system-ui, sans-serif"
     fontWeight: 400
 rounded:
-  control: ".65rem"
+  control: "12px"
   hero: "1.25rem"
 components:
   button-primary:
-    backgroundColor: "{colors.amber}"
-    textColor: "{colors.amber-ink}"
+    backgroundColor: "{colors.action}"
+    textColor: "{colors.on-dark}"
     rounded: "{rounded.control}"
     padding: ".625rem .75rem"
   button-secondary:
-    backgroundColor: "{colors.raised}"
-    textColor: "{colors.cream}"
+    backgroundColor: "{colors.panel}"
+    textColor: "{colors.on-dark}"
     rounded: "{rounded.control}"
     padding: ".625rem .75rem"
 ---
 
 # Duet design
 
-Duet uses a charcoal listening-studio palette with amber for the primary action, warm cream text, and muted sand for supporting copy. Georgia gives the homepage slogan and room track title an editorial voice. Manrope is the interface face.
+## Palette and visual direction
 
-The homepage uses original record-booth photography with centered account actions, an interactive sync demo, and distinct artwork for each listening feature. The lobby, sign-in, sign-up, room creation, and join pages each have their own image. The listening lobby uses a collapsible desktop icon rail and a hideable mobile menu, with dedicated Profile and Settings pages. The Duet mark stays at the left edge before the sidebar button. The wordmark appears when the sidebar is expanded. The toolbar offers a personal backdrop and Glass mode alongside the light and dark toggle. Listening rooms use an activity rail, a central player, and a lyrics column. The Add Song and Import Playlist icons sit beside the Queue heading. Reactions, the sleeping emoji, and skip voting sit below the playback controls. The room navbar contains the light and dark toggle, shared backdrop picker, and mic. The mic opens a compact voice popover.
+The front matter records the Pink Maroon preview as the starting reference. Choose a different palette for the rebuild. Compare two or three distinct directions using the same representative landing, room, and Community screens. Pick one, document the decision, and update the front matter and shared tokens to match it.
 
-## Buttons
+Build light and dark versions of the chosen palette. Define page, panel, raised, text, muted text, divider, action, focus, and status roles. Apply those roles to the actual UI, including navigation, forms, menus, overlays, player controls, and the install prompt. Check contrast on photographs and glass surfaces as well as solid backgrounds. Glass is an optional appearance layer for the full Studio and room layouts and is enabled by default for a fresh preference.
 
-| Variant | Use |
+Use one type system with a distinct editorial headline and a readable interface face. Use different music imagery on the landing page, sign-in, sign-up, and feature descriptions. If motion is used in the hero, animate the subject and keep titles readable through the entire loop. Honour reduced motion and make looping motion pausable.
+
+## Icons and branding
+
+Design the full icon system together with the palette. Use a single family for interface icons, with consistent stroke, weight, size, alignment, and state treatment. Review the entire inventory: brand mark, favicon and install icons, navigation rail, account menu, theme controls, notifications, queue, transport, lyrics, chat, voice, Community, sharing, and settings.
+
+Reuse a symbol for the same action everywhere. Pair icons with text in expanded navigation and wherever the action would be ambiguous. In a collapsed rail or dense toolbar, give icon-only controls an accessible name, visible focus, and a tooltip where useful. Keep reactions expressive and the sleep timer recognisable by its sleepy emoji.
+
+## Layout by surface
+
+| Surface | Layout requirements |
 | --- | --- |
-| Primary | Create a room, save, submit, play, or confirm the main action |
-| Secondary | Navigation, utility actions, choices, and icon controls |
-| Danger | Leave, sign out, delete, clear, or end a room |
+| Landing | Lead with Duet’s slogan, strong music imagery, and prominent Sign in and Sign up actions grouped at the centre of the hero. Keep guest entry visible. Follow with the sync demo, how it works, feature explanations, and footer. Link to Community and Studio. Keep the room directory and track library on dedicated routes. |
+| Sign-in and sign-up | Use separate full pages with the Duet mark above the form and distinct artwork. Centre and clearly label the form. Separate account method selection, credentials, and avatar setup. Keep the session, retry, and recovery states legible. |
+| Studio | Use a fixed left rail with the brand mark first, the collapse control beside it, and icons still available when closed. Show the wordmark in the expanded rail. Keep the profile menu on the right. Use separate pages for each tool. Keep Profile and Settings distinct. |
+| Room | Keep the room identity and appearance controls in the navbar. Place transport and reactions by the player, with the mic accessible beside playback and off initially. Use a compact voice popover. Put Add song and Import playlist beside the Queue heading. Keep each queue row compact, with clear song and artist text plus full titles available. Give lyrics a dedicated, readable viewport. On phones, make Player, Queue, Chat, and Lobby easy to switch between. |
+| Community and profiles | Use a readable feed with a clear composer and discoverable post actions. Give profiles a header, follower and following counts, and grid and feed views of posts. Give Messages and Notifications their own views with clear unread states. Use Instagram-style interaction patterns where useful and keep Duet’s own app identity. |
 
-The shared button styles in `src/buttons.css` pick up their surface colours from `src/studio.css`. Pressed and selected states are distinct, and a focus ring remains visible for keyboard users. Use native buttons for actions and anchors for navigation.
+## Controls and states
 
-## Account and Settings
+Use three button variants across the app: primary, secondary, and danger. Keep a shared height, padding, radius, and font weight. Make hover, pressed, keyboard-focus, disabled, and busy states distinguishable. Use native links for navigation and buttons for actions.
 
-Sign-in and signup have separate pages with email and Google entry options. The email flow asks for credentials on its next route. Ask for the display name when someone signs up, then offer an editable name, photo, and colour during listener setup. The photo crop dialog previews the circular image before the account saves it. After setup or sign-in, open the listening lobby. Room Settings opens the same listener editor.
+Check the guest and signed-in paths at desktop and around 390 px. Inspect long labels, empty states, failed uploads, and dialogs over the real surfaces. Settings and Notifications need labelled close buttons and outside-click dismissal. Join approval needs a clear waiting or declined state and a Back action that cancels the pending request. Check the real browser result before calling a screen finished.
