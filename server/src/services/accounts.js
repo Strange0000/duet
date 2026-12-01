@@ -1,15 +1,24 @@
 import express from 'express';
+import { createHash } from 'node:crypto';
 import sharp from 'sharp';
 import { z } from 'zod';
 import { listenerColor, listenerName, presetAvatar } from '../validators/listenerProfile.js';
 
 const limit = 2 * 1024 * 1024;
 const imageMessage = 'Please choose a square JPG, PNG, or WebP image under 2 MB.';
-const profileInput = z.object({ name: listenerName, color: listenerColor, avatar: presetAvatar.optional() });
+const profileInput = z.object({
+  name: listenerName, color: listenerColor, avatar: presetAvatar.optional(),
+  bio: z.string().trim().max(160).refine((value) => value.split(/\r?\n/).length <= 2).optional(),
+  genres: z.array(z.string().trim().min(1).max(24)).max(6).transform((genres) => [...new Set(genres)]).optional(),
+});
 const uploadReference = /^upload:([a-f\d-]{36}):\d+$/i;
 const userId = z.string().uuid();
 const defaults = { name: 'Listener', color: 'green', avatar: null };
 const profileFields = { name: true, color: true, avatar: true };
+const profileHandle = (id, name) => {
+  const stem = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 18) || 'listener';
+  return stem + '-' + createHash('sha256').update(id).digest('hex').slice(0, 16);
+};
 const objectPath = (id) => `${id}/avatar.webp`;
 
 export async function prepareAvatar(bytes, mimeType) {
@@ -45,7 +54,7 @@ export function createAccounts(prisma, config, fetcher = fetch) {
 
   const find = (id) => prisma.accountProfile.findUnique({ where: { userId: id }, select: profileFields });
   const save = (id, input) => prisma.accountProfile.upsert({
-    where: { userId: id }, create: { ...defaults, ...input, userId: id }, update: input, select: profileFields,
+    where: { userId: id }, create: { ...defaults, ...input, userId: id, handle: profileHandle(id, input.name ?? defaults.name) }, update: input, select: profileFields,
   });
   const authorized = (handler) => async (req, res, next) => {
     res.set('Cache-Control', 'no-store');
@@ -108,9 +117,17 @@ export function createAccounts(prisma, config, fetcher = fetch) {
   }));
   return {
     router,
-    async roomProfile(token) {
+    authenticate,
+    async roomProfile(token, includeIdentity = false) {
       const user = await authenticate(token);
-      return user ? find(user.id) : null;
+      if (!user) return null;
+      const profile = await find(user.id);
+      return profile && includeIdentity ? { ...profile, userId: user.id } : profile;
+    },
+    recordHostedRoom(userId, { code, name }) {
+      return prisma.communityHostedRoom.upsert({
+        where: { code }, create: { hostId: userId, code, name }, update: { hostId: userId, name },
+      });
     },
   };
 }

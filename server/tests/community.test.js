@@ -1,0 +1,122 @@
+import { randomUUID } from 'node:crypto';
+import { PrismaClient } from '@prisma/client';
+import express from 'express';
+import request from 'supertest';
+import sharp from 'sharp';
+import { expect, it } from 'vitest';
+import { createCommunity } from '../src/services/community.js';
+
+it.runIf(process.env.RUN_POSTGRES_TESTS === '1')('shares photos and songs and isolates following, mute, and private hosted rooms', async () => {
+  const db = new PrismaClient();
+  const first = randomUUID();
+  const second = randomUUID();
+  const handle = 'fan-' + second;
+  const author = 'author-' + first;
+  const account = (id) => ({ id, email: 'private@example.test' });
+  const app = express();
+  app.use(express.json());
+  app.use('/api/community', createCommunity(db, { authenticate: async (id) => [first, second].includes(id) ? account(id) : null },
+    () => [{ roomCode: 'PUB222', roomName: 'Public listening room' }]));
+  const api = request(app);
+  const base = '/api/community';
+  const authenticated = (req, id = second) => req.set('Authorization', 'Bearer ' + id);
+  const profile = (name) => base + '/profiles/' + name;
+  const follow = (action) => authenticated(api.put(profile(author) + '/follow')).send({ action });
+  const patch = await sharp({ create: { width: 256, height: 192, channels: 3, background: '#3d0a1e' } }).png().toBuffer();
+  try {
+    await db.accountProfile.createMany({ data: [
+      { userId: first, name: 'Author', handle: author, color: 'blue', bio: 'Two lines\nof bio', genres: ['Soul'] },
+      { userId: second, name: 'Fan', handle, color: 'pink' },
+    ] });
+    await db.communityHostedRoom.createMany({ data: [
+      { code: 'PUB222', hostId: first, name: 'Public' }, { code: 'PRI222', hostId: first, name: 'Private' },
+    ] });
+    const summary = (await api.get(profile(author)).expect(200)).body.profile;
+    expect(summary).toMatchObject({ name: 'Author', bio: 'Two lines\nof bio', genres: ['Soul'], counts: { posts: 0, followers: 0 } });
+    expect(summary).not.toHaveProperty('userId');
+    expect(summary).not.toHaveProperty('email');
+    expect((await api.get(profile(author) + '/rooms').expect(200)).body.rooms).toMatchObject([{ name: 'Public listening room', code: 'PUB222' }]);
+
+    const song = { id: 'song123', title: 'Midnight City', artist: 'M83', youtubeId: 'dX3k_QDnzHE', durationSec: 243 };
+    await api.post(base + '/posts').send({ text: 'Guest', song }).expect(401);
+    await authenticated(api.post(base + '/posts'), first).field('text', '').attach('photo', Buffer.from('invalid'), 'file.png').expect(400);
+    const published = (await authenticated(api.post(base + '/posts'), first)
+      .field('text', 'Record of the night').field('song', JSON.stringify(song)).attach('photo', patch, 'cover.png').expect(201)).body.post;
+    expect(published).toMatchObject({ text: 'Record of the night', song, hasPhoto: true });
+    const post = base + '/posts/' + published.id;
+    await api.get(post + '/photo').expect('Content-Type', 'image/webp').expect(200);
+
+    expect((await follow('follow').expect(200)).body).toEqual({ following: true, muted: false });
+    await follow('follow').expect(200);
+    expect((await api.get(profile(author) + '/followers').expect(200)).body.profiles.map((entry) => entry.handle)).toEqual([handle]);
+    expect((await authenticated(api.get(base + '/posts?feed=following')).expect(200)).body.posts.map((entry) => entry.id)).toContain(published.id);
+    await follow('mute').expect(200, { following: true, muted: true });
+    expect((await authenticated(api.get(base + '/posts')).expect(200)).body.posts.map((entry) => entry.id)).not.toContain(published.id);
+    await follow('unmute').expect(200, { following: true, muted: false });
+    await follow('unfollow').expect(200, { following: false, muted: false });
+    expect((await api.get(profile(author) + '/followers').expect(200)).body.profiles).toEqual([]);
+
+    await authenticated(api.put(post + '/like')).send({ liked: true }).expect(200);
+    const liked = (await authenticated(api.put(post + '/like')).send({ liked: true }).expect(200)).body.post;
+    expect(liked).toMatchObject({ liked: true, likeCount: 1 });
+    await authenticated(api.post(post + '/comments')).send({ text: 'Good choice.' }).expect(201);
+    expect((await api.get(post + '/comments').expect(200)).body.comments[0]).toMatchObject({ text: 'Good choice.', author: { handle } });
+    await authenticated(api.delete(post)).expect(404);
+    await authenticated(api.delete(post), first).expect(204);
+    await api.get(post + '/photo').expect(404);
+  } finally {
+    await db.accountProfile.deleteMany({ where: { userId: { in: [first, second] } } });
+    await db.$disconnect();
+  }
+});
+
+it.runIf(process.env.RUN_POSTGRES_TESTS === '1')('keeps messages private and shows only the recipient’s activity', async () => {
+  const db = new PrismaClient();
+  const ids = [randomUUID(), randomUUID(), randomUUID()];
+  const [author, fan, stranger] = ids;
+  const handles = ids.map((id) => 'inbox-' + id);
+  const [authorHandle, fanHandle] = handles;
+  const app = express();
+  app.use(express.json());
+  app.use('/api/community', createCommunity(db, { authenticate: async (id) => ids.includes(id) ? { id } : null }));
+  const api = request(app);
+  const route = '/api/community';
+  const withUser = (req, id) => req.set('Authorization', 'Bearer ' + id);
+  try {
+    await db.accountProfile.createMany({ data: ids.map((userId, i) => ({
+      userId, handle: handles[i], color: 'blue', name: ['Author', 'Fan', 'Stranger'][i],
+    })) });
+    await api.get(route + '/inbox').expect(401);
+    await api.get(route + '/activity').expect(401);
+    const toAuthor = route + '/inbox/' + authorHandle;
+    await withUser(api.post(toAuthor), fan).send({ text: 'Hello' }).expect(403);
+    await withUser(api.put(route + '/profiles/' + authorHandle + '/follow'), fan).send({ action: 'follow' }).expect(200);
+    const sent = (await withUser(api.post(toAuthor), fan).send({ text: 'Hello' }).expect(201)).body.message;
+    expect(sent).toMatchObject({ mine: true, text: 'Hello', readAt: null });
+    expect(sent).not.toHaveProperty('senderId');
+    const reply = route + '/inbox/' + fanHandle;
+    const inbox = (await withUser(api.get(route + '/inbox'), author).expect(200)).body.threads;
+    expect(inbox).toMatchObject([{ peer: { handle: fanHandle }, unread: true, last: { text: 'Hello', mine: false } }]);
+    expect((await withUser(api.get(reply), stranger).expect(200)).body).toMatchObject({ canSend: false, messages: [] });
+    await withUser(api.put(reply + '/read'), stranger).send({ through: sent.id }).expect(404);
+    await withUser(api.put(reply + '/read'), author).send({ through: sent.id }).expect(204);
+    const afterRead = (await withUser(api.get(route + '/inbox'), author).expect(200)).body.threads[0];
+    expect(afterRead.unread).toBe(false);
+    expect(afterRead.last.readAt).toBeTruthy();
+    await withUser(api.post(reply), author).send({ text: 'Welcome' }).expect(201);
+    expect((await withUser(api.get(toAuthor), fan).expect(200)).body.messages.map((message) => message.text)).toEqual(['Hello', 'Welcome']);
+
+    const post = await db.communityPost.create({ data: { authorId: author, text: 'Record pick' } });
+    await withUser(api.put(route + '/posts/' + post.id + '/like'), fan).send({ liked: true }).expect(200);
+    await withUser(api.post(route + '/posts/' + post.id + '/comments'), fan).send({ text: 'Great record' }).expect(201);
+    const act = (await withUser(api.get(route + '/activity'), author).expect(200)).body.entries;
+    expect(act.map(({ type }) => type).sort()).toEqual(['comment', 'follow', 'like']);
+    expect(act.every(({ actor, unread }) => actor.handle === fanHandle && unread)).toBe(true);
+    expect((await withUser(api.get(route + '/activity'), stranger).expect(200)).body.entries).toEqual([]);
+    await withUser(api.put(route + '/activity/read'), author).send({ through: act[0].createdAt }).expect(204);
+    expect((await withUser(api.get(route + '/activity'), author).expect(200)).body.entries.every((entry) => !entry.unread)).toBe(true);
+  } finally {
+    await db.accountProfile.deleteMany({ where: { userId: { in: ids } } });
+    await db.$disconnect();
+  }
+});

@@ -46,10 +46,100 @@ model RoomMember {
 }
 
 model AccountProfile {
-  userId String  @id
-  name   String
-  color  String
-  avatar String?
+  userId     String                @id
+  name       String
+  color      String
+  avatar     String?
+  handle     String                @unique
+  bio        String                @default("")
+  genres     String[]              @default([])
+  followers ProfileFollow[]       @relation("FollowTarget")
+  following ProfileFollow[]       @relation("FollowSource")
+  posts      CommunityPost[]
+  comments   CommunityComment[]
+  hosted     CommunityHostedRoom[]
+  activitySeenAt DateTime?
+  sentMessages CommunityMessage[] @relation("MessageSender")
+  receivedMessages CommunityMessage[] @relation("MessageRecipient")
+}
+
+model CommunityMessage {
+  id          String         @id @default(cuid())
+  senderId    String
+  recipientId String
+  text        String
+  createdAt   DateTime       @default(now())
+  readAt      DateTime?
+  sender      AccountProfile @relation("MessageSender", fields: [senderId], references: [userId], onDelete: Cascade)
+  recipient   AccountProfile @relation("MessageRecipient", fields: [recipientId], references: [userId], onDelete: Cascade)
+
+  @@index([senderId, createdAt])
+  @@index([recipientId, createdAt])
+  @@index([senderId, recipientId, createdAt])
+}
+
+model ProfileFollow {
+  followerId String
+  targetId   String
+  muted      Boolean        @default(false)
+  createdAt  DateTime       @default(now())
+  follower   AccountProfile @relation("FollowSource", fields: [followerId], references: [userId], onDelete: Cascade)
+  target     AccountProfile @relation("FollowTarget", fields: [targetId], references: [userId], onDelete: Cascade)
+
+  @@id([followerId, targetId])
+  @@index([targetId, createdAt])
+}
+
+model CommunityHostedRoom {
+  code      String         @id
+  hostId    String
+  name      String
+  createdAt DateTime       @default(now())
+  host      AccountProfile @relation(fields: [hostId], references: [userId], onDelete: Cascade)
+
+  @@index([hostId, createdAt])
+}
+
+model CommunityPost {
+  id        String             @id @default(cuid())
+  authorId  String
+  author    AccountProfile     @relation(fields: [authorId], references: [userId], onDelete: Cascade)
+  text      String
+  song      Json?
+  photo     CommunityPhoto?
+  createdAt DateTime           @default(now())
+  likes     CommunityLike[]
+  comments  CommunityComment[]
+
+  @@index([createdAt, id])
+  @@index([authorId, createdAt])
+}
+
+model CommunityPhoto {
+  postId String        @id
+  bytes  Bytes
+  post   CommunityPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+}
+
+model CommunityLike {
+  createdAt DateTime @default(now())
+  postId String
+  userId String
+  post   CommunityPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@id([postId, userId])
+}
+
+model CommunityComment {
+  id        String        @id @default(cuid())
+  postId    String
+  authorId  String
+  author    AccountProfile @relation(fields: [authorId], references: [userId], onDelete: Cascade)
+  text      String
+  createdAt DateTime      @default(now())
+  post      CommunityPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@index([postId, createdAt])
 }
 
 model QueueItem {

@@ -143,7 +143,7 @@ export default function RoomVoice({ session, participants, onDucking, onMicState
     <section className="room-voice room-voice-menu" aria-label="Voice chat" ref={menu}>
       <button ref={trigger} className="room-button room-tool-icon" type="button" aria-busy={busy}
         aria-label="Mic" title="Voice chat" aria-controls={panelId} aria-expanded={asking} onClick={() => setAsking((open) => !open)}>
-        {muted ? <MicOff size={18} aria-hidden="true" /> : <Mic size={18} aria-hidden="true" />}
+        {!room || muted ? <MicOff size={18} aria-hidden="true" /> : <Mic size={18} aria-hidden="true" />}
       </button>
       {!room && !busy && <span className="sr-only">Voice is off</span>}
       <div id={panelId} className="room-voice-popover" hidden={!asking}>

@@ -22,7 +22,7 @@ export function ListenerDot({ color }) {
     style={{ backgroundColor: fill }} aria-hidden="true" />;
 }
 
-export default function ListenerProfile({ available = Object.keys(listenerColours), initial, onSave, onCancel, joining, onboarding, saveOnDevice = true, canUpload }) {
+export default function ListenerProfile({ available = Object.keys(listenerColours), initial, onSave, onCancel, joining, onboarding, saveOnDevice = true, canUpload, social = false }) {
   const [profile, setProfile] = useState(() => initial ?? loadListenerProfile() ?? {
     name: `Guest ${Math.floor(Math.random() * 90) + 10}`, color: available[0],
   });
@@ -33,7 +33,14 @@ export default function ListenerProfile({ available = Object.keys(listenerColour
   const [preview, setPreview] = useState('');
   const pictureInput = useRef(null);
   const pictureHint = useId();
+  const reasonId = useId();
   const color = available.includes(profile.color) ? profile.color : available[0];
+  const [genresInput, setGenresInput] = useState(() => initial?.genres?.join(', ') || '');
+  const genres = [...new Set(genresInput.split(',').map((value) => value.trim()).filter(Boolean))];
+  const reason = busy ? (joining ? 'Joining the room…' : 'Saving your profile…')
+    : !profile.name.trim() ? 'Enter a display name.' : !color ? 'Choose an available colour.'
+    : social && (genres.length > 6 || genres.some((genre) => genre.length > 24)) ? 'Use up to six genres, 24 characters each.'
+    : social && (profile.bio ?? '').split('\n').length > 2 ? 'Keep your bio to two lines.' : '';
 
   useEffect(() => {
     if (!picture) { setPreview(''); return; }
@@ -51,7 +58,9 @@ export default function ListenerProfile({ available = Object.keys(listenerColour
 
   return <><form className="listener-profile space-y-4" aria-busy={busy} onSubmit={async (event) => {
     event.preventDefault();
-    const next = { name: profile.name.trim(), color, ...(profile.avatar !== undefined ? { avatar: profile.avatar } : {}) };
+    if (reason) return;
+    const next = { name: profile.name.trim(), color, ...(profile.avatar !== undefined ? { avatar: profile.avatar } : {}),
+      ...(social && { bio: profile.bio ?? '', genres }) };
     if (!next.name || !color) {
       setFeedback('Enter a name and choose an available colour.');
       return;
@@ -68,7 +77,7 @@ export default function ListenerProfile({ available = Object.keys(listenerColour
     } catch (failure) { setFeedback(failure.message); }
     finally { setBusy(false); }
   }}>
-    <h2 className="text-2xl font-bold">{joining ? 'Set up your room profile' : onboarding ? 'Set up your listener profile' : 'Listener profile'}</h2>
+    {!social && <h2 className="text-2xl font-bold">{joining ? 'Set up your room profile' : onboarding ? 'Set up your listener profile' : 'Listener profile'}</h2>}
     {onboarding && <p>Choose a picture and colour, then save your profile. You can change these in Settings.</p>}
     <fieldset className="space-y-2" disabled={busy}>
       <legend>Profile picture</legend>
@@ -101,9 +110,16 @@ export default function ListenerProfile({ available = Object.keys(listenerColour
           }} />
       </label>}
     </fieldset>
-    <label className="block">Name<input className="listener-name"
+    <label className="block">{social ? 'Display name' : 'Name'}<input className="listener-name"
       required maxLength={32} value={profile.name} autoComplete="nickname" disabled={busy}
       onChange={(event) => setProfile({ ...profile, name: event.target.value })} /></label>
+    {social && <>
+      <label className="block">Bio<textarea className="listener-name" rows={2} maxLength={160}
+        disabled={busy} value={profile.bio ?? ''} onChange={(event) => setProfile({ ...profile, bio: event.target.value })} /></label>
+      <label className="block">Favourite genres<input className="listener-name" disabled={busy} maxLength={150}
+        value={genresInput} onChange={(event) => setGenresInput(event.target.value)} placeholder="Soul, indie, jazz" /></label>
+      <p className="social-muted">Separate genres with commas.</p>
+    </>}
     <fieldset disabled={busy}>
       <legend>Colour</legend>
       <div className="listener-colour-options">
@@ -119,10 +135,13 @@ export default function ListenerProfile({ available = Object.keys(listenerColour
     </fieldset>
     {!available.length && <p role="status">All colours are taken. The room may be full.</p>}
     {feedback && <p role="status">{feedback}</p>}
-    <div className="flex flex-wrap gap-3">
-      <button type="submit" data-tone="primary" aria-busy={busy}
-        disabled={busy || !color}>{busy ? (joining ? 'Joining…' : 'Saving…') : joining ? 'Join' : 'Save profile'}</button>
+    {reason && <p id={reasonId} role="status">{reason}</p>}
+    <div className={social ? 'social-edit-actions' : 'flex flex-wrap gap-3'}>
+      {!social && <button type="submit" data-tone="primary" aria-busy={busy} aria-describedby={reason ? reasonId : undefined}
+        disabled={Boolean(reason)}>{busy ? (joining ? 'Joining…' : 'Saving…') : joining ? 'Join' : 'Save profile'}</button>}
       {onCancel && <button type="button" disabled={busy} onClick={onCancel}>Cancel</button>}
+      {social && <button type="submit" data-tone="primary" disabled={Boolean(reason)} aria-describedby={reason ? reasonId : undefined}>
+        {busy ? 'Saving…' : 'Save'}</button>}
     </div>
   </form>
     {cropSource && <AvatarCrop file={cropSource}

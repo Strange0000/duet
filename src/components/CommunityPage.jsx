@@ -1,0 +1,318 @@
+import React, { useEffect, useId, useRef, useState } from 'react';
+import { Bell, Camera, ChevronDown, Disc3, Headphones, Heart, MessageCircle, Music2, Share2, X } from 'lucide-react';
+import { INITIAL_TRACKS } from '../data/mockTracks';
+import { searchMusicBackend } from '../services/apiClient';
+import { communityPhoto, communityRequest, shareCommunityPath, useCommunityData, useCommunitySession } from '../services/communityClient';
+import { ListenerAvatar } from './ListenerProfile';
+import './Community.css';
+
+export const profilePath = (handle) => '/profile/' + encodeURIComponent(handle);
+const postPath = (id) => '/posts/' + encodeURIComponent(id);
+export const postLink = (id) => '/community?post=' + encodeURIComponent(id);
+const date = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+const photoTypes = ['image/jpeg', 'image/png', 'image/webp'];
+
+export function CommunityAvatar({ profile }) {
+  return <span className="social-avatar" aria-hidden="true">
+    {profile?.avatar ? <ListenerAvatar avatar={profile.avatar} /> : profile?.name?.trim()[0]?.toUpperCase() || <Disc3 size={20} />}
+  </span>;
+}
+
+export function ShareControl({ path, label }) {
+  const [feedback, setFeedback] = useState(null);
+  return <div className="social-share">
+    <button type="button" onClick={async () => setFeedback(await shareCommunityPath(path))}><Share2 size={16} aria-hidden="true" /> {label}</button>
+    {feedback === '' && <span role="status">Link copied.</span>}
+    {feedback && <input aria-label="Copy this link" readOnly value={feedback} onFocus={(event) => event.target.select()} />}
+  </div>;
+}
+
+export function FollowControl({ subject, viewer, token, onChange }) {
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [confirm, setConfirm] = useState(false);
+  const menu = useRef(null);
+  if (viewer?.handle === subject.handle) return null;
+  if (!viewer) return <a className="studio-app-button" href={token ? '/settings/profile' : '/sign-in'}>Follow</a>;
+
+  async function change(action) {
+    setBusy(true);
+    setError('');
+    try {
+      const state = await communityRequest('/profiles/' + encodeURIComponent(subject.handle) + '/follow', token,
+        { method: 'PUT', body: { action } });
+      onChange(state);
+      if (menu.current) menu.current.open = false;
+      setConfirm(false);
+    } catch (error) { setError(error.message); }
+    finally { setBusy(false); }
+  }
+
+  return <div className="social-follow">
+    {!subject.following ? <button type="button" data-tone="primary" disabled={busy} onClick={() => void change('follow')}>{busy ? 'Following…' : 'Follow'}</button>
+      : <details ref={menu} className="social-follow-menu" onToggle={(event) => { if (!event.currentTarget.open) setConfirm(false); }}>
+        <summary className="studio-app-button">Following <ChevronDown size={16} aria-hidden="true" /></summary>
+        <div className="social-follow-options">
+          {confirm ? <>
+            <p>Unfollow {subject.name}?</p>
+            <button type="button" disabled={busy} onClick={() => setConfirm(false)}>Cancel</button>
+            <button type="button" data-tone="danger" disabled={busy} onClick={() => void change('unfollow')}>{busy ? 'Unfollowing…' : 'Confirm unfollow'}</button>
+          </> : <>
+            <button type="button" disabled={busy} onClick={() => setConfirm(true)}>Unfollow</button>
+            <button type="button" disabled={busy} onClick={() => void change(subject.muted ? 'unmute' : 'mute')}>{subject.muted ? 'Unmute' : 'Mute'}</button>
+          </>}
+        </div>
+      </details>}
+    {error && <p role="alert">{error}</p>}
+  </div>;
+}
+
+function CommunityPost({ post, token, viewer, onFollow, onUpdate, onDelete, onListen, showFollow }) {
+  const [thread, setThread] = useState(false);
+  const [comment, setComment] = useState('');
+  const [busy, setBusy] = useState('');
+  const [error, setError] = useState('');
+  const comments = useCommunityData(thread ? postPath(post.id) + '/comments' : null, token);
+  const commentId = useId();
+  async function run(kind, work) {
+    setError('');
+    setBusy(kind);
+    try { await work(); }
+    catch (error) { setError(error.message); }
+    finally { setBusy(''); }
+  }
+
+  return <article className="social-card social-post">
+    <header className="social-post-header">
+      <a href={profilePath(post.author.handle)} className="social-person">
+        <CommunityAvatar profile={post.author} />
+        <span><strong>{post.author.name}</strong><time dateTime={post.createdAt}>{date.format(new Date(post.createdAt))}</time></span>
+      </a>
+      {showFollow && <FollowControl subject={post.author} viewer={viewer} token={token} onChange={(state) => onFollow(post.author.handle, state)} />}
+    </header>
+    {post.hasPhoto && <img className="social-post-photo" src={communityPhoto(post.id)} alt={'Photo shared by ' + post.author.name} loading="lazy" />}
+    {post.song && <div className="social-song"><Music2 size={18} aria-hidden="true" /><span><strong>{post.song.title}</strong><small>{post.song.artist}</small></span></div>}
+    {post.text && <p className="social-caption">{post.text}</p>}
+    <div className="social-post-actions">
+      {viewer ? <button type="button" aria-pressed={post.liked} disabled={Boolean(busy)} onClick={() => void run('like', async () => {
+        const { post: next } = await communityRequest(postPath(post.id) + '/like', token, { method: 'PUT', body: { liked: !post.liked } });
+        onUpdate(next);
+      })}><Heart size={16} aria-hidden="true" /> Like{post.likeCount ? ' ' + post.likeCount : ''}</button>
+        : <a className="studio-app-button" href={token ? '/settings/profile' : '/sign-in'}><Heart size={16} aria-hidden="true" /> Like{post.likeCount ? ' ' + post.likeCount : ''}</a>}
+      <button type="button" aria-expanded={thread} onClick={() => setThread(!thread)}><MessageCircle size={16} aria-hidden="true" /> Comment{post.commentCount ? ' ' + post.commentCount : ''}</button>
+      <ShareControl path={postLink(post.id)} label="Share" />
+      {post.song && <button className="social-listen" type="button" data-tone="primary" title="Start a public listening room" disabled={Boolean(busy)} onClick={() => void run('listen', () => onListen(post.song))}>
+        <Headphones size={17} aria-hidden="true" /> {busy === 'listen' ? 'Opening room…' : 'Listen Together'}
+      </button>}
+    </div>
+    {error && <p role="alert" className="social-caption">{error}</p>}
+    {viewer?.handle === post.author.handle && <details className="social-post-owner">
+      <summary>Manage post</summary>
+      <button type="button" data-tone="danger" disabled={Boolean(busy)} onClick={() => void run('delete', async () => {
+        await communityRequest(postPath(post.id), token, { method: 'DELETE' });
+        onDelete(post.id);
+      })}>{busy === 'delete' ? 'Deleting…' : 'Delete post'}</button>
+    </details>}
+    {thread && <section className="social-comments" aria-label="Comments">
+      {comments.error ? <p role="alert">{comments.error} <button type="button" onClick={comments.refresh}>Retry</button></p>
+        : !comments.data ? <p role="status">Loading comments…</p> : comments.data.comments.length
+          ? <ul>{comments.data.comments.map((entry) => <li key={entry.id}><a href={profilePath(entry.author.handle)}>{entry.author.name}</a><p>{entry.text}</p></li>)}</ul>
+          : <p>No comments yet.</p>}
+      {viewer ? <form onSubmit={(event) => {
+        event.preventDefault();
+        if (!comment.trim() || busy) return;
+        void run('comment', async () => {
+          const { comment: entry } = await communityRequest(postPath(post.id) + '/comments', token, { method: 'POST', body: { text: comment } });
+          comments.update((previous) => ({ comments: [entry, ...previous.comments] }));
+          onUpdate({ ...post, commentCount: post.commentCount + 1 });
+          setComment('');
+        });
+      }}>
+        <label className="sr-only" htmlFor={commentId}>Write a comment</label>
+        <input id={commentId} value={comment} maxLength={300} placeholder="Write a comment" onChange={(event) => setComment(event.target.value)} />
+        <button type="submit" disabled={!comment.trim() || Boolean(busy) || !comments.data}>{busy === 'comment' ? 'Sending…' : 'Send'}</button>
+      </form> : <a href="/sign-in">Sign in to comment</a>}
+    </section>}
+  </article>;
+}
+
+const pickSongs = INITIAL_TRACKS.filter((track) => track.youtubeId || track.spotifyUri).slice(0, 5);
+
+function SongPicker({ onPick }) {
+  const [query, setQuery] = useState('');
+  const [found, setFound] = useState(pickSongs);
+  const [status, setStatus] = useState('');
+  const request = useRef(null);
+  useEffect(() => () => request.current?.abort(), []);
+
+  async function search(event) {
+    event.preventDefault();
+    if (!query.trim()) return;
+    request.current?.abort();
+    const controller = new AbortController();
+    request.current = controller;
+    setStatus('Searching…');
+    try {
+      const result = await searchMusicBackend(query.trim(), controller.signal);
+      if (controller.signal.aborted) return;
+      const playable = (result.items ?? []).filter((track) => track.youtubeId || track.spotifyUri);
+      setFound(playable);
+      setStatus(playable.length ? '' : 'No playable matches. Try the song and artist name.');
+    } catch { if (!controller.signal.aborted) setStatus('Song search is unavailable. You can use one of the Duet picks.'); }
+  }
+
+  return <div className="social-song-picker" aria-label="Choose a song">
+    <form onSubmit={search}>
+      <label className="sr-only" htmlFor="community-song-search">Find a song</label>
+      <input id="community-song-search" value={query} maxLength={200} onChange={(event) => setQuery(event.target.value)} placeholder="Song or artist" />
+      <button type="submit">Search</button>
+    </form>
+    {status && <p role="status">{status}</p>}
+    <ul>{found.map((track) => <li key={track.id}>
+      <button type="button" onClick={() => onPick(track)}><strong>{track.title}</strong><span>{track.artist}</span></button>
+    </li>)}</ul>
+  </div>;
+}
+
+function Composer({ viewer, token, onPost, draftRef }) {
+  const [text, setText] = useState('');
+  const [photo, setPhoto] = useState(null);
+  const [preview, setPreview] = useState('');
+  const [song, setSong] = useState(null);
+  const [choosingSong, setChoosingSong] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const fileInput = useRef(null);
+  const reason = busy ? 'Publishing your post…' : !text.trim() && !photo && !song ? 'Add a song, photo, or caption to post.' : '';
+
+  useEffect(() => {
+    if (!photo) { setPreview(''); return; }
+    const url = URL.createObjectURL(photo);
+    setPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [photo]);
+
+  if (!viewer) return <div className="social-card social-composer">
+    <div className="social-compose-line"><CommunityAvatar /><p>Share a song, photo or event…</p>
+      <a className="studio-app-button" href={token ? '/settings/profile' : '/sign-in'}>{token ? 'Set up profile' : 'Sign in to post'}</a>
+    </div>
+  </div>;
+
+  async function submit(event) {
+    event.preventDefault();
+    if (reason) return;
+    setBusy(true);
+    setError('');
+    try {
+      let body = { text, ...(song && { song }) };
+      if (photo) {
+        body = new FormData();
+        body.append('text', text);
+        if (song) body.append('song', JSON.stringify(song));
+        body.append('photo', photo);
+      }
+      await communityRequest('/posts', token, { method: 'POST', body });
+      setText('');
+      setPhoto(null);
+      setSong(null);
+      setChoosingSong(false);
+      onPost();
+    } catch (error) { setError(error.message); }
+    finally { setBusy(false); }
+  }
+
+  return <section className="social-card social-composer" aria-label="Create a post">
+    <form onSubmit={submit} aria-busy={busy}>
+      <div className="social-compose-line">
+        <CommunityAvatar profile={viewer} />
+        <label className="sr-only" htmlFor="community-draft">Post caption</label>
+        <textarea id="community-draft" ref={draftRef} value={text} onChange={(event) => setText(event.target.value)}
+          rows={1} maxLength={500} disabled={busy} placeholder="Share a song, photo or event…" />
+        <button type="submit" data-tone="primary" disabled={Boolean(reason)} aria-describedby={reason ? 'post-disabled-reason' : undefined}>{busy ? 'Posting…' : 'Post'}</button>
+      </div>
+      {reason && <p className="social-muted" id="post-disabled-reason">{reason}</p>}
+      {photo && preview && <div className="social-attachment"><img src={preview} alt="Photo preview" />
+        <button type="button" aria-label="Remove photo" disabled={busy} onClick={() => setPhoto(null)}><X size={17} /></button>
+      </div>}
+      {song && <div className="social-song"><Music2 size={18} aria-hidden="true" /><span><strong>{song.title}</strong><small>{song.artist}</small></span>
+        <button type="button" aria-label="Remove song" disabled={busy} onClick={() => setSong(null)}><X size={17} /></button></div>}
+      <div className="social-compose-tools">
+        <input type="file" ref={fileInput} accept={photoTypes.join(',')} hidden onChange={(event) => {
+          const file = event.target.files?.[0];
+          event.target.value = '';
+          if (!file) return;
+          if (!photoTypes.includes(file.type) || !file.size || file.size > 8 * 1024 * 1024) {
+            setError('Choose a JPG, PNG, or WebP photo under 8 MB.');
+            return;
+          }
+          setPhoto(file);
+          setError('');
+        }} />
+        <button type="button" disabled={busy} onClick={() => fileInput.current.click()}><Camera size={17} aria-hidden="true" /> Photo</button>
+        <button type="button" disabled={busy} aria-expanded={choosingSong} onClick={() => setChoosingSong(!choosingSong)}><Music2 size={17} aria-hidden="true" /> Song</button>
+      </div>
+      {error && <p role="alert">{error}</p>}
+    </form>
+    {choosingSong && <SongPicker onPick={(track) => { setSong(track); setChoosingSong(false); }} />}
+  </section>;
+}
+
+export function Posts({ resource, token, viewer, onListen, empty, onFollow, showFollow = true }) {
+  if (resource.error) return <div className="social-empty"><p role="alert">{resource.error}</p><button type="button" onClick={resource.refresh}>Try again</button></div>;
+  if (!resource.data) return <p role="status" className="social-empty">Loading posts…</p>;
+  if (!resource.data.posts.length) return empty;
+  return <div className="social-feed">
+    {resource.data.posts.map((post) => <CommunityPost key={post.id} post={post} viewer={viewer} token={token} onListen={onListen} showFollow={showFollow}
+      onFollow={(handle, state) => {
+        onFollow?.(handle, state);
+        resource.update((current) => ({ posts: current.posts.map((entry) => entry.author.handle === handle
+          ? { ...entry, author: { ...entry.author, ...state } } : entry) }));
+      }}
+      onUpdate={(next) => resource.update((current) => ({ posts: current.posts.map((entry) => entry.id === next.id ? next : entry) }))}
+      onDelete={(id) => resource.update((current) => ({ posts: current.posts.filter((entry) => entry.id !== id) }))}
+    />)}
+  </div>;
+}
+
+const tabs = [['for-you', 'For you'], ['following', 'Following'], ['events', 'Events']];
+
+export default function CommunityPage({ onListen }) {
+  const session = useCommunitySession();
+  const token = session?.access_token;
+  const viewer = useCommunityData(token ? '/me' : null, token);
+  const [tab, setTab] = useState('for-you');
+  const [posted, setPosted] = useState(false);
+  const draftRef = useRef(null);
+  const shared = new URLSearchParams(window.location.search).get('post');
+  const path = shared ? postPath(shared) : tab === 'events' ? null : '/posts?feed=' + tab;
+  const posts = useCommunityData(path, token);
+
+  return <main className="social-page">
+    <header className="social-page-header"><h1>{shared ? 'Community post' : 'Community'}</h1>
+      {shared ? <a className="studio-app-button" href="/community">Back to feed</a>
+        : <div className="social-profile-actions">
+          <a className="studio-app-button" href="/messages" aria-label="Messages" title="Messages"><MessageCircle size={18} aria-hidden="true" /></a>
+          <a className="studio-app-button" href="/notifications" aria-label="Notifications" title="Notifications"><Bell size={18} aria-hidden="true" /></a>
+        </div>}
+    </header>
+    {!shared && <>
+      {viewer.error && <p role="alert">{viewer.error} <button type="button" onClick={viewer.refresh}>Retry</button></p>}
+      {session === undefined || (token && !viewer.data && !viewer.error) ? <p role="status">Loading your profile…</p>
+        : <Composer viewer={viewer.data?.profile} token={token} draftRef={draftRef} onPost={() => {
+          setTab('for-you'); posts.refresh(); setPosted(true);
+        }} />}
+      <nav aria-label="Community feed" className="social-tabs">
+        {tabs.map(([value, label]) => <button type="button" key={value} aria-pressed={tab === value} onClick={() => { setTab(value); setPosted(false); }}>{label}</button>)}
+      </nav>
+    </>}
+    {posted && <p className="social-notice" role="status">Post published.</p>}
+    {!shared && tab === 'events' ? <p className="social-empty">Events come in Phase 2</p>
+      : <Posts resource={posts} token={token} viewer={viewer.data?.profile} onListen={onListen}
+        onFollow={(_handle, state) => { if (state.muted || tab === 'following') posts.refresh(); }}
+        empty={<div className="social-empty">
+          <p>{tab === 'following' ? 'No posts from the people you follow yet.' : 'No posts yet — follow people or be the first to post'}</p>
+          {viewer.data?.profile ? <button type="button" data-tone="primary" onClick={() => draftRef.current?.focus()}>Create your first post</button>
+            : <a className="studio-app-button" href={token ? '/settings/profile' : '/sign-in'}>Create your first post</a>}
+        </div>} />}
+  </main>;
+}

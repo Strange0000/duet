@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
-import { ArrowUpRight, CalendarDays, ChartNoAxesCombined, Headphones, History, House, Menu, Moon, PanelLeftClose, PanelLeftOpen, Plus, Radio, Settings, Sun, Ticket, UserRound, X } from 'lucide-react';
+import { ArrowUpRight, Bell, CalendarDays, ChartNoAxesCombined, Headphones, History, House, Menu, MessageCircle, Moon, PanelLeftClose, PanelLeftOpen, Plus, Radio, Settings, Sun, Ticket, UserRound, UsersRound, X } from 'lucide-react';
 import { accountClient, accountsAvailable, onAccountProfileSaved, requestAccount } from '../services/accountClient';
 import { getGlassAppearance, getHomeTheme, LANDING_THEME_KEY, saveGlassAppearance } from '../utils/appearance';
 import { loadListenerProfile } from '../utils/listenerProfile';
@@ -17,6 +17,9 @@ const destinations = [
     ['/studio/create', 'Create a room', Plus],
     ['/studio/join', 'Join by code', Ticket],
     ['/live', 'Live rooms', Radio],
+    ['/community', 'Community', UsersRound],
+    ['/messages', 'Messages', MessageCircle],
+    ['/notifications', 'Notifications', Bell],
     ['/scheduled', 'Scheduled rooms', CalendarDays],
     ['/tracks', 'Trending tracks', Headphones],
   ]],
@@ -127,7 +130,7 @@ function StudioProfileMenu() {
           {!loading && <p className="studio-profile-type"><ListenerDot color={profile?.color} />{account ? 'Signed in' : 'Guest profile'}</p>}
         </div>
       </div>
-      <a className="studio-app-button" href="/profile">Edit profile <ArrowUpRight size={16} aria-hidden="true" /></a>
+      <a className="studio-app-button" href="/profile">View profile <ArrowUpRight size={16} aria-hidden="true" /></a>
       <a className="studio-profile-signin" href="/settings">Settings</a>
       {!account && !loading && <a className="studio-profile-signin" href="/sign-in">Sign in</a>}
     </aside>
