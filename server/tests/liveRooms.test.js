@@ -24,7 +24,7 @@ it('publishes only public, occupied rooms with safe discovery details and host-c
     store.updateSettings(live.room.code, live.participantId, { isPublic: true });
     expect(await get()).toEqual([{
       roomCode: live.room.code, roomName: 'Listening room', track: { title: 'Evening song', artist: 'The Artist' },
-      listenerCount: 2, full: true,
+      listenerCount: 2, full: true, requireApproval: true,
     }]);
     expect(store.requestJoin({ roomCode: live.room.code, socketId: 'another' }).code).toBe('ROOM_FULL');
     store.updateSettings(live.room.code, live.participantId, { isPublic: false });

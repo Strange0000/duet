@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
-import { Bell, Camera, ChevronDown, Disc3, Headphones, Heart, MessageCircle, Music2, Share2, X } from 'lucide-react';
+import { Bell, Bookmark, Camera, ChevronDown, Disc3, Headphones, Heart, MessageCircle, Music2, Share2, Video, X } from 'lucide-react';
 import { INITIAL_TRACKS } from '../data/mockTracks';
 import { searchMusicBackend } from '../services/apiClient';
 import { communityPhoto, communityRequest, shareCommunityPath, useCommunityData, useCommunitySession } from '../services/communityClient';
@@ -90,6 +90,7 @@ function CommunityPost({ post, token, viewer, onFollow, onUpdate, onDelete, onLi
       </a>
       {showFollow && <FollowControl subject={post.author} viewer={viewer} token={token} onChange={(state) => onFollow(post.author.handle, state)} />}
     </header>
+    {post.hasVideo && <video className="social-post-video" src={communityPhoto(post.id)} controls playsInline preload="metadata" aria-label={'Video shared by ' + post.author.name} />}
     {post.hasPhoto && <img className="social-post-photo" src={communityPhoto(post.id)} alt={'Photo shared by ' + post.author.name} loading="lazy" />}
     {post.song && <div className="social-song"><Music2 size={18} aria-hidden="true" /><span><strong>{post.song.title}</strong><small>{post.song.artist}</small></span></div>}
     {post.text && <p className="social-caption">{post.text}</p>}
@@ -101,6 +102,11 @@ function CommunityPost({ post, token, viewer, onFollow, onUpdate, onDelete, onLi
         : <a className="studio-app-button" href={token ? '/settings/profile' : '/sign-in'}><Heart size={16} aria-hidden="true" /> Like{post.likeCount ? ' ' + post.likeCount : ''}</a>}
       <button type="button" aria-expanded={thread} onClick={() => setThread(!thread)}><MessageCircle size={16} aria-hidden="true" /> Comment{post.commentCount ? ' ' + post.commentCount : ''}</button>
       <ShareControl path={postLink(post.id)} label="Share" />
+      {viewer ? <button type="button" aria-pressed={post.saved} disabled={Boolean(busy)} onClick={() => void run('save', async () => {
+        const { saved } = await communityRequest(postPath(post.id) + '/save', token, { method: 'PUT', body: { saved: !post.saved } });
+        onUpdate({ ...post, saved });
+      })}><Bookmark size={16} aria-hidden="true" /> {post.saved ? 'Saved' : 'Save'}</button>
+        : <a className="studio-app-button" href={token ? '/settings/profile' : '/sign-in'}><Bookmark size={16} aria-hidden="true" /> Save</a>}
       {post.song && <button className="social-listen" type="button" data-tone="primary" title="Start a public listening room" disabled={Boolean(busy)} onClick={() => void run('listen', () => onListen(post.song))}>
         <Headphones size={17} aria-hidden="true" /> {busy === 'listen' ? 'Opening room…' : 'Listen Together'}
       </button>}
@@ -183,7 +189,8 @@ function Composer({ viewer, token, onPost, draftRef }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const fileInput = useRef(null);
-  const reason = busy ? 'Publishing your post…' : !text.trim() && !photo && !song ? 'Add a song, photo, or caption to post.' : '';
+  const videoInput = useRef(null);
+  const reason = busy ? 'Publishing your post…' : !text.trim() && !photo && !song ? 'Add a song, photo, video, or caption to post.' : '';
 
   useEffect(() => {
     if (!photo) { setPreview(''); return; }
@@ -193,7 +200,7 @@ function Composer({ viewer, token, onPost, draftRef }) {
   }, [photo]);
 
   if (!viewer) return <div className="social-card social-composer">
-    <div className="social-compose-line"><CommunityAvatar /><p>Share a song, photo or event…</p>
+    <div className="social-compose-line"><CommunityAvatar /><p>Share a song, photo or video…</p>
       <a className="studio-app-button" href={token ? '/settings/profile' : '/sign-in'}>{token ? 'Set up profile' : 'Sign in to post'}</a>
     </div>
   </div>;
@@ -209,7 +216,7 @@ function Composer({ viewer, token, onPost, draftRef }) {
         body = new FormData();
         body.append('text', text);
         if (song) body.append('song', JSON.stringify(song));
-        body.append('photo', photo);
+        body.append(photo.type === 'video/mp4' ? 'video' : 'photo', photo);
       }
       await communityRequest('/posts', token, { method: 'POST', body });
       setText('');
@@ -227,12 +234,12 @@ function Composer({ viewer, token, onPost, draftRef }) {
         <CommunityAvatar profile={viewer} />
         <label className="sr-only" htmlFor="community-draft">Post caption</label>
         <textarea id="community-draft" ref={draftRef} value={text} onChange={(event) => setText(event.target.value)}
-          rows={1} maxLength={500} disabled={busy} placeholder="Share a song, photo or event…" />
+          rows={1} maxLength={500} disabled={busy} placeholder="Share a song, photo or video…" />
         <button type="submit" data-tone="primary" disabled={Boolean(reason)} aria-describedby={reason ? 'post-disabled-reason' : undefined}>{busy ? 'Posting…' : 'Post'}</button>
       </div>
       {reason && <p className="social-muted" id="post-disabled-reason">{reason}</p>}
-      {photo && preview && <div className="social-attachment"><img src={preview} alt="Photo preview" />
-        <button type="button" aria-label="Remove photo" disabled={busy} onClick={() => setPhoto(null)}><X size={17} /></button>
+      {photo && preview && <div className="social-attachment">{photo.type === 'video/mp4' ? <video controls playsInline src={preview} aria-label="Video preview" /> : <img src={preview} alt="Photo preview" />}
+        <button type="button" aria-label={photo.type === 'video/mp4' ? 'Remove video' : 'Remove photo'} disabled={busy} onClick={() => setPhoto(null)}><X size={17} /></button>
       </div>}
       {song && <div className="social-song"><Music2 size={18} aria-hidden="true" /><span><strong>{song.title}</strong><small>{song.artist}</small></span>
         <button type="button" aria-label="Remove song" disabled={busy} onClick={() => setSong(null)}><X size={17} /></button></div>}
@@ -249,6 +256,18 @@ function Composer({ viewer, token, onPost, draftRef }) {
           setError('');
         }} />
         <button type="button" disabled={busy} onClick={() => fileInput.current.click()}><Camera size={17} aria-hidden="true" /> Photo</button>
+        <input type="file" ref={videoInput} accept="video/mp4" hidden onChange={(event) => {
+          const file = event.target.files?.[0];
+          event.target.value = '';
+          if (!file) return;
+          if (file.type !== 'video/mp4' || !file.size || file.size > 16 * 1024 * 1024) {
+            setError('Choose an MP4 video up to 16 MB.');
+            return;
+          }
+          setPhoto(file);
+          setError('');
+        }} />
+        <button type="button" disabled={busy} onClick={() => videoInput.current.click()}><Video size={17} aria-hidden="true" /> Video</button>
         <button type="button" disabled={busy} aria-expanded={choosingSong} onClick={() => setChoosingSong(!choosingSong)}><Music2 size={17} aria-hidden="true" /> Song</button>
       </div>
       {error && <p role="alert">{error}</p>}
@@ -257,7 +276,7 @@ function Composer({ viewer, token, onPost, draftRef }) {
   </section>;
 }
 
-export function Posts({ resource, token, viewer, onListen, empty, onFollow, showFollow = true }) {
+export function Posts({ resource, token, viewer, onListen, empty, onFollow, showFollow = true, savedOnly = false }) {
   if (resource.error) return <div className="social-empty"><p role="alert">{resource.error}</p><button type="button" onClick={resource.refresh}>Try again</button></div>;
   if (!resource.data) return <p role="status" className="social-empty">Loading posts…</p>;
   if (!resource.data.posts.length) return empty;
@@ -268,7 +287,7 @@ export function Posts({ resource, token, viewer, onListen, empty, onFollow, show
         resource.update((current) => ({ posts: current.posts.map((entry) => entry.author.handle === handle
           ? { ...entry, author: { ...entry.author, ...state } } : entry) }));
       }}
-      onUpdate={(next) => resource.update((current) => ({ posts: current.posts.map((entry) => entry.id === next.id ? next : entry) }))}
+      onUpdate={(next) => resource.update((current) => ({ posts: savedOnly && !next.saved ? current.posts.filter(entry => entry.id !== next.id) : current.posts.map((entry) => entry.id === next.id ? next : entry) }))}
       onDelete={(id) => resource.update((current) => ({ posts: current.posts.filter((entry) => entry.id !== id) }))}
     />)}
   </div>;

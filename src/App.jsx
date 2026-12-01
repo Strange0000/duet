@@ -355,17 +355,17 @@ function DuetAppShell() {
     }
   }, [roomState?.roomCode]);
 
-  const handleCreateRoom = async (source = 'youtube', track, publicRoom = false) => {
+  const handleCreateRoom = async (source = 'youtube', track, options = {}) => {
     loadRoomView().catch(() => {});
     setRoomLoading(true);
     setRoomNotFound(null);
     try {
       await createRoom({
-        name: 'Host', source, ...(track ? { initialTracks: [track] } : {}), ...(publicRoom && { isPublic: true }),
+        name: 'Host', source, ...(track ? { initialTracks: [track] } : {}), ...options,
       });
       if (track) await sendCommand('player:play', { positionMs: 0 });
     } catch (error) {
-      if (publicRoom) throw error;
+      if (track && options.isPublic) throw error;
     } finally {
       setRoomLoading(false);
     }
@@ -375,10 +375,10 @@ function DuetAppShell() {
     publicReturnPath.current = '/studio';
     let prefersYouTube = false;
     try { prefersYouTube = localStorage.getItem('duet_studio_source') === 'youtube'; } catch { /* Use available playback. */ }
-    if (song.spotifyUri && canUseSpotify() && !prefersYouTube) return handleCreateRoom('spotify', song, true);
+    if (song.spotifyUri && canUseSpotify() && !prefersYouTube) return handleCreateRoom('spotify', song, { isPublic: true });
     const resolved = song.youtubeId ? song : (await resolveYouTubeTrack(song.title, song.artist))?.item;
     if (!resolved?.youtubeId) throw new Error('No playable YouTube match was found for this song.');
-    return handleCreateRoom('youtube', resolved, true);
+    return handleCreateRoom('youtube', resolved, { isPublic: true });
   };
 
   const handleJoinRoom = async (code, source = 'youtube') => {

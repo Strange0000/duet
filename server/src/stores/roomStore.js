@@ -316,7 +316,7 @@ export class RoomStore {
     };
   }
 
-  createRoom({ name = 'Host', source = 'youtube', initialTracks = [], avatar = null, color = listenerColors[0], isPublic = false } = {}, { deferSave = false } = {}) {
+  createRoom({ name = 'Host', roomName, requireApproval = false, source = 'youtube', initialTracks = [], avatar = null, color = listenerColors[0], isPublic = false } = {}, { deferSave = false } = {}) {
     const code = generateSecureRoomCode((c) => this.rooms.has(c));
     const now = this._now();
     const participantId = generateId('usr');
@@ -340,7 +340,7 @@ export class RoomStore {
 
     const room = {
       code,
-      name,
+      name: roomName || name,
       createdAtMs: now,
       updatedAtMs: now,
       expiresAtMs: this.persistence ? Number.MAX_SAFE_INTEGER : now + this.ttlMs,
@@ -353,7 +353,7 @@ export class RoomStore {
         isPublic,
         allowGuestQueue: true,
         allowGuestControl: false,
-        requireApproval: false,
+        requireApproval,
         theme: 'midnight',
       },
       pendingJoins: new Map(),
@@ -439,6 +439,7 @@ export class RoomStore {
         return [{
           roomCode: room.code,
           roomName: room.name,
+          requireApproval: Boolean(room.settings.requireApproval),
           track: track ? { title: track.title, artist: track.artist } : null,
           listenerCount,
           full: room.participants.size >= this.maxParticipants,

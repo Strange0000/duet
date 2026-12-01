@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { trackSchema } from '../validators/events.js';
 
 const photoLimit = 8 * 1024 * 1024;
+const videoLimit = 16 * 1024 * 1024;
 const imageTypes = { 'image/jpeg': 'jpeg', 'image/png': 'png', 'image/webp': 'webp' };
 const publicFields = { handle: true, name: true, avatar: true, bio: true, genres: true };
 const latest = [{ createdAt: 'desc' }, { id: 'desc' }];
@@ -38,16 +39,16 @@ function postFields(viewer) {
   return {
     id: true, text: true, song: true, createdAt: true,
     author: { select: authorFields(viewer) },
-    photo: { select: { postId: true } },
+    photo: { select: { contentType: true } },
     _count: { select: { likes: true, comments: true } },
-    ...(viewer && { likes: { where: { userId: viewer.userId }, select: { userId: true }, take: 1 } }),
+    ...(viewer && { saves: { where: { userId: viewer.userId }, select: { postId: true } }, likes: { where: { userId: viewer.userId }, select: { userId: true }, take: 1 } }),
   };
 }
 
 function showPost(post) {
   return {
     id: post.id, text: post.text, song: post.song, createdAt: post.createdAt,
-    author: authorSummary(post.author), hasPhoto: Boolean(post.photo),
+    author: authorSummary(post.author), hasPhoto: post.photo?.contentType === 'image/webp', hasVideo: post.photo?.contentType === 'video/mp4', saved: Boolean(post.saves?.length),
     likeCount: post._count.likes, commentCount: post._count.comments, liked: Boolean(post.likes?.length),
   };
 }
@@ -60,6 +61,21 @@ async function readPhoto(file) {
     if (info.format !== imageTypes[file.type] || (info.pages ?? 1) > 1) return null;
     return await image.rotate().resize({ width: 1600, height: 1600, fit: 'inside', withoutEnlargement: true }).webp({ quality: 83 }).toBuffer();
   } catch { return null; }
+}
+
+async function readVideo(file) {
+  if (file?.type !== 'video/mp4' || file.size < 24 || file.size > videoLimit) return null;
+  const bytes = Buffer.from(await file.arrayBuffer());
+  if (bytes.toString('ascii', 4, 8) !== 'ftyp') return null;
+  const boxes = new Set();
+  let offset = 0;
+  while (offset + 8 <= bytes.length) {
+    const size = bytes.readUInt32BE(offset) || bytes.length - offset;
+    if (size < 8 || size > bytes.length - offset) return null;
+    boxes.add(bytes.toString('ascii', offset + 4, offset + 8));
+    offset += size;
+  }
+  return offset === bytes.length && boxes.has('moov') && boxes.has('mdat') ? bytes : null;
 }
 
 export function createCommunity(prisma, accounts, liveRooms = () => []) {
@@ -88,7 +104,7 @@ export function createCommunity(prisma, accounts, liveRooms = () => []) {
     next();
   });
   const byHandle = (handle, select) => prisma.accountProfile.findUnique({ where: { handle }, select });
-  const readUpload = express.raw({ type: 'multipart/form-data', limit: photoLimit + 16384, inflate: false });
+  const readUpload = express.raw({ type: 'multipart/form-data', limit: videoLimit + 16384, inflate: false });
 
   router.get('/me', handle(async (req, res) => {
     const token = req.get('Authorization')?.match(/^Bearer (\S+)$/i)?.[1];
@@ -302,16 +318,23 @@ export function createCommunity(prisma, accounts, liveRooms = () => []) {
   }));
 
   router.post('/posts', limit, signedIn, (req, res, next) => readUpload(req, res, (error) => {
-    if (error) return res.status(error.status === 413 ? 413 : 400).json({ error: 'Choose a JPG, PNG, or WebP photo under 8 MB.' });
+    if (error) return res.status(error.status === 413 ? 413 : 400).json({ error: 'Choose a photo up to 8 MB or an MP4 video up to 16 MB.' });
     next();
   }), handle(async (req, res) => {
     let fields = req.body;
     let bytes;
+    let contentType = 'image/webp';
     if (req.is('multipart/form-data')) {
       try {
         const form = await new Response(req.body, { headers: { 'Content-Type': req.get('Content-Type') } }).formData();
         fields = { text: form.get('text'), song: form.get('song') ? JSON.parse(form.get('song')) : undefined };
-        bytes = await readPhoto(form.get('photo'));
+        if (form.has('video')) {
+          contentType = 'video/mp4';
+          bytes = await readVideo(form.get('video'));
+          if (!bytes) return res.status(400).json({ error: 'Choose an MP4 video up to 16 MB.' });
+        } else {
+          bytes = await readPhoto(form.get('photo'));
+        }
       } catch {
         return res.status(400).json({ error: 'Couldn’t read this photo or song.' });
       }
@@ -322,7 +345,7 @@ export function createCommunity(prisma, accounts, liveRooms = () => []) {
       return res.status(400).json({ error: 'Share a song, a photo, or a caption up to 500 characters.' });
     }
     const post = await prisma.communityPost.create({
-      data: { ...input.data, authorId: req.viewer.userId, ...(bytes && { photo: { create: { bytes } } }) },
+      data: { ...input.data, authorId: req.viewer.userId, ...(bytes && { photo: { create: { bytes, contentType } } }) },
       select: postFields(req.viewer),
     });
     res.status(201).json({ post: showPost(post) });
@@ -331,7 +354,31 @@ export function createCommunity(prisma, accounts, liveRooms = () => []) {
   router.get('/posts/:id/photo', handle(async (req, res) => {
     const photo = await prisma.communityPhoto.findUnique({ where: { postId: req.params.id } });
     if (!photo) return res.sendStatus(404);
-    res.set('Content-Type', 'image/webp').send(Buffer.from(photo.bytes));
+    const bytes = Buffer.from(photo.bytes);
+    res.set({ 'Content-Type': photo.contentType, 'X-Content-Type-Options': 'nosniff', 'Accept-Ranges': 'bytes' });
+    if (req.headers.range && photo.contentType === 'video/mp4') {
+      const ranges = req.range(bytes.length);
+      if (ranges === -1) return res.status(416).set('Content-Range', 'bytes */' + bytes.length).end();
+      if (Array.isArray(ranges) && ranges.type === 'bytes' && ranges.length === 1) {
+        const { start, end } = ranges[0];
+        return res.status(206).set('Content-Range', `bytes ${start}-${end}/${bytes.length}`).send(bytes.subarray(start, end + 1));
+      }
+    }
+    res.send(bytes);
+  }));
+
+  router.get('/saved', signedIn, handle(async (req, res) => {
+    const rows = await prisma.communitySave.findMany({ where: { userId: req.viewer.userId },
+      orderBy: [{ createdAt: 'desc' }, { postId: 'desc' }], select: { post: { select: postFields(req.viewer) } } });
+    res.json({ posts: rows.map(({ post }) => showPost(post)) });
+  }));
+
+  router.put('/posts/:id/save', limit, signedIn, handle(async (req, res) => {
+    if (typeof req.body?.saved !== 'boolean') return res.sendStatus(400);
+    const key = { userId: req.viewer.userId, postId: req.params.id };
+    if (req.body.saved) await prisma.communitySave.createMany({ data: [key], skipDuplicates: true });
+    else await prisma.communitySave.deleteMany({ where: key });
+    res.json({ saved: req.body.saved });
   }));
 
   router.put('/posts/:id/like', limit, signedIn, handle(async (req, res) => {

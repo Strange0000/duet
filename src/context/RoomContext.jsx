@@ -1595,6 +1595,8 @@ export function RoomProvider({ children }) {
     source = 'youtube',
     initialTracks = INITIAL_TRACKS.slice(0, 3),
     replaySessionId,
+    roomName,
+    requireApproval,
     isPublic,
   } = {}) => {
     if (source === 'youtube') preloadYouTubeAPI().catch(() => {});
@@ -1613,6 +1615,8 @@ export function RoomProvider({ children }) {
         name,
         source,
         initialTracks,
+        ...(roomName && { roomName }),
+        ...(requireApproval && { requireApproval }),
         ...(isPublic === true && { isPublic }),
         ...(avatar ? { avatar } : {}),
         ...(accountToken ? { accountToken } : {}),

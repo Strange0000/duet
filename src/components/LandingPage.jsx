@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft, ArrowRight, ChevronDown, Github, Headphones, Instagram, Linkedin, Link2, Phone,
-  Bell, CalendarDays, ChartNoAxesCombined, History, MessageCircle, Settings, UserRound, Moon, Pause, Play, Radio, RotateCcw, Sun, Users, Youtube,
+  Bell, CalendarDays, ChartNoAxesCombined, LockKeyhole, LockKeyholeOpen, Ticket, History, MessageCircle, Settings, UserRound, Moon, Pause, Play, Radio, RotateCcw, Sun, Users, Youtube,
 } from 'lucide-react';
 import { INITIAL_TRACKS, formatTime } from '../data/mockTracks';
 import { TRENDING_CHART, TRENDING_TRACKS } from '../data/trendingTracks';
@@ -17,15 +17,38 @@ import { communityPhoto, useCommunityData, useCommunitySession } from '../servic
 import { loadListenerProfile } from '../utils/listenerProfile';
 import './LandingPage.css';
 
-function CreateRoomButton({ onClick, loading }) {
+function CreateRoomButton({ onClick, loading, type = "button" }) {
   return (
-    <button type="button" className="home-primary home-create-room" onClick={onClick} disabled={loading} aria-busy={loading}>
+    <button type={type} className="home-primary home-create-room" onClick={onClick} disabled={loading} aria-busy={loading}>
       <span>{loading ? 'Creating your room…' : 'Create a Room'}</span>
       <span className="home-create-icon" aria-hidden="true">
         {loading ? <span className="home-create-spinner" /> : <ArrowRight size={18} />}
       </span>
     </button>
   );
+}
+
+function CreateRoomForm({ onCreate, loading }) {
+  const [name, setName] = useState('Listening room');
+  const [access, setAccess] = useState('invite');
+  return <form className="room-setup" onSubmit={event => {
+    event.preventDefault();
+    if (name.trim() && !loading) onCreate({ roomName: name.trim(), isPublic: access !== 'invite', requireApproval: access === 'approval' });
+  }}>
+    <label htmlFor="create-room-name">Room name</label>
+    <input id="create-room-name" value={name} onChange={event => setName(event.target.value)} required pattern=".*\S.*" maxLength={60} />
+    <fieldset disabled={loading}><legend>Who can join?</legend>
+      {[
+        ['invite', Ticket, 'Invite only', 'Only people with your link or code can find this room.'],
+        ['open', LockKeyholeOpen, 'Open room', 'Listed in Live Rooms. Anyone can join.'],
+        ['approval', LockKeyhole, 'Host approval', 'Listed in Live Rooms. You decide who gets in.'],
+      ].map(([value, Icon, title, hint]) => <label key={value}>
+        <Icon size={19} aria-hidden="true" /><span><strong>{title}</strong><small>{hint}</small></span>
+        <input type="radio" name="room-access" value={value} checked={value === access} onChange={() => setAccess(value)} />
+      </label>)}
+    </fieldset>
+    <CreateRoomButton type="submit" loading={loading} />
+  </form>;
 }
 
 function JoinRequestDialog({ request, onBack }) {
@@ -434,7 +457,7 @@ function LobbyCommunity() {
           {post.hasPhoto || post.song?.coverImage
             ? <img src={post.hasPhoto ? communityPhoto(post.id) : post.song.coverImage} alt="" loading="lazy" />
             : <span className="dispatch-initial" aria-hidden="true">{post.author.name.slice(0,1)}</span>}
-          <span><strong>{post.song?.title || post.text}</strong><small>{post.author.name}</small></span>
+          <span><strong>{post.song?.title || post.text || (post.hasVideo ? 'Video post' : 'Photo post')}</strong><small>{post.author.name}</small></span>
           <ArrowRight aria-hidden="true" size={16} />
         </a>
       </li>)}</ul> : <p>The feed is quiet. <a href="/community">Share the first post.</a></p>}
@@ -456,6 +479,7 @@ export default function LandingPage({
   const landing = page === 'home';
   const pageDetails = PAGE_DETAILS[page];
   const roomAction = page === 'create' || page === 'join';
+  const [sleevePaused, setSleevePaused] = useState(false);
   const [joinCode, setJoinCode] = useState('');
   const [joinErr, setJoinErr] = useState('');
   const [connectOpen, setConnectOpen] = useState(false);
@@ -534,7 +558,7 @@ export default function LandingPage({
                 </div>
               </form>
   );
-  const createRoom = () => onCreateRoom(connectedSource);
+  const createRoom = options => onCreateRoom(connectedSource, undefined, options);
   const [glass] = useState(getGlassAppearance);
   const playbackPicker = !studio && STUDIO_PATHS[page] && <div className="home-source" data-connect-dropdown>
               <button
@@ -569,7 +593,13 @@ export default function LandingPage({
           <p>{pageDetails[1]}</p>
         </header>}
         {landing && <section className="studio-hero home-shell" aria-labelledby="home-headline">
-          <div className="sleeve-pair" aria-hidden="true"><img className="sleeve-crowd" src="/home/studio/chat.webp" alt="" /><img className="studio-hero-photo" src="/home/duet-hero-maroon.webp" width="1536" height="864" fetchPriority="high" alt="" /></div>
+          <div className="sleeve-pair" aria-hidden="true" data-paused={sleevePaused}>
+            <img className="sleeve-crowd" src="/home/duet-hero-maroon.webp" alt="" />
+            <div className="record-sleeve"><span className="sleeve-vinyl" /><img className="studio-hero-photo" src="/home/listener-sleeve.webp" width="800" height="800" fetchPriority="high" alt="" /></div>
+          </div>
+          <button type="button" className="sleeve-motion" aria-label={sleevePaused ? 'Play record animation' : 'Pause record animation'} onClick={() => setSleevePaused(!sleevePaused)}>
+            {sleevePaused ? <Play size={15} /> : <Pause size={15} />}
+          </button>
           <div className="home-hero-copy">
             <div className="studio-intro">
               <h1 id="home-headline">Welcome to Duet</h1>
@@ -587,7 +617,7 @@ export default function LandingPage({
         {studio && <section className="studio-lobby" aria-labelledby="studio-lobby-title">
           <LobbyWelcome>
             <div className="lobby-room-launcher">
-              <CreateRoomButton onClick={createRoom} loading={roomLoading} />
+              <a className="studio-app-button" data-variant="primary" href="/studio/create">Create a room <ArrowRight size={17} aria-hidden="true" /></a>
               {joinForm}
             </div>
             {(joinErr || roomError) && <p role="alert">{joinErr || friendlyRoomError(roomError)}</p>}
@@ -623,7 +653,7 @@ export default function LandingPage({
           <div>
             <h1 id="studio-room-action-title">{pageDetails[0]}</h1>
             <p className="studio-action-intro">{pageDetails[1]}</p>
-            {page === 'create' ? <CreateRoomButton onClick={createRoom} loading={roomLoading} /> : <>
+            {page === 'create' ? <CreateRoomForm onCreate={createRoom} loading={roomLoading} /> : <>
               {joinForm}
               {lastRoomCode && (
                 <button type="button" className="home-link home-rejoin" onClick={() => onJoinRoom(lastRoomCode, connectedSource)} disabled={roomLoading}>
@@ -696,7 +726,7 @@ export default function LandingPage({
               ['chat', 'Talk while you listen', 'Use chat, reactions, and voice when it’s available.'],
               ['privacy', 'Open or private sessions', 'List a room live, schedule one for later, or use an invite with host approval.'],
               ['sleep', 'Settle in for the night', 'Set a sleep timer, change the room backdrop, or switch between YouTube and Spotify Audio Only.'],
-              ['create', 'A feed for your music', 'Share photos and songs, comment, and open a listening room from a track someone posted.'],
+              ['create', 'A feed for your music', 'Share songs, photos, and videos. Save a post to your profile, or open a room from a track.'],
               ['join', 'Keep in touch', 'Follow a listener, send a private message, and see replies and reactions in Notifications.'],
               ['lobby', 'Find your next listen', 'Browse trending tracks, explore live rooms, or make plans in Scheduled rooms.'],
               ['personal', 'Make it yours', 'Give your listener a name, picture, and colour. Revisit your listening history and monthly recap.'],
@@ -731,7 +761,7 @@ export default function LandingPage({
         {(page === 'guide' || page === 'features') && <section className="home-shell home-close">
           <div>
             <h2>Ready to press play?</h2>
-            <CreateRoomButton onClick={createRoom} loading={roomLoading} />
+            <a className="studio-app-button" data-variant="primary" href="/studio/create">Create a room <ArrowRight size={17} aria-hidden="true" /></a>
           </div>
         </section>}
       </main>;

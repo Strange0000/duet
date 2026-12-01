@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { Eye, EyeOff } from 'lucide-react';
 import { accountClient, accountsAvailable, onAccountProfileSaved, requestAccount, saveAccountProfile } from '../services/accountClient';
 import ListenerProfile, { ListenerAvatar, ListenerDot } from './ListenerProfile';
 
@@ -15,6 +16,7 @@ export default function AccountProfile({ startMode = 'login', page = false, acco
   const [mode, setMode] = useState(() => accountReturn?.recovery ? 'recovery' : startMode);
   const [email, setEmail] = useState(() => page && location.pathname.endsWith('/details') ? history.state?.duetEmail || '' : '');
   const accountRoute = startMode === 'signup' ? '/sign-up' : '/sign-in';
+  const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState(accountReturn?.error || '');
   const [profileError, setProfileError] = useState('');
@@ -185,6 +187,9 @@ export default function AccountProfile({ startMode = 'login', page = false, acco
 
   return (
     <div className="duet-account">
+      {page && startMode === 'signup' && accountsAvailable && mode === 'signup' && <ol className="account-steps" aria-label="Signup progress">
+        {['Email', 'Account', 'Profile'].map((label, i) => <li key={label} aria-current={i === (session ? 2 : email ? 1 : 0) ? 'step' : undefined}>{label}</li>)}
+      </ol>}
       {accountsAvailable && (!session || mode === 'recovery') && !settings && (
         <section className="duet-account-card" aria-labelledby="duet-account-heading">
           <h2 id="duet-account-heading" className={choosingEmail ? 'sr-only' : undefined} tabIndex={-1}>{page && email && ['signup', 'login'].includes(mode)
@@ -198,8 +203,9 @@ export default function AccountProfile({ startMode = 'login', page = false, acco
             {mode !== 'recovery' && (page && email && mode !== 'reset'
               ? <input type="hidden" name="email" value={email} />
               : <label>Email<input required name="email" type="email" defaultValue={email} autoComplete="email" /></label>)}
-            {mode !== 'reset' && <label>Password<input required name="password" type="password"
-              minLength={mode === 'login' ? undefined : 8} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} /></label>}
+            {mode !== 'reset' && <div className="account-password"><label htmlFor="duet-password">Password</label><div><input id="duet-password" required name="password" type={showPassword ? 'text' : 'password'}
+              minLength={mode === 'login' ? undefined : 8} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} /><button type="button" className="password-toggle" aria-label={showPassword ? 'Hide password' : 'Show password'} onClick={() => setShowPassword(!showPassword)}>{showPassword ? <EyeOff size={18} /> : <Eye size={18} />}</button></div>
+              {mode !== 'login' && <small>Use at least 8 characters.</small>}</div>}
             <button type="submit" data-tone="primary" disabled={busy}>
               {busy ? 'Please wait…' : submitLabel[mode] || 'Sign in'}
             </button>

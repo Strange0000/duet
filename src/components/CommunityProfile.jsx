@@ -35,6 +35,7 @@ function ProfileContent({ handle, viewer, token, onListen }) {
   const ownSummary = own && viewer.counts ? viewer : null;
   const resource = useCommunityData(ownSummary ? null : path, token);
   const posts = useCommunityData(tab === 'posts' ? '/posts?author=' + encodeURIComponent(handle) : null, token);
+  const saved = useCommunityData(own && tab === 'saved' ? '/saved' : null, token);
   const hosted = useCommunityData(tab === 'rooms' ? path + '/rooms' : null, token);
   const profile = ownSummary ?? resource.data?.profile;
   if (resource.error) return <main className="social-page"><h1>Profile</h1><p role="alert">{resource.error} <button type="button" onClick={resource.refresh}>Try again</button></p></main>;
@@ -69,17 +70,21 @@ function ProfileContent({ handle, viewer, token, onListen }) {
       </div>
     </section>
     <nav className="social-tabs" aria-label="Profile sections">
-      {tabs.map(([value, label]) => <button type="button" key={value} aria-pressed={tab === value} onClick={() => setTab(value)}>{label}</button>)}
+      {(own ? [...tabs, ['saved', 'Saved']] : tabs).map(([value, label]) => <button type="button" key={value} aria-pressed={tab === value} onClick={() => setTab(value)}>{label}</button>)}
     </nav>
+    {own && tab === 'saved' && <section aria-label="Saved posts">
+      <Posts resource={saved} token={token} viewer={viewer} onListen={onListen} savedOnly
+        empty={<p className="social-empty">Save a post from the feed to find it here. Only you can see this list.</p>} />
+    </section>}
     {tab === 'posts' && <>
       {Boolean(posts.data?.posts.length) && <div className="social-profile-layout" aria-label="Post layout" role="group">
         <button type="button" aria-pressed={layout === 'grid'} onClick={() => setLayout('grid')}>Grid</button>
         <button type="button" aria-pressed={layout === 'feed'} onClick={() => setLayout('feed')}>Feed</button>
       </div>}
       {layout === 'grid' && posts.data?.posts.length ? <ul className="social-profile-grid" aria-label="Posts">
-        {posts.data.posts.map(({ id, text, song, hasPhoto }) => <li key={id}>
-          <a href={postLink(id)} aria-label={text || song?.title || 'Photo post'}>
-            {hasPhoto ? <img src={communityPhoto(id)} alt="" loading="lazy" /> : <>
+        {posts.data.posts.map(({ id, text, song, hasPhoto, hasVideo }) => <li key={id}>
+          <a href={postLink(id)} aria-label={text || song?.title || (hasVideo ? 'Video post' : 'Photo post')}>
+            {hasVideo ? <span className="profile-video-tile"><video muted playsInline preload="metadata" src={communityPhoto(id)} />Video</span> : hasPhoto ? <img src={communityPhoto(id)} alt="" loading="lazy" /> : <>
               <Disc3 size={24} aria-hidden="true" /><span>{song?.title || text}</span>
             </>}
           </a>
