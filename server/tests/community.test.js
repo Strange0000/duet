@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { PrismaClient } from '@prisma/client';
 import express from 'express';
@@ -115,6 +116,35 @@ it.runIf(process.env.RUN_POSTGRES_TESTS === '1')('keeps messages private and sho
     expect((await withUser(api.get(route + '/activity'), stranger).expect(200)).body.entries).toEqual([]);
     await withUser(api.put(route + '/activity/read'), author).send({ through: act[0].createdAt }).expect(204);
     expect((await withUser(api.get(route + '/activity'), author).expect(200)).body.entries.every((entry) => !entry.unread)).toBe(true);
+  } finally {
+    await db.accountProfile.deleteMany({ where: { userId: { in: ids } } });
+    await db.$disconnect();
+  }
+});
+
+it.runIf(process.env.RUN_POSTGRES_TESTS === '1')('publishes playable videos and keeps saved posts private to their owner', async () => {
+  const db = new PrismaClient();
+  const ids = [randomUUID(), randomUUID()];
+  const app = express();
+  app.use(express.json());
+  app.use('/api/community', createCommunity(db, { authenticate: async id => ids.includes(id) ? { id } : null }));
+  const api = request(app);
+  const auth = (req, i = 0) => req.set('Authorization', 'Bearer ' + ids[i]);
+  try {
+    await db.accountProfile.createMany({ data: ids.map(userId => ({ userId, handle: userId, name: 'Listener', color: 'blue' })) });
+    const clip = await readFile(new URL('../../public/home/listening-film.mp4', import.meta.url));
+    await auth(api.post('/api/community/posts')).field('text', '').attach('video', Buffer.from('invalid'), 'bad.mp4').expect(400);
+    const result = await auth(api.post('/api/community/posts')).field('text', 'A clip').attach('video', clip, 'session.mp4').expect(201);
+    expect(result.body.post).toMatchObject({ hasVideo: true, hasPhoto: false, saved: false });
+    const post = '/api/community/posts/' + result.body.post.id;
+    await api.get(post + '/photo').set('Range', 'bytes=0-63').expect(206).expect('Content-Type', 'video/mp4')
+      .expect('Content-Range', 'bytes 0-63/' + clip.length).expect('Content-Length', '64');
+    await api.get('/api/community/saved').expect(401);
+    for (let attempt = 0; attempt < 2; attempt++) await auth(api.put(post + '/save'), 1).send({ saved: true }).expect(200);
+    expect((await auth(api.get('/api/community/saved'), 1)).body.posts.map(p => p.id)).toEqual([result.body.post.id]);
+    expect((await auth(api.get('/api/community/saved?userId=' + ids[1]))).body.posts).toEqual([]);
+    await auth(api.put(post + '/save'), 1).send({ saved: false }).expect(200);
+    expect((await auth(api.get('/api/community/saved'), 1)).body.posts).toEqual([]);
   } finally {
     await db.accountProfile.deleteMany({ where: { userId: { in: ids } } });
     await db.$disconnect();

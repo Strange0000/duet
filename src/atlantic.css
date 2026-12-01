@@ -414,3 +414,19 @@
   #root .studio-room[data-compact="false"] .room-cover { max-height:21dvh; width:auto; max-width:100%; }
   #root .studio-room[data-compact="false"] .room-desktop-tabs { grid-template-columns:repeat(2,minmax(0,1fr)); }
 }
+@media(min-width:1024px) {
+  #root .studio-room[data-compact="false"] .room-artwork { width:clamp(6.5rem,16dvh,10.5rem); }
+  #root .studio-room[data-compact="false"] .room-cover { width:100%; height:100%; max-height:none; }
+  #root .studio-room[data-compact="false"] .room-video { width:min(100%,40dvh); }
+  #root .studio-room[data-compact="false"] .room-stage > * + * { margin-top:.45rem; }
+  #root .studio-room[data-compact="false"] :is(.room-playback-options,.room-volume,.room-playback-deck,.room-progress,.room-transport) { margin-top:.4rem; padding-block:.25rem; }
+  #root .studio-room[data-compact="false"] .room-player-heading { margin-bottom:.35rem; padding-bottom:.35rem; }
+  #root .studio-room[data-compact="false"] .room-transport { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:.4rem; }
+  #root .studio-room[data-compact="false"] .room-transport-buttons { grid-column:1/-1; grid-row:1; width:100%; }
+  #root .studio-room[data-compact="false"] .room-icon-toolbar { grid-column:1; grid-row:2; margin:0; padding:0; }
+  #root .studio-room[data-compact="false"] .room-transport-support { grid-column:2; grid-row:2; margin:0; align-self:center; }
+  #root .studio-room[data-compact="false"] .room-volume { gap:.4rem; }
+}
+@media(min-width:1024px) and (max-width:1180px) {
+  #root .studio-room[data-compact="false"] .room-transport-step-label { display:none; }
+}

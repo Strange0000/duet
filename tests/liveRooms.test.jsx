@@ -15,6 +15,7 @@ it('refreshes live rooms and sends open rooms through the normal join action', a
   const onJoin = vi.fn();
   getLiveRooms.mockResolvedValueOnce([]).mockResolvedValue([
     { roomCode: 'ROOM22', roomName: 'Weeknight listening', track: { title: 'Tonight', artist: 'Studio' }, listenerCount: 2 },
+    { roomCode: 'ROOM44', roomName: 'Private party', listenerCount: 1, requireApproval: true },
     { roomCode: 'ROOM33', roomName: 'Full room', listenerCount: 6, full: true },
   ]);
   try {
@@ -23,7 +24,9 @@ it('refreshes live rooms and sends open rooms through the normal join action', a
     await act(async () => vi.advanceTimersByTimeAsync(15_000));
     expect(element.textContent).toContain('Tonight · Studio');
     expect(element.textContent).toContain('2 listening');
-    const [join, full] = [...element.querySelectorAll('button')];
+    const [join, locked, full] = [...element.querySelectorAll('button')];
+    expect(locked.textContent).toContain('Request to join');
+    expect(element.textContent).toContain('Host approval');
     expect(full.disabled).toBe(true);
     act(() => join.click());
     expect(onJoin).toHaveBeenCalledWith('ROOM22');
