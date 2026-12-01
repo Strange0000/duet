@@ -106,6 +106,7 @@
 .studio-finish a:first-child { background: var(--studio-accent); color: var(--studio-accent-ink); }
 .studio-application {
   --studio-rail-width: 13.75rem;
+  --studio-backdrop: url('/home/studio/lobby.webp');
   display: grid;
   grid-template: minmax(4rem, auto) 1fr / var(--studio-rail-width) minmax(0, 1fr);
   min-height: 100svh;
@@ -139,10 +140,71 @@
   .studio-application[data-sidebar-open="false"] .studio-app-rail :is(a span, h2) { display: none; }
   .studio-application[data-sidebar-open="false"] .studio-app-rail nav + nav { padding-block-start: .7rem; border-block-start: 1px solid var(--studio-line); }
 }
-@media (prefers-reduced-transparency: no-preference) {
-  .studio-application[data-glass="on"] :is(.studio-app-toolbar, .studio-app-rail, .studio-lobby-recent, .studio-lobby-discover a, .studio-room-actions) {
-    background: color-mix(in srgb, var(--studio-panel) 77%, transparent);
-    backdrop-filter: blur(12px) saturate(125%);
+@media not all and (prefers-reduced-transparency: reduce) {
+  @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+    #root .studio-application[data-glass="on"] {
+      --studio-frost: blur(16px) saturate(120%);
+      --studio-glass-tint: color-mix(in srgb, var(--studio-panel) 68%, transparent);
+      --studio-glass-rim: color-mix(in srgb, var(--studio-ink) 34%, transparent);
+      --studio-glass-sheen: color-mix(in srgb, var(--studio-ink) 9%, transparent);
+      --button-surface: color-mix(in srgb, var(--studio-raised) 68%, transparent);
+      --button-edge: var(--studio-glass-rim);
+      background:
+        linear-gradient(150deg, color-mix(in srgb, var(--studio-ground) 54%, transparent), color-mix(in srgb, var(--studio-ground) 76%, transparent)),
+        var(--studio-backdrop) center / cover fixed,
+        var(--studio-ground);
+    }
+
+    #root .studio-application[data-glass="on"][data-theme="light"] {
+      --studio-glass-tint: color-mix(in srgb, var(--studio-panel) 74%, transparent);
+      --studio-glass-rim: color-mix(in srgb, white 76%, transparent);
+      --studio-glass-sheen: color-mix(in srgb, white 26%, transparent);
+    }
+
+    #root .studio-application[data-glass="on"] :is(
+      .studio-app-toolbar, .studio-app-rail, .studio-lobby-welcome-copy, .studio-lobby-recent,
+      .studio-lobby-discover a, .studio-room-actions, .duet-library-inner,
+      .studio-profile-popover, .home-source-dropdown, .backdrop-picker .room-theme-options:not([hidden])
+    ) {
+      background: linear-gradient(145deg, var(--studio-glass-sheen), transparent 65%), var(--studio-glass-tint);
+      border-color: var(--studio-glass-rim);
+      -webkit-backdrop-filter: var(--studio-frost);
+      backdrop-filter: var(--studio-frost);
+    }
+
+    #root .studio-application[data-glass="on"] :is(.studio-profile-popover, .home-source-dropdown, .room-theme-options) {
+      --studio-glass-tint: color-mix(in srgb, var(--studio-panel) 88%, transparent);
+    }
+
+    #root .studio-application[data-glass="on"] .studio-app-content .duet-library { background: transparent; }
+    #root .studio-application[data-glass="on"] .studio-app-content .duet-library-inner {
+      max-inline-size: 54rem;
+      padding: clamp(1rem, 3vw, 2.5rem);
+      border: 1px solid var(--studio-glass-rim);
+      border-radius: 1rem;
+    }
+
+    #root .studio-application[data-glass="on"] .studio-lobby-welcome {
+      padding: clamp(.75rem, 2.5vw, 2rem);
+      background: linear-gradient(100deg, #17141664, #17141615);
+      border-color: var(--studio-glass-rim);
+    }
+
+    .studio-application[data-glass="on"] .studio-lobby-welcome-copy {
+      --studio-glass-tint: #1e172052;
+      --studio-glass-sheen: #f8e4cf29;
+      --studio-glass-rim: #fff3e46b;
+      inline-size: fit-content;
+      max-inline-size: 100%;
+      padding: clamp(1rem, 3.2vw, 2.75rem);
+      border: 1px solid var(--studio-glass-rim);
+      border-radius: .85rem;
+    }
+
+    #root .studio-application[data-glass="on"] .studio-lobby-welcome .studio-app-button:not([data-variant="primary"]) {
+      background: #231d1c79;
+      border-color: #fff3e46b;
+    }
   }
 }
 .studio-application :is(a, button):focus-visible { outline: 2px solid var(--studio-accent); outline-offset: 2px; }
@@ -311,7 +373,7 @@
 .studio-room .room-ambient[data-theme="midnight"] .room-ambient-image { opacity: .16; filter: grayscale(.85) sepia(.25); }
 .studio-room .room-ambient[data-theme="midnight"] .room-ambient-motion { display: none; }
 .studio-room .room-ambient[data-theme="midnight"]::after { background: linear-gradient(180deg, transparent, var(--studio-ground)); }
-@media (prefers-reduced-transparency: no-preference) {
+@media not all and (prefers-reduced-transparency: reduce) {
   .studio-room[data-glass="on"] .room-ambient[data-theme="midnight"] .room-ambient-image {
     opacity: .72;
     filter: none;

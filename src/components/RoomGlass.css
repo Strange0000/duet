@@ -486,21 +486,32 @@
 }
 
 /* Frosted surfaces with a clear highlight along the lit edge. */
-@media (prefers-reduced-transparency: no-preference) {
+@media not all and (prefers-reduced-transparency: reduce) {
   #root .studio-room[data-glass="on"] {
     --room-glass-panel: linear-gradient(145deg,
       color-mix(in srgb, var(--room-ink) 12%, transparent),
       transparent 44%),
-      color-mix(in srgb, var(--room-surface) 62%, transparent);
+      color-mix(in srgb, var(--room-surface) 57%, transparent);
     --room-glass-bar: color-mix(in srgb, var(--room-surface) 67%, transparent);
     --room-glass-edge: color-mix(in srgb, var(--room-selection) 49%, transparent);
+    --room-field: color-mix(in srgb, var(--studio-raised) 73%, transparent);
     --room-button-fill: color-mix(in srgb, var(--room-ink) 9%, transparent);
     --room-frost: blur(14px) saturate(140%);
+    --button-surface: var(--room-field);
+    --button-edge: var(--room-glass-edge);
   }
 
   #root .studio-room[data-glass="on"][data-appearance="light"] {
-    --room-glass-panel: linear-gradient(145deg, rgb(255 255 255 / 62%), rgb(255 255 255 / 10%) 49%),
-      color-mix(in srgb, var(--room-paper) 73%, transparent);
+    --room-glass-panel: linear-gradient(145deg, rgb(255 255 255 / 39%), transparent 61%),
+      color-mix(in srgb, var(--room-paper) 66%, transparent);
+    --room-glass-edge: color-mix(in srgb, white 69%, var(--studio-line));
+  }
+
+  #root .studio-room[data-glass="on"] :is(.room-header, .room-mobile-nav) {
+    background: var(--room-glass-bar);
+    border-color: var(--room-glass-edge);
+    -webkit-backdrop-filter: var(--room-frost);
+    backdrop-filter: var(--room-frost);
   }
 
   #root .studio-room[data-glass="on"] :is(.room-player, .room-activity-surface, .room-partner, .room-lyrics-panel) {
@@ -512,8 +523,13 @@
       0 18px 42px var(--room-shadow);
   }
 
-  #root .studio-room[data-glass="on"] :is(.room-settings, .room-dialog-surface, .room-share-dialog) {
-    background: var(--room-glass-panel);
+  #root .studio-room[data-glass="on"] :is(
+    .room-settings, .room-metrics, .room-notifications, .room-dialog-surface, .room-share-dialog,
+    .room-sleep-dialog, .room-voice-popover, .spotify-connect-panel, .backdrop-picker .room-theme-options:not([hidden])
+  ) {
+    background: linear-gradient(145deg, rgb(255 255 255 / 12%), transparent 65%),
+      color-mix(in srgb, var(--room-surface) 89%, transparent);
+    border-color: var(--room-glass-edge);
     backdrop-filter: var(--room-frost);
     -webkit-backdrop-filter: var(--room-frost);
   }

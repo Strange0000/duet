@@ -512,11 +512,13 @@ export default function LandingPage({
 
         {studio && <section className="studio-lobby" aria-labelledby="studio-lobby-title">
           <header className="studio-lobby-welcome">
-            <h1 id="studio-lobby-title">Listening lobby</h1>
-            <p>Start a room or join a friend. Your music, in sync.</p>
-            <div className="studio-lobby-controls">
-              <a className="studio-app-button" data-variant="primary" href="/studio/create">Create a room <ArrowRight size={17} aria-hidden="true" /></a>
-              <a className="studio-app-button" href="/studio/join">Join by code</a>
+            <div className="studio-lobby-welcome-copy">
+              <h1 id="studio-lobby-title">Listening lobby</h1>
+              <p>Start a room or join a friend. Your music, in sync.</p>
+              <div className="studio-lobby-controls">
+                <a className="studio-app-button" data-variant="primary" href="/studio/create">Create a room <ArrowRight size={17} aria-hidden="true" /></a>
+                <a className="studio-app-button" href="/studio/join">Join by code</a>
+              </div>
             </div>
           </header>
           <div className="studio-lobby-links">

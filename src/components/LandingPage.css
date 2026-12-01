@@ -982,7 +982,7 @@
   .home-source-button > svg:first-child { display: none; }
 }
 
-@media (prefers-reduced-transparency: no-preference) {
+@media not all and (prefers-reduced-transparency: reduce) {
   .duet-home[data-glass="on"] :is(.home-header, .home-steps > div, .home-source-dropdown) {
     background: color-mix(in srgb, var(--home-surface) 79%, transparent);
     backdrop-filter: blur(16px) saturate(135%);

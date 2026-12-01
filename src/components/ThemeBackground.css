@@ -128,7 +128,7 @@
   from { opacity: 0; }
 }
 
-@media (prefers-reduced-transparency: no-preference) {
+@media not all and (prefers-reduced-transparency: reduce) {
   .duet-room[data-glass="on"] .room-ambient-image {
     opacity: .96;
   }
