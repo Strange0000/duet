@@ -40,6 +40,10 @@ it('isolates optional profiles by verified identity and validates uploads before
     await authorized(request(app).put('/api/account/profile')).send(form).expect(200);
     expect((await authorized(request(app).get('/api/account/profile')).expect(200)).body.profile).toEqual(form);
     expect(await accounts.roomProfile('verified-session')).toEqual(form);
+    const edited = { ...form, bio: 'Digging for records.', genres: ['Jazz', 'Soul'] };
+    expect((await authorized(request(app).put('/api/account/profile')).send(edited).expect(200)).body.profile).toEqual(edited);
+    expect((await authorized(request(app).get('/api/account/profile')).expect(200)).body.profile).toEqual(edited);
+    expect(await accounts.roomProfile('verified-session')).toEqual(form);
 
     const avatarRequest = (path = '/api/account/avatar') => authorized(request(app).put(path))
       .set('Origin', 'https://duet-music-app.pages.dev').type('image/png').expect('Content-Type', /json/)

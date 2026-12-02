@@ -52,9 +52,10 @@ export function createAccounts(prisma, config, fetcher = fetch) {
     return userId.safeParse(user.id).success ? { id: user.id, email: user.email } : null;
   }
 
-  const find = (id) => prisma.accountProfile.findUnique({ where: { userId: id }, select: profileFields });
+  const editorFields = { ...profileFields, bio: true, genres: true };
+  const find = (id, select = profileFields) => prisma.accountProfile.findUnique({ where: { userId: id }, select });
   const save = (id, input) => prisma.accountProfile.upsert({
-    where: { userId: id }, create: { ...defaults, ...input, userId: id, handle: profileHandle(id, input.name ?? defaults.name) }, update: input, select: profileFields,
+    where: { userId: id }, create: { ...defaults, ...input, userId: id, handle: profileHandle(id, input.name ?? defaults.name) }, update: input, select: editorFields,
   });
   const authorized = (handler) => async (req, res, next) => {
     res.set('Cache-Control', 'no-store');
@@ -69,7 +70,7 @@ export function createAccounts(prisma, config, fetcher = fetch) {
   };
 
   router.get('/profile', authorized(async (req, res) => {
-    res.json({ accountId: req.accountUser.id, email: req.accountUser.email, profile: await find(req.accountUser.id), canUpload: Boolean(SUPABASE_SERVICE_ROLE_KEY) });
+    res.json({ accountId: req.accountUser.id, email: req.accountUser.email, profile: await find(req.accountUser.id, editorFields), canUpload: Boolean(SUPABASE_SERVICE_ROLE_KEY) });
   }));
   router.put('/profile', authorized(async (req, res) => {
     const uploaded = typeof req.body?.avatar === 'string' ? uploadReference.exec(req.body.avatar) : null;

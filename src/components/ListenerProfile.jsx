@@ -22,7 +22,8 @@ export function ListenerDot({ color }) {
     style={{ backgroundColor: fill }} aria-hidden="true" />;
 }
 
-export default function ListenerProfile({ available = Object.keys(listenerColours), initial, onSave, onCancel, joining, onboarding, saveOnDevice = true, canUpload, social = false }) {
+export default function ListenerProfile({ available = Object.keys(listenerColours), initial, onSave, onCancel, joining, onboarding, saveOnDevice = true, canUpload, social = false, editor = false }) {
+  const showPreview = editor || social || onboarding;
   const [profile, setProfile] = useState(() => initial ?? loadListenerProfile() ?? {
     name: `Guest ${Math.floor(Math.random() * 90) + 10}`, color: available[0],
   });
@@ -56,7 +57,7 @@ export default function ListenerProfile({ available = Object.keys(listenerColour
     setProfile((previous) => ({ ...previous, avatar }));
   }
 
-  return <><form className="listener-profile space-y-4" aria-busy={busy} onSubmit={async (event) => {
+  return <><form className="listener-profile space-y-4" data-editor={showPreview || undefined} aria-busy={busy} onSubmit={async (event) => {
     event.preventDefault();
     if (reason) return;
     const next = { name: profile.name.trim(), color, ...(profile.avatar !== undefined ? { avatar: profile.avatar } : {}),
@@ -77,9 +78,17 @@ export default function ListenerProfile({ available = Object.keys(listenerColour
     } catch (failure) { setFeedback(failure.message); }
     finally { setBusy(false); }
   }}>
-    {!social && <h2 className="text-2xl font-bold">{joining ? 'Set up your room profile' : onboarding ? 'Set up your listener profile' : 'Listener profile'}</h2>}
+    {!social && !editor && <h2 className="text-2xl font-bold">{joining ? 'Set up your room profile' : onboarding ? 'Set up your listener profile' : 'Listener profile'}</h2>}
     {onboarding && <p>Choose a picture and colour, then save your profile. You can change these in Settings.</p>}
-    <fieldset className="space-y-2" disabled={busy}>
+    {showPreview && <div className="listener-preview" role="group" aria-label="Profile preview">
+      <span className="listener-preview-picture">{preview ? <img src={preview} alt="" /> : profile.avatar
+        ? <ListenerAvatar avatar={profile.avatar} /> : (profile.name.trim()[0] || '♪')}</span>
+      <div><strong><ListenerDot color={color} />{profile.name.trim() || 'Your name'}</strong>
+        {social && profile.bio?.trim() && <p>{profile.bio}</p>}
+        {social && genres.length > 0 && <small>{genres.join(' · ')}</small>}
+      </div>
+    </div>}
+    <fieldset className="listener-picture-field space-y-2" disabled={busy}>
       <legend>Profile picture</legend>
       <div className="listener-avatar-options">
         {presets.map((avatar, index) => <button type="button" key={avatar}
@@ -89,9 +98,9 @@ export default function ListenerProfile({ available = Object.keys(listenerColour
         </button>)}
         <button type="button" aria-pressed={!picture && !profile.avatar} onClick={() => selectAvatar(null)}>None</button>
       </div>
-      {picture ? <div className="flex items-center gap-2">
+      {!showPreview && (picture ? <div className="flex items-center gap-2">
         {preview && <img className="listener-avatar" src={preview} alt="" />} <span>Selected picture</span>
-      </div> : profile.avatar?.startsWith('upload:') && <div className="flex items-center gap-2"><ListenerAvatar avatar={profile.avatar} /> Your uploaded picture</div>}
+      </div> : profile.avatar?.startsWith('upload:') && <div className="flex items-center gap-2"><ListenerAvatar avatar={profile.avatar} /> Your uploaded picture</div>)}
       {canUpload && <label className="listener-upload">
         <span>Choose a profile photo</span>
         <span id={pictureHint} className="listener-upload-hint">JPG, PNG or WebP · under 2 MB · crop to a square before saving</span>
@@ -110,15 +119,24 @@ export default function ListenerProfile({ available = Object.keys(listenerColour
           }} />
       </label>}
     </fieldset>
-    <label className="block">{social ? 'Display name' : 'Name'}<input className="listener-name"
+    <div className="listener-editor-details"><label className="block">{social ? 'Display name' : 'Name'}<input className="listener-name"
       required maxLength={32} value={profile.name} autoComplete="nickname" disabled={busy}
       onChange={(event) => setProfile({ ...profile, name: event.target.value })} /></label>
     {social && <>
-      <label className="block">Bio<textarea className="listener-name" rows={2} maxLength={160}
+      <label className="block">Bio<textarea aria-label="Bio" className="listener-name" rows={2} maxLength={160}
         disabled={busy} value={profile.bio ?? ''} onChange={(event) => setProfile({ ...profile, bio: event.target.value })} /></label>
       <label className="block">Favourite genres<input className="listener-name" disabled={busy} maxLength={150}
         value={genresInput} onChange={(event) => setGenresInput(event.target.value)} placeholder="Soul, indie, jazz" /></label>
-      <p className="social-muted">Separate genres with commas.</p>
+      <p className="social-muted">Choose a genre or type your own, separated by commas.</p>
+      <div className="genre-suggestions" role="group" aria-label="Suggested genres">
+        {['Soul', 'Indie', 'Jazz', 'Hip-hop', 'Electronic', 'Rock'].map(genre => {
+          const selected = genres.some(item => item.toLowerCase() === genre.toLowerCase());
+          return <button type="button" key={genre} aria-pressed={selected} disabled={busy || (!selected && genres.length >= 6)}
+            onClick={() => setGenresInput((selected ? genres.filter(item => item.toLowerCase() !== genre.toLowerCase()) : [...genres, genre]).join(', '))}>
+            {genre}
+          </button>;
+        })}
+      </div>
     </>}
     <fieldset disabled={busy}>
       <legend>Colour</legend>
@@ -133,10 +151,11 @@ export default function ListenerProfile({ available = Object.keys(listenerColour
         ))}
       </div>
     </fieldset>
+    </div>
     {!available.length && <p role="status">All colours are taken. The room may be full.</p>}
     {feedback && <p role="status">{feedback}</p>}
     {reason && <p id={reasonId} role="status">{reason}</p>}
-    <div className={social ? 'social-edit-actions' : 'flex flex-wrap gap-3'}>
+    <div className={showPreview ? 'social-edit-actions listener-editor-actions' : 'flex flex-wrap gap-3'}>
       {!social && <button type="submit" data-tone="primary" aria-busy={busy} aria-describedby={reason ? reasonId : undefined}
         disabled={Boolean(reason)}>{busy ? (joining ? 'Joining…' : 'Saving…') : joining ? 'Join' : 'Save profile'}</button>}
       {onCancel && <button type="button" disabled={busy} onClick={onCancel}>Cancel</button>}

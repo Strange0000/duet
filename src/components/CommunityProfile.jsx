@@ -154,9 +154,9 @@ export default function CommunityProfile({ handle, edit, onListen }) {
 
   if (!handle && session === null) {
     if (!edit) return <GuestProfile unavailable={!accountsAvailable} />;
-    return <main className="social-page"><h1>Edit profile</h1><section className="social-card social-edit">
+    return <main className="social-page profile-editor-page"><h1>Edit profile</h1><section className="social-card social-edit">
       <p className="social-muted">Your guest profile stays on this device.</p>
-      <ListenerProfile saveOnDevice={false} onCancel={() => window.location.assign('/profile')}
+      <ListenerProfile editor saveOnDevice={false} onCancel={() => window.location.assign('/profile')}
         onSave={(next) => { saveListenerProfile(next); window.location.assign('/profile'); }} />
     </section></main>;
   }
@@ -164,7 +164,7 @@ export default function CommunityProfile({ handle, edit, onListen }) {
   if (account.error && !handle) return <main className="social-page"><h1>Profile</h1><div className="social-empty social-profile-account"><p role="alert">{account.error}</p><button type="button" onClick={account.refresh}>Retry</button><a className="studio-app-button" href="/settings/profile">Edit profile</a></div></main>;
   if (edit) {
     const available = Boolean(editable && editable.token === token);
-    return <main className="social-page"><div className="social-page-header"><h1>Edit profile</h1></div>
+    return <main className="social-page profile-editor-page"><div className="social-page-header"><h1>Edit profile</h1></div>
       {available ? <section className="social-card social-edit">
         <ListenerProfile key={session.user.id} social saveOnDevice={false} canUpload={editable.canUpload}
           initial={editable.profile || { name: session.user.user_metadata?.display_name || session.user.user_metadata?.full_name || '', color: 'green' }}
