@@ -214,3 +214,25 @@ it('ignores the stored account when an OAuth return belongs to a different sessi
     vi.unstubAllGlobals();
   }
 });
+
+it('opens the listener profile from the password response before an auth notification arrives', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const session = { access_token: 'signed-in-token', user: { id: 'listener', email: 'listener@example.test' } };
+  services.initialSession = null;
+  services.signInWithPassword.mockResolvedValueOnce({ data: { session } });
+  services.request.mockResolvedValueOnce({ accountId: 'listener', profile: { name: 'Night Listener', color: 'blue' } });
+  const element = document.createElement('div');
+  document.body.append(element);
+  const root = createRoot(element);
+  try {
+    await act(async () => root.render(<AccountProfile />));
+    element.querySelector('[name="email"]').value = session.user.email;
+    element.querySelector('[name="password"]').value = 'example-password';
+    await act(async () => element.querySelector('button[type="submit"]').click());
+    expect(element.querySelector('.duet-account-identity strong').textContent).toBe('Night Listener');
+  } finally {
+    act(() => root.unmount());
+    element.remove();
+    vi.unstubAllGlobals();
+  }
+});

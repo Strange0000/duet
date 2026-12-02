@@ -49,7 +49,7 @@ function getAccountReturn() {
       recovery: hash.get('type') === 'recovery',
       incomingToken: hash.get('access_token'),
       hasCode: query.has('code'),
-      destination: location.pathname.startsWith('/profile') ? '/profile' : '/studio',
+      destination: '/studio',
     };
   }
   return null;
