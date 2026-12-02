@@ -145,6 +145,14 @@ it.runIf(process.env.RUN_POSTGRES_TESTS === '1')('publishes playable videos and 
     expect((await auth(api.get('/api/community/saved?userId=' + ids[1]))).body.posts).toEqual([]);
     await auth(api.put(post + '/save'), 1).send({ saved: false }).expect(200);
     expect((await auth(api.get('/api/community/saved'), 1)).body.posts).toEqual([]);
+    const posts = Array.from({ length: 25 }, () => ({ id: randomUUID(), authorId: ids[0], text: 'Saved track' }));
+    await db.communityPost.createMany({ data: posts });
+    await db.communitySave.createMany({ data: posts.map(({ id }) => ({ userId: ids[1], postId: id })) });
+    const first = (await auth(api.get('/api/community/saved'), 1).expect(200)).body;
+    expect(first.posts).toHaveLength(24);
+    const second = (await auth(api.get('/api/community/saved').query(first.next), 1).expect(200)).body;
+    expect(second.next).toBeNull();
+    expect(new Set([...first.posts, ...second.posts].map(p => p.id)).size).toBe(25);
   } finally {
     await db.accountProfile.deleteMany({ where: { userId: { in: ids } } });
     await db.$disconnect();

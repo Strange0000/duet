@@ -458,3 +458,7 @@
   .profile-editor-page .listener-profile > :is([role="status"],.listener-editor-actions) { grid-column:1/-1; }
 }
 #root .listener-profile[data-editor] .listener-avatar-options button:last-child { white-space:nowrap; padding-inline:0; }
+
+.duet-entry { max-width:44rem; margin:12vh auto; padding:1.5rem; color:#fffdf6; background:#102439; }
+.duet-entry h1 { font:400 clamp(2rem,7vw,4rem)/1 Georgia,serif; }
+.duet-entry p { margin-block:1rem; }

@@ -166,7 +166,8 @@ it('prefills the Google display name and keeps a photo ready to retry after a fa
     await act(async () => apply.click());
     const save = element.querySelector('button[type="submit"]');
     await act(async () => save.click());
-    expect(element.textContent).toMatch(/Selected picture.*Try the upload again/s);
+    expect(element.querySelector('[aria-label="Profile preview"] img')?.getAttribute('src')).toBe('blob:mock-preview');
+    expect(element.textContent).toContain('Try the upload again.');
     expect(save.disabled).toBe(false);
     await act(async () => save.click());
     expect(services.save).toHaveBeenNthCalledWith(2, 'google-token', expect.objectContaining({ name: saved.name }), file);

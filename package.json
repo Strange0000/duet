@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "vite build && node scripts/public-pages.mjs",
     "preview": "vite preview",
     "test": "vitest run"
   },
@@ -28,5 +28,8 @@
     "tailwindcss": "^4.0.0",
     "vite": "^6.0.5",
     "vitest": "^5.1.2"
+  },
+  "overrides": {
+    "ws": "^8.23.0"
   }
 }

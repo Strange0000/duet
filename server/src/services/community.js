@@ -181,7 +181,7 @@ export function createCommunity(prisma, accounts, liveRooms = () => []) {
 
   router.get('/inbox', signedIn, handle(async (req, res) => {
     const viewerId = req.viewer.userId;
-    const [sent, received, unread] = await Promise.all([
+    const [sent, received] = await Promise.all([
       prisma.communityMessage.findMany({
         where: { senderId: viewerId }, distinct: ['recipientId'], orderBy: latest, take: 50,
         select: { ...messageFields, recipient: { select: publicFields } },
@@ -190,10 +190,11 @@ export function createCommunity(prisma, accounts, liveRooms = () => []) {
         where: { recipientId: viewerId }, distinct: ['senderId'], orderBy: latest, take: 50,
         select: { ...messageFields, sender: { select: publicFields } },
       }),
-      prisma.communityMessage.findMany({
-        where: { recipientId: viewerId, readAt: null }, distinct: ['senderId'], select: { senderId: true },
-      }),
     ]);
+    const unread = await prisma.communityMessage.groupBy({
+      by: ['senderId'],
+      where: { recipientId: viewerId, readAt: null, senderId: { in: received.map(message => message.senderId) } },
+    });
     const unreadFrom = new Set(unread.map(({ senderId }) => senderId));
     const threads = new Map();
     const recent = [...sent, ...received].sort((a, b) => b.createdAt - a.createdAt || b.id.localeCompare(a.id));
@@ -368,9 +369,21 @@ export function createCommunity(prisma, accounts, liveRooms = () => []) {
   }));
 
   router.get('/saved', signedIn, handle(async (req, res) => {
-    const rows = await prisma.communitySave.findMany({ where: { userId: req.viewer.userId },
-      orderBy: [{ createdAt: 'desc' }, { postId: 'desc' }], select: { post: { select: postFields(req.viewer) } } });
-    res.json({ posts: rows.map(({ post }) => showPost(post)) });
+    const { before, postId } = req.query;
+    const where = { userId: req.viewer.userId };
+    if (before !== undefined || postId !== undefined) {
+      if (typeof before !== 'string' || before.length > 32 || !Number.isFinite(Date.parse(before))
+          || typeof postId !== 'string' || !postId.length || postId.length > 128) return res.sendStatus(400);
+      const createdAt = new Date(before);
+      where.OR = [{ createdAt: { lt: createdAt } }, { createdAt, postId: { lt: postId } }];
+    }
+    const pageSize = 24;
+    const rows = await prisma.communitySave.findMany({ where, take: pageSize + 1,
+      orderBy: [{ createdAt: 'desc' }, { postId: 'desc' }],
+      select: { createdAt: true, postId: true, post: { select: postFields(req.viewer) } } });
+    const last = rows[pageSize - 1];
+    res.json({ posts: rows.slice(0, pageSize).map(({ post }) => showPost(post)),
+      next: rows.length > pageSize ? { before: last.createdAt, postId: last.postId } : null });
   }));
 
   router.put('/posts/:id/save', limit, signedIn, handle(async (req, res) => {

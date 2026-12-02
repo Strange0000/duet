@@ -1,0 +1,13 @@
+User-agent: *
+Disallow: /studio
+Disallow: /room/
+Disallow: /party/
+Disallow: /profile
+Disallow: /settings
+Disallow: /messages
+Disallow: /notifications
+Disallow: /history
+Disallow: /recap
+Disallow: /spotify-callback
+Disallow: /sign-
+Sitemap: https://duet-music-app.pages.dev/sitemap.xml

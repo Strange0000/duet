@@ -284,11 +284,11 @@ export function Posts({ resource, token, viewer, onListen, empty, onFollow, show
     {resource.data.posts.map((post) => <CommunityPost key={post.id} post={post} viewer={viewer} token={token} onListen={onListen} showFollow={showFollow}
       onFollow={(handle, state) => {
         onFollow?.(handle, state);
-        resource.update((current) => ({ posts: current.posts.map((entry) => entry.author.handle === handle
+        resource.update((current) => ({ ...current, posts: current.posts.map((entry) => entry.author.handle === handle
           ? { ...entry, author: { ...entry.author, ...state } } : entry) }));
       }}
-      onUpdate={(next) => resource.update((current) => ({ posts: savedOnly && !next.saved ? current.posts.filter(entry => entry.id !== next.id) : current.posts.map((entry) => entry.id === next.id ? next : entry) }))}
-      onDelete={(id) => resource.update((current) => ({ posts: current.posts.filter((entry) => entry.id !== id) }))}
+      onUpdate={(next) => resource.update((current) => ({ ...current, posts: savedOnly && !next.saved ? current.posts.filter(entry => entry.id !== next.id) : current.posts.map((entry) => entry.id === next.id ? next : entry) }))}
+      onDelete={(id) => resource.update((current) => ({ ...current, posts: current.posts.filter((entry) => entry.id !== id) }))}
     />)}
   </div>;
 }

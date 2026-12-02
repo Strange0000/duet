@@ -677,9 +677,9 @@ export default function LandingPage({
 
         {landing && <section className="home-shell landing-community" aria-labelledby="community-invite">
           <div className="community-cover-strip" aria-hidden="true">
-            <img src="/cover-instant.jpg" alt="" loading="lazy" />
-            <img src="/cover-midnight.jpg" alt="" loading="lazy" />
-            <img src="/cover-indie.jpg" alt="" loading="lazy" />
+            <img src="/home/cover-instant.webp" width="640" height="640" alt="" loading="lazy" />
+            <img src="/home/cover-midnight.webp" width="640" height="640" alt="" loading="lazy" />
+            <img src="/home/cover-indie.webp" width="640" height="640" alt="" loading="lazy" />
           </div>
           <div>
             <h2 id="community-invite">Who put you onto that song?</h2>
@@ -820,23 +820,13 @@ export default function LandingPage({
               <li key={label}><a className="home-link" href={href}><Icon size={17} aria-hidden="true" />{label}</a></li>
             ))}
           </ul>
-        <button
-          type="button"
-          className="home-link"
-          onClick={() => document.getElementById('duet-privacy-modal')?.showModal()}
-        >
-          Privacy & Data
-        </button>
+        <a className="home-link" href="/privacy">Privacy &amp; storage</a>
+        <a className="home-link" href="/refund-policy">Billing and refunds</a>
         </div>
       </footer>
 
       {landing && <GuestAccountReminder />}
-      <dialog id="duet-privacy-modal" className="home-privacy" aria-labelledby="home-privacy-heading">
-        <h2 id="home-privacy-heading">Privacy & Data</h2>
-        <p>Rooms are temporary. Messages, queue entries, and session information are deleted when a room closes.</p>
-        <p>Duet rooms don’t require an account. Spotify sign-in is required for Audio Only.</p>
-        <form method="dialog"><button className="home-primary">Got it</button></form>
-      </dialog>
+
       </>}
     </div>
   );

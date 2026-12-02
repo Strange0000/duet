@@ -202,6 +202,7 @@ describe.runIf(process.env.RUN_POSTGRES_TESTS === '1')('Postgres room persistenc
     const signalBridge = 'process.on("message", value => { if (value === "test:shutdown") process.emit("SIGTERM"); });';
     const args = windows ? ['--import', 'data:text/javascript,' + encodeURIComponent(signalBridge), 'src/index.js'] : ['src/index.js'];
     child = spawn(process.execPath, args, {
+      cwd: new URL('../', import.meta.url),
       env: { ...process.env, PORT: String(port), MAX_ROOM_PARTICIPANTS: '6' },
       stdio: windows ? ['ignore', 'pipe', 'ignore', 'ipc'] : ['ignore', 'pipe', 'ignore'],
     });

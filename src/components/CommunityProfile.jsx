@@ -35,7 +35,8 @@ function ProfileContent({ handle, viewer, token, onListen }) {
   const ownSummary = own && viewer.counts ? viewer : null;
   const resource = useCommunityData(ownSummary ? null : path, token);
   const posts = useCommunityData(tab === 'posts' ? '/posts?author=' + encodeURIComponent(handle) : null, token);
-  const saved = useCommunityData(own && tab === 'saved' ? '/saved' : null, token);
+  const [savedPages, setSavedPages] = useState(['']);
+  const saved = useCommunityData(own && tab === 'saved' ? '/saved' + savedPages.at(-1) : null, token);
   const hosted = useCommunityData(tab === 'rooms' ? path + '/rooms' : null, token);
   const profile = ownSummary ?? resource.data?.profile;
   if (resource.error) return <main className="social-page"><h1>Profile</h1><p role="alert">{resource.error} <button type="button" onClick={resource.refresh}>Try again</button></p></main>;
@@ -75,6 +76,8 @@ function ProfileContent({ handle, viewer, token, onListen }) {
     {own && tab === 'saved' && <section aria-label="Saved posts">
       <Posts resource={saved} token={token} viewer={viewer} onListen={onListen} savedOnly
         empty={<p className="social-empty">Save a post from the feed to find it here. Only you can see this list.</p>} />
+      {savedPages.length > 1 && <button type="button" onClick={() => setSavedPages(pages => pages.slice(0, -1))}>Previous saved posts</button>}
+      {saved.data?.next && <button type="button" onClick={() => setSavedPages(pages => [...pages, '?' + new URLSearchParams(saved.data.next)])}>More saved posts</button>}
     </section>}
     {tab === 'posts' && <>
       {Boolean(posts.data?.posts.length) && <div className="social-profile-layout" aria-label="Post layout" role="group">

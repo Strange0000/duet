@@ -481,7 +481,7 @@ function DuetAppShell() {
     return <LoadingFallback message="Joining your room…" appearance={homeTheme} />;
   }
 
-  const page = window.location.pathname;
+  const page = window.location.pathname.replace(/\/+$/, '') || '/';
   if (accountReturn || /^\/(sign-in|sign-up)(\/details)?\/?$/.test(page)) {
     return <Suspense fallback={<LoadingFallback />}><AccountPage mode={page.startsWith('/sign-up') ? 'signup' : 'login'} accountReturn={accountReturn} /></Suspense>;
   }
@@ -529,6 +529,15 @@ function DuetAppShell() {
         />
       </Suspense>}</StudioShell>
     );
+  }
+
+  if (page !== '/' && !Object.hasOwn(PUBLIC_PAGES, page) && !getInviteCode(page)
+      && !['/demo', '/spotify-callback'].includes(page)) {
+    return <main className="duet-system-screen grid min-h-screen place-content-center gap-4 px-5">
+      <h1 className="font-display text-4xl">Page not found</h1>
+      <p>This link doesn’t lead to a Duet page.</p>
+      <a className="underline" href="/">Duet home</a><a className="underline" href="/studio">Listening lobby</a>
+    </main>;
   }
 
   return (

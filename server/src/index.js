@@ -46,8 +46,7 @@ export function createApp({ store: customStore, persistence, getLyrics, history,
   app.use(
     cors({
       origin(origin, cb) {
-        // E-05/I-06: use the centralized allow-list check that also covers
-        // Netlify branch deploy previews (e.g. some-feature--duet-music.netlify.app).
+        // HTTP and Socket.IO share the configured origin list.
         if (env.isAllowedOrigin(origin)) {
           return cb(null, true);
         }

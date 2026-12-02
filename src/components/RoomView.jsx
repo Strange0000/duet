@@ -400,7 +400,6 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
   const [chatToast, setChatToast] = useState(null);
   const [notifications, setNotifications] = useState([]);
   const [showMetrics, setShowMetrics] = useState(false);
-  const [showPrivacy, setShowPrivacy] = useState(false);
   const [showSessionSummary, setShowSessionSummary] = useState(false);
   const [showSpotifyModal, setShowSpotifyModal] = useState(false);
   const chatTypingTimerRef = useRef(null);
@@ -1308,31 +1307,6 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
       )}
 
       {/* Privacy Notice Modal */}
-      {showPrivacy && (
-        <div className="room-dialog fixed inset-0 z-[60] flex items-center justify-center bg-black/60 backdrop-blur-sm">
-          <div className="room-dialog-surface mx-4 w-full max-w-sm rounded-3xl border border-white/10 bg-zinc-900 p-6 shadow-2xl">
-            <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-600/20 text-emerald-400">
-                <Shield className="h-5 w-5" />
-              </div>
-              <h3 className="font-display text-lg font-bold text-white">Privacy & Data</h3>
-            </div>
-            <div className="mt-4 space-y-3 text-sm leading-relaxed text-zinc-400">
-              <p><strong className="text-white">Rooms are ephemeral.</strong> When a room closes, all data — messages, queue, and session info — is permanently deleted.</p>
-              <p><strong className="text-white">No accounts required.</strong> No persistent user data is stored. Session tokens exist only while a room is active.</p>
-              <p><strong className="text-white">Chat is private.</strong> Messages are only visible to room participants and are never stored beyond the session.</p>
-              <p><strong className="text-white">No tracking.</strong> Duet does not use cookies, analytics, or advertising trackers.</p>
-            </div>
-            <button
-              onClick={() => setShowPrivacy(false)}
-              className="mt-5 w-full rounded-full bg-white/10 py-2.5 text-xs font-semibold text-white hover:bg-white/15 cursor-pointer"
-            >
-              Got it
-            </button>
-          </div>
-        </div>
-      )}
-
       {/* Pop-up Incoming Message / Join Notification */}
       {chatToast && (chatToast.type !== 'join_request' || pendingJoins.some(({ id }) => id === chatToast.id)) && (
         <div className="room-incoming fixed top-20 right-4 z-50 w-80 max-w-[calc(100vw-2rem)] animate-fade-up sm:right-6">
@@ -1724,9 +1698,9 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                     setShowSettings(false);
                     openListenerProfile();
                   }}>Edit listener profile</button>}
-                  <button type="button" onClick={() => setShowPrivacy(true)} className="room-button">
+                  <a href="/privacy" target="_blank" rel="noopener noreferrer" className="room-button" aria-label="Privacy (opens in a new tab)">
                     <Shield size={15} aria-hidden="true" /> Privacy
-                  </button>
+                  </a>
                   {!isDemo && isHost && (
                     <button
                       type="button"
