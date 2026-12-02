@@ -187,7 +187,7 @@ export default function CommunityProfile({ handle, edit, onListen }) {
             const { auth } = await accountClient();
             const { error } = await auth.signOut({ scope: 'local' });
             if (error) throw error;
-            window.location.assign('/studio');
+            window.location.replace('/');
           } catch (error) { setEditError(error.message); setSigningOut(false); }
         }}>{signingOut ? 'Signing out…' : 'Sign out'}</button>
         {editError && <p role="alert">{editError}</p>}

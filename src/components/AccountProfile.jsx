@@ -217,20 +217,25 @@ export default function AccountProfile({ startMode = 'login', page = false, acco
         </section>
       )}
       {page && !accountsAvailable && <p role="status">Account sign-in is unavailable. You can still start or join a room as a guest.</p>}
-      {session && account?.profile && mode !== 'recovery' && <div className="duet-account-card">
+      {session && (settings || account?.profile) && mode !== 'recovery' && <div className="duet-account-card">
         <div className="duet-account-identity">
           <ListenerAvatar avatar={account?.profile?.avatar} />
           <div>
-            <p><ListenerDot color={account.profile?.color} /><strong>{account.profile?.name || initialProfile(session.user).name || 'Listener'}</strong></p>
-            <p>{account.email ?? session.user.email}</p>
+            <p><ListenerDot color={account?.profile?.color} /><strong>{account?.profile?.name || initialProfile(session.user).name || 'Listener'}</strong></p>
+            <p>{account?.email ?? session.user.email}</p>
           </div>
         </div>
         <button type="button" data-tone="danger" disabled={busy} aria-busy={busy}
-          onClick={() => run((auth) => auth.signOut({ scope: 'local' }))}>{busy ? 'Signing out…' : 'Sign out'}</button>
+          onClick={() => run(async (auth) => {
+            const result = await auth.signOut({ scope: 'local' });
+            if (!result.error) window.location.replace('/');
+            return result;
+          })}>{busy ? 'Signing out…' : 'Sign out'}</button>
       </div>}
       {notice && <p role="status">{notice}</p>}
-      {!session && !page && <section className="duet-account-card"><ListenerProfile /></section>}
-      {session && mode !== 'recovery' && (
+      {settings && !session && <a href="/sign-in" className="studio-app-button">Sign in</a>}
+      {!settings && !session && !page && <section className="duet-account-card"><ListenerProfile /></section>}
+      {!settings && session && mode !== 'recovery' && (
         account ? <section className="duet-account-card">
           <ListenerProfile key={id} initial={account.profile ?? initialProfile(session.user)} saveOnDevice={false}
             onboarding={!account.profile} onboardingId={id} canUpload={account.canUpload}

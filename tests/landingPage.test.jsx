@@ -167,7 +167,11 @@ it('opens the charcoal studio by default and persists the shared light appearanc
     expect(container.querySelector('a[href="#playground"]')).not.toBeNull();
     expect(container.querySelector('#playground')).not.toBeNull();
     const featureImages = [...container.querySelectorAll('#room-features article img')];
-    expect(featureImages).toHaveLength(9);
+    expect(featureImages).toHaveLength(7);
+    expect(container.querySelector('a[href="/community"]')).toBeNull();
+    const targets = [...container.querySelectorAll('.home-nav a')].map((link) => container.querySelector(link.hash));
+    expect(targets.map((node) => node.id)).toEqual(['playground', 'features', 'room-features', 'faq']);
+    expect(targets.slice(1).every((node, index) => targets[index].compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
     expect(new Set(featureImages.map((img) => img.getAttribute('src'))).size).toBe(featureImages.length);
     expect(featureImages.every((img) => img.getAttribute('loading') === 'lazy')).toBe(true);
     expect(container.querySelector('#live-rooms')).toBeNull();

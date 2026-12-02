@@ -2,7 +2,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 
 const origin = 'https://duet-music-app.pages.dev';
 const pages = [
-  ['/', 'Duet — Share music and listen together in real time', 'One song. Same second.', 'Start a listening room, invite a friend, or join with a code. Discover songs in the community and listen together with a shared queue.'],
+  ['/', 'Duet — Share music and listen together in real time', 'One song. Same second.', 'Start a listening room, invite a friend, or join with a code. Build a shared queue and listen in sync.'],
   ['/features', 'Duet features — Shared queues, chat and synced playback', 'Make the room yours', 'Explore shared playback, queue voting, chat, lyrics and listening history. Share a song in Community and start a room with the people who discover it.'],
   ['/how-it-works', 'How Duet works — Start or join a shared listening room', 'From invite to play.', 'Choose a room name and access setting, send an invite, then play a track together. Guests can join a listening room without creating an account.'],
   ['/sync-demo', 'Duet sync demo — Try a two-listener playback session', 'Try the sync', 'Play the host and guest previews, move the playhead, and watch both timelines follow the same song before you open your own listening room.'],
