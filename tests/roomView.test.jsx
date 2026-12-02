@@ -363,6 +363,8 @@ describe('RoomView', () => {
       expect(container.querySelector('[aria-label="Next"]').disabled).toBe(false);
       expect(container.textContent).toContain('Voted: Asha');
       const vote = container.querySelector('button[aria-label="Vote to Skip 1/2"]');
+      expect(container.querySelector('.room-icon-toolbar').contains(vote)).toBe(false);
+      expect(container.querySelector('.room-people-status').textContent).toContain('2 online');
       act(() => vote.click());
       expect(ctx.sendCommand).toHaveBeenCalledWith('room:vote-skip', { trackVersion: 1 });
       const dialog = container.querySelector('[aria-labelledby="room-dj-offer-title"]');

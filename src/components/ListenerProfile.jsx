@@ -22,9 +22,22 @@ export function ListenerDot({ color }) {
     style={{ backgroundColor: fill }} aria-hidden="true" />;
 }
 
-export default function ListenerProfile({ available = Object.keys(listenerColours), initial, onSave, onCancel, joining, onboarding, saveOnDevice = true, canUpload, social = false, editor = false }) {
+export default function ListenerProfile({ available = Object.keys(listenerColours), initial, onSave, onCancel, joining, onboarding, onboardingId, saveOnDevice = true, canUpload, social = false, editor = false }) {
   const showPreview = editor || social || onboarding;
-  const [profile, setProfile] = useState(() => initial ?? loadListenerProfile() ?? {
+  const draft = onboarding && history.state?.duetSetup?.id === onboardingId ? history.state.duetSetup : null;
+  const [photoStep, setPhotoStep] = useState(Boolean(draft && location.hash === '#photo'));
+  const stepHeading = useRef(null);
+  const [showPresets, setShowPresets] = useState(false);
+  useEffect(() => {
+    if (!onboarding) return;
+    const restore = () => setPhotoStep(location.hash === '#photo' && history.state?.duetSetup?.id === onboardingId);
+    window.addEventListener('popstate', restore);
+    return () => window.removeEventListener('popstate', restore);
+  }, [onboarding, onboardingId]);
+  useEffect(() => {
+    if (onboarding) stepHeading.current?.focus();
+  }, [onboarding, photoStep]);
+  const [profile, setProfile] = useState(() => draft?.profile ?? initial ?? loadListenerProfile() ?? {
     name: `Guest ${Math.floor(Math.random() * 90) + 10}`, color: available[0],
   });
   const [busy, setBusy] = useState(false);
@@ -36,11 +49,11 @@ export default function ListenerProfile({ available = Object.keys(listenerColour
   const pictureHint = useId();
   const reasonId = useId();
   const color = available.includes(profile.color) ? profile.color : available[0];
-  const [genresInput, setGenresInput] = useState(() => initial?.genres?.join(', ') || '');
+  const [genresInput, setGenresInput] = useState(() => draft?.genresInput ?? (initial?.genres?.join(', ') || ''));
   const genres = [...new Set(genresInput.split(',').map((value) => value.trim()).filter(Boolean))];
   const reason = busy ? (joining ? 'Joining the room…' : 'Saving your profile…')
     : !profile.name.trim() ? 'Enter a display name.' : !color ? 'Choose an available colour.'
-    : social && (genres.length > 6 || genres.some((genre) => genre.length > 24)) ? 'Use up to six genres, 24 characters each.'
+    : (social || onboarding) && (genres.length > 6 || genres.some((genre) => genre.length > 24)) ? 'Use up to six genres, 24 characters each.'
     : social && (profile.bio ?? '').split('\n').length > 2 ? 'Keep your bio to two lines.' : '';
 
   useEffect(() => {
@@ -57,11 +70,19 @@ export default function ListenerProfile({ available = Object.keys(listenerColour
     setProfile((previous) => ({ ...previous, avatar }));
   }
 
-  return <><form className="listener-profile space-y-4" data-editor={showPreview || undefined} aria-busy={busy} onSubmit={async (event) => {
+  return <><form className="listener-profile space-y-4" data-setup={onboarding ? (photoStep ? 'photo' : 'profile') : undefined} data-editor={showPreview || undefined} aria-busy={busy} onSubmit={async (event) => {
     event.preventDefault();
     if (reason) return;
+    if (onboarding && !photoStep) {
+      const state = { ...history.state, duetSetup: { id: onboardingId, profile, genresInput } };
+      history.replaceState(state, '');
+      history.pushState(state, '', '#photo');
+      setFeedback('');
+      setPhotoStep(true);
+      return;
+    }
     const next = { name: profile.name.trim(), color, ...(profile.avatar !== undefined ? { avatar: profile.avatar } : {}),
-      ...(social && { bio: profile.bio ?? '', genres }) };
+      ...((social || onboarding) && { genres }), ...(social && { bio: profile.bio ?? '' }) };
     if (!next.name || !color) {
       setFeedback('Enter a name and choose an available colour.');
       return;
@@ -78,9 +99,18 @@ export default function ListenerProfile({ available = Object.keys(listenerColour
     } catch (failure) { setFeedback(failure.message); }
     finally { setBusy(false); }
   }}>
-    {!social && !editor && <h2 className="text-2xl font-bold">{joining ? 'Set up your room profile' : onboarding ? 'Set up your listener profile' : 'Listener profile'}</h2>}
-    {onboarding && <p>Choose a picture and colour, then save your profile. You can change these in Settings.</p>}
-    {showPreview && <div className="listener-preview" role="group" aria-label="Profile preview">
+    {!social && !editor && !onboarding && <h2 className="text-2xl font-bold">{joining ? 'Set up your room profile' : 'Listener profile'}</h2>}
+    {onboarding && <>
+      <ol className="account-steps" aria-label="Signup progress">
+        {['Email', 'Account', 'Profile', 'Photo'].map((label, index) => <li key={label} aria-current={index === (photoStep ? 3 : 2) ? 'step' : undefined}>{label}</li>)}
+      </ol>
+      <h2 ref={stepHeading} tabIndex={-1}>{photoStep ? 'Add a profile photo' : 'Set up your profile'}</h2>
+      <p className="setup-intro">{photoStep ? 'Choose how other listeners see you.' : 'Choose your name and the music you’re into.'}</p>
+      {photoStep && <div className="setup-portrait" role="group" aria-label="Profile preview">
+        {preview ? <img src={preview} alt="Selected profile photo" /> : profile.avatar ? <ListenerAvatar avatar={profile.avatar} /> : profile.name.trim()[0]?.toUpperCase()}
+      </div>}
+    </>}
+    {showPreview && !onboarding && <div className="listener-preview" role="group" aria-label="Profile preview">
       <span className="listener-preview-picture">{preview ? <img src={preview} alt="" /> : profile.avatar
         ? <ListenerAvatar avatar={profile.avatar} /> : (profile.name.trim()[0] || '♪')}</span>
       <div><strong><ListenerDot color={color} />{profile.name.trim() || 'Your name'}</strong>
@@ -88,21 +118,22 @@ export default function ListenerProfile({ available = Object.keys(listenerColour
         {social && genres.length > 0 && <small>{genres.join(' · ')}</small>}
       </div>
     </div>}
-    <fieldset className="listener-picture-field space-y-2" disabled={busy}>
-      <legend>Profile picture</legend>
-      <div className="listener-avatar-options">
+    {(!onboarding || photoStep) && <fieldset className="listener-picture-field space-y-2" disabled={busy}>
+      <legend className={onboarding ? 'sr-only' : undefined}>Profile picture</legend>
+      {onboarding && <button type="button" className="setup-presets-toggle" aria-expanded={showPresets} onClick={() => setShowPresets(!showPresets)}>Choose an avatar</button>}
+      {(!onboarding || showPresets) && <div className="listener-avatar-options">
         {presets.map((avatar, index) => <button type="button" key={avatar}
           aria-label={`Picture ${index + 1}`} aria-pressed={!picture && profile.avatar === avatar}
           onClick={() => selectAvatar(avatar)}>
           <ListenerAvatar avatar={avatar} />
         </button>)}
         <button type="button" aria-pressed={!picture && !profile.avatar} onClick={() => selectAvatar(null)}>None</button>
-      </div>
+      </div>}
       {!showPreview && (picture ? <div className="flex items-center gap-2">
         {preview && <img className="listener-avatar" src={preview} alt="" />} <span>Selected picture</span>
       </div> : profile.avatar?.startsWith('upload:') && <div className="flex items-center gap-2"><ListenerAvatar avatar={profile.avatar} /> Your uploaded picture</div>)}
       {canUpload && <label className="listener-upload">
-        <span>Choose a profile photo</span>
+        <span>{onboarding ? (picture ? 'Change photo' : 'Upload photo') : 'Choose a profile photo'}</span>
         <span id={pictureHint} className="listener-upload-hint">JPG, PNG or WebP · under 2 MB · crop to a square before saving</span>
         <input ref={pictureInput} type="file" accept="image/jpeg,image/png,image/webp" aria-describedby={pictureHint}
           onChange={(event) => {
@@ -118,13 +149,13 @@ export default function ListenerProfile({ available = Object.keys(listenerColour
             setCropSource(file);
           }} />
       </label>}
-    </fieldset>
-    <div className="listener-editor-details"><label className="block">{social ? 'Display name' : 'Name'}<input className="listener-name"
+    </fieldset>}
+    {(!onboarding || !photoStep) && <div className="listener-editor-details"><label className="block">{social || onboarding ? 'Display name' : 'Name'}<input className="listener-name"
       required maxLength={32} value={profile.name} autoComplete="nickname" disabled={busy}
       onChange={(event) => setProfile({ ...profile, name: event.target.value })} /></label>
-    {social && <>
-      <label className="block">Bio<textarea aria-label="Bio" className="listener-name" rows={2} maxLength={160}
-        disabled={busy} value={profile.bio ?? ''} onChange={(event) => setProfile({ ...profile, bio: event.target.value })} /></label>
+    {(social || onboarding) && <>
+      {social && <label className="block">Bio<textarea aria-label="Bio" className="listener-name" rows={2} maxLength={160}
+        disabled={busy} value={profile.bio ?? ''} onChange={(event) => setProfile({ ...profile, bio: event.target.value })} /></label>}
       <label className="block">Favourite genres<input className="listener-name" disabled={busy} maxLength={150}
         value={genresInput} onChange={(event) => setGenresInput(event.target.value)} placeholder="Soul, indie, jazz" /></label>
       <p className="social-muted">Choose a genre or type your own, separated by commas.</p>
@@ -138,7 +169,7 @@ export default function ListenerProfile({ available = Object.keys(listenerColour
         })}
       </div>
     </>}
-    <fieldset disabled={busy}>
+    {!onboarding && <fieldset disabled={busy}>
       <legend>Colour</legend>
       <div className="listener-colour-options">
         {Object.entries(listenerColours).map(([name, fill]) => (
@@ -150,14 +181,15 @@ export default function ListenerProfile({ available = Object.keys(listenerColour
           </button>
         ))}
       </div>
-    </fieldset>
-    </div>
+    </fieldset>}
+    </div>}
     {!available.length && <p role="status">All colours are taken. The room may be full.</p>}
     {feedback && <p role="status">{feedback}</p>}
     {reason && <p id={reasonId} role="status">{reason}</p>}
     <div className={showPreview ? 'social-edit-actions listener-editor-actions' : 'flex flex-wrap gap-3'}>
+      {onboarding && photoStep && <button type="button" disabled={busy} onClick={() => { setFeedback(''); history.back(); }}>Back</button>}
       {!social && <button type="submit" data-tone="primary" aria-busy={busy} aria-describedby={reason ? reasonId : undefined}
-        disabled={Boolean(reason)}>{busy ? (joining ? 'Joining…' : 'Saving…') : joining ? 'Join' : 'Save profile'}</button>}
+        disabled={Boolean(reason)}>{busy ? (joining ? 'Joining…' : 'Saving…') : joining ? 'Join' : onboarding && !photoStep ? 'Next' : 'Save profile'}</button>}
       {onCancel && <button type="button" disabled={busy} onClick={onCancel}>Cancel</button>}
       {social && <button type="submit" data-tone="primary" disabled={Boolean(reason)} aria-describedby={reason ? reasonId : undefined}>
         {busy ? 'Saving…' : 'Save'}</button>}

@@ -516,3 +516,29 @@
   @keyframes sleeve-develop { from { opacity:.65; transform:translateY(5px); } }
 }
 .home-studio-main :is(#features,#playground,#room-features) { scroll-margin-top:5.25rem; }
+
+.listener-profile[data-setup] { max-width:32rem; margin-inline:auto; }
+.listener-profile[data-setup] h2 { font:700 clamp(1.55rem,3vw,2.1rem)/1.15 var(--font-sans); letter-spacing:-.035em; }
+.listener-profile[data-setup] .setup-intro { color:var(--studio-muted); }
+.listener-profile[data-setup] .account-steps { margin-bottom:1.75rem; }
+.listener-profile[data-setup="photo"] { text-align:center; }
+.setup-portrait { width:7.5rem; height:7.5rem; margin:1.5rem auto; display:grid; place-items:center; overflow:hidden; border-radius:50%; background:var(--raised); color:var(--paper); font:600 2.75rem/1 var(--font-sans); }
+.setup-portrait img,.setup-portrait .listener-avatar { width:100%; height:100%; object-fit:cover; }
+.listener-profile[data-setup] .listener-upload { position:relative; width:fit-content; margin:auto; justify-items:center; }
+.listener-profile[data-setup] .listener-upload > span:first-child { display:grid; place-items:center; min-height:44px; padding:0 1.15rem; border:1px solid currentColor; border-radius:var(--button-radius); font-weight:700; }
+.listener-profile[data-setup] .listener-upload input { position:absolute; inset:0; width:100%; height:100%; opacity:0; cursor:pointer; }
+.listener-profile[data-setup] .listener-upload:focus-within > span:first-child { outline:2px solid currentColor; outline-offset:3px; }
+.listener-profile[data-setup] .listener-editor-actions { justify-content:flex-end; }
+.listener-profile[data-setup="photo"] .listener-editor-actions { justify-content:center; }
+.studio-auth-content:has([data-setup]) > h1 { position:absolute; width:1px; height:1px; clip-path:inset(50%); overflow:hidden; }
+.studio-auth-content:has([data-setup]) > .studio-auth-links { display:none; }
+.listener-profile[data-setup="photo"] .listener-picture-field { display:flex; flex-direction:column; align-items:center; gap:.65rem; }
+.listener-profile[data-setup="photo"] .listener-upload { order:-1; }
+
+#root .room-lobby-person { display:grid; grid-template-columns:2.4rem minmax(0,1fr); align-items:start; gap:.65rem; padding:.7rem; }
+#root .room-lobby-person > div { display:grid; gap:.18rem; }
+#root .room-lobby-person p { display:flex; align-items:center; flex-wrap:wrap; gap:.25rem; margin:0; }
+#root .room-lobby-person .room-member-name { background:transparent; border:0; padding:0 .12rem; color:inherit; min-height:44px; font-weight:700; overflow-wrap:anywhere; }
+.room-lobby-status-line { display:flex; align-items:center; gap:.65rem; flex-wrap:wrap; font-size:.75rem; }
+.room-lobby-status-line .room-lobby-presence { margin:0; }
+#root .room-people-status { display:inline-flex; align-items:center; gap:.3rem; white-space:nowrap; }

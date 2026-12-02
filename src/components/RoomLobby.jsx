@@ -105,7 +105,7 @@ export default function RoomLobby({
                 <p>
                   <ListenerDot color={participant.color} />
                   {participant.isSelf && onEditProfile ? (
-                    <button type="button" className="room-button min-h-12" onClick={onEditProfile}>{participant.name} (you)</button>
+                    <button type="button" className="room-member-name" onClick={onEditProfile}>{participant.name} (you)</button>
                   ) : <>{participant.name} {participant.isSelf && <span>(you)</span>}</>}
                   <span className="room-lobby-mic" role="img" aria-label={participant.micOn ? 'Mic on' : 'Mic off'}>
                     {participant.micOn ? <Mic size={15} aria-hidden="true" /> : <MicOff size={15} aria-hidden="true" />}
@@ -114,9 +114,14 @@ export default function RoomLobby({
                 <span>
                   {participant.role === 'host' ? 'Host' : 'Guest'} · {SOURCE_LABELS[participant.source] || participant.source}
                 </span>
+                <div className="room-lobby-status-line">
+                  <span className="room-lobby-presence" data-connected={participant.connected}>
+                {participant.connected ? 'Connected' : 'Reconnecting'}
+              </span>
                 {(participant.id === djId || (hostIsDj && participant.role === 'host')) && (
                   <span><Crown size={13} className="inline-block" aria-hidden="true" /> DJ</span>
                 )}
+                </div>
                 {participant.detail && <span>{participant.detail}</span>}
                 {onSelectDj && !participant.isSelf && participant.connected && participant.id !== djId && (
                   <button type="button" className="room-button min-h-12" aria-label={`Make DJ: ${participant.name}`}
@@ -125,9 +130,7 @@ export default function RoomLobby({
                   </button>
                 )}
               </div>
-              <span className="room-lobby-presence" data-connected={participant.connected}>
-                {participant.connected ? 'Connected' : 'Reconnecting'}
-              </span>
+
             </li>
           ))}
         </ul>

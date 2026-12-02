@@ -1243,6 +1243,10 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
     }
   }
 
+  const connectedCount = lobbyParticipants.filter(person => person.connected).length;
+  const reconnectingCount = lobbyParticipants.length - connectedCount;
+  const presenceLabel = `${connectedCount} online` + (reconnectingCount ? `, ${reconnectingCount} reconnecting` : '');
+
   const transferTarget = isHost && roomConnected
     ? lobbyParticipants.find((participant) => participant.id === transferTargetId && participant.canTransferHost)
     : null;
@@ -2070,15 +2074,10 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                       detailsTarget={toolDetails} />
                     {!isDemo && changeSleepTimer && <SleepTimer timer={sleepTimer} sleeping={locallySleeping} detailsTarget={toolDetails}
                       onChange={changeSleepTimer} onResume={resumeLocalPlayback} />}
-                    {!isDemo && skipVote && currentTrack && queue.length > 1 && (
-                      <button type="button" className="room-button room-tool-icon"
-                        aria-label={`Vote to Skip ${skipVote.voterIds.length}/${skipVote.required}`}
-                        title={`Vote to Skip ${skipVote.voterIds.length}/${skipVote.required}`}
-                        disabled={!roomConnected || skipVote.voterIds.includes(session?.participantId)}
-                        onClick={() => sendCommand('room:vote-skip', { trackVersion: roomState.playback.trackVersion })}>
-                        <SkipForward size={19} aria-hidden="true" />
-                      </button>
-                    )}
+                    <button type="button" className="room-button room-people-status" onClick={() => navigateRoom('lobby')}
+                      aria-label={presenceLabel + '. Open room lobby'} title={presenceLabel}>
+                      <Users size={17} aria-hidden="true" /><span>{connectedCount} online</span>
+                    </button>
                   </div>
                 </div>
               </div>
@@ -2404,6 +2403,15 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                       <p>The queue is empty.</p>
                     </div>
                   )}
+                    {!isDemo && skipVote && currentTrack && queue.length > 1 && (
+                      <button type="button" className="room-button"
+                        aria-label={`Vote to Skip ${skipVote.voterIds.length}/${skipVote.required}`}
+                        title={`Vote to Skip ${skipVote.voterIds.length}/${skipVote.required}`}
+                        disabled={!roomConnected || skipVote.voterIds.includes(session?.participantId)}
+                        onClick={() => sendCommand('room:vote-skip', { trackVersion: roomState.playback.trackVersion })}>
+                        <SkipForward size={16} aria-hidden="true" /> Vote to skip
+                      </button>
+                    )}
                   {queue.map((item, idx) => {
                     const isCurr = item.queueItemId === currentQueueItemId;
                     const track = item.track;

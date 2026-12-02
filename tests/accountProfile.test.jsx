@@ -49,14 +49,13 @@ it('takes signup from email to a separate details route without putting the emai
     await act(async () => element.querySelector('button[type="submit"]').click());
     expect(location.pathname + location.search).toBe('/sign-up/details');
     expect(element.querySelector('[name="email"]').value).toBe('night@example.test');
-    expect(element.querySelector('[name="displayName"]').required).toBe(true);
+    expect(element.querySelector('[name="displayName"]')).toBeNull();
     expect(element.querySelector('[name="password"]').required).toBe(true);
-    element.querySelector('[name="displayName"]').value = 'Night Listener';
     element.querySelector('[name="password"]').value = 'Duet-test-123456';
     await act(async () => element.querySelector('button[type="submit"]').click());
     expect(services.signUp).toHaveBeenCalledWith(expect.objectContaining({
       email: 'night@example.test',
-      options: expect.objectContaining({ data: { display_name: 'Night Listener' } }),
+      options: expect.objectContaining({ emailRedirectTo: expect.any(String) }),
     }));
     expect(element.textContent).toContain('Check your email to confirm your account.');
   } finally {
@@ -157,6 +156,12 @@ it('prefills the Google display name and keeps a photo ready to retry after a fa
   try {
     await act(async () => root.render(<AccountProfile />));
     expect(element.querySelector('.listener-name').value).toBe(saved.name);
+    expect(element.textContent).not.toContain('Sign out');
+    expect(element.querySelector('input[type="file"]')).toBeNull();
+    await act(async () => [...element.querySelectorAll('button')].find(b => b.textContent === 'Jazz').click());
+    await act(async () => element.querySelector('button[type="submit"]').click());
+    expect(location.hash).toBe('#photo');
+    expect(element.querySelector('.setup-portrait')).toBeTruthy();
     const file = new File(['image'], 'portrait.png', { type: 'image/png' });
     const input = element.querySelector('input[type="file"]');
     Object.defineProperty(input, 'files', { value: [file] });
@@ -170,7 +175,7 @@ it('prefills the Google display name and keeps a photo ready to retry after a fa
     expect(element.textContent).toContain('Try the upload again.');
     expect(save.disabled).toBe(false);
     await act(async () => save.click());
-    expect(services.save).toHaveBeenNthCalledWith(2, 'google-token', expect.objectContaining({ name: saved.name }), file);
+    expect(services.save).toHaveBeenNthCalledWith(2, 'google-token', expect.objectContaining({ name: saved.name, genres: ['Jazz'] }), file);
     expect(element.querySelector('.duet-account-identity strong').textContent).toBe(saved.name);
   } finally {
     act(() => root.unmount());

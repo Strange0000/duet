@@ -6,7 +6,7 @@ import ListenerProfile, { ListenerAvatar, ListenerDot } from './ListenerProfile'
 function initialProfile(user) {
   const metadata = user.user_metadata ?? {};
   const name = metadata.display_name || metadata.full_name || metadata.name;
-  return { name: typeof name === 'string' ? name.trim().slice(0, 32) : '', color: 'green' };
+  return { name: typeof name === 'string' && name !== user.email ? name.trim().slice(0, 32) : '', color: 'green' };
 }
 
 export default function AccountProfile({ startMode = 'login', page = false, accountReturn = null, settings = false }) {
@@ -160,11 +160,7 @@ export default function AccountProfile({ startMode = 'login', page = false, acco
     const password = String(data.get('password') ?? '');
     await run(async (auth) => {
       if (mode === 'signup') {
-        const displayName = String(data.get('displayName') ?? '').trim();
-        if (!displayName) throw new Error('Enter a display name.');
-        const result = await auth.signUp({ email, password, options: {
-          emailRedirectTo: returnUrl(), data: { display_name: displayName },
-        } });
+        const result = await auth.signUp({ email, password, options: { emailRedirectTo: returnUrl() } });
         return { ...result, message: !result.data?.session ? 'Check your email to confirm your account.' : '' };
       }
       if (mode === 'reset') {
@@ -187,8 +183,8 @@ export default function AccountProfile({ startMode = 'login', page = false, acco
 
   return (
     <div className="duet-account">
-      {page && startMode === 'signup' && accountsAvailable && mode === 'signup' && <ol className="account-steps" aria-label="Signup progress">
-        {['Email', 'Account', 'Profile'].map((label, i) => <li key={label} aria-current={i === (session ? 2 : email ? 1 : 0) ? 'step' : undefined}>{label}</li>)}
+      {page && !session && startMode === 'signup' && accountsAvailable && mode === 'signup' && <ol className="account-steps" aria-label="Signup progress">
+        {['Email', 'Account', 'Profile', 'Photo'].map((label, i) => <li key={label} aria-current={i === (session ? 2 : email ? 1 : 0) ? 'step' : undefined}>{label}</li>)}
       </ol>}
       {accountsAvailable && (!session || mode === 'recovery') && !settings && (
         <section className="duet-account-card" aria-labelledby="duet-account-heading">
@@ -199,7 +195,6 @@ export default function AccountProfile({ startMode = 'login', page = false, acco
             <label>Email address<input required name="email" type="email" autoComplete="email" /></label>
             <button type="submit" data-tone="primary">Continue with email</button>
           </form> : <form className="duet-account-form" onSubmit={submit} aria-busy={busy}>
-            {mode === 'signup' && <label>Display name<input required name="displayName" maxLength={32} autoComplete="nickname" /></label>}
             {mode !== 'recovery' && (page && email && mode !== 'reset'
               ? <input type="hidden" name="email" value={email} />
               : <label>Email<input required name="email" type="email" defaultValue={email} autoComplete="email" /></label>)}
@@ -222,7 +217,7 @@ export default function AccountProfile({ startMode = 'login', page = false, acco
         </section>
       )}
       {page && !accountsAvailable && <p role="status">Account sign-in is unavailable. You can still start or join a room as a guest.</p>}
-      {session && account && mode !== 'recovery' && <div className="duet-account-card">
+      {session && account?.profile && mode !== 'recovery' && <div className="duet-account-card">
         <div className="duet-account-identity">
           <ListenerAvatar avatar={account?.profile?.avatar} />
           <div>
@@ -238,7 +233,7 @@ export default function AccountProfile({ startMode = 'login', page = false, acco
       {session && mode !== 'recovery' && (
         account ? <section className="duet-account-card">
           <ListenerProfile key={id} initial={account.profile ?? initialProfile(session.user)} saveOnDevice={false}
-            onboarding={!account.profile} canUpload={account.canUpload}
+            onboarding={!account.profile} onboardingId={id} canUpload={account.canUpload}
             onSave={async (next, picture) => {
               const result = await saveAccountProfile(token, next, picture);
               setProfile((old) => old?.id === id ? { ...old, profile: result.profile } : old);
