@@ -11,35 +11,34 @@ export default function RoomVoice({ session, participants, onDucking, onMicState
   const trigger = useRef(null);
   const panelId = useId();
   const activeAttempt = useRef(null);
+  const leftVoice = useRef(false);
   const [room, setRoom] = useState(null);
-  const [muted, setMuted] = useState(false);
+  const [muted, setMuted] = useState(true);
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState(false);
   const [speakers, setSpeakers] = useState([]);
   const [feedback, setFeedback] = useState('');
 
-  useEffect(() => () => {
-    activeAttempt.current?.abort();
-    const current = roomRef.current;
-    roomRef.current = null;
-    void current?.disconnect();
-    onDucking(false);
-    onMicState?.(false);
-  }, [onDucking, onMicState, session.roomCode]);
-
   useEffect(() => {
-    if (connected || !roomRef.current) return;
-    const current = roomRef.current;
-    roomRef.current = null;
-    activeAttempt.current?.abort();
-    void current.disconnect();
-    setRoom(null);
-    setBusy(false);
-    setSpeakers([]);
-    onDucking(false);
-  }, [connected, onDucking]);
+    if (!connected || !session.sessionToken) return;
+    if (!leftVoice.current) void join(false);
+    return () => {
+      activeAttempt.current?.abort();
+      const current = roomRef.current;
+      roomRef.current = null;
+      void current?.disconnect();
+      setRoom(null);
+      setBusy(false);
+      setSpeakers([]);
+      onDucking(false);
+      onMicState?.(false);
+    };
+  }, [connected, session.roomCode, session.sessionToken, onDucking, onMicState]);
 
   async function join(enableMic) {
+    if (!connected) return;
+    leftVoice.current = false;
+    activeAttempt.current?.abort();
     const attempt = new AbortController();
     activeAttempt.current = attempt;
     setBusy(true);
@@ -123,10 +122,10 @@ export default function RoomVoice({ session, participants, onDucking, onMicState
 
   const voiceDetails = <>
       {!busy && !room && <div>
-        <p>Duet needs your mic so friends can hear you.</p>
+        <p>Join to listen, or turn on your mic to speak.</p>
         <div className="room-sleep-timer">
-          <button type="button" className="room-button" onClick={() => join(true)}>Join with mic</button>
-          <button type="button" className="room-button" onClick={() => join(false)}>Listen only</button>
+          <button type="button" className="room-button" disabled={!connected} onClick={() => join(true)}>Join with mic</button>
+          <button type="button" className="room-button" disabled={!connected} onClick={() => join(false)}>Listen only</button>
         </div>
       </div>}
       {busy && <p role="status">Joining voice…</p>}
@@ -143,7 +142,7 @@ export default function RoomVoice({ session, participants, onDucking, onMicState
     <section className="room-voice room-voice-menu" aria-label="Voice chat" ref={menu}>
       <button ref={trigger} className="room-button room-tool-icon" type="button" aria-busy={busy}
         aria-label="Mic" title="Voice chat" aria-controls={panelId} aria-expanded={asking} onClick={() => setAsking((open) => !open)}>
-        {muted ? <MicOff size={18} aria-hidden="true" /> : <Mic size={18} aria-hidden="true" />}
+        {!room || muted ? <MicOff size={18} aria-hidden="true" /> : <Mic size={18} aria-hidden="true" />}
       </button>
       {!room && !busy && <span className="sr-only">Voice is off</span>}
       <div id={panelId} className="room-voice-popover" hidden={!asking}>
@@ -152,7 +151,7 @@ export default function RoomVoice({ session, participants, onDucking, onMicState
           <button type="button" className="room-button" onClick={() => setMicrophone(room, muted)}>
             {muted ? 'Unmute mic' : 'Mute mic'}
           </button>
-          <button type="button" className="room-button" data-tone="danger" onClick={resetVoice}>
+          <button type="button" className="room-button" data-tone="danger" onClick={() => { leftVoice.current = true; resetVoice(); }}>
             <PhoneOff size={16} aria-hidden="true" /> Leave Voice
           </button>
         </div>}

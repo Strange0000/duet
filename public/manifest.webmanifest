@@ -1,24 +1,24 @@
 {
-  "background_color": "#12130f",
-  "description": "Two phones. One song. Same second. Private synchronized listening rooms.",
+  "background_color": "#18141c",
+  "description": "A social network for music. Share songs and listen together.",
   "display": "standalone",
   "icons": [
     {
       "purpose": "any",
       "sizes": "192x192",
-      "src": "/duet-icon.svg",
-      "type": "image/svg+xml"
+      "src": "/duet-192.png",
+      "type": "image/png"
     },
     {
       "purpose": "any",
       "sizes": "512x512",
-      "src": "/duet-icon.svg",
-      "type": "image/svg+xml"
+      "src": "/duet-512.png",
+      "type": "image/png"
     }
   ],
   "name": "Duet \u2014 Listen Together",
   "orientation": "any",
   "short_name": "Duet",
   "start_url": "/",
-  "theme_color": "#09090b"
+  "theme_color": "#18141c"
 }

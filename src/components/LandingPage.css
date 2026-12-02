@@ -694,15 +694,13 @@
   overflow-y: auto;
 }
 
-.duet-home[data-theme="light"] .spotify-connect-panel,
-#root:has(.duet-home[data-theme="light"]) .duet-install-banner {
+.duet-home[data-theme="light"] .spotify-connect-panel {
   border-color: var(--home-edge);
   background: var(--home-surface);
   color: var(--home-ink);
 }
 
-.duet-home[data-theme="light"] .spotify-connect-panel :is(h3, label, strong, .text-white),
-#root:has(.duet-home[data-theme="light"]) .duet-install-banner :is(p, button:not(.bg-violet-600)) {
+.duet-home[data-theme="light"] .spotify-connect-panel :is(h3, label, strong, .text-white) {
   color: var(--home-ink);
 }
 
@@ -711,8 +709,7 @@
   color: var(--home-muted);
 }
 
-.duet-home[data-theme="light"] .spotify-connect-panel :is(input, .bg-white\/5),
-#root:has(.duet-home[data-theme="light"]) .duet-install-banner button.bg-white\/5 {
+.duet-home[data-theme="light"] .spotify-connect-panel :is(input, .bg-white\/5) {
   border-color: var(--home-edge);
   background: var(--home-fill);
 }

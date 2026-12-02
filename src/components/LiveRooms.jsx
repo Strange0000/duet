@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { LockKeyhole, LockKeyholeOpen } from 'lucide-react';
 import { getLiveRooms } from '../services/apiClient';
 
 export default function LiveRooms({ onJoin, roomLoading }) {
@@ -36,9 +37,10 @@ export default function LiveRooms({ onJoin, roomLoading }) {
           {rooms.map((room) => (
             <li key={room.roomCode}>
               <div><strong>{room.roomName || room.roomCode}</strong><p>{room.track ? `${room.track.title} · ${room.track.artist}` : 'No track selected'}</p></div>
+              <span className="live-access">{room.requireApproval ? <LockKeyhole size={16} aria-hidden="true" /> : <LockKeyholeOpen size={16} aria-hidden="true" />}{room.requireApproval ? 'Host approval' : 'Open'}</span>
               <span>{room.listenerCount} listening</span>
               <button type="button" className="home-primary" disabled={roomLoading || room.full} onClick={() => onJoin(room.roomCode)}>
-                {room.full ? 'Full' : 'Join'}
+                {room.full ? 'Full' : room.requireApproval ? 'Request to join' : 'Join'}
               </button>
             </li>
           ))}

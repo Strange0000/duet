@@ -4,6 +4,7 @@ export const supabaseUrl = import.meta.env.VITE_SUPABASE_URL?.replace(/\/$/, '')
 const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
 export const accountsAvailable = Boolean(supabaseUrl && anonKey);
 let client;
+const profileChanged = 'duet:account-profile-changed';
 
 export function accountClient() {
   if (!accountsAvailable) return null;
@@ -20,15 +21,30 @@ export function accountClient() {
   return client;
 }
 
-export async function accountSessionToken() {
+export async function accountSessionToken(accountId) {
   if (!accountsAvailable) return undefined;
   try {
     const { auth } = await accountClient();
     const { data } = await auth.getSession();
+    if (accountId && data.session?.user.id !== accountId) return undefined;
     return data.session?.access_token;
   } catch {
     return undefined;
   }
+}
+
+export function onAccountProfileSaved(listener, { includeCurrentTab = true } = {}) {
+  const sameTab = (event) => listener(event.detail);
+  const otherTab = (event) => {
+    if (event.key !== profileChanged || !event.newValue) return;
+    try { listener(JSON.parse(event.newValue)?.accountId); } catch { /* Ignore invalid storage entries. */ }
+  };
+  if (includeCurrentTab) window.addEventListener(profileChanged, sameTab);
+  window.addEventListener('storage', otherTab);
+  return () => {
+    window.removeEventListener(profileChanged, sameTab);
+    window.removeEventListener('storage', otherTab);
+  };
 }
 
 export async function requestAccount(token, path, { body, method = 'GET', signal } = {}) {
@@ -46,8 +62,8 @@ export async function requestAccount(token, path, { body, method = 'GET', signal
       ? 'Couldn’t reach Duet to upload your picture. Try saving again.'
       : 'Couldn’t reach Duet account settings. Try again.');
   }
-  const result = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(result.error || 'Account settings are unavailable right now.');
+  const result = await response.json().catch(() => null);
+  if (!response.ok || !result) throw new Error(result?.error || 'Account settings are unavailable right now.');
   return result;
 }
 
@@ -56,5 +72,10 @@ export async function saveAccountProfile(token, profile, picture) {
     const { avatar } = await requestAccount(token, 'avatar?stage=1', { method: 'PUT', body: picture });
     profile = { ...profile, avatar };
   }
-  return requestAccount(token, 'profile', { method: 'PUT', body: profile });
+  const result = await requestAccount(token, 'profile', { method: 'PUT', body: profile });
+  if (result.accountId) {
+    try { localStorage.setItem(profileChanged, JSON.stringify({ accountId: result.accountId, change: crypto.randomUUID() })); } catch { /* Same-tab notifications still work. */ }
+    window.dispatchEvent(new CustomEvent(profileChanged, { detail: result.accountId }));
+  }
+  return result;
 }

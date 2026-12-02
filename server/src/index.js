@@ -16,12 +16,13 @@ import { createScheduledParties, partyInput } from './services/scheduledParties.
 import { createSongNotes, noteTrackKey } from './services/songNotes.js';
 import { createVoiceTokenIssuer } from './services/voiceTokens.js';
 import { createAccounts } from './services/accounts.js';
+import { createCommunity } from './services/community.js';
 import { RoomPersistence } from './stores/roomPersistence.js';
 import { RoomStore } from './stores/roomStore.js';
 import { registerSocketHandlers } from './sockets/registerSocketHandlers.js';
 import { unifiedSearch, lookupYouTubeVideo, resolveYouTubeTrack } from './services/searchService.js';
 
-export function createApp({ store: customStore, persistence, getLyrics, history, searchSongRequests, autoDj, parties, songNotes, accounts, playlistImport = createPlaylistImporter(), issueVoiceToken = createVoiceTokenIssuer(env) } = {}) {
+export function createApp({ store: customStore, persistence, getLyrics, history, searchSongRequests, autoDj, parties, songNotes, accounts, communityDb, playlistImport = createPlaylistImporter(), issueVoiceToken = createVoiceTokenIssuer(env) } = {}) {
   const app = express();
   const server = http.createServer(app);
 
@@ -45,8 +46,7 @@ export function createApp({ store: customStore, persistence, getLyrics, history,
   app.use(
     cors({
       origin(origin, cb) {
-        // E-05/I-06: use the centralized allow-list check that also covers
-        // Netlify branch deploy previews (e.g. some-feature--duet-music.netlify.app).
+        // HTTP and Socket.IO share the configured origin list.
         if (env.isAllowedOrigin(origin)) {
           return cb(null, true);
         }
@@ -58,6 +58,7 @@ export function createApp({ store: customStore, persistence, getLyrics, history,
 
   app.use(express.json({ limit: '64kb' }));
   app.use('/api/account', (error, _req, res, next) => {
+    if (error.message === 'Origin not allowed by CORS') return res.status(403).json({ error: 'This origin cannot access Duet accounts.' });
     if (error.type === 'entity.too.large') return res.status(413).json({ error: 'This request is too large.' });
     if (error.type === 'entity.parse.failed') return res.status(400).json({ error: 'Invalid account request.' });
     return next(error);
@@ -68,6 +69,7 @@ export function createApp({ store: customStore, persistence, getLyrics, history,
     max: 120,
     standardHeaders: true,
     legacyHeaders: false,
+    message: { error: 'Too many requests. Try again in a minute.' },
   });
   app.use('/api/', apiLimiter);
 
@@ -361,6 +363,7 @@ export function createApp({ store: customStore, persistence, getLyrics, history,
   });
 
   if (accounts) app.use('/api/account', accounts.router);
+  if (communityDb) app.use('/api/community', createCommunity(communityDb, accounts, () => store.listLiveRooms()));
   registerSocketHandlers(io, store, env, { searchSongRequests, autoDj, songNotes, accounts });
 
   const cleanupInterval = setInterval(() => {
@@ -410,7 +413,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const prisma = new PrismaClient({ datasourceUrl: env.DATABASE_URL });
   const persistence = new RoomPersistence(prisma);
   const parties = createScheduledParties({ prisma, persistence });
-  const { server, io, cleanupInterval, snapshotInterval, restore, savePlayback } = createApp({ persistence, parties, accounts: createAccounts(prisma, env), songNotes: createSongNotes(prisma), getLyrics: createLyricsService(prisma), history: createListeningHistory(prisma), playlistImport: createPlaylistImporter({ prisma }), autoDj: createAutoDj({ prisma }) });
+  const { server, io, cleanupInterval, snapshotInterval, restore, savePlayback } = createApp({ persistence, parties, accounts: createAccounts(prisma, env), communityDb: prisma, songNotes: createSongNotes(prisma), getLyrics: createLyricsService(prisma), history: createListeningHistory(prisma), playlistImport: createPlaylistImporter({ prisma }), autoDj: createAutoDj({ prisma }) });
   try {
     await restore();
   } catch {

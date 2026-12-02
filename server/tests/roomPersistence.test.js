@@ -95,7 +95,10 @@ describe.runIf(process.env.RUN_POSTGRES_TESTS === '1')('Postgres room persistenc
   async function stopServer(signal = 'SIGTERM') {
     if (!child || child.exitCode !== null || child.signalCode !== null) return;
     const stopped = once(child, 'exit');
-    child.kill(signal);
+    // Windows terminates children directly for SIGTERM. Use IPC to exercise
+    // the same graceful shutdown handler that receives a signal on Unix.
+    if (process.platform === 'win32' && signal === 'SIGTERM') child.send('test:shutdown');
+    else child.kill(signal);
     const [code] = await stopped;
     if (signal === 'SIGTERM') expect(code).toBe(0);
   }
@@ -195,9 +198,13 @@ describe.runIf(process.env.RUN_POSTGRES_TESTS === '1')('Postgres room persistenc
   }
 
   async function startServer(port) {
-    child = spawn(process.execPath, ['src/index.js'], {
+    const windows = process.platform === 'win32';
+    const signalBridge = 'process.on("message", value => { if (value === "test:shutdown") process.emit("SIGTERM"); });';
+    const args = windows ? ['--import', 'data:text/javascript,' + encodeURIComponent(signalBridge), 'src/index.js'] : ['src/index.js'];
+    child = spawn(process.execPath, args, {
+      cwd: new URL('../', import.meta.url),
       env: { ...process.env, PORT: String(port), MAX_ROOM_PARTICIPANTS: '6' },
-      stdio: ['ignore', 'pipe', 'ignore'],
+      stdio: windows ? ['ignore', 'pipe', 'ignore', 'ipc'] : ['ignore', 'pipe', 'ignore'],
     });
     await new Promise((resolve, reject) => {
       const exited = () => reject(new Error('Duet exited before listening'));

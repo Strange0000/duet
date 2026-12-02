@@ -3,8 +3,8 @@
 // is never served when the network is up (a stale shell produced a blank
 // page). Same-origin JS/CSS assets use runtime caching: successful GET
 // responses are cached and served cache-first.
-const CACHE_NAME = 'duet-shell-v3';
-const RUNTIME_CACHE = 'duet-runtime-v2';
+const CACHE_NAME = 'duet-shell-v6';
+const RUNTIME_CACHE = 'duet-runtime-v5';
 const SHELL_ASSETS = ['/', '/index.html', '/manifest.webmanifest', '/duet-icon.svg', '/hero-phones.jpg'];
 
 self.addEventListener('install', (event) => {
@@ -29,7 +29,7 @@ self.addEventListener('activate', (event) => {
 
 function offlinePage() {
   return new Response(
-    '<!doctype html><html><body style="font-family:sans-serif;background:#09090b;color:#fff;padding:2rem;text-align:center"><h2>You are offline</h2><p>Duet requires an active internet connection for live synchronized playback.</p></body></html>',
+    '<!doctype html><html><body style="font-family:sans-serif;background:#18141c;color:#fff;padding:2rem;text-align:center"><h2>You are offline</h2><p>Duet requires an active internet connection for live synchronized playback.</p></body></html>',
     { headers: { 'Content-Type': 'text/html' } }
   );
 }
@@ -39,6 +39,7 @@ self.addEventListener('fetch', (event) => {
   // Never cache API, Socket.IO, or third-party media streams
   if (
     event.request.method !== 'GET' ||
+    ['/robots.txt', '/sitemap.xml'].includes(url.pathname) ||
     url.pathname.startsWith('/api/') ||
     url.pathname.startsWith('/socket.io/') ||
     url.origin !== self.location.origin
@@ -50,14 +51,7 @@ self.addEventListener('fetch', (event) => {
   if (event.request.mode === 'navigate') {
     event.respondWith(
       fetch(event.request, { cache: 'no-cache' })
-        .then((res) => {
-          if (res.ok) {
-            const copy = res.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy)).catch(() => {});
-          }
-          return res;
-        })
-        .catch(async () => (await caches.match(event.request)) || offlinePage())
+        .catch(() => offlinePage())
     );
     return;
   }

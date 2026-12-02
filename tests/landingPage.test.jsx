@@ -74,14 +74,21 @@ it('uses the lobby to navigate to each studio tool', () => {
     act(() => root.render(<LandingPage page="studio" />));
     const rail = container.querySelector('.studio-app-rail');
     expect([...rail.querySelectorAll('nav a')].map((link) => link.getAttribute('href'))).toEqual([
-      '/studio', '/studio/create', '/studio/join', '/live', '/scheduled', '/tracks', '/history', '/recap', '/profile', '/settings',
+      '/studio', '/studio/create', '/studio/join', '/live', '/scheduled', '/tracks', '/community', '/messages', '/history', '/recap', '/profile', '/settings',
     ]);
+    const bell = container.querySelector('.studio-app-toolbar button[aria-label="Notifications"]');
+    act(() => bell.click());
+    expect(bell.getAttribute('aria-expanded')).toBe('true');
+    act(() => container.querySelector('[aria-label="Close notifications"]').click());
+    expect(bell.getAttribute('aria-expanded')).toBe('false');
     const profile = container.querySelector('button[aria-label="Your profile"]');
     expect(profile.getAttribute('aria-expanded')).toBe('false');
     act(() => profile.click());
     expect(profile.getAttribute('aria-expanded')).toBe('true');
     expect(container.querySelector('.studio-profile-popover:not([hidden]) a[href="/profile"]')).not.toBeNull();
-    expect(container.querySelector('.home-join, .home-create-room, #live-rooms, #home-room-tracks')).toBeNull();
+    expect(container.querySelector('.studio-lobby-welcome .home-join')).not.toBeNull();
+    expect(container.querySelector('.studio-lobby-welcome a[href="/studio/create"]')).not.toBeNull();
+    expect(container.querySelector('#live-rooms, #home-room-tracks')).toBeNull();
     expect(container.textContent).not.toMatch(/Sync demo|How it works/i);
   } finally {
     act(() => root.unmount());
@@ -160,8 +167,8 @@ it('opens the charcoal studio by default and persists the shared light appearanc
     expect(container.querySelector('a[href="#playground"]')).not.toBeNull();
     expect(container.querySelector('#playground')).not.toBeNull();
     const featureImages = [...container.querySelectorAll('#room-features article img')];
-    expect(featureImages).toHaveLength(6);
-    expect(new Set(featureImages.map((img) => img.getAttribute('src'))).size).toBe(6);
+    expect(featureImages).toHaveLength(9);
+    expect(new Set(featureImages.map((img) => img.getAttribute('src'))).size).toBe(featureImages.length);
     expect(featureImages.every((img) => img.getAttribute('loading') === 'lazy')).toBe(true);
     expect(container.querySelector('#live-rooms')).toBeNull();
     expect(container.querySelector('a[href="/tracks"]')).toBeNull();

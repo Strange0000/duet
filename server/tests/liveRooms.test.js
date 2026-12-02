@@ -24,7 +24,7 @@ it('publishes only public, occupied rooms with safe discovery details and host-c
     store.updateSettings(live.room.code, live.participantId, { isPublic: true });
     expect(await get()).toEqual([{
       roomCode: live.room.code, roomName: 'Listening room', track: { title: 'Evening song', artist: 'The Artist' },
-      listenerCount: 2, full: true,
+      listenerCount: 2, full: true, requireApproval: true,
     }]);
     expect(store.requestJoin({ roomCode: live.room.code, socketId: 'another' }).code).toBe('ROOM_FULL');
     store.updateSettings(live.room.code, live.participantId, { isPublic: false });
@@ -44,10 +44,9 @@ it('keeps join approval intact and broadcasts mic changes only inside the live r
   const send = (socket, name, payload) => socket.timeout(1000).emitWithAck(name, payload);
   try {
     await Promise.all(clients.map((socket) => once(socket, 'connect')));
-    const { roomCode } = await send(host, 'room:create', { name: 'Host' });
+    const { roomCode } = await send(host, 'room:create', { name: 'Host', roomName: 'After Hours', isPublic: true, requireApproval: true });
     await send(outsider, 'room:create', { name: 'Elsewhere' });
-    await send(host, 'room:settings', { isPublic: true, requireApproval: true });
-    expect((await request(app).get('/api/rooms/live').expect(200)).body.rooms[0].roomCode).toBe(roomCode);
+    expect((await request(app).get('/api/rooms/live').expect(200)).body.rooms[0]).toMatchObject({ roomCode, roomName: 'After Hours', requireApproval: true });
     const pending = await send(guest, 'room:join', { roomCode, name: 'Guest', avatar: 'preset-3' });
     expect(pending.pendingApproval).toBe(true);
     const joined = once(guest, 'room:joined');

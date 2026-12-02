@@ -9,12 +9,12 @@ it('isolates optional profiles by verified identity and validates uploads before
   const profiles = new Map();
   let storageFailure = false;
   const prisma = { accountProfile: {
-    findUnique: async ({ where }) => profiles.get(where.userId) ?? null,
-    upsert: async ({ where, create, update }) => {
+    findUnique: async ({ where, select }) => fieldsFor(profiles.get(where.userId), select),
+    upsert: async ({ where, create, update, select }) => {
       const data = profiles.has(where.userId) ? { ...profiles.get(where.userId), ...update } : { ...create };
       delete data.userId;
       profiles.set(where.userId, data);
-      return data;
+      return fieldsFor(data, select);
     },
   } };
   const fetcher = vi.fn(async (url, options) => {
@@ -40,19 +40,28 @@ it('isolates optional profiles by verified identity and validates uploads before
     await authorized(request(app).put('/api/account/profile')).send(form).expect(200);
     expect((await authorized(request(app).get('/api/account/profile')).expect(200)).body.profile).toEqual(form);
     expect(await accounts.roomProfile('verified-session')).toEqual(form);
+    const edited = { ...form, bio: 'Digging for records.', genres: ['Jazz', 'Soul'] };
+    expect((await authorized(request(app).put('/api/account/profile')).send(edited).expect(200)).body.profile).toEqual(edited);
+    expect((await authorized(request(app).get('/api/account/profile')).expect(200)).body.profile).toEqual(edited);
+    expect(await accounts.roomProfile('verified-session')).toEqual(form);
 
     const avatarRequest = (path = '/api/account/avatar') => authorized(request(app).put(path))
-      .set('Origin', 'http://localhost:5173').type('image/png').expect('Content-Type', /json/)
-      .expect('Access-Control-Allow-Origin', 'http://localhost:5173');
-    await request(app).options('/api/account/avatar')
-      .set('Origin', 'http://localhost:5173').set('Access-Control-Request-Method', 'PUT')
+      .set('Origin', 'https://duet-music-app.pages.dev').type('image/png').expect('Content-Type', /json/)
+      .expect('Access-Control-Allow-Origin', 'https://duet-music-app.pages.dev');
+    await request(app).options('/api/account/avatar?stage=1')
+      .set('Origin', 'https://duet-music-app.pages.dev').set('Access-Control-Request-Method', 'PUT')
       .set('Access-Control-Request-Headers', 'authorization, content-type')
-      .expect('Access-Control-Allow-Headers', 'authorization, content-type').expect(204);
+      .expect('Access-Control-Allow-Methods', /PUT/).expect('Access-Control-Allow-Headers', 'authorization, content-type').expect(204);
+    await request(app).options('/api/account/avatar').set('Origin', 'https://other.example.test')
+      .set('Access-Control-Request-Method', 'PUT').expect(403).expect('Content-Type', /json/);
+    await authorized(request(app).put('/api/account/avatar')).type('image/gif')
+      .send(Buffer.from('GIF')).expect('Content-Type', /json/).expect(415);
     await avatarRequest().send(Buffer.from('invalid')).expect(400);
     await avatarRequest().send(Buffer.alloc(2 * 1024 * 1024 + 1)).expect(413);
     await authorized(request(app).put('/api/account/avatar')).type('json').send('{').expect('Content-Type', /json/).expect(400);
     const image = (width, height) => sharp({ create: { width, height, channels: 3, background: '#333333' } }).png().toBuffer();
     await avatarRequest().send(await image(3, 5)).expect(400);
+    await avatarRequest('/api/account/avatar?stage=1').send(await image(128, 128)).expect(200);
     const square = await image(1600, 1600);
     const result = await avatarRequest().send(square).expect(200);
     expect(result.body.profile.avatar).toMatch(new RegExp(`^upload:${id}:\\d+$`));
@@ -75,3 +84,4 @@ it('isolates optional profiles by verified identity and validates uploads before
 });
 
 const fields = ({ name, color }) => ({ name, color });
+const fieldsFor = (data, select) => data ? Object.fromEntries(Object.entries(data).filter(([key]) => select[key])) : null;

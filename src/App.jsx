@@ -6,12 +6,16 @@ import { availableListenerColours } from './utils/listenerProfile';
 import { accountSessionToken, requestAccount } from './services/accountClient';
 import { getHomeTheme } from './utils/appearance';
 import { canUseSpotify, handleSpotifyCallback } from './utils/spotifyAuth';
+import { resolveYouTubeTrack } from './utils/artworkApi';
 
 const ScheduledParties = lazy(() => import('./components/ScheduledParties'));
 const MonthlyRecap = lazy(() => import('./components/MonthlyRecap'));
 const ListeningHistory = lazy(() => import('./components/ListeningHistory'));
 const LandingPage = lazy(() => import('./components/LandingPage'));
 const AccountPage = lazy(() => import('./components/AccountPage'));
+const CommunityPage = lazy(() => import('./components/CommunityPage'));
+const CommunityProfile = lazy(() => import('./components/CommunityProfile'));
+const CommunityInbox = lazy(() => import('./components/CommunityInbox'));
 const PUBLIC_PAGES = {
   '/live': 'live',
   '/tracks': 'tracks',
@@ -41,7 +45,12 @@ function getAccountReturn() {
     return { error: error === 'access_denied' ? 'Sign-in was cancelled. You can try again.' : 'This sign-in link didn’t work. Try signing in again.' };
   }
   if (query.get('code') || hash.get('access_token')) {
-    return { recovery: hash.get('type') === 'recovery' };
+    return {
+      recovery: hash.get('type') === 'recovery',
+      incomingToken: hash.get('access_token'),
+      hasCode: query.has('code'),
+      destination: location.pathname.startsWith('/profile') ? '/profile' : '/studio',
+    };
   }
   return null;
 }
@@ -103,7 +112,7 @@ function PWAInstallBanner() {
   return (
     <div className="duet-install-banner fixed bottom-4 left-4 right-4 z-50 mx-auto max-w-md animate-fade-up rounded-2xl border border-white/10 bg-zinc-900/95 p-4 shadow-2xl backdrop-blur-xl sm:left-auto sm:right-6 sm:w-96">
       <div className="flex items-start gap-3">
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-violet-600 text-white">
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center duet-install-icon rounded-xl bg-violet-600 text-white">
           <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <path d="M12 5v14M5 12l7 7 7-7" />
           </svg>
@@ -129,6 +138,7 @@ function PWAInstallBanner() {
         </button>
         <button
           onClick={handleInstall}
+          data-tone="primary"
           className="flex-1 rounded-full bg-violet-600 py-2 text-xs font-semibold text-white hover:bg-violet-700 cursor-pointer"
         >
           Install
@@ -345,18 +355,30 @@ function DuetAppShell() {
     }
   }, [roomState?.roomCode]);
 
-  const handleCreateRoom = async (source = 'youtube', track) => {
+  const handleCreateRoom = async (source = 'youtube', track, options = {}) => {
     loadRoomView().catch(() => {});
     setRoomLoading(true);
     setRoomNotFound(null);
     try {
-      await createRoom({ name: 'Host', source, ...(track ? { initialTracks: [track] } : {}) });
+      await createRoom({
+        name: 'Host', source, ...(track ? { initialTracks: [track] } : {}), ...options,
+      });
       if (track) await sendCommand('player:play', { positionMs: 0 });
-    } catch {
-      // Handled by roomError
+    } catch (error) {
+      if (track && options.isPublic) throw error;
     } finally {
       setRoomLoading(false);
     }
+  };
+
+  const listenTogether = async (song) => {
+    publicReturnPath.current = '/studio';
+    let prefersYouTube = false;
+    try { prefersYouTube = localStorage.getItem('duet_studio_source') === 'youtube'; } catch { /* Use available playback. */ }
+    if (song.spotifyUri && canUseSpotify() && !prefersYouTube) return handleCreateRoom('spotify', song, { isPublic: true });
+    const resolved = song.youtubeId ? song : (await resolveYouTubeTrack(song.title, song.artist))?.item;
+    if (!resolved?.youtubeId) throw new Error('No playable YouTube match was found for this song.');
+    return handleCreateRoom('youtube', resolved, { isPublic: true });
   };
 
   const handleJoinRoom = async (code, source = 'youtube') => {
@@ -459,7 +481,7 @@ function DuetAppShell() {
     return <LoadingFallback message="Joining your room…" appearance={homeTheme} />;
   }
 
-  const page = window.location.pathname;
+  const page = window.location.pathname.replace(/\/+$/, '') || '/';
   if (accountReturn || /^\/(sign-in|sign-up)(\/details)?\/?$/.test(page)) {
     return <Suspense fallback={<LoadingFallback />}><AccountPage mode={page.startsWith('/sign-up') ? 'signup' : 'login'} accountReturn={accountReturn} /></Suspense>;
   }
@@ -474,7 +496,24 @@ function DuetAppShell() {
       <Suspense fallback={<LoadingFallback appearance={theme} />}><MonthlyRecap appearance={theme} /></Suspense>
     }</StudioShell>;
   }
-  if (page === '/history' || page === '/profile' || page === '/settings') {
+  if (page === '/community' || page === '/community/') {
+    return <StudioShell path="/community"><Suspense fallback={<LoadingFallback />}><CommunityPage onListen={listenTogether} /></Suspense></StudioShell>;
+  }
+  if (page === '/messages' || page === '/notifications') {
+    return <StudioShell path={page}><Suspense fallback={<LoadingFallback />}>
+      <CommunityInbox activity={page === '/notifications'} />
+    </Suspense></StudioShell>;
+  }
+  const profileHandle = /^\/profile\/([a-z0-9-]{1,64})\/?$/.exec(page)?.[1];
+  if (page === '/profile' || page === '/settings/profile' || profileHandle) {
+    return <StudioShell path={page === '/settings/profile' ? '/settings' : '/profile'}>{(theme) =>
+      <Suspense fallback={<LoadingFallback appearance={theme} />}>
+        <CommunityProfile handle={profileHandle} edit={page === '/settings/profile'}
+          onListen={listenTogether} />
+      </Suspense>
+    }</StudioShell>;
+  }
+  if (page === '/history' || page === '/settings') {
     return (
       <StudioShell path={page}>{(theme, { glass, chooseGlass }) => <Suspense fallback={<LoadingFallback appearance={theme} />}>
         <ListeningHistory
@@ -490,6 +529,15 @@ function DuetAppShell() {
         />
       </Suspense>}</StudioShell>
     );
+  }
+
+  if (page !== '/' && !Object.hasOwn(PUBLIC_PAGES, page) && !getInviteCode(page)
+      && !['/demo', '/spotify-callback'].includes(page)) {
+    return <main className="duet-system-screen grid min-h-screen place-content-center gap-4 px-5">
+      <h1 className="font-display text-4xl">Page not found</h1>
+      <p>This link doesn’t lead to a Duet page.</p>
+      <a className="underline" href="/">Duet home</a><a className="underline" href="/studio">Listening lobby</a>
+    </main>;
   }
 
   return (

@@ -1,6 +1,6 @@
-import React, { useEffect, useId, useRef, useState } from 'react';
-import { ArrowUpRight, CalendarDays, ChartNoAxesCombined, Headphones, History, House, Menu, Moon, PanelLeftClose, PanelLeftOpen, Plus, Radio, Settings, Sun, Ticket, UserRound, X } from 'lucide-react';
-import { accountClient, accountsAvailable, requestAccount } from '../services/accountClient';
+import React, { lazy, Suspense, useEffect, useId, useRef, useState } from 'react';
+import { ArrowUpRight, Bell, CalendarDays, ChartNoAxesCombined, Headphones, History, House, Menu, MessageCircle, Moon, PanelLeftClose, PanelLeftOpen, Plus, Radio, Settings, Sun, Ticket, UserRound, UsersRound, X } from 'lucide-react';
+import { accountClient, accountsAvailable, onAccountProfileSaved, requestAccount } from '../services/accountClient';
 import { getGlassAppearance, getHomeTheme, LANDING_THEME_KEY, saveGlassAppearance } from '../utils/appearance';
 import { loadListenerProfile } from '../utils/listenerProfile';
 import { ListenerAvatar, ListenerDot } from './ListenerProfile';
@@ -20,6 +20,10 @@ const destinations = [
     ['/scheduled', 'Scheduled rooms', CalendarDays],
     ['/tracks', 'Trending tracks', Headphones],
   ]],
+  ['Community', [
+    ['/community', 'Community', UsersRound],
+    ['/messages', 'Messages', MessageCircle],
+  ]],
   ['Your account', [
     ['/history', 'Listening history', History],
     ['/recap', 'Monthly recap', ChartNoAxesCombined],
@@ -38,6 +42,34 @@ export function useStudioAppearance() {
   return [theme, toggleTheme];
 }
 
+const NotificationList = lazy(() => import('./CommunityInbox').then(module => ({ default: module.NotificationList })));
+
+function StudioNotifications() {
+  const [open, setOpen] = useState(false);
+  const menu = useRef(null);
+  const trigger = useRef(null);
+  const panelId = useId();
+  useEffect(() => {
+    if (!open) return;
+    const outside = event => { if (!menu.current?.contains(event.target)) setOpen(false); };
+    const escape = event => { if (event.key === 'Escape') { setOpen(false); trigger.current?.focus(); } };
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('pointerdown', outside);
+      document.removeEventListener('keydown', escape);
+    };
+  }, [open]);
+  return <div className="studio-notifications" ref={menu}>
+    <button ref={trigger} type="button" className="studio-app-icon" aria-label="Notifications" title="Notifications"
+      aria-expanded={open} aria-controls={panelId} onClick={() => setOpen(!open)}><Bell size={18} aria-hidden="true" /></button>
+    {open && <section id={panelId} className="studio-notification-popover" aria-label="Notifications">
+      <header><h2>Notifications</h2><button type="button" aria-label="Close notifications" onClick={() => { setOpen(false); trigger.current?.focus(); }}><X size={18} /></button></header>
+      <Suspense fallback={<p role="status">Loading…</p>}><NotificationList /></Suspense>
+    </section>}
+  </div>;
+}
+
 function StudioProfileMenu() {
   const [guest, setGuest] = useState(loadListenerProfile);
   const [account, setAccount] = useState(null);
@@ -53,33 +85,39 @@ function StudioProfileMenu() {
     let active = true;
     let subscription;
     let request;
+    let currentSession;
+    function loadAccount(session) {
+      currentSession = session;
+      request?.abort();
+      if (!session) {
+        setAccount(null);
+        setLoading(false);
+        return;
+      }
+      const controller = new AbortController();
+      request = controller;
+      const user = session.user;
+      const metadata = user.user_metadata || {};
+      setAccount((current) => current?.id === user.id ? current : {
+        id: user.id,
+        name: metadata.display_name || metadata.full_name || 'Listener',
+      });
+      setLoading(false);
+      requestAccount(session.access_token, 'profile', { signal: controller.signal }).then(({ accountId, profile }) => {
+        if (active && !controller.signal.aborted && profile && (!accountId || accountId === user.id)) setAccount({ ...profile, id: user.id });
+      }).catch(() => { /* The session name remains available. */ });
+    }
+    const unsubscribeSaved = onAccountProfileSaved((accountId) => {
+      if (currentSession?.user.id === accountId) loadAccount(currentSession);
+    });
     // Supabase holds an auth lock during its callback. The account fetch is independent.
     client.then(({ auth }) => {
-      if (!active) return;
-      subscription = auth.onAuthStateChange((_event, session) => {
-        request?.abort();
-        if (!session) {
-          setAccount(null);
-          setLoading(false);
-          return;
-        }
-        const controller = new AbortController();
-        request = controller;
-        const user = session.user;
-        const metadata = user.user_metadata || {};
-        setAccount((current) => current?.id === user.id ? current : {
-          id: user.id,
-          name: metadata.display_name || metadata.full_name || 'Listener',
-        });
-        setLoading(false);
-        requestAccount(session.access_token, 'profile', { signal: controller.signal }).then(({ profile }) => {
-          if (active && !controller.signal.aborted && profile) setAccount({ ...profile, id: user.id });
-        }).catch(() => { /* The session name remains available. */ });
-      }).data.subscription;
+      if (active) subscription = auth.onAuthStateChange((_event, session) => loadAccount(session)).data.subscription;
     }).catch(() => { if (active) setLoading(false); });
     return () => {
       active = false;
       request?.abort();
+      unsubscribeSaved();
       subscription?.unsubscribe();
     };
   }, []);
@@ -121,7 +159,7 @@ function StudioProfileMenu() {
           {!loading && <p className="studio-profile-type"><ListenerDot color={profile?.color} />{account ? 'Signed in' : 'Guest profile'}</p>}
         </div>
       </div>
-      <a className="studio-app-button" href="/profile">Edit profile <ArrowUpRight size={16} aria-hidden="true" /></a>
+      <a className="studio-app-button" href="/profile">View profile <ArrowUpRight size={16} aria-hidden="true" /></a>
       <a className="studio-profile-signin" href="/settings">Settings</a>
       {!account && !loading && <a className="studio-profile-signin" href="/sign-in">Sign in</a>}
     </aside>
@@ -195,6 +233,7 @@ export default function StudioShell({ path, theme, onThemeChange, toolbar, child
       </div>
       <div className="studio-app-toolbar-actions">
         {toolbar}
+        <StudioNotifications />
         <BackdropPicker lobby theme={backdrop} onChange={chooseBackdrop} glass={glass} onGlassChange={chooseGlass} />
         <button type="button" className="studio-app-icon studio-app-theme" aria-label={`Switch to ${nextTheme} mode`}
           title={`Switch to ${nextTheme} mode`} onClick={onThemeChange || toggleUncontrolledTheme}>
@@ -213,5 +252,9 @@ export default function StudioShell({ path, theme, onThemeChange, toolbar, child
       <a className="studio-app-site-link" href="/" aria-label="Visit Duet website" title="Visit Duet website"><span>Visit Duet website</span><ArrowUpRight size={15} aria-hidden="true" /></a>
     </aside>
     <div className="studio-app-content">{typeof children === 'function' ? children(appearance, { glass, chooseGlass }) : children}</div>
+    <nav className="studio-mobile-dock" aria-label="Quick navigation">
+      {[[House, 'Lobby', '/studio'], [Radio, 'Live', '/live'], [UsersRound, 'Feed', '/community'], [MessageCircle, 'Inbox', '/messages']].map(([Icon, label, href]) =>
+        <a key={href} href={href} aria-current={path === href ? 'page' : undefined}><Icon size={19} aria-hidden="true" />{label}</a>)}
+    </nav>
   </div>;
 }

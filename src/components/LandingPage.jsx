@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft, ArrowRight, ChevronDown, Github, Headphones, Instagram, Linkedin, Link2, Phone,
-  CalendarDays, Moon, Pause, Play, Radio, RotateCcw, Sun, Users, Youtube,
+  Bell, CalendarDays, ChartNoAxesCombined, LockKeyhole, LockKeyholeOpen, Ticket, History, MessageCircle, Settings, UserRound, Moon, Pause, Play, Radio, RotateCcw, Sun, Users, Youtube,
 } from 'lucide-react';
 import { INITIAL_TRACKS, formatTime } from '../data/mockTracks';
 import { TRENDING_CHART, TRENDING_TRACKS } from '../data/trendingTracks';
@@ -10,19 +10,45 @@ import { canUseSpotify, getStoredSpotifyAuth } from '../utils/spotifyAuth';
 import SpotifyConnectModal from './SpotifyConnectModal';
 import { getGlassAppearance } from '../utils/appearance';
 import LiveRooms from './LiveRooms';
+import GuestAccountReminder from './GuestAccountReminder';
 import StudioShell, { useStudioAppearance } from './StudioShell';
-import { previousMonth, requestRecap } from '../services/historyClient';
+import { previousMonth, requestHistory, requestRecap } from '../services/historyClient';
+import { communityPhoto, useCommunityData, useCommunitySession } from '../services/communityClient';
+import { loadListenerProfile } from '../utils/listenerProfile';
 import './LandingPage.css';
 
-function CreateRoomButton({ onClick, loading }) {
+function CreateRoomButton({ onClick, loading, type = "button" }) {
   return (
-    <button type="button" className="home-primary home-create-room" onClick={onClick} disabled={loading} aria-busy={loading}>
+    <button type={type} className="home-primary home-create-room" onClick={onClick} disabled={loading} aria-busy={loading}>
       <span>{loading ? 'Creating your room…' : 'Create a Room'}</span>
       <span className="home-create-icon" aria-hidden="true">
         {loading ? <span className="home-create-spinner" /> : <ArrowRight size={18} />}
       </span>
     </button>
   );
+}
+
+function CreateRoomForm({ onCreate, loading }) {
+  const [name, setName] = useState('Listening room');
+  const [access, setAccess] = useState('invite');
+  return <form className="room-setup" onSubmit={event => {
+    event.preventDefault();
+    if (name.trim() && !loading) onCreate({ roomName: name.trim(), isPublic: access !== 'invite', requireApproval: access === 'approval' });
+  }}>
+    <label htmlFor="create-room-name">Room name</label>
+    <input id="create-room-name" value={name} onChange={event => setName(event.target.value)} required pattern=".*\S.*" maxLength={60} />
+    <fieldset disabled={loading}><legend>Who can join?</legend>
+      {[
+        ['invite', Ticket, 'Invite only', 'Only people with your link or code can find this room.'],
+        ['open', LockKeyholeOpen, 'Open room', 'Listed in Live Rooms. Anyone can join.'],
+        ['approval', LockKeyhole, 'Host approval', 'Listed in Live Rooms. You decide who gets in.'],
+      ].map(([value, Icon, title, hint]) => <label key={value}>
+        <Icon size={19} aria-hidden="true" /><span><strong>{title}</strong><small>{hint}</small></span>
+        <input type="radio" name="room-access" value={value} checked={value === access} onChange={() => setAccess(value)} />
+      </label>)}
+    </fieldset>
+    <CreateRoomButton type="submit" loading={loading} />
+  </form>;
 }
 
 function JoinRequestDialog({ request, onBack }) {
@@ -84,7 +110,7 @@ const PUBLIC_NAV = [
   ['/sync-demo', 'Sync demo', 'sync'],
   ['/how-it-works', 'How it works', 'guide'],
 ];
-const LANDING_NAV = [['/', 'Home', 'home'], ['#features', 'How it works', 'guide'], ['#playground', 'Sync demo', 'sync'], ['#room-features', 'Features', 'features']];
+const LANDING_NAV = [['/', 'Home', 'home'], ['#features', 'How it works', 'guide'], ['#playground', 'Sync demo', 'sync'], ['#room-features', 'Features', 'features'], ['/community', 'Community', 'community']];
 const PLAYBACK_SOURCE_KEY = 'duet_studio_source';
 const STUDIO_PATHS = { studio: '/studio', create: '/studio/create', join: '/studio/join', live: '/live', tracks: '/tracks' };
 const PAGE_DETAILS = {
@@ -97,11 +123,77 @@ const PAGE_DETAILS = {
   features: ['Inside a room', 'Everything you can do while you listen together.'],
 };
 
+function useLandingSection(page) {
+  const [section, setSection] = useState('home');
+  useEffect(() => {
+    if (page !== 'home') return;
+    const header = document.querySelector('.home-header');
+    const sections = LANDING_NAV.filter(([href]) => href.startsWith('#'))
+      .map(([href, , key]) => ({ node: document.getElementById(href.slice(1)), key }))
+      .filter(({ node }) => node);
+    let frame = 0;
+    function update() {
+      frame = 0;
+      const boundary = (header?.getBoundingClientRect().height || 0) + 48;
+      let closest = -Infinity;
+      let current = 'home';
+      for (const { node, key } of sections) {
+        const top = node.getBoundingClientRect().top;
+        if (top <= boundary && top > closest) { closest = top; current = key; }
+      }
+      setSection(current);
+    }
+    function schedule() { if (!frame) frame = window.requestAnimationFrame(update); }
+    const initial = sections.find(({ node }) => '#' + node.id === location.hash);
+    initial?.node.scrollIntoView?.();
+    update();
+    window.addEventListener('scroll', schedule, { passive: true });
+    window.addEventListener('resize', schedule);
+    window.addEventListener('hashchange', schedule);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.removeEventListener('scroll', schedule);
+      window.removeEventListener('resize', schedule);
+      window.removeEventListener('hashchange', schedule);
+    };
+  }, [page]);
+  return section;
+}
+
 const STEPS = [
-  { icon: Users, title: 'Create a room', body: 'Start a private listening room in your browser.' },
-  { icon: Link2, title: 'Share the invite', body: 'Send your partner a link or a six-character room code.' },
-  { icon: Headphones, title: 'Press play together', body: 'Play, pause, and skip from the same queue while Duet keeps you in sync.' },
+  { title: 'Create a room', body: 'Start a private listening room in your browser.' },
+  { title: 'Share the invite', body: 'Send your partner a link or a six-character room code.' },
+  { title: 'Press play together', body: 'Play, pause, and skip from the same queue while Duet keeps you in sync.' },
 ];
+
+function StepArtwork({ step }) {
+  return <svg className="step-artwork" viewBox="0 0 148 60" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2">
+    {step === 0 ? <>
+      <g className="step-record"><circle cx="86" cy="30" r="23" fill="var(--deep)" /><circle cx="86" cy="30" r="8" /><circle cx="86" cy="30" r="2" /></g>
+      <rect x="40" y="6" width="48" height="48" rx="3" fill="var(--raised)" /><path d="M46 44 75 15m-20 32 27-27" />
+    </> : step === 1 ? <>
+      <g className="step-invite-back"><rect x="36" y="10" width="52" height="33" rx="4" fill="var(--raised)" /><path d="M43 20h25m-25 8h16" /></g>
+      <g className="step-invite-front"><rect x="62" y="19" width="52" height="33" rx="4" fill="var(--deep)" /><path d="M70 36h26m-7-7 7 7-7 7" /></g>
+    </> : [52,96].map(x => <g key={x}>
+      <rect x={x-17} y="5" width="34" height="49" rx="5" fill="var(--raised)" />
+      <circle cx={x} cy="16" r="3" /><circle className="step-cone" cx={x} cy="36" r="10" /><circle cx={x} cy="36" r="3" />
+    </g>)}
+  </svg>;
+}
+
+function useLandingArtwork(page) {
+  useEffect(() => {
+    if (!window.IntersectionObserver) return;
+    const observer = new IntersectionObserver(entries => {
+      for (const entry of entries) if (entry.isIntersecting) {
+        entry.target.dataset.entered = 'true';
+        observer.unobserve(entry.target);
+      }
+    }, { threshold: 0.25 });
+    document.querySelectorAll('.home-steps, .studio-feature-grid article').forEach(node => observer.observe(node));
+    return () => observer.disconnect();
+  }, [page]);
+}
 
 const FAQS = [
   {
@@ -385,6 +477,73 @@ function RoomTrackShelf({ onPlayTrack, roomLoading, roomError }) {
   );
 }
 
+function TapeDeckArt() {
+  return <svg className="tape-deck-art" viewBox="0 0 1536 1024" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <defs><image id="deck-photograph" href="/home/plum/tape-deck.webp" width="1536" height="1024" /></defs>
+    <use href="#deck-photograph" />
+    {[[888, 417, 136, 153], [1187, 422, 119, 148]].map(([x, y, rx, ry]) =>
+      <svg key={x} x={x-rx} y={y-ry} width={2*rx} height={2*ry} viewBox="-1 -1 2 2" preserveAspectRatio="none">
+        <g className="tape-spool"><g transform={`scale(${1/rx} ${1/ry}) translate(${-x} ${-y})`}>
+          <use href="#deck-photograph" />
+        </g></g>
+      </svg>)}
+  </svg>;
+}
+
+function LobbyWelcome({ children }) {
+  const session = useCommunitySession();
+  const token = session?.access_token;
+  const { data } = useCommunityData(token ? '/me' : null, token);
+  const [guest] = useState(loadListenerProfile);
+  const [hours, setHours] = useState(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    requestHistory({ signal: controller.signal }).then((sessions) => {
+      if (controller.signal.aborted) return;
+      const seconds = sessions.flatMap(({ plays }) => plays).reduce((sum, play) => sum + play.secondsListened, 0);
+      setHours(seconds / 3600);
+    }).catch(() => { if (!controller.signal.aborted) setHours(false); });
+    return () => controller.abort();
+  }, []);
+
+  const name = data?.profile?.name || session?.user?.user_metadata?.display_name || guest?.name || 'listener';
+  const hour = new Date().getHours();
+  const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+  return <header className="studio-lobby-welcome">
+    <TapeDeckArt />
+    <div className="studio-lobby-welcome-copy">
+      <h1 id="studio-lobby-title">{greeting}, {name}</h1>
+      <p>Open a room and choose the first track, or use a friend’s code to listen along.</p>
+      {children}
+    </div>
+    <section className="studio-lobby-stat" aria-label="Listening statistics">
+      <span className="studio-stat-ring"><strong>{hours === null || hours === false ? '—' : new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 }).format(hours)}<small>{typeof hours === 'number' ? 'h' : ''}</small></strong></span>
+      <div><h2>Total hours listened</h2><p>{hours === false ? 'History unavailable' : hours === null ? 'Loading history…' : 'On this device'}</p></div>
+    </section>
+  </header>;
+}
+
+function LobbyCommunity() {
+  const session = useCommunitySession();
+  const feed = useCommunityData(session === undefined ? null : '/posts?feed=for-you', session?.access_token);
+  const posts = feed.data?.posts?.slice(0, 3) || [];
+  return <section className="lobby-dispatch" aria-labelledby="dispatch-title">
+    <header><h2 id="dispatch-title">From the community</h2><a href="/community">Open feed <ArrowRight size={16} aria-hidden="true" /></a></header>
+    {feed.error ? <p role="status">The feed is unavailable. <button type="button" onClick={feed.refresh}>Retry</button></p>
+      : !feed.data ? <p role="status">Loading posts…</p>
+      : posts.length ? <ul>{posts.map(post => <li key={post.id}>
+        <a href={'/community?post=' + encodeURIComponent(post.id)}>
+          {post.hasPhoto || post.song?.coverImage
+            ? <img src={post.hasPhoto ? communityPhoto(post.id) : post.song.coverImage} alt="" loading="lazy" />
+            : <span className="dispatch-initial" aria-hidden="true">{post.author.name.slice(0,1)}</span>}
+          <span><strong>{post.song?.title || post.text || (post.hasVideo ? 'Video post' : 'Photo post')}</strong><small>{post.author.name}</small></span>
+          <ArrowRight aria-hidden="true" size={16} />
+        </a>
+      </li>)}</ul> : <p>The feed is quiet. <a href="/community">Share the first post.</a></p>}
+  </section>;
+}
+
 export default function LandingPage({
   onCreateRoom,
   onJoinRoom,
@@ -396,10 +555,13 @@ export default function LandingPage({
   onCancelJoin,
   page = 'home',
 }) {
+  useLandingArtwork(page);
+  const landingSection = useLandingSection(page);
   const studio = page === 'studio';
   const landing = page === 'home';
   const pageDetails = PAGE_DETAILS[page];
   const roomAction = page === 'create' || page === 'join';
+  const [sleevePaused, setSleevePaused] = useState(false);
   const [joinCode, setJoinCode] = useState('');
   const [joinErr, setJoinErr] = useState('');
   const [connectOpen, setConnectOpen] = useState(false);
@@ -457,7 +619,28 @@ export default function LandingPage({
     onJoinRoom(code, connectedSource);
   };
 
-  const createRoom = () => onCreateRoom(connectedSource);
+  const joinForm = (
+    <form className="home-join" onSubmit={handleJoin}>
+                <label htmlFor="home-room-code">Room code</label>
+                <div>
+                  <input
+                    id="home-room-code"
+                    type="text"
+                    autoCapitalize="characters"
+                    autoComplete="off"
+                    maxLength={8}
+                    value={joinCode}
+                    onChange={(event) => { setJoinCode(event.target.value.toUpperCase()); setJoinErr(''); }}
+                    aria-label="Room code"
+                    placeholder="Enter room code"
+                  />
+                  <button type="submit" data-tone="primary" disabled={roomLoading} aria-busy={roomLoading}>
+                    {roomLoading ? 'Joining…' : 'Join'} <ArrowRight size={15} aria-hidden="true" />
+                  </button>
+                </div>
+              </form>
+  );
+  const createRoom = options => onCreateRoom(connectedSource, undefined, options);
   const [glass] = useState(getGlassAppearance);
   const playbackPicker = !studio && STUDIO_PATHS[page] && <div className="home-source" data-connect-dropdown>
               <button
@@ -492,12 +675,18 @@ export default function LandingPage({
           <p>{pageDetails[1]}</p>
         </header>}
         {landing && <section className="studio-hero home-shell" aria-labelledby="home-headline">
-          <img className="studio-hero-photo" src="/home/duet-night-studio.webp" width="1536" height="864" fetchPriority="high" alt="A record and headphones in an amber-lit listening booth" />
+          <div className="sleeve-pair" aria-hidden="true" data-paused={sleevePaused}>
+            <img className="sleeve-crowd" src="/home/plum/record-fair.webp" alt="" />
+            <div className="record-sleeve"><span className="sleeve-vinyl" /><img className="studio-hero-photo" src="/home/plum/portrait.webp" width="800" height="800" fetchPriority="high" alt="" /></div>
+          </div>
+          <button type="button" className="sleeve-motion" aria-label={sleevePaused ? 'Play record animation' : 'Pause record animation'} onClick={() => setSleevePaused(!sleevePaused)}>
+            {sleevePaused ? <Play size={15} /> : <Pause size={15} />}
+          </button>
           <div className="home-hero-copy">
             <div className="studio-intro">
               <h1 id="home-headline">Welcome to Duet</h1>
-              <p className="studio-slogan">One song.<br /><em>Same second.</em></p>
-              <p className="home-hero-lead">Start a listening room, invite a friend, and hear the same music at the same time.</p>
+              <p className="studio-slogan">One song. <em>Same second.</em></p>
+              <p className="home-hero-lead">Find a song worth sharing. Follow the listener behind it, then play it together in a room.</p>
             </div>
             <div className="studio-account-entry" aria-label="Duet account">
               <a href="/sign-in" className="studio-account-signin">Sign in</a>
@@ -508,16 +697,14 @@ export default function LandingPage({
         </section>}
 
         {studio && <section className="studio-lobby" aria-labelledby="studio-lobby-title">
-          <header className="studio-lobby-welcome">
-            <div className="studio-lobby-welcome-copy">
-              <h1 id="studio-lobby-title">Listening lobby</h1>
-              <p>Start a room or join a friend. Your music, in sync.</p>
-              <div className="studio-lobby-controls">
-                <a className="studio-app-button" data-variant="primary" href="/studio/create">Create a room <ArrowRight size={17} aria-hidden="true" /></a>
-                <a className="studio-app-button" href="/studio/join">Join by code</a>
-              </div>
+          <LobbyWelcome>
+            <div className="lobby-room-launcher">
+              <a className="studio-app-button" data-variant="primary" href="/studio/create">Create a room <ArrowRight size={17} aria-hidden="true" /></a>
+              {joinForm}
             </div>
-          </header>
+            {(joinErr || roomError) && <p role="alert">{joinErr || friendlyRoomError(roomError)}</p>}
+          </LobbyWelcome>
+          <LobbyCommunity />
           <div className="studio-lobby-links">
             {lastRoomCode && <a className="studio-lobby-recent" href="/studio/join">
               <RotateCcw size={19} aria-hidden="true" /><span>Rejoin your last room <strong>{lastRoomCode}</strong></span><ArrowRight size={18} aria-hidden="true" />
@@ -525,9 +712,19 @@ export default function LandingPage({
             <h2 id="studio-discover-title">Discover</h2>
             <nav className="studio-lobby-discover" aria-labelledby="studio-discover-title">
               <a href="/live"><Radio size={20} aria-hidden="true" /><span><strong>Live rooms</strong>See who’s listening now</span><ArrowRight size={17} aria-hidden="true" /></a>
+              <a href="/community"><Users size={20} aria-hidden="true" /><span><strong>Community</strong>Find songs to share</span><ArrowRight size={17} aria-hidden="true" /></a>
               <a href="/tracks"><Headphones size={20} aria-hidden="true" /><span><strong>Trending tracks</strong>Find your first song</span><ArrowRight size={17} aria-hidden="true" /></a>
               <a href="/scheduled"><CalendarDays size={20} aria-hidden="true" /><span><strong>Scheduled rooms</strong>Plan a session for later</span><ArrowRight size={17} aria-hidden="true" /></a>
             </nav>
+            <div className="lobby-directory">
+              {[
+                ['Social activity', [[MessageCircle, 'Messages', '/messages'], [Bell, 'Notifications', '/notifications'], [UserRound, 'Profile', '/profile']]],
+                ['Your listening', [[History, 'Listening history', '/history'], [ChartNoAxesCombined, 'Monthly recap', '/recap'], [Settings, 'Settings', '/settings']]],
+              ].map(([group, links]) => <section key={group}>
+                <h2>{group}</h2>
+                {links.map(([Icon, label, href]) => <a key={href} href={href}><Icon size={19} aria-hidden="true" />{label}<ArrowRight size={16} aria-hidden="true" /></a>)}
+              </section>)}
+            </div>
             <RecapBanner />
           </div>
         </section>}
@@ -538,26 +735,8 @@ export default function LandingPage({
           <div>
             <h1 id="studio-room-action-title">{pageDetails[0]}</h1>
             <p className="studio-action-intro">{pageDetails[1]}</p>
-            {page === 'create' ? <CreateRoomButton onClick={createRoom} loading={roomLoading} /> : <>
-              <form className="home-join" onSubmit={handleJoin}>
-                <label htmlFor="home-room-code">Room code</label>
-                <div>
-                  <input
-                    id="home-room-code"
-                    type="text"
-                    autoCapitalize="characters"
-                    autoComplete="off"
-                    maxLength={8}
-                    value={joinCode}
-                    onChange={(event) => { setJoinCode(event.target.value.toUpperCase()); setJoinErr(''); }}
-                    aria-label="Room code"
-                    placeholder="Enter room code"
-                  />
-                  <button type="submit" data-tone="primary" disabled={roomLoading} aria-busy={roomLoading}>
-                    {roomLoading ? 'Joining…' : 'Join'} <ArrowRight size={15} aria-hidden="true" />
-                  </button>
-                </div>
-              </form>
+            {page === 'create' ? <CreateRoomForm onCreate={createRoom} loading={roomLoading} /> : <>
+              {joinForm}
               {lastRoomCode && (
                 <button type="button" className="home-link home-rejoin" onClick={() => onJoinRoom(lastRoomCode, connectedSource)} disabled={roomLoading}>
                   <RotateCcw size={14} aria-hidden="true" /> Rejoin {lastRoomCode}
@@ -578,12 +757,26 @@ export default function LandingPage({
           roomError={roomError}
         />}
 
+        {landing && <section className="home-shell landing-community" aria-labelledby="community-invite">
+          <div className="community-cover-strip" aria-hidden="true">
+            <img src="/home/cover-instant.webp" width="640" height="640" alt="" loading="lazy" />
+            <img src="/home/cover-midnight.webp" width="640" height="640" alt="" loading="lazy" />
+            <img src="/home/cover-indie.webp" width="640" height="640" alt="" loading="lazy" />
+          </div>
+          <div>
+            <h2 id="community-invite">Who put you onto that song?</h2>
+            <p>Post a track, tell the story behind it, and follow the people whose picks you keep saving.</p>
+            <a className="home-link" href="/community">Explore Community <ArrowRight size={18} aria-hidden="true" /></a>
+          </div>
+        </section>}
+
         {(landing || page === 'sync') && <div className="home-shell home-session-tools">
           <SyncPlayground onOpenDemo={onOpenDemo} />
           <ListeningFilm />
         </div>}
 
         {(landing || page === 'features') && <section className="home-section home-shell home-story" id="story">
+          <img className="story-listeners" src="/home/plum/listeners.webp" width="1200" height="800" alt="" loading="lazy" />
           <div className="home-story-copy">
             <h2>Hear the drop together.</h2>
             <p>Queue up the tracks you keep coming back to and chat while you listen. When a friend joins, Duet catches them up to the host’s spot in the song.</p>
@@ -597,9 +790,9 @@ export default function LandingPage({
         {(landing || page === 'guide') && <section id="features" className="home-section home-shell">
           <div className="home-section-intro"><h2>From invite to play.</h2></div>
           <div className="home-steps">
-            {STEPS.map(({ icon: Icon, title, body }) => (
+            {STEPS.map(({ title, body }, index) => (
               <div key={title}>
-                <Icon size={22} aria-hidden="true" />
+                <StepArtwork step={index} />
                 <h3>{title}</h3>
                 <p>{body}</p>
               </div>
@@ -616,10 +809,13 @@ export default function LandingPage({
               ['chat', 'Talk while you listen', 'Use chat, reactions, and voice when it’s available.'],
               ['privacy', 'Open or private sessions', 'List a room live, schedule one for later, or use an invite with host approval.'],
               ['sleep', 'Settle in for the night', 'Set a sleep timer, change the room backdrop, or switch between YouTube and Spotify Audio Only.'],
+              ['create', 'A feed for your music', 'Share songs, photos, and videos. Save a post to your profile, or open a room from a track.'],
+              ['join', 'Keep in touch', 'Follow a listener, send a private message, and see replies and reactions in Notifications.'],
+              ['lobby', 'Find your next listen', 'Browse trending tracks, explore live rooms, or make plans in Scheduled rooms.'],
               ['personal', 'Make it yours', 'Give your listener a name, picture, and colour. Revisit your listening history and monthly recap.'],
             ].map(([image, title, description]) => (
               <article key={image}>
-                <img src={`/home/studio/${image}.webp`} alt="" loading="lazy" decoding="async" />
+                <img src={`/home/plum/${image}.webp`} alt="" loading="lazy" decoding="async" />
                 <h3>{title}</h3>
                 <p>{description}</p>
               </article>
@@ -642,13 +838,13 @@ export default function LandingPage({
         {landing && <section className="home-shell studio-finish" aria-labelledby="studio-finish-title">
           <h2 id="studio-finish-title">Start your first session</h2>
           <p>Create an account to save your profile, or head straight to the lobby as a guest.</p>
-          <div><a href="/sign-up">Sign up <ArrowRight size={18} aria-hidden="true" /></a><a href="/studio">Go to the lobby</a></div>
+          <div><a href="/studio/create">Create a room <ArrowRight size={18} aria-hidden="true" /></a><a href="/studio/join">Join by code</a><a href="/studio">Go to the lobby</a></div>
         </section>}
 
         {(page === 'guide' || page === 'features') && <section className="home-shell home-close">
           <div>
             <h2>Ready to press play?</h2>
-            <CreateRoomButton onClick={createRoom} loading={roomLoading} />
+            <a className="studio-app-button" data-variant="primary" href="/studio/create">Create a room <ArrowRight size={17} aria-hidden="true" /></a>
           </div>
         </section>}
       </main>;
@@ -672,7 +868,7 @@ export default function LandingPage({
         <div className="home-shell home-header-inner">
           <a href="/" className="home-brand" aria-label="Duet home"><img src="/duet-icon.svg" alt="" width="32" height="32" />Duet</a>
           <nav className="home-nav" aria-label="Main navigation">
-            {(landing ? LANDING_NAV : PUBLIC_NAV).map(([href, label, key]) => <a key={key} href={href} aria-current={page === key ? 'page' : undefined}>{label}</a>)}
+            {(landing ? LANDING_NAV : PUBLIC_NAV).map(([href, label, key]) => <a key={key} href={href} aria-current={landing ? (landingSection === key ? 'location' : undefined) : (page === key ? 'page' : undefined)}>{label}</a>)}
           </nav>
           <div className="home-header-actions">
             <a href="/studio" className="home-account-link">Studio</a>
@@ -693,7 +889,7 @@ export default function LandingPage({
         <div>
           <h2>Duet</h2>
           <div className="studio-footer-links">
-            <a href="/how-it-works">How it works</a><a href="/features">Room features</a>
+            <a href="/how-it-works">How it works</a><a href="/features">Room features</a><a href="/community">Community</a>
             {landing ? <><a href="/sign-in">Sign in</a><a href="/sign-up">Sign up</a><a href="/studio">Listening lobby</a></> : <>
               <a href="/scheduled">Scheduled rooms</a><a href="/studio">Listening lobby</a><a href="/tracks">Tracks</a>
               <a href="/history">History</a><a href="/profile">Profile</a>
@@ -707,22 +903,13 @@ export default function LandingPage({
               <li key={label}><a className="home-link" href={href}><Icon size={17} aria-hidden="true" />{label}</a></li>
             ))}
           </ul>
-        <button
-          type="button"
-          className="home-link"
-          onClick={() => document.getElementById('duet-privacy-modal')?.showModal()}
-        >
-          Privacy & Data
-        </button>
+        <a className="home-link" href="/privacy">Privacy &amp; storage</a>
+        <a className="home-link" href="/refund-policy">Billing and refunds</a>
         </div>
       </footer>
 
-      <dialog id="duet-privacy-modal" className="home-privacy" aria-labelledby="home-privacy-heading">
-        <h2 id="home-privacy-heading">Privacy & Data</h2>
-        <p>Rooms are temporary. Messages, queue entries, and session information are deleted when a room closes.</p>
-        <p>Duet rooms don’t require an account. Spotify sign-in is required for Audio Only.</p>
-        <form method="dialog"><button className="home-primary">Got it</button></form>
-      </dialog>
+      {landing && <GuestAccountReminder />}
+
       </>}
     </div>
   );

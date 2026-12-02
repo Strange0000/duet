@@ -37,38 +37,22 @@ if (!parsed.success) {
   process.exit(1);
 }
 
-// E-05/I-06: build the CORS allow-list from CLIENT_ORIGIN, plus auto-detect
-// Netlify preview origins (deploy previews, deploy permalinks, branch deploys).
-const baseOrigins = parsed.data.CLIENT_ORIGIN.split(',')
-  .map((o) => o.trim())
-  .filter(Boolean);
+const baseOrigins = parsed.data.CLIENT_ORIGIN.split(',').map(value => value.trim()).filter(Boolean);
+const productionOrigins = new Set(['https://duet-music-app.pages.dev', 'https://duet-music.netlify.app', ...baseOrigins]);
 
 export const env = {
   ...parsed.data,
   ALLOWED_ORIGINS: baseOrigins,
-  // E-05: returns true for any Netlify preview address shape, including
-  // branch deploys like `some-feature--duet-music.netlify.app`.
   isAllowedOrigin(origin) {
-    if (!origin) return true; // N-30: same-origin / CLI — accepted on purpose
-    if (baseOrigins.includes(origin) || baseOrigins.includes('*')) return true;
-    // Netlify deploy previews: <deploy-id>--duet-music.netlify.app
-    // Netlify branch deploys:  <branch>--duet-music.netlify.app
-    // Netlify deploy permalinks: deploy-preview-<n>--duet-music.netlify.app
-    // Netlify production: duet-music.netlify.app
+    if (!origin) return true;
     try {
       const url = new URL(origin);
-      if (
-        url.hostname === 'duet-music.netlify.app' ||
-        url.hostname.endsWith('--duet-music.netlify.app') ||
-        (url.hostname.endsWith('.netlify.app') && url.hostname.includes('duet')) ||
-        url.hostname === 'localhost' ||
-        url.hostname === '127.0.0.1'
-      ) {
-        return true;
-      }
+      if (url.origin !== origin) return false;
+      if (productionOrigins.has(origin) && url.protocol === 'https:') return true;
+      return parsed.data.NODE_ENV !== 'production' && ['http:', 'https:'].includes(url.protocol)
+        && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
     } catch {
-      // Not a URL — reject
+      return false;
     }
-    return false;
   },
 };

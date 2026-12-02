@@ -1,15 +1,24 @@
 import express from 'express';
+import { createHash } from 'node:crypto';
 import sharp from 'sharp';
 import { z } from 'zod';
 import { listenerColor, listenerName, presetAvatar } from '../validators/listenerProfile.js';
 
 const limit = 2 * 1024 * 1024;
 const imageMessage = 'Please choose a square JPG, PNG, or WebP image under 2 MB.';
-const profileInput = z.object({ name: listenerName, color: listenerColor, avatar: presetAvatar.optional() });
+const profileInput = z.object({
+  name: listenerName, color: listenerColor, avatar: presetAvatar.optional(),
+  bio: z.string().trim().max(160).refine((value) => value.split(/\r?\n/).length <= 2).optional(),
+  genres: z.array(z.string().trim().min(1).max(24)).max(6).transform((genres) => [...new Set(genres)]).optional(),
+});
 const uploadReference = /^upload:([a-f\d-]{36}):\d+$/i;
 const userId = z.string().uuid();
 const defaults = { name: 'Listener', color: 'green', avatar: null };
 const profileFields = { name: true, color: true, avatar: true };
+const profileHandle = (id, name) => {
+  const stem = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 18) || 'listener';
+  return stem + '-' + createHash('sha256').update(id).digest('hex').slice(0, 16);
+};
 const objectPath = (id) => `${id}/avatar.webp`;
 
 export async function prepareAvatar(bytes, mimeType) {
@@ -19,7 +28,7 @@ export async function prepareAvatar(bytes, mimeType) {
     const meta = await image.metadata();
     const format = { 'image/jpeg': 'jpeg', 'image/png': 'png', 'image/webp': 'webp' }[mimeType];
     if (!format || format !== meta.format || meta.width !== meta.height || (meta.pages ?? 1) !== 1) throw new Error();
-    return await image.resize({ width: 512, height: 512, withoutEnlargement: true }).webp({ quality: 85 }).toBuffer();
+    return await image.resize(512, 512).webp({ quality: 85 }).toBuffer();
   } catch {
     throw new Error(imageMessage);
   }
@@ -43,9 +52,10 @@ export function createAccounts(prisma, config, fetcher = fetch) {
     return userId.safeParse(user.id).success ? { id: user.id, email: user.email } : null;
   }
 
-  const find = (id) => prisma.accountProfile.findUnique({ where: { userId: id }, select: profileFields });
+  const editorFields = { ...profileFields, bio: true, genres: true };
+  const find = (id, select = profileFields) => prisma.accountProfile.findUnique({ where: { userId: id }, select });
   const save = (id, input) => prisma.accountProfile.upsert({
-    where: { userId: id }, create: { ...defaults, ...input, userId: id }, update: input, select: profileFields,
+    where: { userId: id }, create: { ...defaults, ...input, userId: id, handle: profileHandle(id, input.name ?? defaults.name) }, update: input, select: editorFields,
   });
   const authorized = (handler) => async (req, res, next) => {
     res.set('Cache-Control', 'no-store');
@@ -60,7 +70,7 @@ export function createAccounts(prisma, config, fetcher = fetch) {
   };
 
   router.get('/profile', authorized(async (req, res) => {
-    res.json({ email: req.accountUser.email, profile: await find(req.accountUser.id), canUpload: Boolean(SUPABASE_SERVICE_ROLE_KEY) });
+    res.json({ accountId: req.accountUser.id, email: req.accountUser.email, profile: await find(req.accountUser.id, editorFields), canUpload: Boolean(SUPABASE_SERVICE_ROLE_KEY) });
   }));
   router.put('/profile', authorized(async (req, res) => {
     const uploaded = typeof req.body?.avatar === 'string' ? uploadReference.exec(req.body.avatar) : null;
@@ -70,14 +80,15 @@ export function createAccounts(prisma, config, fetcher = fetch) {
     const input = profileInput.safeParse(uploaded ? { ...req.body, avatar: undefined } : req.body);
     if (!input.success) return res.status(400).json({ error: 'Enter a name and choose a colour.' });
     if (uploaded) input.data.avatar = req.body.avatar;
-    res.json({ profile: await save(req.accountUser.id, input.data) });
+    res.json({ accountId: req.accountUser.id, profile: await save(req.accountUser.id, input.data) });
   }));
-  const readImage = express.raw({ limit, type: ['image/jpeg', 'image/png', 'image/webp'] });
+  const readImage = express.raw({ limit, inflate: false, type: ['image/jpeg', 'image/png', 'image/webp'] });
   router.put('/avatar', (req, res, next) => readImage(req, res, (error) => {
     if (error) return res.status(error.status === 413 ? 413 : 400).json({ error: imageMessage });
     next();
   }), authorized(async (req, res) => {
     if (!SUPABASE_SERVICE_ROLE_KEY) return res.status(503).json({ error: 'Picture uploads are unavailable.' });
+    if (!req.is(['image/jpeg', 'image/png', 'image/webp'])) return res.status(415).json({ error: imageMessage });
     let image;
     try {
       image = await prepareAvatar(req.body, req.get('Content-Type'));
@@ -107,9 +118,17 @@ export function createAccounts(prisma, config, fetcher = fetch) {
   }));
   return {
     router,
-    async roomProfile(token) {
+    authenticate,
+    async roomProfile(token, includeIdentity = false) {
       const user = await authenticate(token);
-      return user ? find(user.id) : null;
+      if (!user) return null;
+      const profile = await find(user.id);
+      return profile && includeIdentity ? { ...profile, userId: user.id } : profile;
+    },
+    recordHostedRoom(userId, { code, name }) {
+      return prisma.communityHostedRoom.upsert({
+        where: { code }, create: { hostId: userId, code, name }, update: { hostId: userId, name },
+      });
     },
   };
 }

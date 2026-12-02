@@ -49,7 +49,7 @@ import { usesAppleMobilePlayback } from '../players/YouTubePlayer';
 import { resolveNowPlayingDurationSec } from '../utils/playbackSync';
 import { useRoom } from '../context/RoomContext';
 import { searchMusicBackend } from '../services/apiClient';
-import { accountSessionToken, requestAccount, saveAccountProfile } from '../services/accountClient';
+import { accountSessionToken, onAccountProfileSaved, requestAccount, saveAccountProfile } from '../services/accountClient';
 import { generateCommandId } from '../services/socketClient';
 import { resolveYouTubeTrack, searchRealSongs } from '../utils/artworkApi';
 import { canUseSpotify, getStoredSpotifyAuth } from '../utils/spotifyAuth';
@@ -400,7 +400,6 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
   const [chatToast, setChatToast] = useState(null);
   const [notifications, setNotifications] = useState([]);
   const [showMetrics, setShowMetrics] = useState(false);
-  const [showPrivacy, setShowPrivacy] = useState(false);
   const [showSessionSummary, setShowSessionSummary] = useState(false);
   const [showSpotifyModal, setShowSpotifyModal] = useState(false);
   const chatTypingTimerRef = useRef(null);
@@ -480,10 +479,21 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
   }, [roomCode]);
   const isHost = isDemo ? demoRole === 'host' : session?.role === 'host';
   const roomConnected = isDemo || connectionStatus === 'connected';
+  useEffect(() => {
+    if (isDemo || !roomConnected) return;
+    let active = true;
+    const unsubscribe = onAccountProfileSaved(async (accountId) => {
+      if (!accountId) return;
+      const accountToken = await accountSessionToken(accountId);
+      if (active && accountToken) await sendCommand('participant:update', { accountToken }).catch(() => {});
+    }, { includeCurrentTab: false });
+    return () => { active = false; unsubscribe(); };
+  }, [isDemo, roomConnected, sendCommand]);
   const hasRoomControl = isHost || (!isDemo && Boolean(roomState?.settings?.allowGuestControl));
   const canControl = roomConnected && hasRoomControl;
   const djId = isDemo ? null : roomState?.currentDjId;
   const isDj = Boolean(djId && djId === session?.participantId);
+  const showTransport = isDemo || isHost || isDj;
   const canControlPlayback = roomConnected && (djId ? isDj : hasRoomControl);
   const canAddTracks = isDemo || (roomConnected && (hasRoomControl || Boolean(roomState?.settings?.allowGuestQueue)));
   const mySource = isDemo ? demoSource : myParticipant?.source || 'youtube';
@@ -1142,7 +1152,6 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
     : undefined;
   const reactionFloats = <RoomReactionFloats reactions={roomReactions} />;
 
-  const themeConfig = THEME_STYLES[theme] || THEME_STYLES.midnight;
   const changeTheme = (nextTheme) => {
     if (isDemo) setDemoTheme(nextTheme);
     else sendCommand('room:settings', { theme: nextTheme });
@@ -1234,6 +1243,10 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
     }
   }
 
+  const connectedCount = lobbyParticipants.filter(person => person.connected).length;
+  const reconnectingCount = lobbyParticipants.length - connectedCount;
+  const presenceLabel = `${connectedCount} online` + (reconnectingCount ? `, ${reconnectingCount} reconnecting` : '');
+
   const transferTarget = isHost && roomConnected
     ? lobbyParticipants.find((participant) => participant.id === transferTargetId && participant.canTransferHost)
     : null;
@@ -1260,13 +1273,6 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
       data-demo={isDemo}
       data-appearance={activeAppearance}
       data-glass={glass ? 'on' : 'off'}
-      style={{
-        '--room-accent': themeConfig.accent,
-        '--room-secondary': themeConfig.secondary,
-        '--room-canvas': themeConfig.canvas,
-        '--room-paper': themeConfig.paper,
-        '--room-light-accent': themeConfig.lightAccent,
-      }}
     >
       {/* Theme Living Ambient Stage */}
       <ThemeBackground theme={theme} />
@@ -1306,31 +1312,6 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
       )}
 
       {/* Privacy Notice Modal */}
-      {showPrivacy && (
-        <div className="room-dialog fixed inset-0 z-[60] flex items-center justify-center bg-black/60 backdrop-blur-sm">
-          <div className="room-dialog-surface mx-4 w-full max-w-sm rounded-3xl border border-white/10 bg-zinc-900 p-6 shadow-2xl">
-            <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-600/20 text-emerald-400">
-                <Shield className="h-5 w-5" />
-              </div>
-              <h3 className="font-display text-lg font-bold text-white">Privacy & Data</h3>
-            </div>
-            <div className="mt-4 space-y-3 text-sm leading-relaxed text-zinc-400">
-              <p><strong className="text-white">Rooms are ephemeral.</strong> When a room closes, all data — messages, queue, and session info — is permanently deleted.</p>
-              <p><strong className="text-white">No accounts required.</strong> No persistent user data is stored. Session tokens exist only while a room is active.</p>
-              <p><strong className="text-white">Chat is private.</strong> Messages are only visible to room participants and are never stored beyond the session.</p>
-              <p><strong className="text-white">No tracking.</strong> Duet does not use cookies, analytics, or advertising trackers.</p>
-            </div>
-            <button
-              onClick={() => setShowPrivacy(false)}
-              className="mt-5 w-full rounded-full bg-white/10 py-2.5 text-xs font-semibold text-white hover:bg-white/15 cursor-pointer"
-            >
-              Got it
-            </button>
-          </div>
-        </div>
-      )}
-
       {/* Pop-up Incoming Message / Join Notification */}
       {chatToast && (chatToast.type !== 'join_request' || pendingJoins.some(({ id }) => id === chatToast.id)) && (
         <div className="room-incoming fixed top-20 right-4 z-50 w-80 max-w-[calc(100vw-2rem)] animate-fade-up sm:right-6">
@@ -1458,6 +1439,10 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
           </div>
 
           <div className="room-header-actions flex shrink-0 items-center gap-1.5 sm:gap-2">
+                    {!isDemo && session?.sessionToken && setVoiceDucking && (
+                      <RoomVoice key={session.roomCode} session={session} participants={roomState?.participants ?? []}
+                        onDucking={setVoiceDucking} onMicState={sendMicState} connected={roomConnected} />
+                    )}
             <div className="room-header-appearance" role="group" aria-label="Room appearance">
               <button
                 type="button"
@@ -1470,10 +1455,6 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
               </button>
               <BackdropPicker theme={theme} canChoose={isDemo || canControl} onChange={changeTheme} />
             </div>
-            {!isDemo && session?.sessionToken && setVoiceDucking && (
-              <RoomVoice key={session.roomCode} session={session} participants={roomState?.participants ?? []}
-                onDucking={setVoiceDucking} onMicState={sendMicState} connected={roomConnected} />
-            )}
             {!isDemo && (
               <button
                 onClick={handleShareInvite}
@@ -1726,9 +1707,9 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                     setShowSettings(false);
                     openListenerProfile();
                   }}>Edit listener profile</button>}
-                  <button type="button" onClick={() => setShowPrivacy(true)} className="room-button">
+                  <a href="/privacy" target="_blank" rel="noopener noreferrer" className="room-button" aria-label="Privacy (opens in a new tab)">
                     <Shield size={15} aria-hidden="true" /> Privacy
-                  </button>
+                  </a>
                   {!isDemo && isHost && (
                     <button
                       type="button"
@@ -1891,7 +1872,23 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
             <div className="room-player">
               <div className="room-player-heading">
                 <div className="room-player-heading-line">
-                  <h1 tabIndex={-1} ref={playerHeadingRef}>Now playing</h1>
+                  <h1 className={currentTrack ? 'sr-only' : undefined} tabIndex={-1} ref={playerHeadingRef}>Now playing</h1>
+                  {currentTrack && (
+                    <div key={currentTrack.id} className="room-video-details flex flex-wrap items-center justify-between gap-2">
+                      <div className="room-video-track">
+                        {currentTrack.coverImage && <img src={currentTrack.coverImage} alt="" width={48} height={48} />}
+                        <div className="min-w-0">
+                          <h2 className="room-track-title font-display text-xl font-bold break-words text-white">{currentTrack.title}</h2>
+                          <p className="text-sm text-zinc-400">{currentTrack.artist}</p>
+                        </div>
+                      </div>
+                      {currentTrack.dedication && (
+                        <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-500/10 px-3 py-1 text-xs font-medium text-rose-300">
+                          <Heart className="h-3 w-3 fill-current" /> "{currentTrack.dedication}"
+                        </span>
+                      )}
+                    </div>
+                  )}
                   {isDemo ? (
                     <span className="room-sync-status">Demo room</span>
                   ) : (
@@ -1929,22 +1926,6 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
               {/* Player Stage: Visible YouTube IFrame OR Audio-Only Visualizer */}
               {currentTrack && (
                 <div className="room-stage relative mt-6 space-y-5">
-                  {!isDemo && mySource === 'youtube' && (
-                    <div key={currentTrack.id} className="room-video-details flex flex-wrap items-center justify-between gap-2">
-                      <div className="room-video-track">
-                        {currentTrack.coverImage && <img src={currentTrack.coverImage} alt="" width={48} height={48} />}
-                        <div className="min-w-0">
-                          <h2 className="room-track-title font-display text-xl font-bold break-words text-white">{currentTrack.title}</h2>
-                          <p className="text-sm text-zinc-400">{currentTrack.artist}</p>
-                        </div>
-                      </div>
-                      {currentTrack.dedication && (
-                        <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-500/10 px-3 py-1 text-xs font-medium text-rose-300">
-                          <Heart className="h-3 w-3 fill-current" /> "{currentTrack.dedication}"
-                        </span>
-                      )}
-                    </div>
-                  )}
                   {hasVideo && (
                     <div>
                       {nativeAppleStart && serverPlaying && !playerError && (
@@ -1999,15 +1980,6 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                           <Volume2 className="h-3 w-3" />{' '}
                           {isDemo ? 'Demo playback' : usesSpotify ? 'Spotify Premium' : 'Sync test'}
                         </span>
-                        <h2 className="room-track-title font-display text-2xl font-bold tracking-tight break-words text-white sm:text-3xl">
-                          {currentTrack.title}
-                        </h2>
-                        <p className="mt-1 text-base font-medium text-zinc-400">{currentTrack.artist}</p>
-                        {currentTrack.dedication && (
-                          <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-rose-500/10 px-3 py-1 text-xs font-medium text-rose-300">
-                            <Heart className="h-3 w-3 fill-current" /> "{currentTrack.dedication}"
-                          </p>
-                        )}
                       </div>
                     </div>
                   )}
@@ -2044,7 +2016,7 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                       }`}
                       style={{
                         '--room-range-fill': `${progressPct}%`,
-                        background: `linear-gradient(to right, ${themeConfig.accent} ${progressPct}%, var(--room-edge) ${progressPct}%)`,
+                        background: `linear-gradient(to right, var(--room-action) ${progressPct}%, var(--room-edge) ${progressPct}%)`,
                       }}
                     />
                       {durationKnown && notes.map((note) => (
@@ -2067,6 +2039,7 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
 
                 <div className="room-transport">
                   <div className="room-transport-buttons" role="group" aria-label="Track controls">
+                    {showTransport && <>
                     <button type="button" className="room-button" onClick={() => handleStep(-1)} disabled={!canStep} aria-label="Previous">
                       <SkipBack size={18} aria-hidden="true" /> <span className="room-transport-step-label">Previous</span>
                     </button>
@@ -2077,9 +2050,11 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                         : isPlaying ? <Pause size={18} aria-hidden="true" /> : <Play size={18} aria-hidden="true" />}
                       {playLoading ? 'Loading…' : isPlaying ? 'Pause' : 'Play'}
                     </button>
-                    <button type="button" className="room-button" onClick={() => handleStep(1)} disabled={!canStep} aria-label="Next">
+                    </>}
+
+                    {showTransport && <button type="button" className="room-button" onClick={() => handleStep(1)} disabled={!canStep} aria-label="Next">
                       <SkipForward size={18} aria-hidden="true" /> <span className="room-transport-step-label">Next</span>
-                    </button>
+                    </button>}
                   </div>
                   <div className="room-transport-support">
                     {!canControlPlayback && (
@@ -2099,15 +2074,10 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                       detailsTarget={toolDetails} />
                     {!isDemo && changeSleepTimer && <SleepTimer timer={sleepTimer} sleeping={locallySleeping} detailsTarget={toolDetails}
                       onChange={changeSleepTimer} onResume={resumeLocalPlayback} />}
-                    {!isDemo && skipVote && currentTrack && queue.length > 1 && (
-                      <button type="button" className="room-button room-tool-icon"
-                        aria-label={`Vote to Skip ${skipVote.voterIds.length}/${skipVote.required}`}
-                        title={`Vote to Skip ${skipVote.voterIds.length}/${skipVote.required}`}
-                        disabled={!roomConnected || skipVote.voterIds.includes(session?.participantId)}
-                        onClick={() => sendCommand('room:vote-skip', { trackVersion: roomState.playback.trackVersion })}>
-                        <SkipForward size={19} aria-hidden="true" />
-                      </button>
-                    )}
+                    <button type="button" className="room-button room-people-status" onClick={() => navigateRoom('lobby')}
+                      aria-label={presenceLabel + '. Open room lobby'} title={presenceLabel}>
+                      <Users size={17} aria-hidden="true" /><span>{connectedCount} online</span>
+                    </button>
                   </div>
                 </div>
               </div>
@@ -2292,6 +2262,10 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                     disabled={!canAddTracks} onClick={() => navigateRoom('search')}><Plus size={20} aria-hidden="true" /></button>
                   {!isDemo && <PlaylistImport disabled={!canAddTracks} onAdd={(tracks) => sendCommand('queue:import', { tracks })}
                     onDone={(count) => showToast(`Added ${count} ${count === 1 ? 'song' : 'songs'} to queue`)} />}
+                  {canControl && queue.length > 0 && !isDemo && (
+                    <button type="button" className="room-button room-queue-tool" data-tone="danger"
+                      onClick={handleClearQueue} aria-label="Clear All" title="Clear All"><Trash2 size={17} aria-hidden="true" /></button>
+                  )}
                 </div>}
               </div>
 
@@ -2429,17 +2403,15 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                       <p>The queue is empty.</p>
                     </div>
                   )}
-                  {canControl && queue.length > 0 && !isDemo && (
-                    <div className="flex justify-end pb-1">
-                      <button
-                        onClick={handleClearQueue}
-                        data-tone="danger"
-                        className="inline-flex items-center gap-1 rounded-full bg-rose-500/10 px-3 py-1 text-[11px] font-semibold text-rose-300 hover:bg-rose-500/20 cursor-pointer"
-                      >
-                        <Trash2 className="h-3 w-3" /> Clear All
+                    {!isDemo && skipVote && currentTrack && queue.length > 1 && (
+                      <button type="button" className="room-button"
+                        aria-label={`Vote to Skip ${skipVote.voterIds.length}/${skipVote.required}`}
+                        title={`Vote to Skip ${skipVote.voterIds.length}/${skipVote.required}`}
+                        disabled={!roomConnected || skipVote.voterIds.includes(session?.participantId)}
+                        onClick={() => sendCommand('room:vote-skip', { trackVersion: roomState.playback.trackVersion })}>
+                        <SkipForward size={16} aria-hidden="true" /> Vote to skip
                       </button>
-                    </div>
-                  )}
+                    )}
                   {queue.map((item, idx) => {
                     const isCurr = item.queueItemId === currentQueueItemId;
                     const track = item.track;

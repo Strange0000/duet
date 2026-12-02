@@ -50,7 +50,7 @@ export function registerSocketHandlers(io, store, env, { searchSongRequests = se
     const { accountToken } = data;
     delete data.accountToken;
     if (!accountToken || !accounts) return;
-    const account = await accounts.roomProfile(accountToken).catch(() => null);
+    const account = await accounts.roomProfile(accountToken, creating).catch(() => null);
     if (!account) return;
     if (creating || data.avatar === undefined) data.avatar = account.avatar;
     if (creating) {
@@ -61,6 +61,7 @@ export function registerSocketHandlers(io, store, env, { searchSongRequests = se
       const room = store.getRoom(data.roomCode);
       if (!data.color && room && store.availableListenerColors(room).includes(account.color)) data.color = account.color;
     }
+    return account.userId;
   }
   // N-12: rate limiters keyed by participantId live at SERVER level (not in
   // the per-connection closure) so a reconnect does not reset them. A limiter
@@ -214,7 +215,7 @@ export function registerSocketHandlers(io, store, env, { searchSongRequests = se
       if (!checkCreateRateLimit()) return rateLimited(ack, 'rooms created');
       const v = validate(createRoomSchema, raw);
       if (!v.ok) return reply(ack, { ok: false, error: v.error });
-      if (v.data.accountToken) await applyAccountProfile(v.data, true);
+      const accountId = v.data.accountToken ? await applyAccountProfile(v.data, true) : null;
       if (!socket.connected) return;
 
       if ((v.data.source === 'spotify' || v.data.source === 'audio') && !env.ENABLE_SPOTIFY) {
@@ -243,6 +244,7 @@ export function registerSocketHandlers(io, store, env, { searchSongRequests = se
           event: 'room:create', outcome: 'saved', elapsedMs: Math.round(performance.now() - startedAt),
         }));
       }
+      if (accountId && accounts?.recordHostedRoom) void accounts.recordHostedRoom(accountId, created.room).catch(() => {});
       if (v.data.replaySessionId && v.data.historyKey && songNotes) {
         await songNotes.replay(v.data.replaySessionId, v.data.historyKey, created.room).catch(() => {});
         if (!socket.connected) {
@@ -545,13 +547,17 @@ export function registerSocketHandlers(io, store, env, { searchSongRequests = se
       const { accountToken, ...changes } = v.data;
       if (accountToken) {
         const profile = await accounts?.roomProfile(accountToken).catch(() => null);
-        if (!profile) return reply(ack, { ok: false, error: 'Couldn’t load your account picture.' });
+        if (!profile) return reply(ack, { ok: false, error: 'Couldn’t load your account profile.' });
         const current = requireMembership(ack);
         if (!current) return;
         if (current.room.code !== ctx.room.code || current.participant.id !== ctx.participant.id) {
           return reply(ack, { ok: false, error: 'Your listening room changed.' });
         }
         ctx = current;
+        if (Object.keys(changes).length === 0) {
+          changes.name = profile.name;
+          if (store.availableListenerColors(ctx.room, ctx.participant.id).includes(profile.color)) changes.color = profile.color;
+        }
         changes.avatar = profile.avatar;
       }
       const res = store.updateParticipant(ctx.room.code, ctx.participant.id, changes);

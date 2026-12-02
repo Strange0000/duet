@@ -1,25 +1,30 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { accountClient, accountsAvailable, requestAccount, saveAccountProfile } from '../services/accountClient';
+import { Eye, EyeOff } from 'lucide-react';
+import { accountClient, accountsAvailable, onAccountProfileSaved, requestAccount, saveAccountProfile } from '../services/accountClient';
 import ListenerProfile, { ListenerAvatar, ListenerDot } from './ListenerProfile';
 
 function initialProfile(user) {
   const metadata = user.user_metadata ?? {};
   const name = metadata.display_name || metadata.full_name || metadata.name;
-  return { name: typeof name === 'string' ? name.trim().slice(0, 32) : '', color: 'green' };
+  return { name: typeof name === 'string' && name !== user.email ? name.trim().slice(0, 32) : '', color: 'green' };
 }
 
-export default function AccountProfile({ startMode = 'login', page = false, accountReturn = null }) {
+export default function AccountProfile({ startMode = 'login', page = false, accountReturn = null, settings = false }) {
   const [session, setSession] = useState(null);
   const [loaded, setLoaded] = useState(!accountsAvailable);
   const [profile, setProfile] = useState(null);
   const [mode, setMode] = useState(() => accountReturn?.recovery ? 'recovery' : startMode);
   const [email, setEmail] = useState(() => page && location.pathname.endsWith('/details') ? history.state?.duetEmail || '' : '');
   const accountRoute = startMode === 'signup' ? '/sign-up' : '/sign-in';
+  const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState(accountReturn?.error || '');
   const [profileError, setProfileError] = useState('');
   const [retry, setRetry] = useState(0);
   const identity = useRef(null);
+  const blockStoredSession = useRef(Boolean(accountReturn?.error));
+  const acceptedReturn = useRef(false);
+  const redirecting = useRef(false);
   const token = session?.access_token;
   const id = session?.user.id;
   const account = profile?.id === id ? profile : null;
@@ -32,32 +37,54 @@ export default function AccountProfile({ startMode = 'login', page = false, acco
   }, [page]);
 
   useEffect(() => {
-    if (page && session && account?.profile && mode !== 'recovery') window.location.replace('/studio');
-  }, [page, session, account?.profile, mode]);
+    if (!page || !session || !account?.profile || mode === 'recovery' || redirecting.current) return;
+    redirecting.current = true;
+    window.location.replace(accountReturn?.destination ?? '/studio');
+  }, [page, session, account?.profile, mode, accountReturn]);
+
+  function showSession(next) {
+    const nextId = next?.user.id ?? null;
+    if (identity.current !== nextId) {
+      identity.current = nextId;
+      setProfile(null);
+      setProfileError('');
+      setNotice('');
+    }
+    setSession(next);
+    setLoaded(true);
+  }
 
   useEffect(() => {
     if (!accountsAvailable) return;
     let active = true;
     let subscription;
-    accountClient().then(({ auth }) => {
+    function rejectReturn() {
+      blockStoredSession.current = true;
+      setLoaded(true);
+      setMode('login');
+      setNotice('This sign-in link didn’t work. Try signing in again.');
+      window.history.replaceState(null, '', '/sign-in');
+    }
+    accountClient().then(async ({ auth }) => {
+      if (accountReturn && !accountReturn.error && !acceptedReturn.current) {
+        const { error } = await auth.initialize();
+        if (!active) return;
+        // A failed return can leave a prior account in Supabase's storage.
+        if (error || (accountReturn.hasCode && new URLSearchParams(location.search).has('code'))) rejectReturn();
+      }
       if (!active) return;
       subscription = auth.onAuthStateChange((event, next) => {
-        const nextId = next?.user.id ?? null;
-        if (identity.current !== nextId) {
-          identity.current = nextId;
-          setProfile(null);
-          setProfileError('');
-          setNotice('');
+        if (blockStoredSession.current) { setLoaded(true); return; }
+        if (accountReturn && !acceptedReturn.current) {
+          if (!next || (accountReturn.incomingToken && next.access_token !== accountReturn.incomingToken)) {
+            rejectReturn();
+            return;
+          }
+          acceptedReturn.current = true;
         }
         if (event === 'PASSWORD_RECOVERY') setMode('recovery');
         if (event === 'SIGNED_OUT') setMode('login');
-        if (event === 'INITIAL_SESSION' && accountReturn && !accountReturn.error && !next) {
-          setMode('login');
-          setNotice('This sign-in link didn’t work. Try signing in again.');
-          window.history.replaceState(null, '', '/sign-in');
-        }
-        setSession(next);
-        setLoaded(true);
+        showSession(next);
       }).data.subscription;
     }).catch(() => {
       if (active) { setLoaded(true); setNotice('Sign-in is unavailable right now.'); }
@@ -70,20 +97,34 @@ export default function AccountProfile({ startMode = 'login', page = false, acco
     const controller = new AbortController();
     setProfileError('');
     requestAccount(token, 'profile', { signal: controller.signal }).then((result) => {
-      if (!controller.signal.aborted && identity.current === id) setProfile({ ...result, id });
+      if (controller.signal.aborted || identity.current !== id) return;
+      if (result.accountId && result.accountId !== id) {
+        setProfileError('Your sign-in changed. Reload this page to continue.');
+        return;
+      }
+      setProfile({ ...result, id });
     }).catch((error) => {
       if (!controller.signal.aborted && identity.current === id) setProfileError(error.message);
     });
     return () => controller.abort();
   }, [token, id, retry]);
 
+  useEffect(() => id ? onAccountProfileSaved((accountId) => {
+    if (accountId === id) setRetry((attempt) => attempt + 1);
+  }) : undefined, [id]);
+
   async function run(work) {
     setBusy(true);
     setNotice('');
     try {
       const { auth } = await accountClient();
-      const { error, message } = await work(auth);
+      const { error, message, data } = await work(auth);
       if (error) throw error;
+      if (blockStoredSession.current && data?.session) {
+        blockStoredSession.current = false;
+        acceptedReturn.current = true;
+        showSession(data.session);
+      }
       if (message) setNotice(message);
     } catch (error) {
       const message = {
@@ -119,11 +160,7 @@ export default function AccountProfile({ startMode = 'login', page = false, acco
     const password = String(data.get('password') ?? '');
     await run(async (auth) => {
       if (mode === 'signup') {
-        const displayName = String(data.get('displayName') ?? '').trim();
-        if (!displayName) throw new Error('Enter a display name.');
-        const result = await auth.signUp({ email, password, options: {
-          emailRedirectTo: returnUrl(), data: { display_name: displayName },
-        } });
+        const result = await auth.signUp({ email, password, options: { emailRedirectTo: returnUrl() } });
         return { ...result, message: !result.data?.session ? 'Check your email to confirm your account.' : '' };
       }
       if (mode === 'reset') {
@@ -146,7 +183,10 @@ export default function AccountProfile({ startMode = 'login', page = false, acco
 
   return (
     <div className="duet-account">
-      {accountsAvailable && (!session || mode === 'recovery') && (
+      {page && !session && startMode === 'signup' && accountsAvailable && mode === 'signup' && <ol className="account-steps" aria-label="Signup progress">
+        {['Email', 'Account', 'Profile', 'Photo'].map((label, i) => <li key={label} aria-current={i === (session ? 2 : email ? 1 : 0) ? 'step' : undefined}>{label}</li>)}
+      </ol>}
+      {accountsAvailable && (!session || mode === 'recovery') && !settings && (
         <section className="duet-account-card" aria-labelledby="duet-account-heading">
           <h2 id="duet-account-heading" className={choosingEmail ? 'sr-only' : undefined} tabIndex={-1}>{page && email && ['signup', 'login'].includes(mode)
             ? (mode === 'signup' ? 'Set up your account' : 'Enter your password') : accountHeading[mode] || 'Sign in'}</h2>
@@ -155,12 +195,12 @@ export default function AccountProfile({ startMode = 'login', page = false, acco
             <label>Email address<input required name="email" type="email" autoComplete="email" /></label>
             <button type="submit" data-tone="primary">Continue with email</button>
           </form> : <form className="duet-account-form" onSubmit={submit} aria-busy={busy}>
-            {mode === 'signup' && <label>Display name<input required name="displayName" maxLength={32} autoComplete="nickname" /></label>}
             {mode !== 'recovery' && (page && email && mode !== 'reset'
               ? <input type="hidden" name="email" value={email} />
               : <label>Email<input required name="email" type="email" defaultValue={email} autoComplete="email" /></label>)}
-            {mode !== 'reset' && <label>Password<input required name="password" type="password"
-              minLength={mode === 'login' ? undefined : 8} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} /></label>}
+            {mode !== 'reset' && <div className="account-password"><label htmlFor="duet-password">Password</label><div><input id="duet-password" required name="password" type={showPassword ? 'text' : 'password'}
+              minLength={mode === 'login' ? undefined : 8} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} /><button type="button" className="password-toggle" aria-label={showPassword ? 'Hide password' : 'Show password'} onClick={() => setShowPassword(!showPassword)}>{showPassword ? <EyeOff size={18} /> : <Eye size={18} />}</button></div>
+              {mode !== 'login' && <small>Use at least 8 characters.</small>}</div>}
             <button type="submit" data-tone="primary" disabled={busy}>
               {busy ? 'Please wait…' : submitLabel[mode] || 'Sign in'}
             </button>
@@ -177,12 +217,12 @@ export default function AccountProfile({ startMode = 'login', page = false, acco
         </section>
       )}
       {page && !accountsAvailable && <p role="status">Account sign-in is unavailable. You can still start or join a room as a guest.</p>}
-      {session && mode !== 'recovery' && <div className="duet-account-card">
+      {session && account?.profile && mode !== 'recovery' && <div className="duet-account-card">
         <div className="duet-account-identity">
           <ListenerAvatar avatar={account?.profile?.avatar} />
           <div>
-            {account?.profile && <p><ListenerDot color={account.profile.color} /><strong>{account.profile.name}</strong></p>}
-            <p>{session.user.email}</p>
+            <p><ListenerDot color={account.profile?.color} /><strong>{account.profile?.name || initialProfile(session.user).name || 'Listener'}</strong></p>
+            <p>{account.email ?? session.user.email}</p>
           </div>
         </div>
         <button type="button" data-tone="danger" disabled={busy} aria-busy={busy}
@@ -193,7 +233,7 @@ export default function AccountProfile({ startMode = 'login', page = false, acco
       {session && mode !== 'recovery' && (
         account ? <section className="duet-account-card">
           <ListenerProfile key={id} initial={account.profile ?? initialProfile(session.user)} saveOnDevice={false}
-            onboarding={!account.profile} canUpload={account.canUpload}
+            onboarding={!account.profile} onboardingId={id} canUpload={account.canUpload}
             onSave={async (next, picture) => {
               const result = await saveAccountProfile(token, next, picture);
               setProfile((old) => old?.id === id ? { ...old, profile: result.profile } : old);
