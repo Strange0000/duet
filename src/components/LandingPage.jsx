@@ -110,7 +110,12 @@ const PUBLIC_NAV = [
   ['/sync-demo', 'Sync demo', 'sync'],
   ['/how-it-works', 'How it works', 'guide'],
 ];
-const LANDING_NAV = [['/', 'Home', 'home'], ['#features', 'How it works', 'guide'], ['#playground', 'Sync demo', 'sync'], ['#room-features', 'Features', 'features'], ['/community', 'Community', 'community']];
+const LANDING_NAV = [
+  ['#playground', 'Sync demo', 'sync'],
+  ['#features', 'How it works', 'guide'],
+  ['#room-features', 'Room features', 'features'],
+  ['#faq', 'FAQ', 'faq'],
+];
 const PLAYBACK_SOURCE_KEY = 'duet_studio_source';
 const STUDIO_PATHS = { studio: '/studio', create: '/studio/create', join: '/studio/join', live: '/live', tracks: '/tracks' };
 const PAGE_DETAILS = {
@@ -690,7 +695,7 @@ export default function LandingPage({
             <div className="studio-intro">
               <h1 id="home-headline">Welcome to Duet</h1>
               <p className="studio-slogan">One song. <em>Same second.</em></p>
-              <p className="home-hero-lead">Find a song worth sharing. Follow the listener behind it, then play it together in a room.</p>
+              <p className="home-hero-lead">Start a listening room, invite a friend, and play the same song together.</p>
             </div>
             <div className="studio-account-entry" aria-label="Duet account">
               <a href="/sign-in" className="studio-account-signin">Sign in</a>
@@ -761,19 +766,6 @@ export default function LandingPage({
           roomError={roomError}
         />}
 
-        {landing && <section className="home-shell landing-community" aria-labelledby="community-invite">
-          <div className="community-cover-strip" aria-hidden="true">
-            <img src="/home/cover-instant.webp" width="640" height="640" alt="" loading="lazy" />
-            <img src="/home/cover-midnight.webp" width="640" height="640" alt="" loading="lazy" />
-            <img src="/home/cover-indie.webp" width="640" height="640" alt="" loading="lazy" />
-          </div>
-          <div>
-            <h2 id="community-invite">Who put you onto that song?</h2>
-            <p>Post a track, tell the story behind it, and follow the people whose picks you keep saving.</p>
-            <a className="home-link" href="/community">Explore Community <ArrowRight size={18} aria-hidden="true" /></a>
-          </div>
-        </section>}
-
         {(landing || page === 'sync') && <div className="home-shell home-session-tools">
           <SyncPlayground onOpenDemo={onOpenDemo} />
           <ListeningFilm />
@@ -813,8 +805,10 @@ export default function LandingPage({
               ['chat', 'Talk while you listen', 'Use chat, reactions, and voice when it’s available.'],
               ['privacy', 'Open or private sessions', 'List a room live, schedule one for later, or use an invite with host approval.'],
               ['sleep', 'Settle in for the night', 'Set a sleep timer, change the room backdrop, or switch between YouTube and Spotify Audio Only.'],
-              ['create', 'A feed for your music', 'Share songs, photos, and videos. Save a post to your profile, or open a room from a track.'],
-              ['join', 'Keep in touch', 'Follow a listener, send a private message, and see replies and reactions in Notifications.'],
+              ...(!landing ? [
+                ['create', 'A feed for your music', 'Share songs, photos, and videos. Save a post to your profile, or open a room from a track.'],
+                ['join', 'Keep in touch', 'Follow a listener, send a private message, and see replies and reactions in Notifications.'],
+              ] : []),
               ['lobby', 'Find your next listen', 'Browse trending tracks, explore live rooms, or make plans in Scheduled rooms.'],
               ['personal', 'Make it yours', 'Give your listener a name, picture, and colour. Revisit your listening history and monthly recap.'],
             ].map(([image, title, description]) => (
@@ -893,7 +887,7 @@ export default function LandingPage({
         <div>
           <h2>Duet</h2>
           <div className="studio-footer-links">
-            <a href="/how-it-works">How it works</a><a href="/features">Room features</a><a href="/community">Community</a>
+            <a href="/how-it-works">How it works</a><a href="/features">Room features</a>{!landing && <a href="/community">Community</a>}
             {landing ? <><a href="/sign-in">Sign in</a><a href="/sign-up">Sign up</a><a href="/studio">Listening lobby</a></> : <>
               <a href="/scheduled">Scheduled rooms</a><a href="/studio">Listening lobby</a><a href="/tracks">Tracks</a>
               <a href="/history">History</a><a href="/profile">Profile</a>
