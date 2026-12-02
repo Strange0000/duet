@@ -1,5 +1,6 @@
 import RoomDialogHeading from './RoomDialogHeading';
 import React, { useEffect, useRef, useState } from 'react';
+import { MoonStar } from 'lucide-react';
 import { createPortal } from 'react-dom';
 
 const OPTIONS = [
@@ -28,11 +29,12 @@ export default function SleepTimer({ timer, sleeping, onChange, onResume, detail
     <div className="room-sleep-timer">
       <button type="button" className="room-button room-tool-icon" aria-label="Sleep Timer" title="Sleep Timer"
         aria-haspopup="dialog" onClick={() => dialog.current.showModal()}>
-        <span aria-hidden="true">😴</span>
+        <MoonStar size={19} aria-hidden="true" />
       </button>
       {detailsTarget ? createPortal(<div className="room-sleep-details">{details}</div>, detailsTarget) : details}
-      <dialog ref={dialog} className="room-sleep-dialog" aria-label="Sleep Timer">
-        <RoomDialogHeading dialog={dialog}>Sleep Timer</RoomDialogHeading>
+      <dialog ref={dialog} className="room-sleep-dialog room-timer-panel" aria-label="Sleep Timer">
+        <RoomDialogHeading dialog={dialog}><MoonStar size={22} aria-hidden="true" /> Sleep timer</RoomDialogHeading>
+        <p className="room-timer-description">Choose when music stops on this device.</p>
         {timer && <p role="status">{timer.option === 'end' ? 'Stops at end of queue' : remaining ? `Stops in ${remaining} min` : 'Fading out'}</p>}
         <div className="room-sleep-options">
           {OPTIONS.map(([option, label]) => (

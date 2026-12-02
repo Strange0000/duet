@@ -29,7 +29,7 @@ function click(label) {
   act(() => button.click());
 }
 
-it('opens from the sleeping emoji and shows and cancels the selected countdown', () => {
+it('opens from the moon button and shows and cancels the selected countdown', () => {
   function Timer() {
     const [timer, setTimer] = useState(null);
     return <SleepTimer timer={timer} onChange={(option) => {
@@ -45,6 +45,7 @@ it('opens from the sleeping emoji and shows and cancels the selected countdown',
   };
   click('Sleep Timer');
   expect(dialog.open).toBe(true);
+  expect(dialog.querySelector('h2').textContent.trim()).toBe('Sleep timer');
   click('Close');
   expect(dialog.open).toBe(false);
   click('Sleep Timer');

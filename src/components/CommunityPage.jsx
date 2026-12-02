@@ -74,6 +74,12 @@ function CommunityPost({ post, token, viewer, onFollow, onUpdate, onDelete, onLi
   const [error, setError] = useState('');
   const comments = useCommunityData(thread ? postPath(post.id) + '/comments' : null, token);
   const commentId = useId();
+  const likeIcon = useRef(null);
+  const saveIcon = useRef(null);
+  function accent(icon, frames) {
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    icon.current?.animate?.(frames, { duration: 260, easing: 'ease-out' });
+  }
   async function run(kind, work) {
     setError('');
     setBusy(kind);
@@ -98,14 +104,16 @@ function CommunityPost({ post, token, viewer, onFollow, onUpdate, onDelete, onLi
       {viewer ? <button type="button" aria-pressed={post.liked} disabled={Boolean(busy)} onClick={() => void run('like', async () => {
         const { post: next } = await communityRequest(postPath(post.id) + '/like', token, { method: 'PUT', body: { liked: !post.liked } });
         onUpdate(next);
-      })}><Heart size={16} aria-hidden="true" /> Like{post.likeCount ? ' ' + post.likeCount : ''}</button>
+        if (next.liked) accent(likeIcon, [{ transform: 'scale(.85)' }, { transform: 'scale(1.22)' }, { transform: 'scale(1)' }]);
+      })}><Heart ref={likeIcon} size={16} aria-hidden="true" /> Like{post.likeCount ? ' ' + post.likeCount : ''}</button>
         : <a className="studio-app-button" href={token ? '/settings/profile' : '/sign-in'}><Heart size={16} aria-hidden="true" /> Like{post.likeCount ? ' ' + post.likeCount : ''}</a>}
       <button type="button" aria-expanded={thread} onClick={() => setThread(!thread)}><MessageCircle size={16} aria-hidden="true" /> Comment{post.commentCount ? ' ' + post.commentCount : ''}</button>
       <ShareControl path={postLink(post.id)} label="Share" />
       {viewer ? <button type="button" aria-pressed={post.saved} disabled={Boolean(busy)} onClick={() => void run('save', async () => {
         const { saved } = await communityRequest(postPath(post.id) + '/save', token, { method: 'PUT', body: { saved: !post.saved } });
         onUpdate({ ...post, saved });
-      })}><Bookmark size={16} aria-hidden="true" /> {post.saved ? 'Saved' : 'Save'}</button>
+        if (saved) accent(saveIcon, [{ transform: 'translateY(-3px)' }, { transform: 'translateY(1px)' }, { transform: 'translateY(0)' }]);
+      })}><Bookmark ref={saveIcon} size={16} aria-hidden="true" /> {post.saved ? 'Saved' : 'Save'}</button>
         : <a className="studio-app-button" href={token ? '/settings/profile' : '/sign-in'}><Bookmark size={16} aria-hidden="true" /> Save</a>}
       {post.song && <button className="social-listen" type="button" data-tone="primary" title="Start a public listening room" disabled={Boolean(busy)} onClick={() => void run('listen', () => onListen(post.song))}>
         <Headphones size={17} aria-hidden="true" /> {busy === 'listen' ? 'Opening room…' : 'Listen Together'}

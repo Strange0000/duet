@@ -312,7 +312,7 @@ describe('RoomView', () => {
       ]);
       const transport = layout.querySelector('.room-transport');
       const tools = transport.querySelector('[aria-label="Player tools"]');
-      expect(tools.querySelector('button[aria-label="Sleep Timer"]').textContent.trim()).toBe('😴');
+      expect(tools.querySelector('button[aria-label="Sleep Timer"] svg')).toBeTruthy();
       expect(container.querySelector('[aria-label="Add Note"]')).toBeNull();
       expect(transport.querySelector('.room-transport-support').nextElementSibling).toBe(tools);
       const trackControls = transport.querySelector('[aria-label="Track controls"]');

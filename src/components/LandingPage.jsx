@@ -292,6 +292,10 @@ function ListeningFilm() {
   );
 }
 
+function PlaybackMeter({ playing }) {
+  return <span className="duet-meter" data-playing={playing} aria-hidden="true"><i /><i /><i /></span>;
+}
+
 function SyncPlayground({ onOpenDemo }) {
   const [trackIndex, setTrackIndex] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -335,7 +339,7 @@ function SyncPlayground({ onOpenDemo }) {
         </div>
         <div className="home-demo-timelines" style={{ '--demo-progress': progress }}>
           <div className="home-demo-time">
-            <label htmlFor="home-demo-position">Host</label>
+            <label htmlFor="home-demo-position">Host <PlaybackMeter playing={playing} /></label>
             <span>{formatTime(elapsed)} / {formatTime(track.durationSec)}</span>
           </div>
           <input
@@ -348,7 +352,7 @@ function SyncPlayground({ onOpenDemo }) {
             onChange={(event) => setElapsed(Number(event.target.value))}
           />
           <div className="home-demo-time">
-            <span>Guest</span>
+            <span>Guest <PlaybackMeter playing={playing} /></span>
             <span>{formatTime(elapsed)} / {formatTime(track.durationSec)}</span>
           </div>
           <div className="home-demo-follow" aria-hidden="true"><span /></div>

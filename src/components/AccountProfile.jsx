@@ -120,7 +120,7 @@ export default function AccountProfile({ startMode = 'login', page = false, acco
       const { auth } = await accountClient();
       const { error, message, data } = await work(auth);
       if (error) throw error;
-      if (blockStoredSession.current && data?.session) {
+      if (data?.session) {
         blockStoredSession.current = false;
         acceptedReturn.current = true;
         showSession(data.session);
@@ -206,7 +206,7 @@ export default function AccountProfile({ startMode = 'login', page = false, acco
             </button>
           </form>}
           {mode !== 'recovery' && <div className="duet-account-actions">
-            {mode !== 'reset' && (!page || choosingEmail) && <button type="button" disabled={busy} onClick={google}>Continue with Google</button>}
+            {mode !== 'reset' && <button type="button" disabled={busy} onClick={google}>Continue with Google</button>}
             {page ? <a href={email && mode !== 'reset' ? accountRoute : mode === 'login' ? '/sign-up' : '/sign-in'}>
               {email && mode !== 'reset' ? 'Change email' : mode === 'login' ? 'Create an account' : 'Back to sign in'}
             </a> : <button type="button" disabled={busy} onClick={() => { setNotice(''); setMode(mode === 'login' ? 'signup' : 'login'); }}>

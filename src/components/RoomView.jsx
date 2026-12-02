@@ -2454,6 +2454,7 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                                 <Disc3 className="h-4 w-4 opacity-80" />
                               </span>
                             )}
+                            {isCurr && <span className="queue-meter duet-meter" data-playing={isPlaying} aria-hidden="true"><i /><i /><i /></span>}
                           </span>
                           <span className="block min-w-0 flex-1">
                             <span className="room-queue-title-line">

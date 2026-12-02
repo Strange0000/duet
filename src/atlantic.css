@@ -542,3 +542,17 @@
 .room-lobby-status-line { display:flex; align-items:center; gap:.65rem; flex-wrap:wrap; font-size:.75rem; }
 .room-lobby-status-line .room-lobby-presence { margin:0; }
 #root .room-people-status { display:inline-flex; align-items:center; gap:.3rem; white-space:nowrap; }
+
+.duet-meter { display: inline-flex; vertical-align: middle; align-items: end; gap: 2px; margin-inline-start: .25em; height: 12px; }
+.duet-meter i { width: 3px; height: 100%; background: currentColor; transform-origin: bottom; transform: scaleY(.28); border-radius: 2px; }
+.queue-meter { position: absolute; bottom: 1px; right: 1px; box-sizing: content-box; padding: 3px; color: white; background: #17151ce6; border-radius: 4px; }
+@media (prefers-reduced-motion: no-preference) {
+  .duet-meter[data-playing="true"] i { animation: duet-level .72s ease-in-out infinite alternate; }
+  .duet-meter[data-playing="true"] i:nth-child(2) { animation-delay: -.38s; }
+  .duet-meter[data-playing="true"] i:nth-child(3) { animation-delay: -.17s; }
+}
+@keyframes duet-level { from { transform: scaleY(.28); } to { transform: scaleY(1); } }
+
+.room-timer-panel .room-dialog-heading { border-bottom: 1px solid var(--room-button-border); padding-block-end: .75rem; }
+.room-timer-panel .room-dialog-heading h2 { display: flex; align-items: center; gap: .5rem; margin: 0; line-height: 1.2; }
+.room-timer-panel .room-timer-description { margin-block: .875rem; }
