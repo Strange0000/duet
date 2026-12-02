@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useRef, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useId, useRef, useState } from 'react';
 import { ArrowUpRight, Bell, CalendarDays, ChartNoAxesCombined, Headphones, History, House, Menu, MessageCircle, Moon, PanelLeftClose, PanelLeftOpen, Plus, Radio, Settings, Sun, Ticket, UserRound, UsersRound, X } from 'lucide-react';
 import { accountClient, accountsAvailable, onAccountProfileSaved, requestAccount } from '../services/accountClient';
 import { getGlassAppearance, getHomeTheme, LANDING_THEME_KEY, saveGlassAppearance } from '../utils/appearance';
@@ -23,7 +23,6 @@ const destinations = [
   ['Community', [
     ['/community', 'Community', UsersRound],
     ['/messages', 'Messages', MessageCircle],
-    ['/notifications', 'Notifications', Bell],
   ]],
   ['Your account', [
     ['/history', 'Listening history', History],
@@ -41,6 +40,34 @@ export function useStudioAppearance() {
     try { localStorage.setItem(LANDING_THEME_KEY, next); } catch { /* Use the selected theme for this visit. */ }
   }
   return [theme, toggleTheme];
+}
+
+const NotificationList = lazy(() => import('./CommunityInbox').then(module => ({ default: module.NotificationList })));
+
+function StudioNotifications() {
+  const [open, setOpen] = useState(false);
+  const menu = useRef(null);
+  const trigger = useRef(null);
+  const panelId = useId();
+  useEffect(() => {
+    if (!open) return;
+    const outside = event => { if (!menu.current?.contains(event.target)) setOpen(false); };
+    const escape = event => { if (event.key === 'Escape') { setOpen(false); trigger.current?.focus(); } };
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('pointerdown', outside);
+      document.removeEventListener('keydown', escape);
+    };
+  }, [open]);
+  return <div className="studio-notifications" ref={menu}>
+    <button ref={trigger} type="button" className="studio-app-icon" aria-label="Notifications" title="Notifications"
+      aria-expanded={open} aria-controls={panelId} onClick={() => setOpen(!open)}><Bell size={18} aria-hidden="true" /></button>
+    {open && <section id={panelId} className="studio-notification-popover" aria-label="Notifications">
+      <header><h2>Notifications</h2><button type="button" aria-label="Close notifications" onClick={() => { setOpen(false); trigger.current?.focus(); }}><X size={18} /></button></header>
+      <Suspense fallback={<p role="status">Loading…</p>}><NotificationList /></Suspense>
+    </section>}
+  </div>;
 }
 
 function StudioProfileMenu() {
@@ -206,6 +233,7 @@ export default function StudioShell({ path, theme, onThemeChange, toolbar, child
       </div>
       <div className="studio-app-toolbar-actions">
         {toolbar}
+        <StudioNotifications />
         <BackdropPicker lobby theme={backdrop} onChange={chooseBackdrop} glass={glass} onGlassChange={chooseGlass} />
         <button type="button" className="studio-app-icon studio-app-theme" aria-label={`Switch to ${nextTheme} mode`}
           title={`Switch to ${nextTheme} mode`} onClick={onThemeChange || toggleUncontrolledTheme}>

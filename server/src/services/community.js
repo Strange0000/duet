@@ -264,7 +264,7 @@ export function createCommunity(prisma, accounts, liveRooms = () => []) {
   router.get('/activity', signedIn, handle(async (req, res) => {
     const userId = req.viewer.userId;
     const [profile, follows, likes, comments] = await Promise.all([
-      prisma.accountProfile.findUnique({ where: { userId }, select: { activitySeenAt: true } }),
+      prisma.accountProfile.findUnique({ where: { userId }, select: { activitySeenAt: true, activityClearedAt: true } }),
       prisma.profileFollow.findMany({
         where: { targetId: userId }, orderBy: { createdAt: 'desc' }, take: 30,
         select: { createdAt: true, follower: { select: publicFields } },
@@ -288,8 +288,20 @@ export function createCommunity(prisma, accounts, liveRooms = () => []) {
         ...like, id: 'like-' + like.postId + '-' + actors.get(actorId).handle, type: 'like', actor: actors.get(actorId),
       })),
       ...comments.map(({ author, ...comment }) => ({ ...comment, type: 'comment', actor: author })),
-    ].sort((a, b) => b.createdAt - a.createdAt).slice(0, 50);
+    ].filter(entry => !profile?.activityClearedAt || entry.createdAt > profile.activityClearedAt)
+      .sort((a, b) => b.createdAt - a.createdAt).slice(0, 50);
     res.json({ entries: entries.map((entry) => ({ ...entry, unread: !profile?.activitySeenAt || entry.createdAt > profile.activitySeenAt })) });
+  }));
+
+  router.delete('/activity', signedIn, handle(async (req, res) => {
+    const input = z.string().datetime().safeParse(req.body?.through);
+    if (!input.success) return res.sendStatus(400);
+    const through = new Date(Math.min(Date.now(), Date.parse(input.data)));
+    await prisma.accountProfile.updateMany({
+      where: { userId: req.viewer.userId, OR: [{ activityClearedAt: null }, { activityClearedAt: { lt: through } }] },
+      data: { activityClearedAt: through },
+    });
+    res.sendStatus(204);
   }));
 
   router.put('/activity/read', signedIn, handle(async (req, res) => {

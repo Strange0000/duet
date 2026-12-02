@@ -4,8 +4,10 @@ import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 import RoomVoice from '../src/components/RoomVoice';
 
+const microphone = vi.hoisted(() => vi.fn());
 vi.mock('livekit-client', () => ({
   Room: class {
+    localParticipant = { setMicrophoneEnabled: microphone };
     on() {}
     async connect() {}
     async disconnect() {}
@@ -14,7 +16,7 @@ vi.mock('livekit-client', () => ({
 }));
 vi.mock('../src/components/VoiceAudio', () => ({ default: () => null }));
 
-it('starts with voice off and listens without enabling the mic', async () => {
+it('joins voice muted on entry and publishes only after unmute', async () => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
   const container = document.createElement('div');
   const root = createRoot(container);
@@ -27,17 +29,18 @@ it('starts with voice off and listens without enabling the mic', async () => {
     await act(async () => button.click());
   };
   try {
-    act(() => root.render(<RoomVoice session={{ roomCode: 'ABC234' }} participants={[]} onDucking={vi.fn()} />));
+    act(() => root.render(<RoomVoice session={{ roomCode: 'ABC234', sessionToken: 'session' }} participants={[]} onDucking={vi.fn()} />));
     const popup = container.querySelector('.room-voice-popover');
     expect(popup.hidden).toBe(true);
-    expect(container.textContent).toContain('Voice is off');
-    expect(fetchToken).not.toHaveBeenCalled();
+    expect(fetchToken).toHaveBeenCalledTimes(1);
+    await act(async () => { await vi.dynamicImportSettled(); });
+    expect(microphone).not.toHaveBeenCalled();
     await click('Mic');
     expect(popup.hidden).toBe(false);
-    expect(container.textContent).toContain('Duet needs your mic so friends can hear you.');
-    expect(fetchToken).not.toHaveBeenCalled();
-    await click('Listen only');
-    await act(async () => { await vi.dynamicImportSettled(); });
+    await click('Unmute mic');
+    expect(microphone).toHaveBeenLastCalledWith(true);
+    await click('Mute mic');
+    expect(microphone).toHaveBeenLastCalledWith(false);
     expect(container.textContent).toContain('You are muted');
     act(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })));
     expect(popup.hidden).toBe(true);

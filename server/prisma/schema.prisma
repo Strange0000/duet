@@ -59,6 +59,7 @@ model AccountProfile {
   posts      CommunityPost[]
   comments   CommunityComment[]
   hosted     CommunityHostedRoom[]
+  activityClearedAt DateTime?
   activitySeenAt DateTime?
   sentMessages CommunityMessage[] @relation("MessageSender")
   receivedMessages CommunityMessage[] @relation("MessageRecipient")

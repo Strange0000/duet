@@ -97,19 +97,22 @@ function Activity({ token }) {
   if (!resource.data) return <ServiceStatus resource={resource} hasToken />;
   const { entries } = resource.data;
 
-  async function markRead() {
+  async function changeActivity(clear) {
+    const through = entries[0]?.createdAt;
+    if (!through || busy) return;
     setBusy(true);
     setError('');
     try {
-      await communityRequest('/activity/read', token, { method: 'PUT', body: { through: entries[0].createdAt } });
-      resource.update((current) => ({ entries: current.entries.map((entry) => ({ ...entry, unread: false })) }));
+      await communityRequest(clear ? '/activity' : '/activity/read', token, { method: clear ? 'DELETE' : 'PUT', body: { through } });
+      resource.refresh();
     } catch (failure) { setError(failure.message); }
     finally { setBusy(false); }
   }
 
   return <>
     <div className="social-inbox-toolbar">
-      {entries.some((entry) => entry.unread) && <button type="button" onClick={markRead} disabled={busy}>{busy ? 'Marking…' : 'Mark all as read'}</button>}
+      {entries.some((entry) => entry.unread) && <button type="button" onClick={() => changeActivity(false)} disabled={busy}>Mark all as read</button>}
+      <button type="button" disabled={!entries.length || busy} onClick={() => changeActivity(true)}>Clear notifications</button>
       <button type="button" onClick={resource.refresh} disabled={busy}>Refresh</button>
     </div>
     {error && <p role="alert">{error}</p>}
@@ -125,6 +128,13 @@ function Activity({ token }) {
       </li>)}
     </ul> : <p className="social-empty">You’re all caught up.</p>}
   </>;
+}
+
+export function NotificationList() {
+  const session = useCommunitySession();
+  if (session === undefined) return <p role="status">Loading…</p>;
+  if (!session) return <p><a href="/sign-in">Sign in</a> to see your notifications.</p>;
+  return <Activity token={session.access_token} />;
 }
 
 export default function CommunityInbox({ activity }) {

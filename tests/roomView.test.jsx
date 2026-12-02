@@ -308,6 +308,7 @@ describe('RoomView', () => {
       }))).toEqual([
         { label: 'Add song', icon: true, text: '' },
         { label: 'Import playlist', icon: true, text: '' },
+        { label: 'Clear All', icon: true, text: '' },
       ]);
       const transport = layout.querySelector('.room-transport');
       const tools = transport.querySelector('[aria-label="Player tools"]');
@@ -325,6 +326,24 @@ describe('RoomView', () => {
       act(() => root.unmount());
       container.remove();
     }
+  });
+
+  it('shows transport controls when a listener becomes the DJ', () => {
+    const ctx = makeCtx();
+    ctx.session = { ...ctx.session, role: 'guest', participantId: 'listener' };
+    ctx.myParticipant = { id: 'listener', role: 'guest', name: 'Listener', connected: true };
+    ctx.roomState.participants.push(ctx.myParticipant);
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    const render = () => act(() => root.render(<RoomContext.Provider value={{ ...ctx }}><RoomView /></RoomContext.Provider>));
+    try {
+      render();
+      expect(container.querySelector('.room-player-heading .room-track-title')?.textContent).toBe(ctx.currentTrack.title);
+      for (const label of ['Previous', 'Play', 'Next']) expect(container.querySelector(`[aria-label="${label}"]`)).toBeNull();
+      ctx.roomState = { ...ctx.roomState, currentDjId: 'listener' };
+      render();
+      for (const label of ['Previous', 'Play', 'Next']) expect(container.querySelector(`[aria-label="${label}"]`)).toBeTruthy();
+    } finally { act(() => root.unmount()); }
   });
 
   it('shows skip voters and an addressed DJ offer while the former controller can still skip', async () => {
@@ -599,11 +618,11 @@ describe('RoomView', () => {
       const addTab = [...container.querySelectorAll('.room-desktop-tabs button')].find((button) => button.textContent === 'Add');
       act(() => addTab.click());
       expect(container.querySelector('.room-search-result button').disabled).toBe(true);
-      expect(container.querySelector('.room-play').disabled).toBe(true);
+      expect(container.querySelector('.room-play')).toBeNull();
 
       render(true);
       expect(container.querySelector('.room-search-result button').disabled).toBe(false);
-      expect(container.querySelector('.room-play').disabled).toBe(true);
+      expect(container.querySelector('.room-play')).toBeNull();
 
       render(true, 'reconnecting');
       expect(container.querySelector('.room-search-result button').disabled).toBe(true);

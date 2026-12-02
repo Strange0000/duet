@@ -493,6 +493,7 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
   const canControl = roomConnected && hasRoomControl;
   const djId = isDemo ? null : roomState?.currentDjId;
   const isDj = Boolean(djId && djId === session?.participantId);
+  const showTransport = isDemo || isHost || isDj;
   const canControlPlayback = roomConnected && (djId ? isDj : hasRoomControl);
   const canAddTracks = isDemo || (roomConnected && (hasRoomControl || Boolean(roomState?.settings?.allowGuestQueue)));
   const mySource = isDemo ? demoSource : myParticipant?.source || 'youtube';
@@ -1434,6 +1435,10 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
           </div>
 
           <div className="room-header-actions flex shrink-0 items-center gap-1.5 sm:gap-2">
+                    {!isDemo && session?.sessionToken && setVoiceDucking && (
+                      <RoomVoice key={session.roomCode} session={session} participants={roomState?.participants ?? []}
+                        onDucking={setVoiceDucking} onMicState={sendMicState} connected={roomConnected} />
+                    )}
             <div className="room-header-appearance" role="group" aria-label="Room appearance">
               <button
                 type="button"
@@ -1863,7 +1868,23 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
             <div className="room-player">
               <div className="room-player-heading">
                 <div className="room-player-heading-line">
-                  <h1 tabIndex={-1} ref={playerHeadingRef}>Now playing</h1>
+                  <h1 className={currentTrack ? 'sr-only' : undefined} tabIndex={-1} ref={playerHeadingRef}>Now playing</h1>
+                  {currentTrack && (
+                    <div key={currentTrack.id} className="room-video-details flex flex-wrap items-center justify-between gap-2">
+                      <div className="room-video-track">
+                        {currentTrack.coverImage && <img src={currentTrack.coverImage} alt="" width={48} height={48} />}
+                        <div className="min-w-0">
+                          <h2 className="room-track-title font-display text-xl font-bold break-words text-white">{currentTrack.title}</h2>
+                          <p className="text-sm text-zinc-400">{currentTrack.artist}</p>
+                        </div>
+                      </div>
+                      {currentTrack.dedication && (
+                        <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-500/10 px-3 py-1 text-xs font-medium text-rose-300">
+                          <Heart className="h-3 w-3 fill-current" /> "{currentTrack.dedication}"
+                        </span>
+                      )}
+                    </div>
+                  )}
                   {isDemo ? (
                     <span className="room-sync-status">Demo room</span>
                   ) : (
@@ -1901,22 +1922,6 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
               {/* Player Stage: Visible YouTube IFrame OR Audio-Only Visualizer */}
               {currentTrack && (
                 <div className="room-stage relative mt-6 space-y-5">
-                  {!isDemo && mySource === 'youtube' && (
-                    <div key={currentTrack.id} className="room-video-details flex flex-wrap items-center justify-between gap-2">
-                      <div className="room-video-track">
-                        {currentTrack.coverImage && <img src={currentTrack.coverImage} alt="" width={48} height={48} />}
-                        <div className="min-w-0">
-                          <h2 className="room-track-title font-display text-xl font-bold break-words text-white">{currentTrack.title}</h2>
-                          <p className="text-sm text-zinc-400">{currentTrack.artist}</p>
-                        </div>
-                      </div>
-                      {currentTrack.dedication && (
-                        <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-500/10 px-3 py-1 text-xs font-medium text-rose-300">
-                          <Heart className="h-3 w-3 fill-current" /> "{currentTrack.dedication}"
-                        </span>
-                      )}
-                    </div>
-                  )}
                   {hasVideo && (
                     <div>
                       {nativeAppleStart && serverPlaying && !playerError && (
@@ -1971,15 +1976,6 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                           <Volume2 className="h-3 w-3" />{' '}
                           {isDemo ? 'Demo playback' : usesSpotify ? 'Spotify Premium' : 'Sync test'}
                         </span>
-                        <h2 className="room-track-title font-display text-2xl font-bold tracking-tight break-words text-white sm:text-3xl">
-                          {currentTrack.title}
-                        </h2>
-                        <p className="mt-1 text-base font-medium text-zinc-400">{currentTrack.artist}</p>
-                        {currentTrack.dedication && (
-                          <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-rose-500/10 px-3 py-1 text-xs font-medium text-rose-300">
-                            <Heart className="h-3 w-3 fill-current" /> "{currentTrack.dedication}"
-                          </p>
-                        )}
                       </div>
                     </div>
                   )}
@@ -2039,6 +2035,7 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
 
                 <div className="room-transport">
                   <div className="room-transport-buttons" role="group" aria-label="Track controls">
+                    {showTransport && <>
                     <button type="button" className="room-button" onClick={() => handleStep(-1)} disabled={!canStep} aria-label="Previous">
                       <SkipBack size={18} aria-hidden="true" /> <span className="room-transport-step-label">Previous</span>
                     </button>
@@ -2049,13 +2046,11 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                         : isPlaying ? <Pause size={18} aria-hidden="true" /> : <Play size={18} aria-hidden="true" />}
                       {playLoading ? 'Loading…' : isPlaying ? 'Pause' : 'Play'}
                     </button>
-                    {!isDemo && session?.sessionToken && setVoiceDucking && (
-                      <RoomVoice key={session.roomCode} session={session} participants={roomState?.participants ?? []}
-                        onDucking={setVoiceDucking} onMicState={sendMicState} connected={roomConnected} />
-                    )}
-                    <button type="button" className="room-button" onClick={() => handleStep(1)} disabled={!canStep} aria-label="Next">
+                    </>}
+
+                    {showTransport && <button type="button" className="room-button" onClick={() => handleStep(1)} disabled={!canStep} aria-label="Next">
                       <SkipForward size={18} aria-hidden="true" /> <span className="room-transport-step-label">Next</span>
-                    </button>
+                    </button>}
                   </div>
                   <div className="room-transport-support">
                     {!canControlPlayback && (
@@ -2268,6 +2263,10 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                     disabled={!canAddTracks} onClick={() => navigateRoom('search')}><Plus size={20} aria-hidden="true" /></button>
                   {!isDemo && <PlaylistImport disabled={!canAddTracks} onAdd={(tracks) => sendCommand('queue:import', { tracks })}
                     onDone={(count) => showToast(`Added ${count} ${count === 1 ? 'song' : 'songs'} to queue`)} />}
+                  {canControl && queue.length > 0 && !isDemo && (
+                    <button type="button" className="room-button room-queue-tool" data-tone="danger"
+                      onClick={handleClearQueue} aria-label="Clear All" title="Clear All"><Trash2 size={17} aria-hidden="true" /></button>
+                  )}
                 </div>}
               </div>
 
@@ -2403,17 +2402,6 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                   {queue.length === 0 && (
                     <div className="room-empty-copy">
                       <p>The queue is empty.</p>
-                    </div>
-                  )}
-                  {canControl && queue.length > 0 && !isDemo && (
-                    <div className="flex justify-end pb-1">
-                      <button
-                        onClick={handleClearQueue}
-                        data-tone="danger"
-                        className="inline-flex items-center gap-1 rounded-full bg-rose-500/10 px-3 py-1 text-[11px] font-semibold text-rose-300 hover:bg-rose-500/20 cursor-pointer"
-                      >
-                        <Trash2 className="h-3 w-3" /> Clear All
-                      </button>
                     </div>
                   )}
                   {queue.map((item, idx) => {

@@ -1,5 +1,5 @@
 {
-  "background_color": "#102439",
+  "background_color": "#18141c",
   "description": "A social network for music. Share songs and listen together.",
   "display": "standalone",
   "icons": [
@@ -20,5 +20,5 @@
   "orientation": "any",
   "short_name": "Duet",
   "start_url": "/",
-  "theme_color": "#102439"
+  "theme_color": "#18141c"
 }

@@ -3,29 +3,29 @@
   --button-size: 44px;
   --button-radius: .65rem;
   --button-padding: .625rem .75rem;
-  --button-ink: #f5f1e4;
-  --button-surface: #251e33;
-  --button-edge: #81708e;
-  --button-primary: #d3baf7;
-  --button-primary-ink: #211629;
+  --button-ink: #f0e8f1;
+  --button-surface: #2c232e;
+  --button-edge: #87718d;
+  --button-primary: #e1cce5;
+  --button-primary-ink: #221a25;
   --button-danger: #ffb594;
   --button-danger-ink: #32190c;
-  --button-focus: #d3baf7;
-  --button-disabled: #37343c;
-  --button-disabled-ink: #b5b0bc;
+  --button-focus: #e1cce5;
+  --button-disabled: #3b323e;
+  --button-disabled-ink: #baaebe;
 }
 
 #root :is(.duet-home[data-theme="light"], .duet-library[data-theme="light"], .duet-room[data-appearance="light"], .duet-system-screen[data-theme="light"], .room-sleep-dialog) {
-  --button-ink: #26231f;
-  --button-surface: #fffdf7;
-  --button-edge: #a49a8b;
+  --button-ink: #251f26;
+  --button-surface: #fcfafc;
+  --button-edge: #9e8ca3;
   --button-primary: #ffb594;
   --button-primary-ink: #32190c;
   --button-danger: #593527;
-  --button-danger-ink: #fff8ef;
+  --button-danger-ink: #f9f4fa;
   --button-focus: #754732;
-  --button-disabled: #e6e1d8;
-  --button-disabled-ink: #655f56;
+  --button-disabled: #e2dbe3;
+  --button-disabled-ink: #635368;
 }
 
 #root :is(button, [role="button"]),
@@ -99,9 +99,9 @@
 #root :is(button, [role="button"]) > svg { flex: none; }
 
 #root .room-queue-row:has([aria-current="true"]) {
-  --button-ink: #26231f;
-  --button-surface: #f5f1e4;
-  --button-edge: #81708e;
+  --button-ink: #251f26;
+  --button-surface: #f0e8f1;
+  --button-edge: #87718d;
   --button-focus: #754732;
 }
 

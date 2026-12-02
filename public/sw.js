@@ -29,7 +29,7 @@ self.addEventListener('activate', (event) => {
 
 function offlinePage() {
   return new Response(
-    '<!doctype html><html><body style="font-family:sans-serif;background:#09090b;color:#fff;padding:2rem;text-align:center"><h2>You are offline</h2><p>Duet requires an active internet connection for live synchronized playback.</p></body></html>',
+    '<!doctype html><html><body style="font-family:sans-serif;background:#18141c;color:#fff;padding:2rem;text-align:center"><h2>You are offline</h2><p>Duet requires an active internet connection for live synchronized playback.</p></body></html>',
     { headers: { 'Content-Type': 'text/html' } }
   );
 }

@@ -116,6 +116,10 @@ it.runIf(process.env.RUN_POSTGRES_TESTS === '1')('keeps messages private and sho
     expect((await withUser(api.get(route + '/activity'), stranger).expect(200)).body.entries).toEqual([]);
     await withUser(api.put(route + '/activity/read'), author).send({ through: act[0].createdAt }).expect(204);
     expect((await withUser(api.get(route + '/activity'), author).expect(200)).body.entries.every((entry) => !entry.unread)).toBe(true);
+    await withUser(api.delete(route + '/activity'), author).send({ through: act[0].createdAt }).expect(204);
+    expect((await withUser(api.get(route + '/activity'), author)).body.entries).toEqual([]);
+    await withUser(api.post(route + '/posts/' + post.id + '/comments'), fan).send({ text: 'Another record' }).expect(201);
+    expect((await withUser(api.get(route + '/activity'), author)).body.entries.map(entry => entry.text)).toEqual(['Another record']);
   } finally {
     await db.accountProfile.deleteMany({ where: { userId: { in: ids } } });
     await db.$disconnect();
