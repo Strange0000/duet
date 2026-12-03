@@ -556,3 +556,20 @@
 .room-timer-panel .room-dialog-heading { border-bottom: 1px solid var(--room-button-border); padding-block-end: .75rem; }
 .room-timer-panel .room-dialog-heading h2 { display: flex; align-items: center; gap: .5rem; margin: 0; line-height: 1.2; }
 .room-timer-panel .room-timer-description { margin-block: .875rem; }
+
+.room-friend-invite, .room-private-invites { display: grid; gap: .6rem; margin-block: .75rem; }
+.room-friend-invite select { width: 100%; min-height: 44px; padding-inline: .75rem; border: 1px solid var(--room-button-border); border-radius: .5rem; color: var(--room-ink); background: var(--room-surface); }
+.room-friend-invite p:empty { display: none; }
+.room-private-invites a { display: block; padding: .6rem; text-decoration: underline; }
+@media (max-width: 767px) {
+  #root .studio-room[data-compact="true"] .room-header-row { display: grid; grid-template-columns: minmax(0, 1fr); padding-block: .375rem; gap: .375rem; }
+  #root .studio-room[data-compact="true"] .room-header-identity { width: 100%; }
+  #root .studio-room[data-compact="true"] .room-code { margin-inline-start: auto; }
+  #root .studio-room[data-compact="true"] .room-header-actions { width: 100%; justify-content: space-between; gap: .25rem; }
+  #root .studio-room[data-compact="true"] .room-header-actions > * { min-width: 0; }
+  #root .studio-room[data-compact="true"] .room-activity-surface:has(.room-chat) { height: max(18rem, calc(100dvh - var(--room-top) - var(--room-bottom) - 1.5rem)); min-height: 0; }
+  #root .studio-room[data-compact="true"] .room-activity-content:has(.room-chat),
+  #root .studio-room[data-compact="true"] .room-chat { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+  #root .studio-room[data-compact="true"] .room-messages { flex: 1 1 0; height: auto; min-height: 0; max-height: none; }
+  #root .studio-room[data-compact="true"] .room-composer { flex: none; }
+}

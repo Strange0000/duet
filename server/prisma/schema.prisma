@@ -61,8 +61,21 @@ model AccountProfile {
   hosted     CommunityHostedRoom[]
   activityClearedAt DateTime?
   activitySeenAt DateTime?
+  sentRoomInvites RoomInvite[] @relation("RoomInviteSender")
+  receivedRoomInvites RoomInvite[] @relation("RoomInviteRecipient")
   sentMessages CommunityMessage[] @relation("MessageSender")
   receivedMessages CommunityMessage[] @relation("MessageRecipient")
+}
+
+model RoomInvite {
+  senderId String
+  recipientId String
+  roomCode String
+  createdAt DateTime @default(now())
+  sender AccountProfile @relation("RoomInviteSender", fields: [senderId], references: [userId], onDelete: Cascade)
+  recipient AccountProfile @relation("RoomInviteRecipient", fields: [recipientId], references: [userId], onDelete: Cascade)
+  @@id([senderId, recipientId, roomCode])
+  @@index([recipientId, createdAt])
 }
 
 model CommunityMessage {

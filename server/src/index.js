@@ -363,7 +363,8 @@ export function createApp({ store: customStore, persistence, getLyrics, history,
   });
 
   if (accounts) app.use('/api/account', accounts.router);
-  if (communityDb) app.use('/api/community', createCommunity(communityDb, accounts, () => store.listLiveRooms()));
+  if (communityDb) app.use('/api/community', createCommunity(communityDb, accounts, () => store.listLiveRooms(),
+    (code, token) => Boolean(store.getParticipantBySessionToken(code, token)?.connected)));
   registerSocketHandlers(io, store, env, { searchSongRequests, autoDj, songNotes, accounts });
 
   const cleanupInterval = setInterval(() => {

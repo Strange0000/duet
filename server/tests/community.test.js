@@ -79,7 +79,8 @@ it.runIf(process.env.RUN_POSTGRES_TESTS === '1')('keeps messages private and sho
   const [authorHandle, fanHandle] = handles;
   const app = express();
   app.use(express.json());
-  app.use('/api/community', createCommunity(db, { authenticate: async (id) => ids.includes(id) ? { id } : null }));
+  app.use('/api/community', createCommunity(db, { authenticate: async (id) => ids.includes(id) ? { id } : null }, undefined,
+    (code, token) => code === 'PRI222' && token === 'a'.repeat(48)));
   const api = request(app);
   const route = '/api/community';
   const withUser = (req, id) => req.set('Authorization', 'Bearer ' + id);
@@ -110,8 +111,15 @@ it.runIf(process.env.RUN_POSTGRES_TESTS === '1')('keeps messages private and sho
     const post = await db.communityPost.create({ data: { authorId: author, text: 'Record pick' } });
     await withUser(api.put(route + '/posts/' + post.id + '/like'), fan).send({ liked: true }).expect(200);
     await withUser(api.post(route + '/posts/' + post.id + '/comments'), fan).send({ text: 'Great record' }).expect(201);
+    const invite = { recipient: authorHandle, roomCode: 'PRI222', sessionToken: 'a'.repeat(48) };
+    const sendInvite = (id, body) => withUser(api.post(route + '/room-invites'), id).send(body);
+    await sendInvite(fan, { ...invite, sessionToken: 'b'.repeat(48) }).expect(403);
+    await sendInvite(stranger, invite).expect(403);
+    await sendInvite(fan, invite).expect(204);
+    await sendInvite(fan, invite).expect(204);
+    expect((await withUser(api.get(route + '/activity'), fan)).body.entries.some(entry => entry.type === 'roomInvite')).toBe(false);
     const act = (await withUser(api.get(route + '/activity'), author).expect(200)).body.entries;
-    expect(act.map(({ type }) => type).sort()).toEqual(['comment', 'follow', 'like']);
+    expect(act.map(({ type }) => type).sort()).toEqual(['comment', 'follow', 'like', 'roomInvite']);
     expect(act.every(({ actor, unread }) => actor.handle === fanHandle && unread)).toBe(true);
     expect((await withUser(api.get(route + '/activity'), stranger).expect(200)).body.entries).toEqual([]);
     await withUser(api.put(route + '/activity/read'), author).send({ through: act[0].createdAt }).expect(204);

@@ -78,7 +78,7 @@ async function readVideo(file) {
   return offset === bytes.length && boxes.has('moov') && boxes.has('mdat') ? bytes : null;
 }
 
-export function createCommunity(prisma, accounts, liveRooms = () => []) {
+export function createCommunity(prisma, accounts, liveRooms = () => [], isRoomMember = () => false) {
   const router = express.Router();
   const limit = rateLimit({
     windowMs: 60_000, max: 20, standardHeaders: true, legacyHeaders: false,
@@ -261,9 +261,27 @@ export function createCommunity(prisma, accounts, liveRooms = () => []) {
     res.sendStatus(204);
   }));
 
+  router.post('/room-invites', limit, signedIn, handle(async (req, res) => {
+    const input = z.object({
+      roomCode: z.string().regex(/^[A-Z2-9]{6}$/), sessionToken: z.string().min(32).max(256),
+      recipient: z.string().min(1).max(100),
+    }).safeParse(req.body);
+    if (!input.success) return res.status(400).json({ error: 'Choose a room and listener.' });
+    const { roomCode, sessionToken, recipient } = input.data;
+    if (!isRoomMember(roomCode, sessionToken)) return res.status(403).json({ error: 'Reconnect to the room before inviting friends.' });
+    const friend = await byHandle(recipient, { userId: true });
+    const senderId = req.viewer.userId;
+    if (!friend || !await prisma.profileFollow.findUnique({
+      where: { followerId_targetId: { followerId: senderId, targetId: friend.userId } },
+    })) return res.status(403).json({ error: 'Choose someone you follow.' });
+    const invite = { senderId, recipientId: friend.userId, roomCode };
+    await prisma.roomInvite.upsert({ where: { senderId_recipientId_roomCode: invite }, create: invite, update: {} });
+    res.sendStatus(204);
+  }));
+
   router.get('/activity', signedIn, handle(async (req, res) => {
     const userId = req.viewer.userId;
-    const [profile, follows, likes, comments] = await Promise.all([
+    const [profile, follows, likes, comments, invites] = await Promise.all([
       prisma.accountProfile.findUnique({ where: { userId }, select: { activitySeenAt: true, activityClearedAt: true } }),
       prisma.profileFollow.findMany({
         where: { targetId: userId }, orderBy: { createdAt: 'desc' }, take: 30,
@@ -277,12 +295,19 @@ export function createCommunity(prisma, accounts, liveRooms = () => []) {
         where: { post: { authorId: userId }, authorId: { not: userId } }, orderBy: latest, take: 30,
         select: { id: true, text: true, createdAt: true, postId: true, author: { select: publicFields } },
       }),
+      prisma.roomInvite.findMany({
+        where: { recipientId: userId }, orderBy: { createdAt: 'desc' }, take: 30,
+        select: { roomCode: true, createdAt: true, sender: { select: publicFields } },
+      }),
     ]);
     const actors = new Map((await prisma.accountProfile.findMany({
       where: { userId: { in: [...new Set(likes.map((like) => like.userId))] } },
       select: { userId: true, ...publicFields },
     })).map(({ userId: actorId, ...actor }) => [actorId, actor]));
     const entries = [
+      ...invites.map(({ roomCode, createdAt, sender }) => ({
+        id: 'invite-' + roomCode + '-' + sender.handle, actor: sender, roomCode, createdAt, type: 'roomInvite',
+      })),
       ...follows.map(({ follower, createdAt }) => ({ id: 'follow-' + follower.handle, type: 'follow', actor: follower, createdAt })),
       ...likes.filter((like) => actors.has(like.userId)).map(({ userId: actorId, ...like }) => ({
         ...like, id: 'like-' + like.postId + '-' + actors.get(actorId).handle, type: 'like', actor: actors.get(actorId),
