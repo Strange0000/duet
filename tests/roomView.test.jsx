@@ -512,7 +512,7 @@ describe('RoomView', () => {
     try {
       render(ctx.roomState);
       act(() => container.querySelector('[aria-label="Notifications"]').click());
-      expect(container.querySelector('.room-notifications').textContent).toContain('No new notifications');
+      expect(container.querySelector('.room-notifications').textContent).toContain('No new room updates');
 
       const message = { id: 'first-chat', senderId: 'guest-1', senderName: 'Guest', text: 'First message' };
       render({ ...ctx.roomState, chat: [message] });
@@ -822,6 +822,7 @@ describe('invite share', () => {
     const { container, root } = renderRoom();
     try {
       await act(async () => { shareButton(container).click(); });
+      await act(async () => [...container.querySelectorAll('dialog button')].find(b => b.textContent === 'More sharing options').click());
       expect(share).toHaveBeenCalledTimes(1);
       expect(share).toHaveBeenCalledWith(expect.objectContaining({
         title: 'Duet — listen together',
@@ -865,8 +866,10 @@ describe('invite share', () => {
     const { container, root } = renderRoom();
     try {
       await act(async () => { shareButton(container).click(); });
+      await act(async () => [...container.querySelectorAll('dialog button')].find(b => b.textContent === 'More sharing options').click());
+      expect(share).toHaveBeenCalledOnce();
       expect(writeText).not.toHaveBeenCalled();
-      expect(container.querySelector('dialog[open]')).toBeNull();
+      expect(container.querySelector('dialog[open]')).not.toBeNull();
     } finally {
       act(() => root.unmount());
       container.remove();
@@ -881,6 +884,8 @@ describe('invite share', () => {
     const { container, root } = renderRoom();
     try {
       await act(async () => { shareButton(container).click(); });
+      await act(async () => [...container.querySelectorAll('dialog button')].find(b => b.textContent === 'More sharing options').click());
+      expect(share).toHaveBeenCalledOnce();
       expect(writeText).not.toHaveBeenCalled();
       const dialog = container.querySelector('dialog[open]');
       expect(dialog.querySelector('a[href^="https://wa.me/"]')).not.toBeNull();

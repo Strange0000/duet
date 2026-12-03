@@ -55,6 +55,7 @@ import { resolveYouTubeTrack, searchRealSongs } from '../utils/artworkApi';
 import { canUseSpotify, getStoredSpotifyAuth } from '../utils/spotifyAuth';
 import AudioVisualizerCanvas from './AudioVisualizerCanvas';
 import SpotifyConnectModal from './SpotifyConnectModal';
+import { communityRequest, useCommunityData, useCommunitySession } from '../services/communityClient';
 import RoomLobby from './RoomLobby';
 import RoomLyrics from './RoomLyrics';
 import { RoomReactionBar, RoomReactionFloats } from './RoomReactions';
@@ -89,7 +90,20 @@ const MOBILE_ROOM_NAVIGATION = [
 // so the add is retried once and the raw lookup error is never shown.
 const MEMBERSHIP_ERROR_CODES = ['NOT_IN_ROOM', 'PARTICIPANT_NOT_FOUND', 'UNAUTHORIZED'];
 
-function InviteDialog({ invite, onClose }) {
+function PersonalRoomInvites() {
+  const account = useCommunitySession();
+  const token = account?.access_token;
+  const activity = useCommunityData(token ? '/activity' : null, token, { pollMs: 15000 });
+  const invites = activity.data?.entries.filter(item => item.type === 'roomInvite') || [];
+  if (!invites.length) return null;
+  return <section className="room-private-invites"><h3>Invites for you</h3>
+    {invites.map(invite => <a key={invite.id} href={'/room/' + invite.roomCode}>
+      {invite.actor.name} invited you to room {invite.roomCode}
+    </a>)}
+  </section>;
+}
+
+function InviteDialog({ invite, roomSession, onClose }) {
   const dialogRef = useRef(null);
 
   useEffect(() => {
@@ -98,6 +112,26 @@ function InviteDialog({ invite, onClose }) {
     else dialog.setAttribute('open', '');
   }, []);
 
+  const account = useCommunitySession();
+  const token = account?.access_token;
+  const me = useCommunityData(token ? '/me' : null, token);
+  const handle = me.data?.profile?.handle;
+  const friends = useCommunityData(handle ? '/profiles/' + encodeURIComponent(handle) + '/following' : null, token);
+  const [recipient, setRecipient] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState('');
+  async function send(event) {
+    event.preventDefault();
+    setBusy(true);
+    setNotice('');
+    try {
+      await communityRequest('/room-invites', token, { method: 'POST', body: {
+        roomCode: roomSession.roomCode, sessionToken: roomSession.sessionToken, recipient,
+      } });
+      setNotice('Invitation sent to @' + recipient + '.');
+    } catch (error) { setNotice(error.message); }
+    finally { setBusy(false); }
+  }
   const message = encodeURIComponent(`${invite.text}\n${invite.url}`);
 
   return (
@@ -106,7 +140,20 @@ function InviteDialog({ invite, onClose }) {
         <h2 id="room-share-title">Share invite</h2>
         <button type="button" onClick={onClose} aria-label="Close share invite"><X size={19} /></button>
       </div>
+      {token && <form className="room-friend-invite" onSubmit={send}>
+        <label htmlFor="room-invite-recipient">Invite someone you follow</label>
+        <select id="room-invite-recipient" value={recipient} disabled={busy} onChange={e => { setRecipient(e.target.value); setNotice(''); }}>
+          <option value="">Select a listener</option>
+          {friends.data?.profiles.map(friend => <option key={friend.handle} value={friend.handle}>{friend.name} (@{friend.handle})</option>)}
+        </select>
+        <button type="submit" className="room-button" disabled={!recipient || busy}>{busy ? 'Sending…' : 'Send invite'}</button>
+        <p role="status">{notice || me.error || friends.error || (friends.data && !friends.data.profiles.length ? 'Follow a listener to invite them here.' : me.data && !handle ? 'Set up your listener profile to invite friends.' : '')}</p>
+      </form>}
       <div className="room-share-targets">
+        {typeof navigator.share === 'function' && <button type="button" className="room-button" onClick={async () => {
+          try { await navigator.share({ title: 'Duet — listen together', ...invite }); }
+          catch (error) { if (error.name !== 'AbortError') setNotice('Use the invite link below.'); }
+        }}>More sharing options</button>}
         <a href={`https://wa.me/?text=${message}`} target="_blank" rel="noreferrer">WhatsApp</a>
         <a href={`mailto:?subject=${encodeURIComponent('Join my Duet room')}&body=${message}`}>Email</a>
       </div>
@@ -779,14 +826,6 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
       : '';
     const text = `Join my Duet room (code ${roomCode}).${track}`;
 
-    if (typeof navigator.share === 'function') {
-      try {
-        await navigator.share({ title: 'Duet — listen together', text, url });
-        return;
-      } catch (error) {
-        if (error?.name === 'AbortError') return;
-      }
-    }
     setShareInvite({ text, url });
   };
 
@@ -1276,7 +1315,7 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
     >
       {/* Theme Living Ambient Stage */}
       <ThemeBackground theme={theme} />
-      {shareInvite && <InviteDialog invite={shareInvite} onClose={() => setShareInvite(null)} />}
+      {shareInvite && <InviteDialog invite={shareInvite} roomSession={session} onClose={() => setShareInvite(null)} />}
       {transferTarget && (
         <TransferHostDialog
           participant={transferTarget}
@@ -1541,8 +1580,9 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                       </div>
                     )}
 
+                    <PersonalRoomInvites />
                     {notifications.length === 0 && pendingJoins.length === 0 ? (
-                      <p className="px-3 py-6 text-center text-xs text-zinc-500">No new notifications</p>
+                      <p className="px-3 py-6 text-center text-xs text-zinc-500">No new room updates</p>
                     ) : (
                       <div className="max-h-64 space-y-1 overflow-y-auto">
                         {notifications.map((n) => (
