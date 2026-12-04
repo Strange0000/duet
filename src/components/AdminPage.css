@@ -50,3 +50,4 @@
 .admin-modal button[type="submit"], .admin-modal button:first-of-type { background: var(--admin-accent); color: var(--admin-bg); }
 .admin-state img { background: white; padding: .5rem; }
 .admin-table { margin-top: 1rem; }
+.admin-email { overflow-wrap: anywhere; }

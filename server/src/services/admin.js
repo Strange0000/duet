@@ -1,8 +1,9 @@
+import { featureLabels } from './featureFlags.js';
 import { z } from 'zod';
 import express from 'express';
 import rateLimit from 'express-rate-limit';
 
-export function createAdmin({ db, accounts, store, io, ownerEmail, adminIds = '' }) {
+export function createAdmin({ db, accounts, store, io, flags, ownerEmail, adminIds = '' }) {
   const router = express.Router();
   const allowed = new Set(adminIds.split(',').map(id => id.trim()).filter(Boolean));
 
@@ -58,6 +59,10 @@ export function createAdmin({ db, accounts, store, io, ownerEmail, adminIds = ''
     }) }),
     reports: async () => ({ rows: await db.adminReport.findMany({ orderBy: [{ status: 'asc' }, ...latest], take: 100 }) }),
     announcements: async () => ({ rows: await db.adminNotice.findMany({ orderBy: latest, take: 100 }) }),
+    features: async () => {
+      const stored = await flags.read();
+      return { rows: Object.entries(featureLabels).map(([key, label]) => ({ key, label, enabled: stored[key] !== false })) };
+    },
     team: async () => ({ rows: await db.adminRole.findMany({ orderBy: { role: 'asc' } }) }),
     music: async () => ({ rows: await db.play.groupBy({
       by: ['title', 'artist'], _count: { id: true }, _sum: { secondsListened: true },
@@ -78,7 +83,7 @@ export function createAdmin({ db, accounts, store, io, ownerEmail, adminIds = ''
   const permissions = {
     Analyst: ['overview', 'analytics', 'music', 'health'],
     Moderator: ['overview', 'rooms', 'users', 'community', 'reports'],
-    Admin: Object.keys(pages).filter(page => page !== 'team'),
+    Admin: Object.keys(pages).filter(page => !['team', 'features'].includes(page)),
     Owner: Object.keys(pages),
   };
   const actions = {
@@ -120,6 +125,37 @@ export function createAdmin({ db, accounts, store, io, ownerEmail, adminIds = ''
       res.sendStatus(204);
     } catch (error) {
       res.status(error.code === 'P2025' ? 404 : 503).json({ error: 'Refresh the page and try again.' });
+    }
+  });
+
+  router.get('/users/:handle/email', async (req, res) => {
+    if (req.role !== 'Owner') return res.sendStatus(403);
+    try {
+      const profile = await db.accountProfile.findUnique({
+        where: { handle: req.params.handle }, select: { userId: true },
+      });
+      if (!profile) return res.sendStatus(404);
+      const email = await accounts.lookupEmail(profile.userId);
+      await db.adminAudit.create({ data: { actorId: req.adminId, action: 'Viewed account email', target: profile.userId } });
+      res.json({ email });
+    } catch {
+      res.status(503).json({ error: 'Account email is temporarily unavailable.' });
+    }
+  });
+
+  router.put('/features/:key', async (req, res) => {
+    if (req.role !== 'Owner') return res.sendStatus(403);
+    const key = req.params.key;
+    const enabled = req.body?.enabled;
+    if (!Object.hasOwn(featureLabels, key) || typeof enabled !== 'boolean') return res.sendStatus(400);
+    try {
+      await db.$transaction([
+        db.siteFeature.upsert({ where: { key }, update: { enabled }, create: { key, enabled } }),
+        db.adminAudit.create({ data: { actorId: req.adminId, action: enabled ? 'Enabled feature' : 'Disabled feature', target: key } }),
+      ]);
+      res.sendStatus(204);
+    } catch {
+      res.status(503).json({ error: 'Could not update the feature setting.' });
     }
   });
 

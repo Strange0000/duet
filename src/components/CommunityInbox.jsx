@@ -1,3 +1,4 @@
+import { useFeature } from '../services/features';
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Bell, MessageCircle, Send } from 'lucide-react';
 import { communityRequest, useCommunityData, useCommunitySession } from '../services/communityClient';
@@ -19,6 +20,7 @@ function ServiceStatus({ resource, hasToken }) {
 }
 
 function Thread({ handle, token }) {
+  const messagingEnabled = useFeature('messages');
   const path = '/inbox/' + encodeURIComponent(handle);
   const resource = useCommunityData(path, token, { pollMs: 15_000 });
   const [text, setText] = useState('');
@@ -63,7 +65,7 @@ function Thread({ handle, token }) {
         <p>{message.text}</p><time dateTime={message.createdAt}>{formatDate.format(new Date(message.createdAt))}</time>
       </li>)}
     </ol> : <p className="social-thread-empty">No messages yet.</p>}
-    {canSend ? <form className="social-message-form" onSubmit={send}>
+    {!messagingEnabled ? <p className="social-thread-empty">Sending messages is currently disabled.</p> : canSend ? <form className="social-message-form" onSubmit={send}>
       <label><span className="sr-only">Message</span><textarea required maxLength={1000} rows={2} value={text} disabled={busy}
         placeholder="Write a message" onChange={(event) => setText(event.target.value)} /></label>
       <button type="submit" data-tone="primary" disabled={busy || !text.trim()} aria-label="Send message"><Send size={18} aria-hidden="true" /></button>

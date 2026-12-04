@@ -1,13 +1,17 @@
+import { useFeature } from '../services/features';
 import React, { useEffect, useState } from 'react';
 import { LockKeyhole, LockKeyholeOpen } from 'lucide-react';
 import { getLiveRooms } from '../services/apiClient';
 
 export default function LiveRooms({ onJoin, roomLoading }) {
+  const directoryEnabled = useFeature('live');
   const [rooms, setRooms] = useState(null);
   const [unavailable, setUnavailable] = useState(false);
   const [retry, setRetry] = useState(0);
 
   useEffect(() => {
+    if (!directoryEnabled) return;
+    if (!directoryEnabled) return;
     let request;
     const refresh = async () => {
       request?.abort();
@@ -25,7 +29,9 @@ export default function LiveRooms({ onJoin, roomLoading }) {
     void refresh();
     const timer = setInterval(refresh, 15000);
     return () => { clearInterval(timer); request?.abort(); };
-  }, [retry]);
+  }, [retry, directoryEnabled]);
+
+  if (!directoryEnabled) return <section className="home-shell"><p>The live room directory is currently disabled.</p></section>;
 
   return (
     <section className="home-shell home-live" id="live-rooms" aria-labelledby="live-rooms-title">

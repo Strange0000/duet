@@ -1,3 +1,4 @@
+import { featureFlags } from './featureFlags.js';
 import express from 'express';
 import rateLimit from 'express-rate-limit';
 import sharp from 'sharp';
@@ -78,7 +79,7 @@ async function readVideo(file) {
   return offset === bytes.length && boxes.has('moov') && boxes.has('mdat') ? bytes : null;
 }
 
-export function createCommunity(prisma, accounts, liveRooms = () => [], isRoomMember = () => false) {
+export function createCommunity(prisma, accounts, liveRooms = () => [], isRoomMember = () => false, flags = featureFlags()) {
   const router = express.Router();
   const limit = rateLimit({
     windowMs: 60_000, max: 20, standardHeaders: true, legacyHeaders: false,
@@ -222,7 +223,7 @@ export function createCommunity(prisma, accounts, liveRooms = () => [], isRoomMe
     res.json({ peer, messages: messages.reverse().map((message) => messageSummary(message, viewerId)), canSend: Boolean(following) });
   }));
 
-  router.post('/inbox/:handle', limit, signedIn, handle(async (req, res) => {
+  router.post('/inbox/:handle', limit, signedIn, flags.guard('messages'), handle(async (req, res) => {
     const input = z.string().trim().min(1).max(1000).safeParse(req.body?.text);
     if (!input.success) return res.status(400).json({ error: 'Enter a message of 1 to 1,000 characters.' });
     const target = await messagePeer(req.params.handle);
@@ -261,7 +262,7 @@ export function createCommunity(prisma, accounts, liveRooms = () => [], isRoomMe
     res.sendStatus(204);
   }));
 
-  router.post('/room-invites', limit, signedIn, handle(async (req, res) => {
+  router.post('/room-invites', limit, signedIn, flags.guard('invites'), handle(async (req, res) => {
     const input = z.object({
       roomCode: z.string().regex(/^[A-Z2-9]{6}$/), sessionToken: z.string().min(32).max(256),
       recipient: z.string().min(1).max(100),
@@ -375,7 +376,7 @@ export function createCommunity(prisma, accounts, liveRooms = () => [], isRoomMe
     if (req.viewer.postingRestricted) return res.status(403).json({ error: 'Posting and commenting are restricted for this account.' });
     next();
   };
-  router.post('/posts', limit, signedIn, canPublish, (req, res, next) => readUpload(req, res, (error) => {
+  router.post('/posts', limit, signedIn, flags.guard('posting'), canPublish, (req, res, next) => readUpload(req, res, (error) => {
     if (error) return res.status(error.status === 413 ? 413 : 400).json({ error: 'Choose a photo up to 8 MB or an MP4 video up to 16 MB.' });
     next();
   }), handle(async (req, res) => {
@@ -387,6 +388,7 @@ export function createCommunity(prisma, accounts, liveRooms = () => [], isRoomMe
         const form = await new Response(req.body, { headers: { 'Content-Type': req.get('Content-Type') } }).formData();
         fields = { text: form.get('text'), song: form.get('song') ? JSON.parse(form.get('song')) : undefined };
         if (form.has('video')) {
+          if (!await flags.enabled('video')) return res.status(403).json({ error: 'Video uploads are currently disabled.' });
           contentType = 'video/mp4';
           bytes = await readVideo(form.get('video'));
           if (!bytes) return res.status(400).json({ error: 'Choose an MP4 video up to 16 MB.' });
@@ -469,7 +471,7 @@ export function createCommunity(prisma, accounts, liveRooms = () => [], isRoomMe
     res.json({ comments });
   }));
 
-  router.post('/posts/:id/comments', limit, signedIn, canPublish, handle(async (req, res) => {
+  router.post('/posts/:id/comments', limit, signedIn, flags.guard('posting'), canPublish, handle(async (req, res) => {
     const input = commentInput.safeParse(req.body?.text);
     if (!input.success) return res.status(400).json({ error: 'Enter a comment of 1 to 300 characters.' });
     const comment = await prisma.communityComment.create({

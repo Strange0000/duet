@@ -1,3 +1,4 @@
+import { useFeature } from '../services/features';
 import ListenerProfile, { ListenerAvatar, ListenerDot } from './ListenerProfile';
 import { listenerColours } from '../utils/listenerProfile';
 import { SongNoteList, SongNotePopups, useSongNotes } from './SongNotes';
@@ -104,6 +105,7 @@ function PersonalRoomInvites() {
 }
 
 function InviteDialog({ invite, roomSession, onClose }) {
+  const invitesEnabled = useFeature('invites');
   const dialogRef = useRef(null);
 
   useEffect(() => {
@@ -140,7 +142,7 @@ function InviteDialog({ invite, roomSession, onClose }) {
         <h2 id="room-share-title">Share invite</h2>
         <button type="button" onClick={onClose} aria-label="Close share invite"><X size={19} /></button>
       </div>
-      {token && <form className="room-friend-invite" onSubmit={send}>
+      {token && invitesEnabled && <form className="room-friend-invite" onSubmit={send}>
         <label htmlFor="room-invite-recipient">Invite someone you follow</label>
         <select id="room-invite-recipient" value={recipient} disabled={busy} onChange={e => { setRecipient(e.target.value); setNotice(''); }}>
           <option value="">Select a listener</option>
@@ -557,6 +559,7 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
   const canStep = roomConnected && (hasRoomControl || isDj) && Boolean(currentTrack) && queue.length > 1;
   const skipVote = roomState?.skipVote;
   const skipVoters = skipVote?.voterIds.map((id) => roomState.participants.find((member) => member.id === id)).filter(Boolean) ?? [];
+  const voiceEnabled = useFeature('voice');
   const djOffer = !isDemo && session && roomState?.djOffer?.targetId === session.participantId ? roomState.djOffer : null;
   const currentQueueItemId = isDemo
     ? `demo-${demoIdx}`
@@ -1478,7 +1481,7 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
           </div>
 
           <div className="room-header-actions flex shrink-0 items-center gap-1.5 sm:gap-2">
-                    {!isDemo && session?.sessionToken && setVoiceDucking && (
+                    {voiceEnabled && !isDemo && session?.sessionToken && setVoiceDucking && (
                       <RoomVoice key={session.roomCode} session={session} participants={roomState?.participants ?? []}
                         onDucking={setVoiceDucking} onMicState={sendMicState} connected={roomConnected} />
                     )}

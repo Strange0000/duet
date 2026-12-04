@@ -320,3 +320,7 @@ model AdminNotice {
   active Boolean @default(true)
   createdAt DateTime @default(now())
 }
+model SiteFeature {
+  key     String  @id
+  enabled Boolean
+}
