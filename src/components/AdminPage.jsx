@@ -19,6 +19,9 @@ const sections = {
     ['Likes', r => r._count.likes], ['Comments', r => r._count.comments],
   ] },
   events: { title: 'Scheduled rooms', icon: CalendarDays, search: 'Event name', columns: [['Event', r => r.title], ['Starts', r => date(r.startsAt)]] },
+  features: { title: 'Feature switches', icon: Shield, columns: [
+    ['Feature', row => row.label], ['Status', row => row.enabled ? 'Enabled' : 'Disabled'],
+  ] },
   reports: { title: 'Reports', icon: Flag, columns: [
     ['Reason', r => r.reason], ['Post', r => <a href={'/admin/community?post=' + encodeURIComponent(r.postId)}>Review post</a>], ['Status', r => r.status], ['Reported', r => date(r.createdAt)],
   ] },
@@ -68,7 +71,7 @@ function VerifyAdmin() {
     <h2>Verify your identity</h2>
     {factor?.totp?.qr_code && <><p>Scan this QR code with your authenticator app.</p><img alt="Authenticator setup" width="200" src={factor.totp.qr_code} /></>}
     {factor && <label>Authenticator code <input name="code" autoComplete="one-time-code" inputMode="numeric" pattern="[0-9]{6}" required /></label>}
-    <button disabled={busy}>{busy ? 'Checking…' : factor ? 'Verify code' : 'Set up or verify authenticator'}</button>
+    <button disabled={busy}>{busy ? 'Checkingï¿½' : factor ? 'Verify code' : 'Set up or verify authenticator'}</button>
     {error && <p role="alert">{error}</p>}
   </form>;
 }
@@ -102,10 +105,35 @@ function AdminAction({ action, label, target, token, onDone }) {
         {action === 'grant' && <label>Role<select name="role"><option>Analyst</option><option>Moderator</option><option>Admin</option></select></label>}
         <label>Reason for audit log<textarea name="reason" required minLength={3} maxLength={250} /></label>
         {error && <p role="alert">{error}</p>}
-        <button disabled={busy}>{busy ? 'Saving…' : 'Confirm'}</button>
+        <button disabled={busy}>{busy ? 'Savingï¿½' : 'Confirm'}</button>
         <button type="button" disabled={busy} onClick={() => dialog.current.close()}>Cancel</button>
       </form>
     </dialog></>;
+}
+
+function OwnerControl({ token, path, label, enabled, onDone }) {
+  const [email, setEmail] = useState(undefined);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  async function run() {
+    setBusy(true);
+    setError('');
+    try {
+      const headers = { Authorization: 'Bearer ' + token };
+      const options = onDone ? { method: 'PUT', body: JSON.stringify({ enabled }) } : {};
+      if (onDone) headers['Content-Type'] = 'application/json';
+      const response = await fetch(API_URL + '/api/admin' + path, { ...options, headers });
+      if (!response.ok) throw new Error('Could not complete the request. Try again.');
+      if (onDone) onDone();
+      else setEmail((await response.json()).email ?? 'No account email');
+    } catch (failure) { setError(failure.message); }
+    finally { setBusy(false); }
+  }
+  return <>
+    {email === undefined ? <button type="button" disabled={busy} onClick={run}>{busy ? 'Working...' : label}</button> :
+      <span role="status" className="admin-email">{email}</span>}
+    {error && <p role="alert">{error}</p>}
+  </>;
 }
 
 const rowActions = {
@@ -146,9 +174,14 @@ export default function AdminPage({ path }) {
   const body = current?.body;
   const actionProps = { token, onDone: () => refresh(value => value + 1) };
   const columns = [...(section?.columns || [])];
+  if (body?.role === 'Owner' && page === 'users') columns.push(['Account email', row =>
+    <OwnerControl key={token} token={token} path={'/users/' + encodeURIComponent(row.handle) + '/email'} label="Show email" />]);
+  if (body?.role === 'Owner' && page === 'features') columns.push(['Action', row =>
+    <OwnerControl token={token} path={'/features/' + row.key} enabled={!row.enabled}
+      label={row.enabled ? 'Disable ' + row.label : 'Enable ' + row.label} onDone={actionProps.onDone} />]);
   if (body && rowActions[page] && body.role !== 'Analyst') columns.push(['Action', row => {
     const action = rowActions[page](row);
-    return action ? <AdminAction {...actionProps} action={action[0]} label={action[1]} target={action[2]} /> : '—';
+    return action ? <AdminAction {...actionProps} action={action[0]} label={action[1]} target={action[2]} /> : 'ï¿½';
   }]);
   return <div className="admin-shell">
     <aside className="admin-rail">
@@ -189,7 +222,7 @@ export default function AdminPage({ path }) {
           <h2>{page === 'overview' ? 'Public rooms live' : section.title}</h2>
           {body.rows.length ? <div className="admin-scroll" tabIndex={0} role="region" aria-label={section.title + ' table'}>
             <table><thead><tr>{columns.map(([label]) => <th key={label} scope="col">{label}</th>)}</tr></thead>
-              <tbody>{body.rows.map((row, index) => <tr key={row.id || row.roomCode || row.handle || row.userId || index}>
+              <tbody>{body.rows.map((row, index) => <tr key={row.id || row.roomCode || row.handle || row.userId || row.key || index}>
                 {columns.map(([label, value]) => <td key={label}>{value(row) || (value(row) === 0 ? 0 : 'â€”')}</td>)}
               </tr>)}</tbody>
             </table></div> : <p>No results.</p>}

@@ -1,5 +1,6 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
+import { FeatureProvider } from './services/features';
 import App from './App.jsx';
 
 /* N-08: ErrorBoundary — a render exception shows a friendly screen with a
@@ -69,7 +70,7 @@ if (window.location.hostname === 'duet-music.pages.dev') {
   ReactDOM.createRoot(document.getElementById('root')).render(
     <React.StrictMode>
       <ErrorBoundary>
-        <App />
+        <FeatureProvider><App /></FeatureProvider>
       </ErrorBoundary>
     </React.StrictMode>
   );

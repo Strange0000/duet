@@ -16,6 +16,7 @@ import { createScheduledParties, partyInput } from './services/scheduledParties.
 import { createSongNotes, noteTrackKey } from './services/songNotes.js';
 import { createVoiceTokenIssuer } from './services/voiceTokens.js';
 import { createAccounts } from './services/accounts.js';
+import { featureFlags } from './services/featureFlags.js';
 import { createAdmin } from './services/admin.js';
 import { createCommunity } from './services/community.js';
 import { RoomPersistence } from './stores/roomPersistence.js';
@@ -73,6 +74,14 @@ export function createApp({ store: customStore, persistence, getLyrics, history,
     message: { error: 'Too many requests. Try again in a minute.' },
   });
   app.use('/api/', apiLimiter);
+  const flags = featureFlags(communityDb);
+  app.get('/api/features', async (_req, res) => {
+    res.set('Cache-Control', 'no-store');
+    try { res.json({ features: await flags.read() }); }
+    catch { res.status(503).json({ error: 'Feature settings are temporarily unavailable.' }); }
+  });
+  app.use('/api/rooms/live', flags.guard('live', 'GET'));
+  app.use('/api/voice/token', flags.guard('voice', 'POST'));
 
   // Health & Readiness endpoints
   app.get('/health', (_req, res) => {
@@ -157,7 +166,7 @@ export function createApp({ store: customStore, persistence, getLyrics, history,
 
   app.route('/api/parties')
     .get(partyRoute(async (_req, res, key) => res.json({ parties: await parties.list(key) })))
-    .post(partyRoute(async (req, res, key) => {
+    .post(flags.guard('scheduling'), partyRoute(async (req, res, key) => {
       const parsed = partyInput.safeParse(req.body);
       if (!parsed.success || parsed.data.startsAt <= new Date()) {
         return res.status(400).json({ error: 'Enter a room name and a time in the future.' });
@@ -365,10 +374,10 @@ export function createApp({ store: customStore, persistence, getLyrics, history,
 
   if (accounts) app.use('/api/account', accounts.router);
   if (accounts && communityDb) app.use('/api/admin', createAdmin({
-    db: communityDb, accounts, store, io, adminIds: env.ADMIN_ACCOUNT_IDS, ownerEmail: env.ADMIN_OWNER_EMAIL,
+    db: communityDb, accounts, store, io, flags, adminIds: env.ADMIN_ACCOUNT_IDS, ownerEmail: env.ADMIN_OWNER_EMAIL,
   }));
   if (communityDb) app.use('/api/community', createCommunity(communityDb, accounts, () => store.listLiveRooms(),
-    (code, token) => Boolean(store.getParticipantBySessionToken(code, token)?.connected)));
+    (code, token) => Boolean(store.getParticipantBySessionToken(code, token)?.connected), flags));
   registerSocketHandlers(io, store, env, { searchSongRequests, autoDj, songNotes, accounts });
 
   const cleanupInterval = setInterval(() => {

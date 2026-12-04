@@ -1,3 +1,4 @@
+import { useFeature } from '../services/features';
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { Bell, Bookmark, Camera, ChevronDown, Disc3, Headphones, Heart, MessageCircle, Music2, Share2, Video, X } from 'lucide-react';
 import { INITIAL_TRACKS } from '../data/mockTracks';
@@ -74,6 +75,7 @@ function CommunityPost({ post, token, viewer, onFollow, onUpdate, onDelete, onLi
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const comments = useCommunityData(thread ? postPath(post.id) + '/comments' : null, token);
+  const postingEnabled = useFeature('posting');
   const commentId = useId();
   const likeIcon = useRef(null);
   const saveIcon = useRef(null);
@@ -147,7 +149,7 @@ function CommunityPost({ post, token, viewer, onFollow, onUpdate, onDelete, onLi
         : !comments.data ? <p role="status">Loading comments…</p> : comments.data.comments.length
           ? <ul>{comments.data.comments.map((entry) => <li key={entry.id}><a href={profilePath(entry.author.handle)}>{entry.author.name}</a><p>{entry.text}</p></li>)}</ul>
           : <p>No comments yet.</p>}
-      {viewer ? <form onSubmit={(event) => {
+      {postingEnabled && (viewer ? <form onSubmit={(event) => {
         event.preventDefault();
         if (!comment.trim() || busy) return;
         void run('comment', async () => {
@@ -160,7 +162,7 @@ function CommunityPost({ post, token, viewer, onFollow, onUpdate, onDelete, onLi
         <label className="sr-only" htmlFor={commentId}>Write a comment</label>
         <input id={commentId} value={comment} maxLength={300} placeholder="Write a comment" onChange={(event) => setComment(event.target.value)} />
         <button type="submit" disabled={!comment.trim() || Boolean(busy) || !comments.data}>{busy === 'comment' ? 'Sending…' : 'Send'}</button>
-      </form> : <a href="/sign-in">Sign in to comment</a>}
+      </form> : <a href="/sign-in">Sign in to comment</a>)}
     </section>}
   </article>;
 }
@@ -204,6 +206,8 @@ function SongPicker({ onPick }) {
 }
 
 function Composer({ viewer, token, onPost, draftRef }) {
+  const videoEnabled = useFeature('video');
+  const postingEnabled = useFeature('posting');
   const [text, setText] = useState('');
   const [photo, setPhoto] = useState(null);
   const [preview, setPreview] = useState('');
@@ -222,6 +226,7 @@ function Composer({ viewer, token, onPost, draftRef }) {
     return () => URL.revokeObjectURL(url);
   }, [photo]);
 
+  if (!postingEnabled) return null;
   if (!viewer) return <div className="social-card social-composer">
     <div className="social-compose-line"><CommunityAvatar /><p>Share a song, photo or video…</p>
       <a className="studio-app-button" href={token ? '/settings/profile' : '/sign-in'}>{token ? 'Set up profile' : 'Sign in to post'}</a>
@@ -290,7 +295,7 @@ function Composer({ viewer, token, onPost, draftRef }) {
           setPhoto(file);
           setError('');
         }} />
-        <button type="button" disabled={busy} onClick={() => videoInput.current.click()}><Video size={17} aria-hidden="true" /> Video</button>
+        {videoEnabled && <button type="button" disabled={busy} onClick={() => videoInput.current.click()}><Video size={17} aria-hidden="true" /> Video</button>}
         <button type="button" disabled={busy} aria-expanded={choosingSong} onClick={() => setChoosingSong(!choosingSong)}><Music2 size={17} aria-hidden="true" /> Song</button>
       </div>
       {error && <p role="alert">{error}</p>}

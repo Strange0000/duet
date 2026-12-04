@@ -1,0 +1,36 @@
+export const featureLabels = Object.freeze({
+  posting: 'Community posts and comments',
+  video: 'Video uploads',
+  messages: 'Sending direct messages',
+  invites: 'In-app room invitations',
+  scheduling: 'Scheduling new rooms',
+  live: 'Public live room directory',
+  voice: 'Joining room voice chat',
+});
+
+export function featureFlags(db) {
+  async function read() {
+    if (!db) return {};
+    const rows = await db.siteFeature.findMany({ select: { key: true, enabled: true } });
+    return Object.fromEntries(rows.filter(row => Object.hasOwn(featureLabels, row.key))
+      .map(row => [row.key, row.enabled]));
+  }
+
+  async function enabled(key) {
+    if (!db) return true;
+    return (await db.siteFeature.findUnique({ where: { key }, select: { enabled: true } }))?.enabled !== false;
+  }
+
+  function guard(key, method) {
+    return async (req, res, next) => {
+      if (method && req.method !== method) return next();
+      try {
+        if (await enabled(key)) return next();
+        return res.status(403).json({ error: featureLabels[key] + ' are currently disabled.' });
+      } catch {
+        return res.status(503).json({ error: 'Feature settings are temporarily unavailable.' });
+      }
+    };
+  }
+  return { read, enabled, guard };
+}

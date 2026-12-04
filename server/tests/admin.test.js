@@ -64,3 +64,37 @@ it.runIf(process.env.RUN_POSTGRES_TESTS === '1')('verifies owner email and MFA, 
     await db.$disconnect();
   }
 }, 20000);
+
+it('restricts email and feature changes to owners and enforces disabled API routes', async () => {
+  const { featureFlags } = await import('../src/services/featureFlags.js');
+  const lookupEmail = vi.fn().mockResolvedValue('listener@example.test');
+  let setting;
+  const db = {
+    adminRole: { findUnique: async () => ({ role: 'Admin' }) },
+    accountProfile: { findUnique: async () => ({ userId: 'listener' }) },
+    adminAudit: { create: vi.fn() },
+    siteFeature: {
+      upsert: async ({ create }) => { setting = create; },
+      findUnique: async () => setting,
+    },
+    $transaction: promises => Promise.all(promises),
+  };
+  const flags = featureFlags(db);
+  const app = express();
+  app.use(express.json());
+  app.get('/live', flags.guard('live'), (_req, res) => res.sendStatus(200));
+  app.use('/admin', createAdmin({
+    db, flags, adminIds: 'owner', accounts: { authenticate: async id => ({ id, secondFactor: true }), lookupEmail },
+  }));
+  const api = request(app);
+  await api.get('/admin/users/listener/email').set('Authorization', 'Bearer staff').expect(403);
+  expect(lookupEmail).not.toHaveBeenCalled();
+  await api.get('/admin/users/listener/email').set('Authorization', 'Bearer owner').expect(200, { email: 'listener@example.test' });
+  const setLive = (id, enabled) => api.put('/admin/features/live').set('Authorization', 'Bearer ' + id).send({ enabled });
+  await setLive('staff', false).expect(403);
+  await api.get('/live').expect(200);
+  await setLive('owner', false).expect(204);
+  await api.get('/live').expect(403);
+  await setLive('owner', true).expect(204);
+  await api.get('/live').expect(200);
+});

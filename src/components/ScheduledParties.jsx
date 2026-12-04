@@ -1,3 +1,4 @@
+import { useFeature } from '../services/features';
 import React, { useEffect, useRef, useState } from 'react';
 import { partyLocalTime, partyPushSubscription, requestParties } from '../services/partyClient';
 import { getHomeTheme } from '../utils/appearance';
@@ -127,6 +128,7 @@ function PartyInvite({ roomId }) {
 }
 
 function PartyPlanner() {
+  const schedulingEnabled = useFeature('scheduling');
   const { data, error, setData, retry } = useParties();
   const [created, setCreated] = useState(null);
   const [title, setTitle] = useState(() => (new URLSearchParams(location.search).get('title') ?? '').slice(0, 70));
@@ -150,7 +152,7 @@ function PartyPlanner() {
   return <>
     <h1 className="text-3xl font-bold text-green-900">Scheduled rooms</h1>
     <div className="party-workspace">
-    <form id="plan-party" className="party-card space-y-3" onSubmit={plan}>
+    {schedulingEnabled ? <form id="plan-party" className="party-card space-y-3" onSubmit={plan}>
       <h2 className="text-xl font-bold">Plan a Party</h2>
       <label className="block">Room name<input ref={titleInput} className={input} name="title" placeholder="Friday listening room" maxLength={70} value={title} onChange={(event) => setTitle(event.target.value)} required /></label>
       <div className="party-date-fields">
@@ -167,7 +169,7 @@ function PartyPlanner() {
       } catch (failure) { if (failure.name !== 'AbortError') setFeedback(url); }
     }}>Share invite</button>}
     {feedback && <p role="status">{feedback}</p>}
-    </form>
+    </form> : <p>Scheduling new rooms is currently disabled.</p>}
     <section className="party-card space-y-3" aria-labelledby="parties-list">
       <h2 id="parties-list" className="text-xl font-bold">Your schedule</h2>
       {error && <PartyError error={error} retry={retry} />}

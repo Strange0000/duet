@@ -126,6 +126,18 @@ export function createAccounts(prisma, config, fetcher = fetch) {
   return {
     router,
     authenticate,
+    async lookupEmail(id) {
+      if (!userId.safeParse(id).success) return null;
+      if (!SUPABASE_SERVICE_ROLE_KEY) throw new Error('Directory credentials unavailable');
+      const response = await fetcher(origin + '/auth/v1/admin/users/' + id, {
+        headers: { apikey: SUPABASE_SERVICE_ROLE_KEY, Authorization: 'Bearer ' + SUPABASE_SERVICE_ROLE_KEY },
+        signal: AbortSignal.timeout(5000),
+      });
+      if (response.status === 404) return null;
+      if (!response.ok) throw new Error('Account directory unavailable');
+      const user = await response.json();
+      return user.id === id && typeof user.email === 'string' ? user.email : null;
+    },
     async roomProfile(token, includeIdentity = false) {
       const user = await authenticate(token);
       if (!user) return null;

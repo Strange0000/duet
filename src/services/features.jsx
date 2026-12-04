@@ -1,0 +1,32 @@
+import React, { createContext, useContext, useEffect, useState } from 'react';
+import { API_URL } from './apiClient';
+
+const FeatureContext = createContext({});
+
+export function FeatureProvider({ children }) {
+  const [features, setFeatures] = useState({});
+  useEffect(() => {
+    const controller = new AbortController();
+    async function refresh() {
+      try {
+        const response = await fetch(API_URL + '/api/features', { signal: controller.signal, cache: 'no-store' });
+        if (!response.ok) return;
+        const payload = await response.json();
+        if (!controller.signal.aborted && payload.features) setFeatures(payload.features);
+      } catch { /* The server still enforces settings when this request fails. */ }
+    }
+    refresh();
+    const timer = window.setInterval(() => { if (!document.hidden) refresh(); }, 30000);
+    window.addEventListener('focus', refresh);
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+      window.removeEventListener('focus', refresh);
+    };
+  }, []);
+  return <FeatureContext.Provider value={features}>{children}</FeatureContext.Provider>;
+}
+
+export function useFeature(key) {
+  return useContext(FeatureContext)[key] !== false;
+}
