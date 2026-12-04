@@ -61,6 +61,7 @@ model AccountProfile {
   hosted     CommunityHostedRoom[]
   activityClearedAt DateTime?
   activitySeenAt DateTime?
+  postingRestricted Boolean @default(false)
   sentRoomInvites RoomInvite[] @relation("RoomInviteSender")
   receivedRoomInvites RoomInvite[] @relation("RoomInviteRecipient")
   sentMessages CommunityMessage[] @relation("MessageSender")
@@ -121,6 +122,7 @@ model CommunityPost {
   author    AccountProfile     @relation(fields: [authorId], references: [userId], onDelete: Cascade)
   text      String
   song      Json?
+  hidden    Boolean @default(false)
   photo     CommunityPhoto?
   createdAt DateTime           @default(now())
   saves     CommunitySave[]
@@ -285,4 +287,36 @@ model SongNote {
 
   @@index([roomId, trackKey])
   @@index([sessionId])
+}
+
+model AdminAudit {
+  id        String   @id @default(cuid())
+  actorId   String
+  action    String
+  target    String
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+model AdminRole {
+  userId String @id
+  role String
+}
+
+model AdminReport {
+  id String @id @default(cuid())
+  postId String
+  reporterId String
+  reason String
+  status String @default("Open")
+  createdAt DateTime @default(now())
+  @@unique([postId, reporterId])
+}
+
+model AdminNotice {
+  id String @id @default(cuid())
+  text String
+  active Boolean @default(true)
+  createdAt DateTime @default(now())
 }

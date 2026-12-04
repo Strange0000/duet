@@ -1,0 +1,66 @@
+import express from 'express';
+import request from 'supertest';
+import { expect, it, vi } from 'vitest';
+import { createAdmin } from '../src/services/admin.js';
+
+it('rejects guests and ordinary accounts before reading admin data, then audits authorized reads', async () => {
+  const findMany = vi.fn().mockResolvedValue([]);
+  const create = vi.fn().mockResolvedValue({});
+  const app = express();
+  app.use('/api/admin', createAdmin({
+    db: { adminRole: { findUnique: async () => null }, accountProfile: { findMany }, adminAudit: { create } },
+    accounts: { authenticate: async id => ({ id, secondFactor: true }) },
+    adminIds: 'owner',
+  }));
+  const api = request(app);
+  await api.get('/api/admin/users').expect(401);
+  await api.get('/api/admin/users').set('Authorization', 'Bearer listener').expect(403);
+  expect(findMany).not.toHaveBeenCalled();
+  const response = await api.get('/api/admin/users?q=music').set('Authorization', 'Bearer owner').expect(200);
+  expect(response.headers['cache-control']).toBe('no-store');
+  expect(response.body).toMatchObject({ rows: [], role: 'Owner' });
+  expect(create).toHaveBeenCalledWith({ data: { actorId: 'owner', action: 'Viewed page', target: 'users' } });
+});
+
+it.runIf(process.env.RUN_POSTGRES_TESTS === '1')('verifies owner email and MFA, enforces team roles and audits reversible moderation', async () => {
+  const { PrismaClient } = await import('@prisma/client');
+  const { randomUUID } = await import('node:crypto');
+  const db = new PrismaClient();
+  const id = randomUUID();
+  const analyst = randomUUID();
+  const email = id + '@example.test';
+  const app = express();
+  app.use(express.json());
+  app.use(createAdmin({
+    db, ownerEmail: email, store: { listLiveRooms: () => [] },
+    accounts: { authenticate: async token => ({
+      id: token === 'staff' ? analyst : id, email: token === 'staff' ? null : email,
+      verified: token !== 'unverified', secondFactor: token !== 'password',
+    }) },
+  }));
+  const api = request(app);
+  const call = (action, target, token = 'owner') => api.post('/actions').set('Authorization', 'Bearer ' + token)
+    .send({ action, target, role: 'Analyst', reason: 'Integration test' });
+  try {
+    await api.get('/overview').set('Authorization', 'Bearer unverified').expect(403);
+    await api.get('/overview').set('Authorization', 'Bearer password').expect(403);
+    await db.accountProfile.create({ data: { userId: id, name: 'Test', handle: id, color: 'blue' } });
+    const post = await db.communityPost.create({ data: { authorId: id, text: 'Test' } });
+    await call('grant', analyst).expect(204);
+    await api.get('/analytics').set('Authorization', 'Bearer staff').expect(200);
+    await call('hide', post.id, 'staff').expect(403);
+    await call('hide', post.id).expect(204);
+    expect((await db.communityPost.findUnique({ where: { id: post.id } })).hidden).toBe(true);
+    await call('restore', post.id).expect(204);
+    expect((await db.communityPost.findUnique({ where: { id: post.id } })).hidden).toBe(false);
+    for (const page of ['overview', 'users', 'community', 'events', 'reports', 'team', 'music', 'health', 'audit', 'announcements']) {
+      await api.get('/' + page).set('Authorization', 'Bearer owner').expect(200);
+    }
+    expect(await db.adminAudit.count({ where: { actorId: id, target: post.id } })).toBe(2);
+  } finally {
+    await db.adminRole.deleteMany({ where: { userId: analyst } });
+    await db.adminAudit.deleteMany({ where: { actorId: { in: [id, analyst] } } });
+    await db.accountProfile.deleteMany({ where: { userId: id } });
+    await db.$disconnect();
+  }
+}, 20000);

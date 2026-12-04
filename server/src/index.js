@@ -16,6 +16,7 @@ import { createScheduledParties, partyInput } from './services/scheduledParties.
 import { createSongNotes, noteTrackKey } from './services/songNotes.js';
 import { createVoiceTokenIssuer } from './services/voiceTokens.js';
 import { createAccounts } from './services/accounts.js';
+import { createAdmin } from './services/admin.js';
 import { createCommunity } from './services/community.js';
 import { RoomPersistence } from './stores/roomPersistence.js';
 import { RoomStore } from './stores/roomStore.js';
@@ -363,6 +364,9 @@ export function createApp({ store: customStore, persistence, getLyrics, history,
   });
 
   if (accounts) app.use('/api/account', accounts.router);
+  if (accounts && communityDb) app.use('/api/admin', createAdmin({
+    db: communityDb, accounts, store, io, adminIds: env.ADMIN_ACCOUNT_IDS, ownerEmail: env.ADMIN_OWNER_EMAIL,
+  }));
   if (communityDb) app.use('/api/community', createCommunity(communityDb, accounts, () => store.listLiveRooms(),
     (code, token) => Boolean(store.getParticipantBySessionToken(code, token)?.connected)));
   registerSocketHandlers(io, store, env, { searchSongRequests, autoDj, songNotes, accounts });

@@ -7,6 +7,8 @@ const envSchema = z.object({
   PORT: z.coerce.number().int().min(1).max(65535).default(3001),
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   CLIENT_ORIGIN: z.string().default('http://localhost:5173'),
+  ADMIN_OWNER_EMAIL: z.string().email().optional(),
+  ADMIN_ACCOUNT_IDS: z.string().optional(),
   DATABASE_URL: z.string().optional(),
   SUPABASE_URL: z.union([z.string().url(), z.literal('')]).optional(),
   SUPABASE_ANON_KEY: z.string().optional(),

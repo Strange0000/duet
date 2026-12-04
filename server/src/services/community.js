@@ -96,7 +96,7 @@ export function createCommunity(prisma, accounts, liveRooms = () => [], isRoomMe
   const getViewer = async (req) => {
     const token = req.get('Authorization')?.match(/^Bearer (\S+)$/i)?.[1];
     const account = token && await accounts?.authenticate(token);
-    return account ? prisma.accountProfile.findUnique({ where: { userId: account.id }, select: { userId: true, ...publicFields } }) : null;
+    return account ? prisma.accountProfile.findUnique({ where: { userId: account.id }, select: { userId: true, postingRestricted: true, ...publicFields } }) : null;
   };
   const signedIn = handle(async (req, res, next) => {
     req.viewer = await getViewer(req);
@@ -288,11 +288,11 @@ export function createCommunity(prisma, accounts, liveRooms = () => [], isRoomMe
         select: { createdAt: true, follower: { select: publicFields } },
       }),
       prisma.communityLike.findMany({
-        where: { post: { authorId: userId }, userId: { not: userId } }, orderBy: { createdAt: 'desc' }, take: 30,
+        where: { post: { authorId: userId, hidden: false }, userId: { not: userId } }, orderBy: { createdAt: 'desc' }, take: 30,
         select: { createdAt: true, postId: true, userId: true },
       }),
       prisma.communityComment.findMany({
-        where: { post: { authorId: userId }, authorId: { not: userId } }, orderBy: latest, take: 30,
+        where: { post: { authorId: userId, hidden: false }, authorId: { not: userId } }, orderBy: latest, take: 30,
         select: { id: true, text: true, createdAt: true, postId: true, author: { select: publicFields } },
       }),
       prisma.roomInvite.findMany({
@@ -304,7 +304,9 @@ export function createCommunity(prisma, accounts, liveRooms = () => [], isRoomMe
       where: { userId: { in: [...new Set(likes.map((like) => like.userId))] } },
       select: { userId: true, ...publicFields },
     })).map(({ userId: actorId, ...actor }) => [actorId, actor]));
+    const notices = await prisma.adminNotice.findMany({ where: { active: true }, orderBy: latest, take: 10 });
     const entries = [
+      ...notices.map(({ id, text, createdAt }) => ({ id, text, createdAt, type: 'announcement', actor: { name: 'Duet' } })),
       ...invites.map(({ roomCode, createdAt, sender }) => ({
         id: 'invite-' + roomCode + '-' + sender.handle, actor: sender, roomCode, createdAt, type: 'roomInvite',
       })),
@@ -345,17 +347,35 @@ export function createCommunity(prisma, accounts, liveRooms = () => [], isRoomMe
     const where = req.query.author ? { author: { handle: String(req.query.author) } }
       : req.query.feed === 'following' ? { author: { followers: { some: { followerId: viewer?.userId ?? '', muted: false } } } }
       : viewer ? { author: { followers: { none: { followerId: viewer.userId, muted: true } } } } : {};
+    where.hidden = false;
     const records = await prisma.communityPost.findMany({ where, orderBy: latest, select: postFields(viewer), take: 50 });
     res.json({ posts: records.map(showPost) });
   }));
 
+  router.use('/posts/:id', handle(async (req, res, next) => {
+    if (req.method === 'DELETE') return next();
+    const post = await prisma.communityPost.findUnique({ where: { id: req.params.id }, select: { hidden: true } });
+    if (!post || post.hidden) return res.sendStatus(404);
+    next();
+  }));
+  router.post('/posts/:id/report', limit, signedIn, handle(async (req, res) => {
+    const reason = z.string().trim().min(1).max(500).safeParse(req.body?.reason);
+    if (!reason.success) return res.status(400).json({ error: 'Enter a reason for your report.' });
+    const key = { postId: req.params.id, reporterId: req.viewer.userId };
+    await prisma.adminReport.upsert({ where: { postId_reporterId: key }, create: { ...key, reason: reason.data }, update: {} });
+    res.sendStatus(204);
+  }));
   router.get('/posts/:id', handle(async (req, res) => {
     const post = await prisma.communityPost.findUnique({ where: { id: req.params.id }, select: postFields(await getViewer(req)) });
     if (!post) return res.status(404).json({ error: 'This post could not be found.' });
     res.json({ posts: [showPost(post)] });
   }));
 
-  router.post('/posts', limit, signedIn, (req, res, next) => readUpload(req, res, (error) => {
+  const canPublish = (req, res, next) => {
+    if (req.viewer.postingRestricted) return res.status(403).json({ error: 'Posting and commenting are restricted for this account.' });
+    next();
+  };
+  router.post('/posts', limit, signedIn, canPublish, (req, res, next) => readUpload(req, res, (error) => {
     if (error) return res.status(error.status === 413 ? 413 : 400).json({ error: 'Choose a photo up to 8 MB or an MP4 video up to 16 MB.' });
     next();
   }), handle(async (req, res) => {
@@ -407,7 +427,7 @@ export function createCommunity(prisma, accounts, liveRooms = () => [], isRoomMe
 
   router.get('/saved', signedIn, handle(async (req, res) => {
     const { before, postId } = req.query;
-    const where = { userId: req.viewer.userId };
+    const where = { userId: req.viewer.userId, post: { hidden: false } };
     if (before !== undefined || postId !== undefined) {
       if (typeof before !== 'string' || before.length > 32 || !Number.isFinite(Date.parse(before))
           || typeof postId !== 'string' || !postId.length || postId.length > 128) return res.sendStatus(400);
@@ -449,7 +469,7 @@ export function createCommunity(prisma, accounts, liveRooms = () => [], isRoomMe
     res.json({ comments });
   }));
 
-  router.post('/posts/:id/comments', limit, signedIn, handle(async (req, res) => {
+  router.post('/posts/:id/comments', limit, signedIn, canPublish, handle(async (req, res) => {
     const input = commentInput.safeParse(req.body?.text);
     if (!input.success) return res.status(400).json({ error: 'Enter a comment of 1 to 300 characters.' });
     const comment = await prisma.communityComment.create({

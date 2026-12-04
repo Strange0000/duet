@@ -39,7 +39,13 @@ export default function AccountProfile({ startMode = 'login', page = false, acco
   useEffect(() => {
     if (!page || !session || !account?.profile || mode === 'recovery' || redirecting.current) return;
     redirecting.current = true;
-    window.location.replace(accountReturn?.destination ?? '/studio');
+    let destination = accountReturn?.destination ?? '/studio';
+    try {
+      const started = Number(sessionStorage.getItem('duet-admin-return'));
+      sessionStorage.removeItem('duet-admin-return');
+      if (started && Date.now() - started < 900000) destination = '/admin';
+    } catch { /* Use the normal sign-in destination. */ }
+    window.location.replace(destination);
   }, [page, session, account?.profile, mode, accountReturn]);
 
   function showSession(next) {
