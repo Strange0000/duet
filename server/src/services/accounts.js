@@ -49,7 +49,14 @@ export function createAccounts(prisma, config, fetcher = fetch) {
     if (result.status === 401 || result.status === 403) return null;
     if (!result.ok) throw new Error('Account service unavailable');
     const user = await result.json();
-    return userId.safeParse(user.id).success ? { id: user.id, email: user.email } : null;
+    if (!userId.safeParse(user.id).success) return null;
+    // Supabase has authenticated this exact access token above.
+    let secondFactor = false;
+    try {
+      const claims = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString());
+      secondFactor = claims.sub === user.id && claims.aal === 'aal2';
+    } catch { /* Sessions without assurance claims have ordinary access only. */ }
+    return { id: user.id, email: user.email, verified: Boolean(user.email_confirmed_at), secondFactor };
   }
 
   const editorFields = { ...profileFields, bio: true, genres: true };

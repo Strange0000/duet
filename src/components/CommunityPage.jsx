@@ -68,6 +68,7 @@ export function FollowControl({ subject, viewer, token, onChange }) {
 }
 
 function CommunityPost({ post, token, viewer, onFollow, onUpdate, onDelete, onListen, showFollow }) {
+  const [reported, setReported] = useState(false);
   const [thread, setThread] = useState(false);
   const [comment, setComment] = useState('');
   const [busy, setBusy] = useState('');
@@ -120,6 +121,20 @@ function CommunityPost({ post, token, viewer, onFollow, onUpdate, onDelete, onLi
       </button>}
     </div>
     {error && <p role="alert" className="social-caption">{error}</p>}
+    {viewer && viewer.handle !== post.author.handle && (reported ? <p role="status">Report received.</p> :
+      <details className="social-post-owner"><summary>Report post</summary>
+        <form onSubmit={event => {
+          event.preventDefault();
+          const reason = new FormData(event.currentTarget).get('reason');
+          void run('report', async () => {
+            await communityRequest(postPath(post.id) + '/report', token, { method: 'POST', body: { reason } });
+            setReported(true);
+          });
+        }}>
+          <label>Reason<input name="reason" maxLength={500} required /></label>
+          <button disabled={Boolean(busy)}>Submit report</button>
+        </form>
+      </details>)}
     {viewer?.handle === post.author.handle && <details className="social-post-owner">
       <summary>Manage post</summary>
       <button type="button" data-tone="danger" disabled={Boolean(busy)} onClick={() => void run('delete', async () => {

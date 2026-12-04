@@ -1,0 +1,141 @@
+import { z } from 'zod';
+import express from 'express';
+import rateLimit from 'express-rate-limit';
+
+export function createAdmin({ db, accounts, store, io, ownerEmail, adminIds = '' }) {
+  const router = express.Router();
+  const allowed = new Set(adminIds.split(',').map(id => id.trim()).filter(Boolean));
+
+  router.use(rateLimit({ windowMs: 60_000, max: 120, standardHeaders: true, legacyHeaders: false }));
+  router.use(async (req, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    try {
+      const token = req.get('Authorization')?.match(/^Bearer (\S+)$/i)?.[1];
+      if (!token) return res.status(401).json({ error: 'Sign in with your admin account.' });
+      const account = await accounts.authenticate(token);
+      if (!account) return res.status(401).json({ error: 'Your session expired. Sign in again.' });
+      const owner = allowed.has(account.id) || (ownerEmail && account.verified && account.email?.toLowerCase() === ownerEmail.toLowerCase());
+      const grant = owner ? null : await db.adminRole.findUnique({ where: { userId: account.id } });
+      req.role = owner ? 'Owner' : grant?.role;
+      if (!['Owner', 'Admin', 'Moderator', 'Analyst'].includes(req.role)) return res.status(403).json({ error: 'This account does not have admin access.' });
+      if (!account.secondFactor) return res.status(403).json({ mfa: true, error: 'Verify your authenticator to continue.' });
+      req.adminId = account.id;
+      next();
+    } catch {
+      res.status(503).json({ error: 'Account verification is currently unavailable.' });
+    }
+  });
+
+  const latest = [{ createdAt: 'desc' }, { id: 'desc' }];
+  const pages = {
+    overview: async () => {
+      const [profiles, posts, sessions, listening] = await Promise.all([
+        db.accountProfile.count(), db.communityPost.count(), db.session.count(),
+        db.play.aggregate({ _sum: { secondsListened: true } }),
+      ]);
+      return {
+        metrics: { 'Listener profiles': profiles, 'Public rooms live': store.listLiveRooms().length,
+          'Community posts': posts, 'Recorded sessions': sessions,
+          'Playback hours': Math.round((listening._sum.secondsListened ?? 0) / 3600) },
+        rows: store.listLiveRooms().slice(0, 50),
+      };
+    },
+    users: async search => ({ rows: await db.accountProfile.findMany({
+      where: { OR: ['name', 'handle'].map(field => ({ [field]: { contains: search, mode: 'insensitive' } })) },
+      orderBy: { handle: 'asc' }, take: 100,
+      select: { handle: true, name: true, postingRestricted: true, _count: { select: { posts: true, followers: true } } },
+    }) }),
+    rooms: async search => ({ rows: store.listLiveRooms().filter(room =>
+      [room.roomCode, room.roomName].some(value => value?.toLowerCase().includes(search.toLowerCase()))).slice(0, 100) }),
+    community: async search => ({ rows: await db.communityPost.findMany({
+      where: { OR: [{ id: search }, { text: { contains: search, mode: 'insensitive' } }, { author: { handle: { contains: search, mode: 'insensitive' } } }] },
+      orderBy: latest, take: 100,
+      select: { id: true, hidden: true, song: true, photo: { select: { contentType: true } }, text: true, createdAt: true, author: { select: { handle: true } }, _count: { select: { likes: true, comments: true } } },
+    }) }),
+    events: async search => ({ rows: await db.scheduledParty.findMany({
+      where: { startsAt: { gte: new Date() }, title: { contains: search, mode: 'insensitive' } },
+      orderBy: { startsAt: 'asc' }, take: 100, select: { title: true, startsAt: true },
+    }) }),
+    reports: async () => ({ rows: await db.adminReport.findMany({ orderBy: [{ status: 'asc' }, ...latest], take: 100 }) }),
+    announcements: async () => ({ rows: await db.adminNotice.findMany({ orderBy: latest, take: 100 }) }),
+    team: async () => ({ rows: await db.adminRole.findMany({ orderBy: { role: 'asc' } }) }),
+    music: async () => ({ rows: await db.play.groupBy({
+      by: ['title', 'artist'], _count: { id: true }, _sum: { secondsListened: true },
+      orderBy: { _count: { id: 'desc' } }, take: 100,
+    }) }),
+    analytics: async () => ({ rows: await db.play.groupBy({
+      by: ['source'], _count: { id: true }, _sum: { secondsListened: true },
+      orderBy: { _count: { id: 'desc' } },
+    }) }),
+    health: async () => {
+      const started = Date.now();
+      await db.$queryRaw`SELECT 1`;
+      return { metrics: { API: 'Operational', PostgreSQL: 'Reachable', 'Database check': (Date.now() - started) + ' ms' } };
+    },
+    audit: async () => ({ rows: await db.adminAudit.findMany({ orderBy: latest, take: 100 }) }),
+  };
+
+  const permissions = {
+    Analyst: ['overview', 'analytics', 'music', 'health'],
+    Moderator: ['overview', 'rooms', 'users', 'community', 'reports'],
+    Admin: Object.keys(pages).filter(page => page !== 'team'),
+    Owner: Object.keys(pages),
+  };
+  const actions = {
+    hide: (tx, id) => tx.communityPost.update({ where: { id }, data: { hidden: true } }),
+    restore: (tx, id) => tx.communityPost.update({ where: { id }, data: { hidden: false } }),
+    restrict: (tx, handle) => tx.accountProfile.update({ where: { handle }, data: { postingRestricted: true } }),
+    reinstate: (tx, handle) => tx.accountProfile.update({ where: { handle }, data: { postingRestricted: false } }),
+    resolve: (tx, id) => tx.adminReport.update({ where: { id }, data: { status: 'Resolved' } }),
+    reopen: (tx, id) => tx.adminReport.update({ where: { id }, data: { status: 'Open' } }),
+    publish: (tx, text) => tx.adminNotice.create({ data: { text } }),
+    withdraw: (tx, id) => tx.adminNotice.update({ where: { id }, data: { active: false } }),
+    grant: (tx, userId, role) => tx.adminRole.upsert({ where: { userId }, create: { userId, role }, update: { role } }),
+    revoke: (tx, userId) => tx.adminRole.delete({ where: { userId } }),
+  };
+  router.post('/actions', async (req, res) => {
+    const input = z.object({
+      action: z.enum([...Object.keys(actions), 'close']),
+      target: z.string().trim().min(1).max(500),
+      role: z.enum(['Analyst', 'Moderator', 'Admin']).optional(),
+      reason: z.string().trim().min(3).max(250),
+    }).safeParse(req.body);
+    if (!input.success) return res.status(400).json({ error: 'Choose an action and provide a reason.' });
+    const { action, target, role, reason } = input.data;
+    const team = ['grant', 'revoke'].includes(action);
+    if (req.role === 'Analyst' || (team && req.role !== 'Owner') ||
+        (req.role === 'Moderator' && ['publish', 'withdraw'].includes(action))) return res.sendStatus(403);
+    if (team && (!z.string().uuid().safeParse(target).success || target === req.adminId || (action === 'grant' && !role))) return res.sendStatus(400);
+    const room = action === 'close' && store.getRoom(target);
+    if (action === 'close' && (!room || !room.settings.isPublic || room.closed)) return res.sendStatus(404);
+    try {
+      await db.$transaction(async tx => {
+        if (action !== 'close') await actions[action](tx, target, role);
+        await tx.adminAudit.create({ data: { actorId: req.adminId, action: [action, action === 'grant' && role, reason].filter(Boolean).join(' - '), target } });
+      });
+      if (action === 'close' && store.getRoom(target) === room) {
+        store.closeRoom(target);
+        io.to(target).emit('room:closed', { reason: 'A moderator closed the room' });
+      }
+      res.sendStatus(204);
+    } catch (error) {
+      res.status(error.code === 'P2025' ? 404 : 503).json({ error: 'Refresh the page and try again.' });
+    }
+  });
+
+  router.get('/:page', async (req, res) => {
+    const page = req.params.page;
+    if (!Object.hasOwn(pages, page)) return res.sendStatus(404);
+    if (!permissions[req.role].includes(page)) return res.status(403).json({ error: 'This page requires a different role.' });
+    const search = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 100) : '';
+    try {
+      const result = await pages[page](search);
+      await db.adminAudit.create({ data: { actorId: req.adminId, action: 'Viewed page', target: page } });
+      res.json({ ...result, role: req.role, pages: permissions[req.role] });
+    } catch {
+      res.status(503).json({ error: 'Admin data is temporarily unavailable.' });
+    }
+  });
+  return router;
+}
+

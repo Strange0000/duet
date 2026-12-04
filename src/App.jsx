@@ -12,6 +12,7 @@ const ScheduledParties = lazy(() => import('./components/ScheduledParties'));
 const MonthlyRecap = lazy(() => import('./components/MonthlyRecap'));
 const ListeningHistory = lazy(() => import('./components/ListeningHistory'));
 const LandingPage = lazy(() => import('./components/LandingPage'));
+const AdminPage = lazy(() => import('./components/AdminPage'));
 const AccountPage = lazy(() => import('./components/AccountPage'));
 const CommunityPage = lazy(() => import('./components/CommunityPage'));
 const CommunityProfile = lazy(() => import('./components/CommunityProfile'));
@@ -482,6 +483,9 @@ function DuetAppShell() {
   }
 
   const page = window.location.pathname.replace(/\/+$/, '') || '/';
+  if (page === '/admin' || page.startsWith('/admin/')) {
+    return <Suspense fallback={<LoadingFallback />}><AdminPage path={page} /></Suspense>;
+  }
   if (accountReturn || /^\/(sign-in|sign-up)(\/details)?\/?$/.test(page)) {
     return <Suspense fallback={<LoadingFallback />}><AccountPage mode={page.startsWith('/sign-up') ? 'signup' : 'login'} accountReturn={accountReturn} /></Suspense>;
   }

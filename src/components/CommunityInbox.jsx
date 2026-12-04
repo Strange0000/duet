@@ -6,7 +6,7 @@ import './Community.css';
 
 const formatDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'short', timeStyle: 'short' });
 const messagePath = (handle) => '/messages?to=' + encodeURIComponent(handle);
-const activityText = { roomInvite: 'invited you to a listening room', follow: 'followed you', like: 'liked your post', comment: 'commented on your post' };
+const activityText = { announcement: 'announcement', roomInvite: 'invited you to a listening room', follow: 'followed you', like: 'liked your post', comment: 'commented on your post' };
 
 function ServiceStatus({ resource, hasToken }) {
   return <div className="social-empty">
@@ -118,7 +118,7 @@ function Activity({ token }) {
     {error && <p role="alert">{error}</p>}
     {entries.length ? <ul className="social-inbox-list">
       {entries.map(({ id, actor, type, text, createdAt, postId, roomCode, unread }) => <li key={id}>
-        <a className="social-inbox-row" href={type === 'roomInvite' ? '/room/' + encodeURIComponent(roomCode) : postId ? postLink(postId) : profilePath(actor.handle)} data-unread={unread}>
+        <a className="social-inbox-row" href={type === 'announcement' ? '/studio' : type === 'roomInvite' ? '/room/' + encodeURIComponent(roomCode) : postId ? postLink(postId) : profilePath(actor.handle)} data-unread={unread}>
           <CommunityAvatar profile={actor} />
           <span><span><strong>{actor.name}</strong> {activityText[type]}</span>{text && <span>{text}</span>}
             <time dateTime={createdAt}>{formatDate.format(new Date(createdAt))}</time>

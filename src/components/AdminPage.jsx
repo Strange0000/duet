@@ -1,0 +1,200 @@
+import React, { useEffect, useState } from 'react';
+import { accountClient } from '../services/accountClient';
+import { Flag, Shield, Music, ChartColumn, Activity, BellRing, CalendarDays, ClipboardList, Disc3, LayoutDashboard, Radio, Users } from 'lucide-react';
+import { useCommunitySession } from '../services/communityClient';
+import { API_URL } from '../services/apiClient';
+import './AdminPage.css';
+
+const rooms = [['Room', r => r.roomName], ['Code', r => r.roomCode], ['Listeners', r => r.listenerCount],
+  ['Now playing', r => r.track?.title], ['Access', r => r.requireApproval ? 'Host approval' : 'Open']];
+const date = value => new Date(value).toLocaleString();
+const sections = {
+  overview: { title: 'Overview', icon: LayoutDashboard, columns: rooms },
+  users: { title: 'Listeners', icon: Users, search: 'Name or handle', columns: [
+    ['Name', r => r.name], ['Handle', r => '@' + r.handle], ['Posts', r => r._count.posts], ['Followers', r => r._count.followers],
+  ] },
+  rooms: { title: 'Live rooms', icon: Radio, search: 'Room name or code', columns: rooms },
+  community: { title: 'Community', icon: Disc3, search: 'Post text or author', columns: [
+    ['Post', r => <>{r.text || r.song?.title || 'Media post'}{!r.hidden && r.photo && <a href={API_URL + '/api/community/posts/' + encodeURIComponent(r.id) + '/photo'} target="_blank" rel="noreferrer"> View attachment</a>}</>], ['Author', r => '@' + r.author.handle], ['Published', r => date(r.createdAt)],
+    ['Likes', r => r._count.likes], ['Comments', r => r._count.comments],
+  ] },
+  events: { title: 'Scheduled rooms', icon: CalendarDays, search: 'Event name', columns: [['Event', r => r.title], ['Starts', r => date(r.startsAt)]] },
+  reports: { title: 'Reports', icon: Flag, columns: [
+    ['Reason', r => r.reason], ['Post', r => <a href={'/admin/community?post=' + encodeURIComponent(r.postId)}>Review post</a>], ['Status', r => r.status], ['Reported', r => date(r.createdAt)],
+  ] },
+  team: { title: 'Team', icon: Shield, columns: [['Account ID', r => r.userId], ['Role', r => r.role]] },
+  announcements: { title: 'Announcements', icon: BellRing, columns: [
+    ['Message', r => r.text], ['Status', r => r.active ? 'Published' : 'Withdrawn'], ['Date', r => date(r.createdAt)],
+  ] },
+  music: { title: 'Top tracks', icon: Music, columns: [
+    ['Track', r => r.title], ['Artist', r => r.artist], ['Plays', r => r._count.id], ['Minutes played', r => Math.round(r._sum.secondsListened / 60)],
+  ] },
+  analytics: { title: 'Playback analytics', icon: ChartColumn, columns: [
+    ['Source', r => r.source], ['Plays', r => r._count.id], ['Hours played', r => (r._sum.secondsListened / 3600).toFixed(1)],
+  ] },
+  health: { title: 'System health', icon: Activity },
+  audit: { title: 'Audit log', icon: ClipboardList, columns: [
+    ['Action', r => r.action], ['Page', r => r.target], ['Admin account ID', r => r.actorId], ['Time', r => date(r.createdAt)],
+  ] },
+};
+
+function VerifyAdmin() {
+  const [factor, setFactor] = useState(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  async function verify(event) {
+    event.preventDefault();
+    const code = new FormData(event.currentTarget).get('code');
+    setBusy(true);
+    setError('');
+    try {
+      const { auth } = await accountClient();
+      if (!factor) {
+        const list = await auth.mfa.listFactors();
+        if (list.error) throw list.error;
+        if (list.data.totp.length) return setFactor(list.data.totp[0]);
+        const enrollment = await auth.mfa.enroll({ factorType: 'totp', issuer: 'Duet' });
+        if (enrollment.error) throw enrollment.error;
+        setFactor(enrollment.data);
+      } else {
+        const result = await auth.mfa.challengeAndVerify({ factorId: factor.id, code });
+        if (result.error) throw result.error;
+        window.location.reload();
+      }
+    } catch (failure) { setError(failure.message); }
+    finally { setBusy(false); }
+  }
+  return <form className="admin-state" onSubmit={verify}>
+    <h2>Verify your identity</h2>
+    {factor?.totp?.qr_code && <><p>Scan this QR code with your authenticator app.</p><img alt="Authenticator setup" width="200" src={factor.totp.qr_code} /></>}
+    {factor && <label>Authenticator code <input name="code" autoComplete="one-time-code" inputMode="numeric" pattern="[0-9]{6}" required /></label>}
+    <button disabled={busy}>{busy ? 'Checking…' : factor ? 'Verify code' : 'Set up or verify authenticator'}</button>
+    {error && <p role="alert">{error}</p>}
+  </form>;
+}
+
+function AdminAction({ action, label, target, token, onDone }) {
+  const dialog = React.useRef(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  async function submit(event) {
+    event.preventDefault();
+    const fields = Object.fromEntries(new FormData(event.currentTarget));
+    setBusy(true);
+    setError('');
+    try {
+      const response = await fetch(API_URL + '/api/admin/actions', {
+        method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action, ...fields, target: target || fields.target }),
+      });
+      if (!response.ok) throw new Error('Unable to apply this change. Check your permissions and try again.');
+      dialog.current.close();
+      onDone();
+    } catch (failure) { setError(failure.message); }
+    finally { setBusy(false); }
+  }
+  return <><button type="button" onClick={() => dialog.current.showModal()}>{label}</button>
+    <dialog ref={dialog} aria-label={label} className="admin-modal">
+      <form onSubmit={submit}>
+        <h2>{label}</h2>
+        {target ? <p>{target}</p> : <label>{action === 'grant' ? 'Supabase account ID' : 'Message for all listeners'}
+          <textarea name="target" required maxLength={500} /></label>}
+        {action === 'grant' && <label>Role<select name="role"><option>Analyst</option><option>Moderator</option><option>Admin</option></select></label>}
+        <label>Reason for audit log<textarea name="reason" required minLength={3} maxLength={250} /></label>
+        {error && <p role="alert">{error}</p>}
+        <button disabled={busy}>{busy ? 'Saving…' : 'Confirm'}</button>
+        <button type="button" disabled={busy} onClick={() => dialog.current.close()}>Cancel</button>
+      </form>
+    </dialog></>;
+}
+
+const rowActions = {
+  community: row => row.hidden ? ['restore', 'Restore post', row.id] : ['hide', 'Hide post', row.id],
+  reports: row => row.status === 'Open' ? ['resolve', 'Resolve report', row.id] : ['reopen', 'Reopen report', row.id],
+  users: row => row.postingRestricted ? ['reinstate', 'Allow posting', row.handle] : ['restrict', 'Restrict posting', row.handle],
+  rooms: row => ['close', 'Close room', row.roomCode],
+  announcements: row => row.active && ['withdraw', 'Withdraw', row.id],
+  team: row => ['revoke', 'Revoke access', row.userId],
+};
+
+export default function AdminPage({ path }) {
+  const page = path.slice(7) || 'overview';
+  const section = Object.hasOwn(sections, page) ? sections[page] : null;
+  const session = useCommunitySession();
+  const token = session?.access_token;
+  const [copied, setCopied] = useState(false);
+  const [search, setSearch] = useState(() => page === 'community' ? new URLSearchParams(location.search).get('post') || '' : '');
+  const [result, setResult] = useState(null);
+  const [revision, refresh] = useState(0);
+  useEffect(() => {
+    if (!token || !section) return;
+    const controller = new AbortController();
+    fetch(API_URL + '/api/admin/' + page + '?' + new URLSearchParams({ q: search }), {
+      headers: { Authorization: 'Bearer ' + token }, signal: controller.signal,
+    }).then(async response => {
+      const body = await response.json().catch(() => ({}));
+      if (body.mfa) return setResult({ token, search, revision, mfa: true });
+      if (!response.ok) throw new Error(body.error || 'Admin data could not be loaded.');
+      if (!controller.signal.aborted) setResult({ token, search, revision, body });
+    }).catch(error => {
+      if (!controller.signal.aborted) setResult({ token, search, revision, error: error.message });
+    });
+    return () => controller.abort();
+  }, [page, section, search, token, revision]);
+
+  const current = result && result.token === token && result.search === search && result.revision === revision ? result : null;
+  const body = current?.body;
+  const actionProps = { token, onDone: () => refresh(value => value + 1) };
+  const columns = [...(section?.columns || [])];
+  if (body && rowActions[page] && body.role !== 'Analyst') columns.push(['Action', row => {
+    const action = rowActions[page](row);
+    return action ? <AdminAction {...actionProps} action={action[0]} label={action[1]} target={action[2]} /> : '—';
+  }]);
+  return <div className="admin-shell">
+    <aside className="admin-rail">
+      <a className="admin-brand" href="/admin"><img src="/duet-icon.svg" width="34" height="34" alt="" /> Duet Admin</a>
+      <nav aria-label="Admin sections">
+        {Object.entries(sections).filter(([key]) => body ? body.pages.includes(key) : key === 'overview').map(([key, { title, icon: Icon }]) => <a key={key}
+          href={key === 'overview' ? '/admin' : '/admin/' + key} aria-current={key === page ? 'page' : undefined}>
+          <Icon size={18} aria-hidden="true" />{title}
+        </a>)}
+      </nav>
+      <a className="admin-back" href="/studio">Back to Studio</a>
+    </aside>
+    <main className="admin-main">
+      <header><div><p>{body?.role || 'Duet administration'}</p><h1>{section?.title || 'Page not found'}</h1></div>
+        {token && section && <button type="button" onClick={() => refresh(value => value + 1)}>Refresh</button>}
+      </header>
+      {session === undefined && <p role="status">Checking your sessionâ€¦</p>}
+      {session === null && <section className="admin-state"><BellRing aria-hidden="true" /><h2>Sign in to continue</h2>
+        <a href="/sign-in" onClick={() => {
+          try { sessionStorage.setItem('duet-admin-return', String(Date.now())); } catch { /* Sign-in can continue without storage. */ }
+        }}>Open Duet sign-in</a></section>}
+      {token && section && <>{section.search && <form className="admin-search" onSubmit={event => {
+        event.preventDefault();
+        setSearch(String(new FormData(event.currentTarget).get('q')).trim());
+      }}><label>Search<input name="q" defaultValue={search} placeholder={section.search} maxLength={100} /></label><button>Search</button></form>}
+        {!current && <p role="status">Loading {section.title.toLowerCase()}â€¦</p>}
+         {current?.mfa && <VerifyAdmin />}
+        {current?.error && <div className="admin-state"><p role="alert">{current.error}</p>
+          <p>{session.user.id}</p><button onClick={async () => {
+            try { await navigator.clipboard.writeText(session.user.id); setCopied(true); } catch { setCopied(false); }
+          }}>{copied ? 'Copied' : 'Copy account ID'}</button></div>}
+        {body && page === 'team' && <AdminAction {...actionProps} action="grant" label="Assign role" />}
+        {body && page === 'announcements' && <AdminAction {...actionProps} action="publish" label="Publish announcement" />}
+        {body?.metrics && <dl className="admin-metrics">{Object.entries(body.metrics).map(([label, value]) =>
+          <div key={label}><dt>{label}</dt><dd>{typeof value === 'number' ? value.toLocaleString() : value}</dd></div>
+        )}</dl>}
+        {body?.rows && <section className="admin-table">
+          <h2>{page === 'overview' ? 'Public rooms live' : section.title}</h2>
+          {body.rows.length ? <div className="admin-scroll" tabIndex={0} role="region" aria-label={section.title + ' table'}>
+            <table><thead><tr>{columns.map(([label]) => <th key={label} scope="col">{label}</th>)}</tr></thead>
+              <tbody>{body.rows.map((row, index) => <tr key={row.id || row.roomCode || row.handle || row.userId || index}>
+                {columns.map(([label, value]) => <td key={label}>{value(row) || (value(row) === 0 ? 0 : 'â€”')}</td>)}
+              </tr>)}</tbody>
+            </table></div> : <p>No results.</p>}
+        </section>}
+      </>}
+    </main>
+  </div>;
+}
