@@ -589,3 +589,11 @@
   #root .studio-app-toolbar, #root .studio-app-toolbar-actions { gap:1px; }
   #root .studio-app-toolbar { padding-inline:2px; }
 }
+
+#root .room-header-actions .room-voice-popover { max-height:calc(100dvh - 9rem); overflow-y:auto; overscroll-behavior:contain; }
+.room-voice-output { display:grid; gap:.5rem; border-top:1px solid var(--studio-line); margin-block:.8rem; padding-top:.8rem; }
+.room-voice-output h3 { display:flex; gap:.45rem; align-items:center; font-weight:700; }
+.room-voice-output select { width:100%; min-width:0; min-height:44px; padding-inline:.5rem; background:var(--studio-panel); color:var(--studio-ink); border:1px solid var(--studio-line); border-radius:.6rem; }
+#root .room-voice-output button[role=switch] { justify-content:space-between; }
+.room-voice-output button[role=switch] span { font-weight:800; }
+.room-voice-output button[aria-checked=true] span { text-decoration:underline; text-underline-offset:.2em; }

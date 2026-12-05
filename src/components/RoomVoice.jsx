@@ -1,18 +1,84 @@
 import { listenerColours } from '../utils/listenerProfile';
 import React, { lazy, Suspense, useEffect, useId, useRef, useState } from 'react';
-import { Mic, MicOff, PhoneOff } from 'lucide-react';
+import { Mic, MicOff, PhoneOff, Volume2 } from 'lucide-react';
 import { API_URL } from '../services/apiClient';
 
 const VoiceAudio = lazy(() => import('./VoiceAudio'));
 
+function VoiceOutput({ room, boosted, onBoost, previousOutput }) {
+  const [devices, setDevices] = useState([]);
+  const [selected, setSelected] = useState(() => room.getActiveDevice?.('audiooutput') || '');
+  const [switching, setSwitching] = useState(false);
+  const [error, setError] = useState('');
+  const media = navigator.mediaDevices;
+  const canRoute = room.options?.webAudioMix
+    ? typeof window.AudioContext?.prototype.setSinkId === 'function'
+    : typeof HTMLMediaElement.prototype.setSinkId === 'function';
+
+  useEffect(() => {
+    if (!canRoute || !media?.enumerateDevices) return;
+    let active = true;
+    let revision = 0;
+    async function update() {
+      const current = ++revision;
+      try {
+        const list = await media.enumerateDevices();
+        if (active && current === revision) setDevices(list.filter(d => d.kind === 'audiooutput' && d.deviceId && d.deviceId !== 'default'));
+      } catch { /* Output permissions may be restricted. */ }
+    }
+    update();
+    media.addEventListener?.('devicechange', update);
+    return () => { active = false; media.removeEventListener?.('devicechange', update); };
+  }, [media, canRoute, room.localParticipant.isMicrophoneEnabled]);
+
+  async function route(id) {
+    setSwitching(true);
+    setError('');
+    try {
+      const device = id === undefined ? await media.selectAudioOutput() : null;
+      const next = device ? device.deviceId : id;
+      if (!await room.switchActiveDevice('audiooutput', next)) throw new Error();
+      if (next === speaker?.deviceId && selected !== next) previousOutput.current = selected;
+      setSelected(next);
+      if (device && next && !devices.some(d => d.deviceId === next)) setDevices([...devices, device]);
+    } catch (failure) {
+      if (failure.name !== 'AbortError') setError('Couldn’t change audio output. Try your device’s audio controls.');
+    } finally { setSwitching(false); }
+  }
+
+  const speaker = devices.find(d => /\b(loudspeaker|speakerphone|speakers?)\b/i.test(d.label) && !/bluetooth|headset|headphone/i.test(d.label));
+  const priorDevice = devices.find(d => d.deviceId === previousOutput.current && d.deviceId !== speaker?.deviceId);
+  const earpiece = devices.find(d => /earpiece|phone receiver/i.test(d.label));
+  const returnDevice = priorDevice?.deviceId ?? earpiece?.deviceId ?? '';
+  const picker = canRoute && typeof media?.selectAudioOutput === 'function';
+  return <div className="room-voice-output">
+    <h3><Volume2 size={17} aria-hidden="true" /> Voice output</h3>
+    {speaker && <button type="button" className="room-button" role="switch" aria-checked={selected === speaker.deviceId}
+      disabled={switching} onClick={() => route(selected === speaker.deviceId ? returnDevice : speaker.deviceId)}>
+      Speaker <span>{selected === speaker.deviceId ? 'On' : 'Off'}</span>
+    </button>}
+    {devices.length > 0 && <select aria-label="Voice output device" value={selected} disabled={switching} onChange={e => route(e.target.value)}>
+      <option value="">Device default</option>
+      {devices.map((d, i) => <option key={d.deviceId} value={d.deviceId}>{d.label || 'Output ' + (i + 1)}</option>)}
+    </select>}
+    {picker && <button type="button" className="room-button" disabled={switching} onClick={() => route()}>Choose audio output</button>}
+    {!picker && !speaker && <p>To use speakerphone, choose Speaker in your device’s audio controls, if available.</p>}
+    {room.options?.webAudioMix && <button type="button" className="room-button" role="switch" aria-checked={boosted}
+      onClick={onBoost}>Boost voices <span>{boosted ? 'On' : 'Off'}</span></button>}
+    {error && <p role="alert">{error}</p>}
+  </div>;
+}
+
 export default function RoomVoice({ session, participants, onDucking, onMicState, connected = true }) {
   const roomRef = useRef(null);
+  const previousOutput = useRef('');
   const menu = useRef(null);
   const trigger = useRef(null);
   const panelId = useId();
   const activeAttempt = useRef(null);
   const leftVoice = useRef(false);
   const [room, setRoom] = useState(null);
+  const [boosted, setBoosted] = useState(false);
   const [muted, setMuted] = useState(true);
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState(false);
@@ -53,7 +119,11 @@ export default function RoomVoice({ session, participants, onDucking, onMicState
       if (!response.ok) throw new Error(data.error);
       const { Room, RoomEvent } = await import('livekit-client');
       if (attempt.signal.aborted) return;
-      const connectingRoom = new Room();
+      // Keep element-based output selection where Web Audio cannot switch devices.
+      const webAudioMix = Boolean(window.AudioContext && (window.AudioContext.prototype.setSinkId || !HTMLMediaElement.prototype.setSinkId));
+      const connectingRoom = new Room({ webAudioMix });
+      previousOutput.current = '';
+      setBoosted(false);
       roomRef.current = connectingRoom;
       connectingRoom.on(RoomEvent.ActiveSpeakersChanged, (active) => {
         if (roomRef.current !== connectingRoom) return;
@@ -155,9 +225,16 @@ export default function RoomVoice({ session, participants, onDucking, onMicState
             <PhoneOff size={16} aria-hidden="true" /> Leave Voice
           </button>
         </div>}
+        {room && asking && <VoiceOutput room={room} previousOutput={previousOutput} boosted={boosted} onBoost={async () => {
+          if (boosted) return setBoosted(false);
+          try {
+            await room.startAudio();
+            if (roomRef.current === room) setBoosted(true);
+          } catch { setFeedback('Tap Enable voice audio, then try again.'); }
+        }} />}
         {voiceDetails}
       </div>
-      {room && <Suspense fallback={null}><VoiceAudio room={room} /></Suspense>}
+      {room && <Suspense fallback={null}><VoiceAudio room={room} boosted={boosted} /></Suspense>}
     </section>
   );
 }
