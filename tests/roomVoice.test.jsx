@@ -64,7 +64,11 @@ it('changes the voice speaker independently of mic publishing and keeps the last
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
   const container = document.createElement('div');
   const root = createRoot(container);
-  const devices = [{ kind: 'audiooutput', deviceId: 'phone', label: 'Built-in Speaker' }];
+  const devices = [
+    { kind: 'audiooutput', deviceId: 'phone', label: 'Built-in Speaker' },
+    { kind: 'audiooutput', deviceId: 'headset', label: 'Headphones' },
+    { kind: 'audiooutput', deviceId: 'receiver', label: 'Earpiece' },
+  ];
   vi.stubGlobal('AudioContext', class { setSinkId() {} });
   vi.stubGlobal('navigator', { mediaDevices: { enumerateDevices: async () => devices } });
   vi.stubGlobal('fetch', async () => ({ ok: true, json: async () => ({}) }));
@@ -85,7 +89,13 @@ it('changes the voice speaker independently of mic publishing and keeps the last
     expect(container.querySelector('[role="alert"]')).toBeTruthy();
     expect(speaker.getAttribute('aria-checked')).toBe('true');
     await act(async () => speaker.click());
-    expect(output).toHaveBeenLastCalledWith('audiooutput', '');
+    expect(output).toHaveBeenLastCalledWith('audiooutput', 'receiver');
+    const select = container.querySelector('select');
+    select.value = 'headset';
+    await act(async () => select.dispatchEvent(new Event('change', { bubbles: true })));
+    await act(async () => speaker.click());
+    await act(async () => speaker.click());
+    expect(output).toHaveBeenLastCalledWith('audiooutput', 'headset');
     expect(speaker.getAttribute('aria-checked')).toBe('false');
     await act(async () => boost.click());
     expect(container.querySelector('[data-boosted="true"]')).toBeTruthy();
