@@ -36,6 +36,29 @@ describe('Duet Backend HTTP & Socket.IO Integration', () => {
     await new Promise((resolve) => server.close(resolve));
   });
 
+  it('returns JSON errors for malformed API requests and rejected origins', async () => {
+    await request(app).get('/api/features').set('Origin', 'https://outside.example')
+      .expect(403).expect('Content-Type', /json/);
+    await request(app).post('/api/playlists/preview').set('Content-Type', 'application/json')
+      .send('{').expect(400).expect('Content-Type', /json/);
+  });
+
+  it('enforces the origin allowlist for direct WebSocket connections', async () => {
+    const client = ioc(url, {
+      transports: ['websocket'], reconnection: false, forceNew: true,
+      extraHeaders: { Origin: 'https://outside.example' },
+    });
+    try {
+      const event = await new Promise(resolve => {
+        client.once('connect', () => resolve('connect'));
+        client.once('connect_error', () => resolve('connect_error'));
+      });
+      expect(event).toBe('connect_error');
+    } finally {
+      client.close();
+    }
+  });
+
   it('serves /health, /ready, and /api/providers', async () => {
     const health = await request(app).get('/health');
     expect(health.status).toBe(200);

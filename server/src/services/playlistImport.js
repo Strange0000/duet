@@ -88,7 +88,7 @@ export function createPlaylistImporter({ prisma, config = env, fetcher = fetch, 
     if (inFlight.has(track.id)) return inFlight.get(track.id);
     const pending = (async () => {
       const saved = await cache.findUnique({ where: { spotifyId: track.id } });
-      if (saved) return saved.track;
+      if (saved?.track?.youtubeId) return saved.track;
       const artist = track.artists?.[0]?.name ?? '';
       const result = await resolve(track.name, artist);
       if (/quota/i.test(result.error ?? '')) throw new Error(QUOTA);
@@ -96,9 +96,10 @@ export function createPlaylistImporter({ prisma, config = env, fetcher = fetch, 
       const candidate = result.item;
       const match = candidate?.youtubeId &&
         scoreYouTubeCandidate(candidate, track.name, artist, (track.duration_ms ?? 0) / 1000) >= 60 ? candidate : null;
-      await cache.upsert({ where: { spotifyId: track.id },
-        create: { spotifyId: track.id, metadataKey: songMetadataKey(track.name, artist), track: match ?? {} },
-        update: {} });
+      if (match) {
+        const data = { metadataKey: songMetadataKey(track.name, artist), track: match };
+        await cache.upsert({ where: { spotifyId: track.id }, create: { spotifyId: track.id, ...data }, update: data });
+      }
       return match;
     })().finally(() => inFlight.delete(track.id));
     inFlight.set(track.id, pending);
@@ -133,7 +134,7 @@ export function createPlaylistImporter({ prisma, config = env, fetcher = fetch, 
             resolved = quotaExceeded
               ? (await cache.findUnique({ where: { spotifyId: track.id } }))?.track
               : await spotifyMatch(track);
-            if (quotaExceeded && resolved === undefined) reason = QUOTA;
+            if (quotaExceeded && !resolved?.youtubeId) reason = QUOTA;
           } catch (error) {
             quotaExceeded ||= error.message === QUOTA;
             reason = quotaExceeded ? QUOTA : 'Could not find a playable YouTube match right now.';

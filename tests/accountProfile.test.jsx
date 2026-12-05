@@ -2,17 +2,18 @@
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
-import AccountProfile from '../src/components/AccountProfile';
+import AccountProfile, { consumeAdminReturn } from '../src/components/AccountProfile';
 import { loadListenerProfile, saveListenerProfile } from '../src/utils/listenerProfile';
 
 const services = vi.hoisted(() => ({
-  signInWithPassword: vi.fn(), signInWithOAuth: vi.fn(), signUp: vi.fn(), signOut: vi.fn(),
+  resend: vi.fn(), signInWithPassword: vi.fn(), signInWithOAuth: vi.fn(), signUp: vi.fn(), signOut: vi.fn(),
   initialize: vi.fn(), request: vi.fn(), save: vi.fn(), change: null, initialSession: null,
 }));
 vi.mock('../src/services/accountClient', () => ({
   accountsAvailable: true,
   accountClient: async () => ({ auth: {
     initialize: services.initialize,
+    resend: services.resend,
     signInWithPassword: services.signInWithPassword,
     signInWithOAuth: services.signInWithOAuth,
     signUp: services.signUp,
@@ -58,6 +59,13 @@ it('takes signup from email to a separate details route without putting the emai
       options: expect.objectContaining({ emailRedirectTo: expect.any(String) }),
     }));
     expect(element.textContent).toContain('Check your email to confirm your account.');
+    services.resend.mockResolvedValueOnce({ error: { code: 'over_email_send_rate_limit' } }).mockResolvedValueOnce({});
+    const resend = element.querySelector('button');
+    await act(async () => resend.click());
+    expect(element.textContent).toContain('Email delivery is temporarily limited');
+    await act(async () => resend.click());
+    expect(services.resend).toHaveBeenCalledWith({ type: 'signup', email: 'night@example.test', options: { emailRedirectTo: location.origin + '/profile' } });
+    expect(element.textContent).toContain('Verification email requested');
   } finally {
     act(() => root.unmount());
     element.remove();
@@ -240,4 +248,15 @@ it('opens the listener profile from the password response before an auth notific
     element.remove();
     vi.unstubAllGlobals();
   }
+});
+
+it('returns admins to the requested review once and rejects expired or external destinations', () => {
+  const save = (path, started = Date.now()) => sessionStorage.setItem('duet-admin-return', JSON.stringify({ path, started }));
+  save('/admin/community?post=abc');
+  expect(consumeAdminReturn()).toBe('/admin/community?post=abc');
+  expect(consumeAdminReturn()).toBeNull();
+  save('/admin/users', Date.now() - 900001);
+  expect(consumeAdminReturn()).toBeNull();
+  save('//outside.example');
+  expect(consumeAdminReturn()).toBeNull();
 });

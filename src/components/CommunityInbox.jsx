@@ -35,7 +35,7 @@ function Thread({ handle, token }) {
     seen.current = lastUnread;
     void communityRequest(path + '/read', token, { method: 'PUT', body: { through: lastUnread } })
       .catch(() => { if (seen.current === lastUnread) seen.current = null; });
-  }, [lastUnread, path, token]);
+  }, [messages, lastUnread, path, token]);
 
   if (!resource.data) return <ServiceStatus resource={resource} hasToken />;
   const { peer, canSend } = resource.data;

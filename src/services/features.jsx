@@ -7,13 +7,17 @@ export function FeatureProvider({ children }) {
   const [features, setFeatures] = useState({});
   useEffect(() => {
     const controller = new AbortController();
+    let pending = false;
     async function refresh() {
+      if (pending) return;
+      pending = true;
       try {
         const response = await fetch(API_URL + '/api/features', { signal: controller.signal, cache: 'no-store' });
         if (!response.ok) return;
         const payload = await response.json();
         if (!controller.signal.aborted && payload.features) setFeatures(payload.features);
       } catch { /* The server still enforces settings when this request fails. */ }
+      finally { pending = false; }
     }
     refresh();
     const timer = window.setInterval(() => { if (!document.hidden) refresh(); }, 30000);

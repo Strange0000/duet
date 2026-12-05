@@ -59,10 +59,10 @@ export function createApp({ store: customStore, persistence, getLyrics, history,
   );
 
   app.use(express.json({ limit: '64kb' }));
-  app.use('/api/account', (error, _req, res, next) => {
-    if (error.message === 'Origin not allowed by CORS') return res.status(403).json({ error: 'This origin cannot access Duet accounts.' });
+  app.use('/api', (error, _req, res, next) => {
+    if (error.message === 'Origin not allowed by CORS') return res.status(403).json({ error: 'This origin cannot access the Duet API.' });
     if (error.type === 'entity.too.large') return res.status(413).json({ error: 'This request is too large.' });
-    if (error.type === 'entity.parse.failed') return res.status(400).json({ error: 'Invalid account request.' });
+    if (error.type === 'entity.parse.failed') return res.status(400).json({ error: 'Invalid JSON request.' });
     return next(error);
   });
 
@@ -360,6 +360,7 @@ export function createApp({ store: customStore, persistence, getLyrics, history,
   });
 
   const io = new SocketIOServer(server, {
+    allowRequest: (req, callback) => callback(null, env.isAllowedOrigin(req.headers.origin)),
     cors: {
       // E-05/I-06: use the same centralized origin check for Socket.IO.
       origin: (origin, cb) => {
