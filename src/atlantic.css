@@ -573,3 +573,19 @@
   #root .studio-room[data-compact="true"] .room-messages { flex: 1 1 0; height: auto; min-height: 0; max-height: none; }
   #root .studio-room[data-compact="true"] .room-composer { flex: none; }
 }
+
+.studio-search { display:grid; gap:.4rem; }
+.studio-search input { min-width:0; width:100%; min-height:44px; padding:.65rem .75rem; font-size:1rem; color:inherit; background:var(--studio-panel); border:1px solid var(--studio-line); border-radius:10px; }
+.studio-search :is(p,h3) { margin:.4rem 0; font-size:.9rem; }
+.studio-search a { display:grid; padding:.5rem; border-radius:.5rem; overflow-wrap:anywhere; }
+.studio-search a span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:.9rem; }
+.studio-search a:is(:hover,:focus-visible) { background:var(--studio-panel); }
+@media(max-width:440px) {
+  #root .studio-app-toolbar, #root .studio-app-toolbar-actions { gap:4px; }
+  #root .studio-app-toolbar { padding-inline:6px; }
+  .studio-app-brand span { display:none; }
+}
+@media(max-width:349px) {
+  #root .studio-app-toolbar, #root .studio-app-toolbar-actions { gap:1px; }
+  #root .studio-app-toolbar { padding-inline:2px; }
+}

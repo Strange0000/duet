@@ -1,6 +1,7 @@
 import { useFeature } from '../services/features';
 import React, { lazy, Suspense, useEffect, useId, useRef, useState } from 'react';
-import { ArrowUpRight, Bell, CalendarDays, ChartNoAxesCombined, Headphones, History, House, Menu, MessageCircle, Moon, PanelLeftClose, PanelLeftOpen, Plus, Radio, Settings, Sun, Ticket, UserRound, UsersRound, X } from 'lucide-react';
+import { ArrowUpRight, Bell, CalendarDays, ChartNoAxesCombined, Headphones, History, House, Menu, MessageCircle, Moon, PanelLeftClose, PanelLeftOpen, Plus, Radio, Search, Settings, Sun, Ticket, UserRound, UsersRound, X } from 'lucide-react';
+import { useCommunityData, useCommunitySession } from '../services/communityClient';
 import { accountClient, accountsAvailable, onAccountProfileSaved, requestAccount } from '../services/accountClient';
 import { getGlassAppearance, getHomeTheme, LANDING_THEME_KEY, saveGlassAppearance } from '../utils/appearance';
 import { loadListenerProfile } from '../utils/listenerProfile';
@@ -45,7 +46,38 @@ export function useStudioAppearance() {
 
 const NotificationList = lazy(() => import('./CommunityInbox').then(module => ({ default: module.NotificationList })));
 
-function StudioNotifications() {
+function StudioSearch() {
+  const session = useCommunitySession();
+  const [input, setInput] = useState('');
+  const [query, setQuery] = useState('');
+  const term = input.trim();
+  useEffect(() => {
+    const timer = setTimeout(() => setQuery(term), 350);
+    return () => clearTimeout(timer);
+  }, [term]);
+  const ready = term && term !== '@' && term === query && session !== undefined;
+  const { data, error, refresh } = useCommunityData(ready ? '/search?q=' + encodeURIComponent(query) : null, session?.access_token);
+  return <form className="studio-search" role="search" onSubmit={event => { event.preventDefault(); setQuery(term); }}>
+    <input autoFocus type="search" aria-label="Find people or posts" placeholder="Name, @username or post text" maxLength={80}
+      autoCapitalize="none" autoCorrect="off" value={input} onChange={event => setInput(event.target.value)} />
+    {!term || term === '@' ? <p>Use @username to find an exact match.</p>
+      : error ? <p role="alert">{error} <button type="button" onClick={refresh}>Retry</button></p>
+      : !data ? <p role="status">Searching…</p>
+      : !data.people.length && !data.posts.length ? <p role="status">No matches found.</p>
+      : <>
+        {data.people.length > 0 && <h3>People</h3>}
+        {data.people.map(person => <a key={person.handle} href={'/profile/' + encodeURIComponent(person.handle)}>
+          <strong>{person.name}</strong>{person.username && <span>@{person.username}</span>}
+        </a>)}
+        {data.posts.length > 0 && <h3>Posts</h3>}
+        {data.posts.map(post => <a key={post.id} href={'/community?post=' + encodeURIComponent(post.id)}>
+          <strong>{post.author.name}</strong><span>{post.text || post.song?.title || (post.hasVideo ? 'Video' : 'Photo')}</span>
+        </a>)}
+      </>}
+  </form>;
+}
+
+function StudioPopover({ label, icon: Icon, children }) {
   const [open, setOpen] = useState(false);
   const menu = useRef(null);
   const trigger = useRef(null);
@@ -62,11 +94,11 @@ function StudioNotifications() {
     };
   }, [open]);
   return <div className="studio-notifications" ref={menu}>
-    <button ref={trigger} type="button" className="studio-app-icon" aria-label="Notifications" title="Notifications"
-      aria-expanded={open} aria-controls={panelId} onClick={() => setOpen(!open)}><Bell size={18} aria-hidden="true" /></button>
-    {open && <section id={panelId} className="studio-notification-popover" aria-label="Notifications">
-      <header><h2>Notifications</h2><button type="button" aria-label="Close notifications" onClick={() => { setOpen(false); trigger.current?.focus(); }}><X size={18} /></button></header>
-      <Suspense fallback={<p role="status">Loading…</p>}><NotificationList /></Suspense>
+    <button ref={trigger} type="button" className="studio-app-icon" aria-label={label} title={label}
+      aria-expanded={open} aria-controls={panelId} onClick={() => setOpen(!open)}><Icon size={18} aria-hidden="true" /></button>
+    {open && <section id={panelId} className="studio-notification-popover" aria-label={label}>
+      <header><h2>{label}</h2><button type="button" aria-label={`Close ${label.toLowerCase()}`} onClick={() => { setOpen(false); trigger.current?.focus(); }}><X size={18} /></button></header>
+      <Suspense fallback={<p role="status">Loading…</p>}>{children}</Suspense>
     </section>}
   </div>;
 }
@@ -235,7 +267,10 @@ export default function StudioShell({ path, theme, onThemeChange, toolbar, child
       </div>
       <div className="studio-app-toolbar-actions">
         {toolbar}
-        {communityEnabled && <StudioNotifications />}
+        {communityEnabled && <>
+          <StudioPopover label="Search" icon={Search}><StudioSearch /></StudioPopover>
+          <StudioPopover label="Notifications" icon={Bell}><NotificationList /></StudioPopover>
+        </>}
         <BackdropPicker lobby theme={backdrop} onChange={chooseBackdrop} glass={glass} onGlassChange={chooseGlass} />
         <button type="button" className="studio-app-icon studio-app-theme" aria-label={`Switch to ${nextTheme} mode`}
           title={`Switch to ${nextTheme} mode`} onClick={onThemeChange || toggleUncontrolledTheme}>

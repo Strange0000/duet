@@ -77,6 +77,12 @@ it('uses the lobby to navigate to each studio tool', () => {
       '/studio', '/studio/create', '/studio/join', '/live', '/scheduled', '/tracks', '/community', '/messages', '/history', '/recap', '/profile', '/settings',
     ]);
     const bell = container.querySelector('.studio-app-toolbar button[aria-label="Notifications"]');
+    const search = container.querySelector('.studio-app-toolbar button[aria-label="Search"]');
+    expect(search.parentElement.nextElementSibling.contains(bell)).toBe(true);
+    act(() => search.click());
+    expect(container.querySelector('input[aria-label="Find people or posts"]').placeholder).toContain('@username');
+    act(() => container.querySelector('[aria-label="Close search"]').click());
+    expect(search.getAttribute('aria-expanded')).toBe('false');
     act(() => bell.click());
     expect(bell.getAttribute('aria-expanded')).toBe('true');
     act(() => container.querySelector('[aria-label="Close notifications"]').click());
