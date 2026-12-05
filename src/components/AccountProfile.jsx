@@ -3,6 +3,19 @@ import { Eye, EyeOff } from 'lucide-react';
 import { accountClient, accountsAvailable, onAccountProfileSaved, requestAccount, saveAccountProfile } from '../services/accountClient';
 import ListenerProfile, { ListenerAvatar, ListenerDot } from './ListenerProfile';
 
+export function consumeAdminReturn() {
+  try {
+    const raw = sessionStorage.getItem('duet-admin-return');
+    sessionStorage.removeItem('duet-admin-return');
+    if (!raw) return null;
+    const saved = JSON.parse(raw);
+    const { started, path } = typeof saved === 'number' ? { started: saved, path: '/admin' } : saved;
+    const age = Date.now() - started;
+    if (age >= 0 && age < 900000 && /^\/admin(?:\/[a-z]+)?(?:\?post=[^#]*)?$/.test(path)) return path;
+  } catch { /* Sign-in can continue without session storage. */ }
+  return null;
+}
+
 function initialProfile(user) {
   const metadata = user.user_metadata ?? {};
   const name = metadata.display_name || metadata.full_name || metadata.name;
@@ -32,7 +45,11 @@ export default function AccountProfile({ startMode = 'login', page = false, acco
 
   useEffect(() => {
     if (!page) return;
-    const updateStep = () => setEmail(location.pathname.endsWith('/details') ? history.state?.duetEmail || '' : '');
+    const updateStep = () => {
+      setConfirmationEmail('');
+      setNotice('');
+      setEmail(location.pathname.endsWith('/details') ? history.state?.duetEmail || '' : '');
+    };
     window.addEventListener('popstate', updateStep);
     return () => window.removeEventListener('popstate', updateStep);
   }, [page]);
@@ -40,12 +57,7 @@ export default function AccountProfile({ startMode = 'login', page = false, acco
   useEffect(() => {
     if (!page || !session || !account?.profile || mode === 'recovery' || redirecting.current) return;
     redirecting.current = true;
-    let destination = accountReturn?.destination ?? '/studio';
-    try {
-      const started = Number(sessionStorage.getItem('duet-admin-return'));
-      sessionStorage.removeItem('duet-admin-return');
-      if (started && Date.now() - started < 900000) destination = '/admin';
-    } catch { /* Use the normal sign-in destination. */ }
+    const destination = consumeAdminReturn() ?? accountReturn?.destination ?? '/studio';
     window.location.replace(destination);
   }, [page, session, account?.profile, mode, accountReturn]);
 
@@ -180,7 +192,12 @@ export default function AccountProfile({ startMode = 'login', page = false, acco
         if (!result.error) setMode('login');
         return { ...result, message: 'Password updated.' };
       }
-      return auth.signInWithPassword({ email, password });
+      const result = await auth.signInWithPassword({ email, password });
+      if (page && result.error?.code === 'email_not_confirmed') {
+        setConfirmationEmail(email);
+        return {};
+      }
+      return result;
     });
   }
 
@@ -192,8 +209,13 @@ export default function AccountProfile({ startMode = 'login', page = false, acco
   if (confirmationEmail && !session) return <section className="duet-account-card" aria-labelledby="confirmation-title">
     <h2 id="confirmation-title">Check your email to confirm your account.</h2>
     <p role="status">Open the verification link sent to <strong>{confirmationEmail}</strong> to finish setting up Duet. If the email is missing, check your spam folder.</p>
+    <button type="button" disabled={busy} onClick={() => run(async auth => {
+      const result = await auth.resend({ type: 'signup', email: confirmationEmail, options: { emailRedirectTo: returnUrl() } });
+      return { ...result, message: 'Verification email requested. Check your inbox for the latest link.' };
+    })}>{busy ? 'Sending…' : 'Resend verification email'}</button>
+    {notice && <p role="status">{notice}</p>}
     <a className="studio-app-button" href="/sign-in">Go to sign in</a>
-    <button type="button" onClick={() => { setConfirmationEmail(''); setEmail(''); if (page) history.replaceState(null, '', accountRoute); }}>Use a different email</button>
+    <button type="button" disabled={busy} onClick={() => { setConfirmationEmail(''); setNotice(''); setEmail(''); if (page) history.replaceState(null, '', accountRoute); }}>Use a different email</button>
   </section>;
 
   return (

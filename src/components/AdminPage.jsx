@@ -201,7 +201,11 @@ export default function AdminPage({ path }) {
       {session === undefined && <p role="status">Checking your session…</p>}
       {session === null && <section className="admin-state"><BellRing aria-hidden="true" /><h2>Sign in to continue</h2>
         <a href="/sign-in" onClick={() => {
-          try { sessionStorage.setItem('duet-admin-return', String(Date.now())); } catch { /* Sign-in can continue without storage. */ }
+          try {
+            const post = page === 'community' && new URLSearchParams(location.search).get('post');
+            const target = post ? path + '?post=' + encodeURIComponent(post) : path;
+            sessionStorage.setItem('duet-admin-return', JSON.stringify({ started: Date.now(), path: target }));
+          } catch { /* Sign-in can continue without storage. */ }
         }}>Open Duet sign-in</a></section>}
       {token && section && <>{section.search && <form className="admin-search" onSubmit={event => {
         event.preventDefault();
