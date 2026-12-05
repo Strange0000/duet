@@ -1,0 +1,55 @@
+.mf-page.social-page { width:min(100%, 65rem); margin:0 auto; padding-bottom:4rem }
+.mf-page :is(header,footer,header a,button,li) { display:flex; align-items:center; gap:.65rem }
+.mf-page :is(header,footer) { flex-wrap:wrap }
+.mf-page :is(header,li) { justify-content:space-between }
+.mf-page :is(header,nav) { margin-bottom:1.25rem }
+.mf-page nav { display:flex; justify-content:space-between; max-width:27rem; border-bottom:1px solid var(--studio-line) }
+.mf-page nav a { display:grid; align-items:center; min-height:46px; border-bottom:3px solid transparent; font-weight:600; font-size:clamp(.8rem,3.5vw,.95rem) }
+.mf-page nav [aria-current] { border-color:var(--studio-accent); color:var(--studio-accent) }
+.mf-page h2 { font:400 clamp(1.7rem,4vw,2.8rem)/1.1 var(--studio-display); letter-spacing:-.035em }
+.mf-page h3 { font-size:1.12rem; font-weight:700 }
+.mf-page :is(small,li span:not(.social-avatar),section>p) { font-size:.88rem; color:var(--studio-muted) }
+.mf-page strong { color:var(--studio-ink); display:block }
+.mf-page section>p { margin:.5rem 0 1.3rem }
+.mf-layout { display:grid; grid-template-columns:minmax(15rem,1fr) minmax(0,1.75fr); gap:clamp(1rem,4vw,3rem); align-items:start }
+.mf-layout>section:first-child { padding-top:.8rem }
+#root .mf-page ul li>button { flex:1; justify-content:start; text-align:left; background:transparent; border:1px solid transparent; padding:.7rem; min-width:0; color:inherit }
+#root .mf-page ul li>button:is([aria-pressed=true],:hover) { background:var(--studio-raised); border-color:var(--studio-line) }
+.mf-page ul li>a { color:var(--studio-accent); padding:.8rem .3rem; font-weight:700 }
+.mf-page :is(.mf-detail,.mf-compose,article) { background:var(--studio-panel); border:1px solid var(--studio-line); padding:clamp(1rem,3vw,2rem); border-radius:1.25rem; min-width:0 }
+.mf-page ol { margin:.5rem 0 1rem; max-height:17rem; overflow:auto }
+.mf-page ol li { border-bottom:1px solid var(--studio-line); padding:.65rem 0 }
+.mf-page ol li span { text-align:right }
+.mf-page > header a,.mf-page section>a,.mf-page p a { text-decoration:underline; text-underline-offset:4px }
+.mf-score { padding:1.3rem 0; border-block:1px solid var(--studio-line); margin:1.3rem 0 }
+.mf-score p { margin:.65rem 0 }
+.mf-meter { height:6px; border-radius:5px; background:var(--studio-line); margin:1rem 0 }
+.mf-meter span { display:block; height:100%; background:var(--studio-accent); border-radius:inherit; transform-origin:left }
+.mf-page .mf-compose>form,.mf-mail { display:grid; gap:1rem; grid-template-columns:minmax(0,1fr) }
+.mf-compose label { display:grid; gap:.4rem; min-width:0 }
+.mf-compose :is(input,textarea) { min-width:0; width:100%; color:inherit; background:var(--studio-ground); padding:.7rem; border:1px solid var(--studio-line); border-radius:.6rem }
+.mf-mail { max-width:40rem; margin:auto }
+.mf-mail blockquote { margin:1.3rem 0; white-space:pre-wrap }
+.mf-record { display:flex; gap:1rem; align-items:center; margin:1.25rem 0 }
+.mf-record svg { width:clamp(4rem,10vw,7rem); height:auto; flex:none; color:var(--studio-accent); stroke-width:.85 }
+.mf-eq { margin-left:auto; display:flex; gap:3px }
+.mf-eq i { background:var(--studio-accent); width:3px; height:1.25rem; border-radius:3px }
+.mf-eq i:first-child { height:.8rem }
+.mf-eq i:last-child { height:1rem }
+@media (max-width:760px) {
+  .mf-layout { grid-template-columns:minmax(0,1fr) }
+  .mf-layout ul { max-height:13rem; overflow:auto }
+  .mf-page>header a { font-size:.85rem }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .mf-page :is(.mf-detail,.mf-compose,article) { animation:mf-enter .25s ease-out both }
+  .mf-meter span { animation:mf-fill .55s cubic-bezier(.22,1,.36,1) both }
+  .mf-record svg { animation:mf-spin .8s cubic-bezier(.22,1,.36,1) both }
+  .mf-eq i { animation:mf-beat .7s ease-in-out infinite alternate }
+  .mf-eq i:nth-child(2) { animation-delay:-.4s }
+  .mf-eq i:last-child { animation-delay:-.2s }
+}
+@keyframes mf-enter { from { opacity:0; transform:translateY(6px) } }
+@keyframes mf-fill { from { transform:scaleX(.02) } }
+@keyframes mf-spin { from { transform:rotate(-100deg) } }
+@keyframes mf-beat { to { transform:scaleY(.3) } }

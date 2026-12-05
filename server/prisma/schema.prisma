@@ -65,6 +65,8 @@ model AccountProfile {
   postingRestricted Boolean @default(false)
   sentRoomInvites RoomInvite[] @relation("RoomInviteSender")
   receivedRoomInvites RoomInvite[] @relation("RoomInviteRecipient")
+  sentDedications SongDedication[] @relation("DedicationSender")
+  receivedDedications SongDedication[] @relation("DedicationRecipient")
   sentMessages CommunityMessage[] @relation("MessageSender")
   receivedMessages CommunityMessage[] @relation("MessageRecipient")
 }
@@ -324,4 +326,19 @@ model AdminNotice {
 model SiteFeature {
   key     String  @id
   enabled Boolean
+}
+
+model SongDedication {
+  id String @id @default(cuid())
+  senderId String
+  recipientId String
+  song Json
+  note String
+  startSec Int
+  deliverAt DateTime @default(now())
+  saved Boolean @default(false)
+  sender AccountProfile @relation("DedicationSender", fields: [senderId], references: [userId], onDelete: Cascade)
+  recipient AccountProfile @relation("DedicationRecipient", fields: [recipientId], references: [userId], onDelete: Cascade)
+  @@index([recipientId, deliverAt])
+  @@index([senderId, deliverAt])
 }

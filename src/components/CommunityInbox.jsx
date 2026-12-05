@@ -7,7 +7,7 @@ import './Community.css';
 
 const formatDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'short', timeStyle: 'short' });
 const messagePath = (handle) => '/messages?to=' + encodeURIComponent(handle);
-const activityText = { announcement: 'announcement', roomInvite: 'invited you to a listening room', follow: 'followed you', like: 'liked your post', comment: 'commented on your post' };
+const activityText = { dedication: 'dedicated a song to you', announcement: 'announcement', roomInvite: 'invited you to a listening room', follow: 'followed you', like: 'liked your post', comment: 'commented on your post' };
 
 function ServiceStatus({ resource, hasToken }) {
   return <div className="social-empty">
@@ -120,7 +120,7 @@ function Activity({ token }) {
     {error && <p role="alert">{error}</p>}
     {entries.length ? <ul className="social-inbox-list">
       {entries.map(({ id, actor, type, text, createdAt, postId, roomCode, unread }) => <li key={id}>
-        <a className="social-inbox-row" href={type === 'announcement' ? '/studio' : type === 'roomInvite' ? '/room/' + encodeURIComponent(roomCode) : postId ? postLink(postId) : profilePath(actor.handle)} data-unread={unread}>
+        <a className="social-inbox-row" href={type === 'dedication' ? '/friends?view=received&id=' + encodeURIComponent(id) : type === 'announcement' ? '/studio' : type === 'roomInvite' ? '/room/' + encodeURIComponent(roomCode) : postId ? postLink(postId) : profilePath(actor.handle)} data-unread={unread}>
           <CommunityAvatar profile={actor} />
           <span><span><strong>{actor.name}</strong> {activityText[type]}</span>{text && <span>{text}</span>}
             <time dateTime={createdAt}>{formatDate.format(new Date(createdAt))}</time>
@@ -147,6 +147,7 @@ export default function CommunityInbox({ activity }) {
     : { href: '/notifications', label: 'Notifications', Icon: Bell };
   return <main className="social-page">
     <header className="social-page-header"><h1>{title}</h1>
+      {!activity && <a className="studio-app-button" href="/friends?view=received">Dedications</a>}
       <a className="studio-app-button" href={alternate.href} aria-label={alternate.label} title={alternate.label}><alternate.Icon size={18} aria-hidden="true" /></a>
     </header>
     {session === undefined ? <p role="status">Loading…</p>

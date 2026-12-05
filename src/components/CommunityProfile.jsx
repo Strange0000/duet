@@ -46,7 +46,7 @@ function ProfileContent({ handle, viewer, token, onListen }) {
     <section className="social-card social-profile" aria-labelledby="listener-profile-title">
       <div className="social-profile-info">
         <CommunityAvatar profile={profile} />
-        <div><h1 id="listener-profile-title">{profile.name}</h1><p className="social-muted">@{profile.handle}</p></div>
+        <div><h1 id="listener-profile-title">{profile.name}</h1><p className="social-muted">@{profile.username || profile.handle}</p></div>
         {own && <a href="/settings" className="studio-app-button social-settings-gear" aria-label="Settings" title="Settings"><Settings size={18} aria-hidden="true" /></a>}
       </div>
       {profile.bio && <p className="social-bio">{profile.bio}</p>}
@@ -54,6 +54,7 @@ function ProfileContent({ handle, viewer, token, onListen }) {
       <div className="social-profile-actions">
         {own ? <><a className="studio-app-button" data-variant="primary" href="/settings/profile">Edit profile</a><ShareControl path={profilePath(handle)} label="Share profile" /></>
           : <>
+            {viewer && <a className="studio-app-button" href={'/friends?with=' + encodeURIComponent(handle)}>Compare music</a>}
             <FollowControl subject={profile} viewer={viewer} token={token} onChange={(state) => resource.update(({ profile: current }) => ({
               profile: { ...current, ...state, counts: { ...current.counts,
                 followers: current.counts.followers + Number(state.following) - Number(current.following) } },
@@ -74,6 +75,7 @@ function ProfileContent({ handle, viewer, token, onListen }) {
       {(own ? [...tabs, ['saved', 'Saved']] : tabs).map(([value, label]) => <button type="button" key={value} aria-pressed={tab === value} onClick={() => setTab(value)}>{label}</button>)}
     </nav>
     {own && tab === 'saved' && <section aria-label="Saved posts">
+      <a className="studio-app-button" href="/friends?view=saved">Song memories</a>
       <Posts resource={saved} token={token} viewer={viewer} onListen={onListen} savedOnly
         empty={<p className="social-empty">Save a post from the feed to find it here. Only you can see this list.</p>} />
       {savedPages.length > 1 && <button type="button" onClick={() => setSavedPages(pages => pages.slice(0, -1))}>Previous saved posts</button>}
