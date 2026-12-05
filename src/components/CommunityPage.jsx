@@ -206,6 +206,15 @@ export function SongPicker({ onPick }) {
   </div>;
 }
 
+// Some phone file pickers omit the MIME type. The server still checks the file bytes.
+function mediaFile(file) {
+  const mime = file.type.toLowerCase();
+  const known = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', mp4: 'video/mp4' };
+  const type = !mime || mime === 'application/octet-stream' ? known[file.name.split('.').pop().toLowerCase()]
+    : mime === 'image/jpg' ? 'image/jpeg' : mime === 'video/x-m4v' ? 'video/mp4' : mime;
+  return type && type !== mime ? new File([file], file.name, { type }) : file;
+}
+
 function Composer({ viewer, token, onPost, draftRef }) {
   const videoEnabled = useFeature('video');
   const postingEnabled = useFeature('posting');
@@ -233,6 +242,25 @@ function Composer({ viewer, token, onPost, draftRef }) {
       <a className="studio-app-button" href={token ? '/settings/profile' : '/sign-in'}>{token ? 'Set up profile' : 'Sign in to post'}</a>
     </div>
   </div>;
+
+  function attach(event, video) {
+    const selected = event.target.files?.[0];
+    event.target.value = '';
+    if (!selected) return;
+    const file = mediaFile(selected);
+    if (!file.size || (video ? file.type !== 'video/mp4' : !photoTypes.includes(file.type))) {
+      setError(video ? 'Choose a playable MP4 video.' : 'Choose a JPG, PNG, or WebP photo.');
+      return;
+    }
+    const limit = video ? 16 : 8;
+    if (file.size > limit * 1024 * 1024) {
+      setError('This file is ' + (file.size / 1024 / 1024).toFixed(1) + ' MB. Choose a file up to ' + limit + ' MB.');
+      return;
+    }
+    setPhoto(file);
+    setError('');
+    draftRef.current?.focus();
+  }
 
   async function submit(event) {
     event.preventDefault();
@@ -263,9 +291,10 @@ function Composer({ viewer, token, onPost, draftRef }) {
         <CommunityAvatar profile={viewer} />
         <label className="sr-only" htmlFor="community-draft">Post caption</label>
         <textarea id="community-draft" ref={draftRef} value={text} onChange={(event) => setText(event.target.value)}
-          rows={1} maxLength={500} disabled={busy} placeholder="Share a song, photo or video…" />
+          rows={photo ? 3 : 1} maxLength={500} disabled={busy} placeholder={photo ? 'Write a caption…' : 'Share a song, photo or video…'} />
         <button type="submit" data-tone="primary" disabled={Boolean(reason)} aria-describedby={reason ? 'post-disabled-reason' : undefined}>{busy ? 'Posting…' : 'Post'}</button>
       </div>
+      {photo && <div className="social-caption-hint"><label htmlFor="community-draft">Caption (optional)</label><span>{text.length}/500</span></div>}
       {reason && <p className="social-muted" id="post-disabled-reason">{reason}</p>}
       {photo && preview && <div className="social-attachment">{photo.type === 'video/mp4' ? <video controls playsInline src={preview} aria-label="Video preview" /> : <img src={preview} alt="Photo preview" />}
         <button type="button" aria-label={photo.type === 'video/mp4' ? 'Remove video' : 'Remove photo'} disabled={busy} onClick={() => setPhoto(null)}><X size={17} /></button>
@@ -273,29 +302,9 @@ function Composer({ viewer, token, onPost, draftRef }) {
       {song && <div className="social-song"><Music2 size={18} aria-hidden="true" /><span><strong>{song.title}</strong><small>{song.artist}</small></span>
         <button type="button" aria-label="Remove song" disabled={busy} onClick={() => setSong(null)}><X size={17} /></button></div>}
       <div className="social-compose-tools">
-        <input type="file" ref={fileInput} accept={photoTypes.join(',')} hidden onChange={(event) => {
-          const file = event.target.files?.[0];
-          event.target.value = '';
-          if (!file) return;
-          if (!photoTypes.includes(file.type) || !file.size || file.size > 8 * 1024 * 1024) {
-            setError('Choose a JPG, PNG, or WebP photo under 8 MB.');
-            return;
-          }
-          setPhoto(file);
-          setError('');
-        }} />
+        <input type="file" ref={fileInput} accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" hidden disabled={busy} onChange={event => attach(event, false)} />
         <button type="button" disabled={busy} onClick={() => fileInput.current.click()}><Camera size={17} aria-hidden="true" /> Photo</button>
-        <input type="file" ref={videoInput} accept="video/mp4" hidden onChange={(event) => {
-          const file = event.target.files?.[0];
-          event.target.value = '';
-          if (!file) return;
-          if (file.type !== 'video/mp4' || !file.size || file.size > 16 * 1024 * 1024) {
-            setError('Choose an MP4 video up to 16 MB.');
-            return;
-          }
-          setPhoto(file);
-          setError('');
-        }} />
+        <input type="file" ref={videoInput} accept="video/mp4,.mp4" hidden disabled={busy} onChange={event => attach(event, true)} />
         {videoEnabled && <button type="button" disabled={busy} onClick={() => videoInput.current.click()}><Video size={17} aria-hidden="true" /> Video</button>}
         <button type="button" disabled={busy} aria-expanded={choosingSong} onClick={() => setChoosingSong(!choosingSong)}><Music2 size={17} aria-hidden="true" /> Song</button>
       </div>

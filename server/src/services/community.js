@@ -22,7 +22,9 @@ const songInput = trackSchema.pick({
     return playable && url.protocol === 'https:' && /(^|\.)(ytimg\.com|mzstatic\.com|scdn\.co)$/.test(url.hostname);
   } catch { return false; }
 });
-const postInput = z.object({ text: z.string().trim().max(500), song: songInput.optional() });
+// Browsers serialize textarea line breaks as CRLF in multipart requests.
+const caption = z.string().transform(value => value.replace(/\r\n?/g, '\n').trim()).pipe(z.string().max(500));
+const postInput = z.object({ text: caption, song: songInput.optional() });
 const commentInput = z.string().trim().min(1).max(300);
 const followInput = z.enum(['follow', 'mute', 'unmute', 'unfollow']);
 
@@ -434,7 +436,7 @@ export function createCommunity(prisma, accounts, liveRooms = () => [], isRoomMe
     if (req.is('multipart/form-data')) {
       try {
         const form = await new Response(req.body, { headers: { 'Content-Type': req.get('Content-Type') } }).formData();
-        fields = { text: form.get('text'), song: form.get('song') ? JSON.parse(form.get('song')) : undefined };
+        fields = { text: form.get('text') ?? '', song: form.get('song') ? JSON.parse(form.get('song')) : undefined };
         if (form.has('video')) {
           if (!await flags.enabled('video')) return res.status(403).json({ error: 'Video uploads are currently disabled.' });
           contentType = 'video/mp4';
@@ -444,13 +446,13 @@ export function createCommunity(prisma, accounts, liveRooms = () => [], isRoomMe
           bytes = await readPhoto(form.get('photo'));
         }
       } catch {
-        return res.status(400).json({ error: 'Couldn’t read this photo or song.' });
+        return res.status(400).json({ error: 'Couldn’t read the attachment. Choose the photo or video again.' });
       }
       if (!bytes) return res.status(400).json({ error: 'Choose a JPG, PNG, or WebP photo under 8 MB.' });
     }
     const input = postInput.safeParse(fields);
     if (!input.success || (!input.data.text && !input.data.song && !bytes)) {
-      return res.status(400).json({ error: 'Share a song, a photo, or a caption up to 500 characters.' });
+      return res.status(400).json({ error: 'Add a photo, video, song or caption. Captions can be up to 500 characters.' });
     }
     const post = await prisma.communityPost.create({
       data: { ...input.data, authorId: req.viewer.userId, ...(bytes && { photo: { create: { bytes, contentType } } }) },
