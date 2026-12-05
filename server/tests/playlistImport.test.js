@@ -54,6 +54,10 @@ it('reuses every saved Spotify match and stops uncached searches on quota exhaus
   const second = await importer.spotify(spotifyId, () => {});
   expect(first.entries).toEqual(second.entries);
   expect(resolve).toHaveBeenCalledTimes(2);
+  saved.set('1', { track: {} });
+  const recovered = await importer.spotify(spotifyId, () => {});
+  expect(recovered.entries).toEqual(first.entries);
+  expect(resolve).toHaveBeenCalledTimes(3);
   saved.clear();
   resolve.mockClear().mockResolvedValue({ error: 'YouTube search quota exhausted for today' });
   const failed = await importer.spotify(spotifyId, () => {});
