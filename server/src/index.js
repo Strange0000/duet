@@ -80,6 +80,8 @@ export function createApp({ store: customStore, persistence, getLyrics, history,
     try { res.json({ features: await flags.read() }); }
     catch { res.status(503).json({ error: 'Feature settings are temporarily unavailable.' }); }
   });
+  app.use('/api/history', flags.guard('history', 'GET'));
+  app.use('/api/recap', flags.guard('recap', 'GET'));
   app.use('/api/rooms/live', flags.guard('live', 'GET'));
   app.use('/api/voice/token', flags.guard('voice', 'POST'));
 
@@ -377,7 +379,7 @@ export function createApp({ store: customStore, persistence, getLyrics, history,
   if (accounts && communityDb) app.use('/api/admin', createAdmin({
     db: communityDb, accounts, store, io, flags, adminIds: env.ADMIN_ACCOUNT_IDS, ownerEmail: env.ADMIN_OWNER_EMAIL,
   }));
-  if (communityDb) app.use('/api/community', flags.guard('community'), createCommunity(communityDb, accounts, () => store.listLiveRooms(),
+  if (communityDb) app.use('/api/community', createCommunity(communityDb, accounts, () => store.listLiveRooms(),
     (code, token) => Boolean(store.getParticipantBySessionToken(code, token)?.connected), flags, store));
   registerSocketHandlers(io, store, env, { searchSongRequests, autoDj, songNotes, accounts });
 

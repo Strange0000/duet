@@ -75,6 +75,7 @@ function Thread({ handle, token }) {
 }
 
 function Inbox({ token }) {
+  const feed = useFeature('community');
   const resource = useCommunityData('/inbox', token, { pollMs: 15_000 });
   if (!resource.data) return <ServiceStatus resource={resource} hasToken />;
   const { threads } = resource.data;
@@ -88,16 +89,26 @@ function Inbox({ token }) {
           {unread && <small>Unread</small>}
         </a>
       </li>)}
-    </ul> : <div className="social-empty"><p>No conversations yet.</p><a className="studio-app-button" href="/community">Find listeners</a></div>}
+    </ul> : <div className="social-empty"><p>No conversations yet.</p>{feed ? <a className="studio-app-button" href="/community">Find listeners</a> : <p>Use Search to find a listener by username.</p>}</div>}
   </>;
 }
 
 function Activity({ token }) {
+  const feed = useFeature('community');
+  const invites = useFeature('invites');
+  const friends = useFeature('friends');
+  const dedications = useFeature('dedications');
   const resource = useCommunityData('/activity', token, { pollMs: 15_000 });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   if (!resource.data) return <ServiceStatus resource={resource} hasToken />;
-  const { entries } = resource.data;
+  const entries = resource.data.entries.filter(item => {
+    if (item.postId) return feed;
+    if (item.type === 'roomInvite') return invites;
+    if (item.type === 'follow') return friends;
+    if (item.type === 'dedication') return friends && dedications;
+    return true;
+  });
 
   async function changeActivity(clear) {
     const through = entries[0]?.createdAt;
@@ -140,6 +151,9 @@ export function NotificationList() {
 }
 
 export default function CommunityInbox({ activity }) {
+  const friends = useFeature('friends');
+  const messages = useFeature('messages');
+  const dedications = useFeature('dedications');
   const session = useCommunitySession();
   const handle = activity ? null : new URLSearchParams(location.search).get('to');
   const title = activity ? 'Notifications' : 'Messages';
@@ -147,8 +161,8 @@ export default function CommunityInbox({ activity }) {
     : { href: '/notifications', label: 'Notifications', Icon: Bell };
   return <main className="social-page">
     <header className="social-page-header"><h1>{title}</h1>
-      {!activity && <a className="studio-app-button" href="/friends?view=received">Dedications</a>}
-      <a className="studio-app-button" href={alternate.href} aria-label={alternate.label} title={alternate.label}><alternate.Icon size={18} aria-hidden="true" /></a>
+      {!activity && friends && dedications && <a className="studio-app-button" href="/friends?view=received">Dedications</a>}
+      {(!activity || messages) && <a className="studio-app-button" href={alternate.href} aria-label={alternate.label} title={alternate.label}><alternate.Icon size={18} aria-hidden="true" /></a>}
     </header>
     {session === undefined ? <p role="status">Loading…</p>
       : !session ? <div className="social-empty"><p>Sign in to see your {title.toLowerCase()}.</p>

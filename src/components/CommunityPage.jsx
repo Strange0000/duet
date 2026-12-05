@@ -1,4 +1,4 @@
-import { useFeature } from '../services/features';
+import { useDestinationEnabled, useFeature } from '../services/features';
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { Bell, Bookmark, Camera, ChevronDown, Disc3, Headphones, Heart, MessageCircle, Music2, Search, Share2, Video, X } from 'lucide-react';
 import { INITIAL_TRACKS } from '../data/mockTracks';
@@ -33,7 +33,8 @@ export function FollowControl({ subject, viewer, token, onChange }) {
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const menu = useRef(null);
-  if (viewer?.handle === subject.handle) return null;
+  const friends = useFeature('friends');
+  if (!friends || viewer?.handle === subject.handle) return null;
   if (!viewer) return <a className="studio-app-button" href={token ? '/settings/profile' : '/sign-in'}>Follow</a>;
 
   async function change(action) {
@@ -324,6 +325,8 @@ export function Posts({ resource, token, viewer, onListen, empty, onFollow, show
 const tabs = [['for-you', 'For you'], ['following', 'Following'], ['events', 'Events']];
 
 export default function CommunityPage({ onListen }) {
+  const enabled = useDestinationEnabled();
+  const messages = useFeature('messages');
   const session = useCommunitySession();
   const token = session?.access_token;
   const viewer = useCommunityData(token ? '/me' : null, token);
@@ -344,7 +347,7 @@ export default function CommunityPage({ onListen }) {
         : <div className="social-profile-actions">
           <button type="button" className="studio-app-button" aria-label="Search Community" aria-expanded={searchOpen}
             onClick={() => setSearchOpen(!searchOpen)}><Search size={18} aria-hidden="true" /> Search</button>
-          <a className="studio-app-button" href="/messages" aria-label="Messages" title="Messages"><MessageCircle size={18} aria-hidden="true" /></a>
+          {messages && <a className="studio-app-button" href="/messages" aria-label="Messages" title="Messages"><MessageCircle size={18} aria-hidden="true" /></a>}
           <a className="studio-app-button" href="/notifications" aria-label="Notifications" title="Notifications"><Bell size={18} aria-hidden="true" /></a>
         </div>}
     </header>
@@ -396,8 +399,8 @@ export default function CommunityPage({ onListen }) {
         <a className="studio-app-button" data-variant="primary" href="/studio/create">Create a room</a>
         <a className="studio-app-button" href="/studio/join">Join by code</a>
       </section>
-      <a href="/tracks"><img src="/home/studio/queue.webp" alt="" /><span><Music2 size={19} />Trending tracks</span></a>
-      <a href="/live"><img src="/home/listening-together-small.webp" alt="" /><span><Headphones size={19} />Live listening rooms</span></a>
+      {enabled('/tracks') && <a href="/tracks"><img src="/home/studio/queue.webp" alt="" /><span><Music2 size={19} />Trending tracks</span></a>}
+      {enabled('/live') && <a href="/live"><img src="/home/listening-together-small.webp" alt="" /><span><Headphones size={19} />Live listening rooms</span></a>}
     </aside>
   </main>;
 }

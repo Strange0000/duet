@@ -1,3 +1,4 @@
+import { useDestinationEnabled } from '../services/features';
 import { ListenerDot } from './ListenerProfile';
 import AccountProfile from './AccountProfile';
 import RoomSwitch from './RoomSwitch';
@@ -10,6 +11,7 @@ import { getHomeTheme } from '../utils/appearance';
 const REPLAY_TRACK_LIMIT = 50;
 
 export default function ListeningHistory({ onBack, onReplay, view = 'history', appearance = getHomeTheme(), glass, onGlassChange }) {
+  const enabled = useDestinationEnabled();
   const [sessions, setSessions] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -92,8 +94,8 @@ export default function ListeningHistory({ onBack, onReplay, view = 'history', a
             </section>
             <section className="studio-library-panel" aria-labelledby="studio-settings-data">
               <h2 id="studio-settings-data">Listening data</h2>
-              <a href="/history" className="studio-settings-link"><History size={17} aria-hidden="true" /> Listening history <ArrowRight size={16} aria-hidden="true" /></a>
-              <a href="/recap" className="studio-settings-link"><BarChart3 size={17} aria-hidden="true" /> Monthly recap <ArrowRight size={16} aria-hidden="true" /></a>
+              {enabled('/history') && <a href="/history" className="studio-settings-link"><History size={17} aria-hidden="true" /> Listening history <ArrowRight size={16} aria-hidden="true" /></a>}
+              {enabled('/recap') && <a href="/recap" className="studio-settings-link"><BarChart3 size={17} aria-hidden="true" /> Monthly recap <ArrowRight size={16} aria-hidden="true" /></a>}
               {confirmClear && <p>Clear listening history for this device?</p>}
               <div className="studio-settings-actions">
                 {confirmClear && <button type="button" onClick={() => setConfirmClear(false)}>Cancel</button>}

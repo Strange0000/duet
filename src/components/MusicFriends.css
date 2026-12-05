@@ -12,6 +12,9 @@
 .mf-page strong { color:var(--studio-ink); display:block }
 .mf-page section>p { margin:.5rem 0 1.3rem }
 .mf-layout { display:grid; grid-template-columns:minmax(15rem,1fr) minmax(0,1.75fr); gap:clamp(1rem,4vw,3rem); align-items:start }
+.mf-requests { margin-bottom:1.5rem; padding-bottom:1rem; border-bottom:1px solid var(--studio-line) }
+.mf-requests li { flex-wrap:wrap; margin-bottom:.5rem }
+#root .mf-requests ul li>button { flex:none; background:var(--studio-raised) }
 .mf-layout>section:first-child { padding-top:.8rem }
 #root .mf-page ul li>button { flex:1; justify-content:start; text-align:left; background:transparent; border:1px solid transparent; padding:.7rem; min-width:0; color:inherit }
 #root .mf-page ul li>button:is([aria-pressed=true],:hover) { background:var(--studio-raised); border-color:var(--studio-line) }

@@ -31,6 +31,12 @@ export function FeatureProvider({ children }) {
   return <FeatureContext.Provider value={features}>{children}</FeatureContext.Provider>;
 }
 
+export function useDestinationEnabled() {
+  const features = useContext(FeatureContext);
+  const routes = { '/community': 'community', '/friends': 'friends', '/messages': 'messages', '/live': 'live', '/tracks': 'tracks', '/history': 'history', '/recap': 'recap' };
+  return path => features[routes[path]] !== false;
+}
+
 export function useFeature(key) {
   return useContext(FeatureContext)[key] !== false;
 }

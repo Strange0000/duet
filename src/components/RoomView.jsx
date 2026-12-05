@@ -92,10 +92,10 @@ const MOBILE_ROOM_NAVIGATION = [
 const MEMBERSHIP_ERROR_CODES = ['NOT_IN_ROOM', 'PARTICIPANT_NOT_FOUND', 'UNAUTHORIZED'];
 
 function PersonalRoomInvites() {
-  const communityEnabled = useFeature('community');
+  const invitesEnabled = useFeature('invites');
   const account = useCommunitySession();
   const token = account?.access_token;
-  const activity = useCommunityData(token && communityEnabled ? '/activity' : null, token, { pollMs: 15000 });
+  const activity = useCommunityData(token && invitesEnabled ? '/activity' : null, token, { pollMs: 15000 });
   const invites = activity.data?.entries.filter(item => item.type === 'roomInvite') || [];
   if (!invites.length) return null;
   return <section className="room-private-invites"><h3>Invites for you</h3>
@@ -132,9 +132,9 @@ function ShareActivity({ token, roomSession: { roomCode, sessionToken } }) {
 }
 
 function InviteDialog({ invite, roomSession, onClose, isPublic }) {
-  const communityEnabled = useFeature('community');
+  const friendsEnabled = useFeature('friends');
   const liveEnabled = useFeature('live');
-  const invitesEnabled = useFeature('invites') && communityEnabled;
+  const invitesEnabled = useFeature('invites');
   const dialogRef = useRef(null);
 
   useEffect(() => {
@@ -171,7 +171,7 @@ function InviteDialog({ invite, roomSession, onClose, isPublic }) {
         <h2 id="room-share-title">Share invite</h2>
         <button type="button" onClick={onClose} aria-label="Close share invite"><X size={19} /></button>
       </div>
-      {token && communityEnabled && liveEnabled && isPublic && <ShareActivity token={token} roomSession={roomSession} />}
+      {token && friendsEnabled && liveEnabled && isPublic && <ShareActivity token={token} roomSession={roomSession} />}
       {token && invitesEnabled && <form className="room-friend-invite" onSubmit={send}>
         <label htmlFor="room-invite-recipient">Invite someone you follow</label>
         <select id="room-invite-recipient" value={recipient} disabled={busy} onChange={e => { setRecipient(e.target.value); setNotice(''); }}>

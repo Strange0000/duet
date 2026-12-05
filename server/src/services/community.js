@@ -108,6 +108,10 @@ export function createCommunity(prisma, accounts, liveRooms = () => [], isRoomMe
   const byHandle = (handle, select) => prisma.accountProfile.findUnique({ where: { handle }, select });
   const readUpload = express.raw({ type: 'multipart/form-data', limit: videoLimit + 16384, inflate: false });
 
+  router.use(['/posts', '/saved'], flags.guard('community'));
+  router.use('/inbox', flags.guard('messages'));
+  router.use(['/friends', '/presence', '/taste', '/dedications'], flags.guard('friends'));
+  router.use('/dedications', flags.guard('dedications'));
   registerMusicFriends({ router, prisma, store, liveRooms, signedIn, flags, limit, handle, songInput });
 
   router.get('/me', handle(async (req, res) => {
@@ -140,7 +144,7 @@ export function createCommunity(prisma, accounts, liveRooms = () => [], isRoomMe
     if (!target) return res.status(404).json({ error: 'This profile could not be found.' });
     if (kind === 'rooms') {
       const owned = viewer?.userId === target.userId;
-      const publicRooms = new Map(liveRooms().map((room) => [room.roomCode, room]));
+      const publicRooms = new Map((await flags.enabled('live') ? liveRooms() : []).map((room) => [room.roomCode, room]));
       const rooms = await prisma.communityHostedRoom.findMany({
         where: { hostId: target.userId, ...(!owned && { code: { in: [...publicRooms.keys()] } }) },
         orderBy: { createdAt: 'desc' }, take: 50,
@@ -160,7 +164,7 @@ export function createCommunity(prisma, accounts, liveRooms = () => [], isRoomMe
     res.json({ profiles: follows.map((entry) => authorSummary(entry[person])) });
   }));
 
-  router.put('/profiles/:handle/follow', limit, signedIn, handle(async (req, res) => {
+  router.put('/profiles/:handle/follow', limit, signedIn, flags.guard('friends'), handle(async (req, res) => {
     const action = followInput.safeParse(req.body?.action);
     const target = await byHandle(req.params.handle, { userId: true });
     if (!target) return res.status(404).json({ error: 'This profile could not be found.' });
@@ -226,7 +230,7 @@ export function createCommunity(prisma, accounts, liveRooms = () => [], isRoomMe
     res.json({ peer, messages: messages.reverse().map((message) => messageSummary(message, viewerId)), canSend: Boolean(following) });
   }));
 
-  router.post('/inbox/:handle', limit, signedIn, flags.guard('messages'), handle(async (req, res) => {
+  router.post('/inbox/:handle', limit, signedIn, handle(async (req, res) => {
     const input = z.string().trim().min(1).max(1000).safeParse(req.body?.text);
     if (!input.success) return res.status(400).json({ error: 'Enter a message of 1 to 1,000 characters.' });
     const target = await messagePeer(req.params.handle);
@@ -285,25 +289,26 @@ export function createCommunity(prisma, accounts, liveRooms = () => [], isRoomMe
 
   router.get('/activity', signedIn, handle(async (req, res) => {
     const userId = req.viewer.userId;
+    const switches = await flags.read();
     const [profile, follows, likes, comments, invites, dedications] = await Promise.all([
       prisma.accountProfile.findUnique({ where: { userId }, select: { activitySeenAt: true, activityClearedAt: true } }),
-      prisma.profileFollow.findMany({
+      switches.friends === false ? [] : prisma.profileFollow.findMany({
         where: { targetId: userId }, orderBy: { createdAt: 'desc' }, take: 30,
         select: { createdAt: true, follower: { select: publicFields } },
       }),
-      prisma.communityLike.findMany({
+      switches.community === false ? [] : prisma.communityLike.findMany({
         where: { post: { authorId: userId, hidden: false }, userId: { not: userId } }, orderBy: { createdAt: 'desc' }, take: 30,
         select: { createdAt: true, postId: true, userId: true },
       }),
-      prisma.communityComment.findMany({
+      switches.community === false ? [] : prisma.communityComment.findMany({
         where: { post: { authorId: userId, hidden: false }, authorId: { not: userId } }, orderBy: latest, take: 30,
         select: { id: true, text: true, createdAt: true, postId: true, author: { select: publicFields } },
       }),
-      prisma.roomInvite.findMany({
+      switches.invites === false ? [] : prisma.roomInvite.findMany({
         where: { recipientId: userId }, orderBy: { createdAt: 'desc' }, take: 30,
         select: { roomCode: true, createdAt: true, sender: { select: publicFields } },
       }),
-      await flags.enabled('messages') && prisma.songDedication.findMany({
+      switches.friends === false || switches.dedications === false ? [] : prisma.songDedication.findMany({
         where: { recipientId: userId, deliverAt: { lte: new Date() } }, orderBy: { deliverAt: 'desc' }, take: 30,
         select: { id: true, deliverAt: true, sender: { select: publicFields } },
       }),
@@ -314,7 +319,7 @@ export function createCommunity(prisma, accounts, liveRooms = () => [], isRoomMe
     })).map(({ userId: actorId, ...actor }) => [actorId, actor]));
     const notices = await prisma.adminNotice.findMany({ where: { active: true }, orderBy: latest, take: 10 });
     const entries = [
-      ...(dedications || []).map(({ id, sender, deliverAt }) => ({ id, actor: sender, createdAt: deliverAt, type: 'dedication' })),
+      ...dedications.map(({ id, sender, deliverAt }) => ({ id, actor: sender, createdAt: deliverAt, type: 'dedication' })),
       ...notices.map(({ id, text, createdAt }) => ({ id, text, createdAt, type: 'announcement', actor: { name: 'Duet' } })),
       ...invites.map(({ roomCode, createdAt, sender }) => ({
         id: 'invite-' + roomCode + '-' + sender.handle, actor: sender, roomCode, createdAt, type: 'roomInvite',
@@ -369,7 +374,7 @@ export function createCommunity(prisma, accounts, liveRooms = () => [], isRoomMe
         where: { OR: [{ name: contains(query) }, { username: contains(username) }] },
         select: publicFields, orderBy: [{ name: 'asc' }, { handle: 'asc' }], take: 20,
       }),
-      prisma.communityPost.findMany({
+      !await flags.enabled('community') ? [] : prisma.communityPost.findMany({
         where: { hidden: false, text: contains(query),
           ...(viewer && { author: { followers: { none: { followerId: viewer.userId, muted: true } } } }) },
         select: postFields(viewer), orderBy: latest, take: 20,

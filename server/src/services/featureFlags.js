@@ -1,11 +1,16 @@
 export const featureLabels = Object.freeze({
-  community: 'Community',
+  community: 'Community feed and saved posts',
+  friends: 'Friends and friend requests',
+  dedications: 'Song dedications',
   posting: 'Community posts and comments',
   video: 'Video uploads',
-  messages: 'Sending direct messages',
+  messages: 'Direct messages',
   invites: 'In-app room invitations',
   scheduling: 'Scheduling new rooms',
   live: 'Public live room directory',
+  tracks: 'Trending tracks page',
+  history: 'Listening history page',
+  recap: 'Monthly recap',
   voice: 'Joining room voice chat',
 });
 

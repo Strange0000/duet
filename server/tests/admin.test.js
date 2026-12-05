@@ -58,6 +58,23 @@ it.runIf(process.env.RUN_POSTGRES_TESTS === '1')('verifies owner email and MFA, 
     await call('grant', analyst).expect(204);
     await api.get('/analytics').set('Authorization', 'Bearer staff').expect(200);
     await call('hide', post.id, 'staff').expect(403);
+    const change = (key, enabled, token = 'owner') => api.put('/features/' + key)
+      .set('Authorization', 'Bearer ' + token).send({ enabled });
+    await change('friends', false, 'staff').expect(403);
+    const before = await featureFlags(db).read();
+    try {
+      for (const key of ['community', 'friends', 'messages', 'dedications']) {
+        await change(key, false).expect(204);
+        expect(await featureFlags(db).enabled(key)).toBe(false);
+        await change(key, true).expect(204);
+        expect(await featureFlags(db).enabled(key)).toBe(true);
+      }
+    } finally {
+      for (const key of ['community', 'friends', 'messages', 'dedications']) {
+        if (key in before) await change(key, before[key]).expect(204);
+        else await db.siteFeature.deleteMany({ where: { key } });
+      }
+    }
     await call('revoke', analyst).expect(204);
     await api.get('/analytics').set('Authorization', 'Bearer staff').expect(403);
     await call('restrict', id).expect(204);

@@ -58,8 +58,9 @@ function Compose({ friend, token, close }) {
 }
 
 function Comparison({ handle, friend, token, onStart, messaging }) {
+  const feed = useFeature('community');
   const [compose, setCompose] = useState(false);
-  const { data, error } = useCommunityData('/taste/' + encodeURIComponent(handle), token);
+  const { data, error } = useCommunityData('/taste/' + encodeURIComponent(handle) + (feed ? '' : '?genresOnly=1'), token);
   if (!data) return <p role="status">{error || 'Comparing music…'}</p>;
   const { peer, genres, artists, score, mix, tracks } = data;
   if (compose) return <Compose friend={peer} token={token} close={() => setCompose(false)}/>;
@@ -70,7 +71,7 @@ function Comparison({ handle, friend, token, onStart, messaging }) {
       <h2>{score === null ? 'Discover your overlap' : score + '% in common'}</h2>
       {score !== null && <div className="mf-meter"><span style={{ width: score + '%' }}/></div>}
       <p>{[...genres, ...artists, ...tracks.map(t => t.title)].join(' · ') || (score === null ? 'Add favourite genres or share songs to compare.' : 'Different picks so far. Swap a song to get started.')}</p>
-      <small>Based on favourite genres and up to 30 recent public song posts each.</small>
+      <small>Based on favourite genres{feed && ' and up to 30 recent public song posts each'}.</small>
     </div>
     {mix.length > 0 && <><h3>Your shared mix</h3>
       <ol>{mix.map(track => <li key={track.title + '|' + track.artist}><strong>{track.title}</strong><span>{track.artist}</span></li>)}</ol>
@@ -108,28 +109,58 @@ function Mail({ view, token, friends, onStart, id }) {
   </div>;
 }
 
+function Requests({ token, onAccept }) {
+  const { data, error, refresh } = useCommunityData('/friends/requests', token, { pollMs: 15000 });
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState('');
+  async function accept(handle) {
+    setBusy(true);
+    setFailure('');
+    try {
+      await communityRequest('/profiles/' + encodeURIComponent(handle) + '/follow', token,
+        { method: 'PUT', body: { action: 'follow' } });
+      refresh();
+      onAccept();
+    } catch (e) { setFailure(e.message); }
+    finally { setBusy(false); }
+  }
+  if (error) return <p role="alert">{error}</p>;
+  if (!data?.requests?.length) return null;
+  return <section className="mf-requests">
+    <h3>Friend requests</h3>
+    <p>These listeners follow you. Follow back to become friends.</p>
+    {failure && <p role="alert">{failure}</p>}
+    <ul>{data.requests.map(person => <li key={person.handle}>
+      <a href={profilePath(person.handle)}>{person.name} · @{person.username || person.handle}</a>
+      <button className="studio-app-button" disabled={busy} onClick={() => accept(person.handle)}>Follow back</button>
+    </li>)}</ul>
+  </section>;
+}
+
 export default function MusicFriends({ onStart }) {
   const session = useCommunitySession();
   const token = session?.access_token;
-  const messaging = useFeature('messages');
+  const messaging = useFeature('dedications');
+  const live = useFeature('live');
+  const feed = useFeature('community');
   const params = new URLSearchParams(location.search);
   const view = messaging && tabs.some(([key]) => key === params.get('view')) ? params.get('view') : 'friends';
   const [selected, select] = useState(params.get('with'));
-  const { data, error } = useCommunityData(token ? '/friends' : null, token, { pollMs: 15000 });
-  const friends = [...(data?.friends || [])].sort((a,b) => Number(!!b.room) - Number(!!a.room));
+  const { data, error, refresh } = useCommunityData(token ? '/friends' : null, token, { pollMs: 15000 });
+  const friends = (data?.friends || []).map(f => live ? f : { ...f, room: null }).sort((a,b) => Number(!!b.room) - Number(!!a.room));
   const handle = selected || friends[0]?.handle;
   const friend = friends.find(f => f.handle === handle);
   return <main className="social-page mf-page">
-    <header><h1>Friends</h1><a href="/community">Explore community</a></header>
+    <header><h1>Friends</h1>{feed && <a href="/community">Explore community</a>}</header>
     {!token ? session === undefined ? <p>Loading…</p> : <p><a href="/sign-in">Sign in</a> to listen with your friends.</p> : <>
       {messaging && <nav aria-label="Friends sections">{tabs.map(([key,label]) => <a key={key} aria-current={view === key ? 'page' : undefined} href={'/friends?view=' + key}>{label}</a>)}</nav>}
       {error && <p role="alert">{error}</p>}
       {view !== 'friends' ? <Mail {...{ view, token, friends, onStart }} id={params.get('id')}/> :
       <div className="mf-layout">
-        <section><h3>Friend activity</h3>
-          <p>Follow each other to connect. In a public room, open Share invite and choose Show in Friends.</p>
+        <section><Requests token={token} onAccept={refresh}/><h3>Friend activity</h3>
+          <p>Follow each other to connect.{live && ' In a public room, open Share invite and choose Show in Friends.'}</p>
           {!data && !error && <p role="status">Loading friends…</p>}
-          {data && !friends.length && <a href="/community">Find your first friend</a>}
+          {data && !friends.length && (feed ? <a href="/community">Find your first friend</a> : <p>Use Search to find someone by @username and follow them.</p>)}
           <ul>{friends.map(f => <li key={f.handle}>
             <button aria-pressed={handle === f.handle} onClick={() => select(f.handle)}>
               <CommunityAvatar profile={f}/><span><strong>{f.name}</strong>
