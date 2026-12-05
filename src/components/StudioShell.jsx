@@ -1,6 +1,6 @@
 import { useFeature } from '../services/features';
 import React, { lazy, Suspense, useEffect, useId, useRef, useState } from 'react';
-import { ArrowUpRight, Bell, CalendarDays, ChartNoAxesCombined, Headphones, History, House, Menu, MessageCircle, Moon, PanelLeftClose, PanelLeftOpen, Plus, Radio, Search, Settings, Sun, Ticket, UserRound, UsersRound, X } from 'lucide-react';
+import { ArrowUpRight, Bell, CalendarDays, ChartNoAxesCombined, Headphones, HeartHandshake, History, House, Menu, MessageCircle, Moon, PanelLeftClose, PanelLeftOpen, Plus, Radio, Search, Settings, Sun, Ticket, UserRound, UsersRound, X } from 'lucide-react';
 import { useCommunityData, useCommunitySession } from '../services/communityClient';
 import { accountClient, accountsAvailable, onAccountProfileSaved, requestAccount } from '../services/accountClient';
 import { getGlassAppearance, getHomeTheme, LANDING_THEME_KEY, saveGlassAppearance } from '../utils/appearance';
@@ -24,6 +24,7 @@ const destinations = [
   ]],
   ['Community', [
     ['/community', 'Community', UsersRound],
+    ['/friends', 'Friends', HeartHandshake],
     ['/messages', 'Messages', MessageCircle],
   ]],
   ['Your account', [

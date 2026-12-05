@@ -700,7 +700,7 @@ export default function LandingPage({
             </nav>
             <div className="lobby-directory">
               {[
-                ...(communityEnabled ? [['Social activity', [[MessageCircle, 'Messages', '/messages'], [Bell, 'Notifications', '/notifications'], [UserRound, 'Profile', '/profile']]]] : []),
+                ...(communityEnabled ? [['Social activity', [[Users, 'Friends', '/friends'], [MessageCircle, 'Messages', '/messages'], [Bell, 'Notifications', '/notifications'], [UserRound, 'Profile', '/profile']]]] : []),
                 ['Your listening', [[History, 'Listening history', '/history'], [ChartNoAxesCombined, 'Monthly recap', '/recap'], [Settings, 'Settings', '/settings']]],
               ].map(([group, links]) => <section key={group}>
                 <h2>{group}</h2>

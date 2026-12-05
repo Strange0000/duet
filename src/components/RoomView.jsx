@@ -105,8 +105,35 @@ function PersonalRoomInvites() {
   </section>;
 }
 
-function InviteDialog({ invite, roomSession, onClose }) {
+function ShareActivity({ token, roomSession: { roomCode, sessionToken } }) {
+  const [state, setState] = useState(null);
+  const [failure, setFailure] = useState('');
+  const [pending, setPending] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    communityRequest('/presence', token, { method: 'POST', signal: controller.signal, body: { roomCode, sessionToken } })
+      .then(result => setState(result.enabled)).catch(error => { if (!controller.signal.aborted) setFailure(error.message); });
+    return () => controller.abort();
+  }, [roomCode, sessionToken, token]);
+  async function toggle() {
+    setPending(true);
+    setFailure('');
+    try {
+      const result = await communityRequest('/presence', token, { method: 'POST', body: { roomCode, sessionToken, enabled: !state } });
+      setState(result.enabled);
+    } catch (error) { setFailure(error.message); }
+    finally { setPending(false); }
+  }
+  return <div className="room-friend-invite">
+    <button className="room-button" aria-pressed={!!state} disabled={state === null || pending} onClick={toggle}>
+      {state ? 'Stop sharing activity' : 'Show in Friends'}</button>
+    <p role="status">{failure || 'Mutual followers can see this public room and song until you disconnect.'}</p>
+  </div>;
+}
+
+function InviteDialog({ invite, roomSession, onClose, isPublic }) {
   const communityEnabled = useFeature('community');
+  const liveEnabled = useFeature('live');
   const invitesEnabled = useFeature('invites') && communityEnabled;
   const dialogRef = useRef(null);
 
@@ -144,6 +171,7 @@ function InviteDialog({ invite, roomSession, onClose }) {
         <h2 id="room-share-title">Share invite</h2>
         <button type="button" onClick={onClose} aria-label="Close share invite"><X size={19} /></button>
       </div>
+      {token && communityEnabled && liveEnabled && isPublic && <ShareActivity token={token} roomSession={roomSession} />}
       {token && invitesEnabled && <form className="room-friend-invite" onSubmit={send}>
         <label htmlFor="room-invite-recipient">Invite someone you follow</label>
         <select id="room-invite-recipient" value={recipient} disabled={busy} onChange={e => { setRecipient(e.target.value); setNotice(''); }}>
@@ -1320,7 +1348,7 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
     >
       {/* Theme Living Ambient Stage */}
       <ThemeBackground theme={theme} />
-      {shareInvite && <InviteDialog invite={shareInvite} roomSession={session} onClose={() => setShareInvite(null)} />}
+      {shareInvite && <InviteDialog isPublic={roomState?.settings?.isPublic} invite={shareInvite} roomSession={session} onClose={() => setShareInvite(null)} />}
       {transferTarget && (
         <TransferHostDialog
           participant={transferTarget}

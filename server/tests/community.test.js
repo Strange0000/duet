@@ -170,3 +170,57 @@ it.runIf(process.env.RUN_POSTGRES_TESTS === '1')('publishes playable videos and 
     await db.$disconnect();
   }
 });
+import { compareTaste } from '../src/services/musicFriends.js';
+
+it('compares only available categories and balances a unique shared mix', () => {
+  const profile = (...titles) => ({ genres: [], posts: titles.map(title => ({ song: { title, artist: 'M83', youtubeId: 'dX3k_QDnzHE' } })) });
+  expect(compareTaste(profile(), profile('A')).score).toBeNull();
+  const result = compareTaste(profile('A', 'A', 'B'), profile('a', 'C'));
+  expect(result.score).toBe(67);
+  expect(result.mix.map(song => song.title)).toEqual(['A', 'B', 'C']);
+});
+
+it.runIf(process.env.RUN_POSTGRES_TESTS === '1')('limits activity to opted-in mutuals and keeps scheduled songs private until delivery', async () => {
+  const db = new PrismaClient();
+  const [a, b, c] = [randomUUID(), randomUUID(), randomUUID()];
+  const member = { connected: true, socketId: 'one' };
+  const room = { settings: { isPublic: true }, participants: new Map([[1, member]]), playback: { playbackState: 'playing' } };
+  const store = { getParticipantBySessionToken: () => member, getRoom: () => room };
+  const app = express();
+  app.use(express.json());
+  app.use(createCommunity(db, { authenticate: async id => ({ id }) }, () => room.settings.isPublic ? [{ roomCode: 'ABC234' }] : [], undefined, undefined, store));
+  const api = request(app);
+  const as = (req, id = a) => req.set('Authorization', 'Bearer ' + id);
+  const list = async () => (await as(api.get('/friends'), b).expect(200)).body.friends;
+  const payload = { recipient: b, note: 'At the bridge', startSec: 10,
+    song: { id: 'song123', title: 'Midnight City', artist: 'M83', youtubeId: 'dX3k_QDnzHE', durationSec: 243 } };
+  try {
+    await db.accountProfile.createMany({ data: [a,b,c].map(userId => ({ userId, handle: userId, name: 'Listener', color: 'blue', genres: ['Soul'] })) });
+    await as(api.post('/dedications')).send(payload).expect(403);
+    for (const [from,to] of [[a,b],[b,a]]) await as(api.put('/profiles/' + to + '/follow'), from).send({ action: 'follow' }).expect(200);
+    expect((await list())[0].room).toBeNull();
+    await as(api.post('/presence')).send({ roomCode: 'ABC234', sessionToken: randomUUID(), enabled: true }).expect(200);
+    expect((await list())[0].room.playing).toBe(true);
+    room.settings.isPublic = false;
+    expect((await list())[0].room).toBeNull();
+    member.socketId = 'two';
+    room.settings.isPublic = true;
+    expect((await list())[0].room).toBeNull();
+    expect((await as(api.get('/taste/' + b)).expect(200)).body.score).toBe(100);
+    const { id } = (await as(api.post('/dedications')).send({ ...payload, deliverAt: new Date(Date.now()+60000).toISOString() }).expect(201)).body;
+    const save = user => as(api.put('/dedications/' + id), user).send({ saved: true });
+    await save(b).expect(404);
+    expect((await as(api.get('/dedications'), b)).body.items).toHaveLength(0);
+    expect((await as(api.get('/activity'), b)).body.entries.some(item => item.id === id)).toBe(false);
+    await db.songDedication.update({ where: { id }, data: { deliverAt: new Date() } });
+    await save(c).expect(404);
+    await save(b).expect(204);
+    expect((await as(api.get('/dedications?view=saved'), b)).body.items[0].note).toBe(payload.note);
+    expect((await as(api.get('/activity'), b)).body.entries.some(item => item.id === id)).toBe(true);
+    await as(api.put('/profiles/' + a + '/follow'), b).send({ action: 'mute' }).expect(200);
+    expect(await list()).toEqual([]);
+  } finally {
+    await db.accountProfile.deleteMany({ where: { userId: { in: [a,b,c] } } });
+    await db.$disconnect();
+  }
+});

@@ -169,7 +169,7 @@ function CommunityPost({ post, token, viewer, onFollow, onUpdate, onDelete, onLi
 
 const pickSongs = INITIAL_TRACKS.filter((track) => track.youtubeId || track.spotifyUri).slice(0, 5);
 
-function SongPicker({ onPick }) {
+export function SongPicker({ onPick }) {
   const [query, setQuery] = useState('');
   const [found, setFound] = useState(pickSongs);
   const [status, setStatus] = useState('');

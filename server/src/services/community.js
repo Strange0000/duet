@@ -1,3 +1,4 @@
+import { registerMusicFriends } from './musicFriends.js';
 import { featureFlags } from './featureFlags.js';
 import express from 'express';
 import rateLimit from 'express-rate-limit';
@@ -79,7 +80,7 @@ async function readVideo(file) {
   return offset === bytes.length && boxes.has('moov') && boxes.has('mdat') ? bytes : null;
 }
 
-export function createCommunity(prisma, accounts, liveRooms = () => [], isRoomMember = () => false, flags = featureFlags()) {
+export function createCommunity(prisma, accounts, liveRooms = () => [], isRoomMember = () => false, flags = featureFlags(), store) {
   const router = express.Router();
   const limit = rateLimit({
     windowMs: 60_000, max: 20, standardHeaders: true, legacyHeaders: false,
@@ -106,6 +107,8 @@ export function createCommunity(prisma, accounts, liveRooms = () => [], isRoomMe
   });
   const byHandle = (handle, select) => prisma.accountProfile.findUnique({ where: { handle }, select });
   const readUpload = express.raw({ type: 'multipart/form-data', limit: videoLimit + 16384, inflate: false });
+
+  registerMusicFriends({ router, prisma, store, liveRooms, signedIn, flags, limit, handle, songInput });
 
   router.get('/me', handle(async (req, res) => {
     const token = req.get('Authorization')?.match(/^Bearer (\S+)$/i)?.[1];
@@ -282,7 +285,7 @@ export function createCommunity(prisma, accounts, liveRooms = () => [], isRoomMe
 
   router.get('/activity', signedIn, handle(async (req, res) => {
     const userId = req.viewer.userId;
-    const [profile, follows, likes, comments, invites] = await Promise.all([
+    const [profile, follows, likes, comments, invites, dedications] = await Promise.all([
       prisma.accountProfile.findUnique({ where: { userId }, select: { activitySeenAt: true, activityClearedAt: true } }),
       prisma.profileFollow.findMany({
         where: { targetId: userId }, orderBy: { createdAt: 'desc' }, take: 30,
@@ -300,6 +303,10 @@ export function createCommunity(prisma, accounts, liveRooms = () => [], isRoomMe
         where: { recipientId: userId }, orderBy: { createdAt: 'desc' }, take: 30,
         select: { roomCode: true, createdAt: true, sender: { select: publicFields } },
       }),
+      await flags.enabled('messages') && prisma.songDedication.findMany({
+        where: { recipientId: userId, deliverAt: { lte: new Date() } }, orderBy: { deliverAt: 'desc' }, take: 30,
+        select: { id: true, deliverAt: true, sender: { select: publicFields } },
+      }),
     ]);
     const actors = new Map((await prisma.accountProfile.findMany({
       where: { userId: { in: [...new Set(likes.map((like) => like.userId))] } },
@@ -307,6 +314,7 @@ export function createCommunity(prisma, accounts, liveRooms = () => [], isRoomMe
     })).map(({ userId: actorId, ...actor }) => [actorId, actor]));
     const notices = await prisma.adminNotice.findMany({ where: { active: true }, orderBy: latest, take: 10 });
     const entries = [
+      ...(dedications || []).map(({ id, sender, deliverAt }) => ({ id, actor: sender, createdAt: deliverAt, type: 'dedication' })),
       ...notices.map(({ id, text, createdAt }) => ({ id, text, createdAt, type: 'announcement', actor: { name: 'Duet' } })),
       ...invites.map(({ roomCode, createdAt, sender }) => ({
         id: 'invite-' + roomCode + '-' + sender.handle, actor: sender, roomCode, createdAt, type: 'roomInvite',

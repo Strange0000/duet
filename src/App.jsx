@@ -16,6 +16,8 @@ const JoinRequestDialog = lazy(() => import('./components/JoinRequestDialog'));
 const LandingPage = lazy(() => import('./components/LandingPage'));
 const AdminPage = lazy(() => import('./components/AdminPage'));
 const AccountPage = lazy(() => import('./components/AccountPage'));
+import { communityRequest } from './services/communityClient';
+const MusicFriends = lazy(() => import('./components/MusicFriends'));
 const CommunityPage = lazy(() => import('./components/CommunityPage'));
 const CommunityProfile = lazy(() => import('./components/CommunityProfile'));
 const CommunityInbox = lazy(() => import('./components/CommunityInbox'));
@@ -513,10 +515,27 @@ function DuetAppShell() {
       <Suspense fallback={<LoadingFallback appearance={theme} />}><MonthlyRecap appearance={theme} /></Suspense>
     }</StudioShell>;
   }
-  if (!communityEnabled && (['/community', '/messages', '/notifications'].includes(page) || page.startsWith('/profile/'))) {
+  if (!communityEnabled && (['/friends', '/community', '/messages', '/notifications'].includes(page) || page.startsWith('/profile/'))) {
     return <StudioShell path="/studio"><main className="social-page">
       <h1>Community is currently unavailable</h1><a href="/studio">Back to the lobby</a>
     </main></StudioShell>;
+  }
+  if (page === '/friends') {
+    async function start(tracks, seconds, recipient, token) {
+      const queue = await Promise.all(tracks.map(async track => track.youtubeId ? track :
+        (await resolveYouTubeTrack(track.title, track.artist))?.item));
+      if (queue.some(track => !track?.youtubeId)) throw new Error('No YouTube match found for this song.');
+      publicReturnPath.current = '/studio';
+      const created = await createRoom({ name: 'Host', roomName: recipient ? 'Listening together' : 'My mix',
+        source: 'youtube', initialTracks: queue, isPublic: false });
+      try {
+        await sendCommand('player:play', { positionMs: seconds * 1000 });
+        if (recipient) await communityRequest('/room-invites', token, { method: 'POST', body: {
+          roomCode: created.roomCode, sessionToken: created.sessionToken, recipient,
+        } });
+      } catch (error) { setRoomError(error.message); }
+    }
+    return <StudioShell path={page}><Suspense fallback={<LoadingFallback />}><MusicFriends onStart={start} /></Suspense></StudioShell>;
   }
   if (page === '/community') {
     return <StudioShell path="/community"><Suspense fallback={<LoadingFallback />}><CommunityPage onListen={listenTogether} /></Suspense></StudioShell>;
