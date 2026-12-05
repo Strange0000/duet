@@ -1,3 +1,4 @@
+import { useFeature } from './services/features';
 import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { RoomProvider, useRoom } from './context/RoomContext';
 import ListenerProfile from './components/ListenerProfile';
@@ -11,6 +12,7 @@ import { resolveYouTubeTrack } from './utils/artworkApi';
 const ScheduledParties = lazy(() => import('./components/ScheduledParties'));
 const MonthlyRecap = lazy(() => import('./components/MonthlyRecap'));
 const ListeningHistory = lazy(() => import('./components/ListeningHistory'));
+const JoinRequestDialog = lazy(() => import('./components/JoinRequestDialog'));
 const LandingPage = lazy(() => import('./components/LandingPage'));
 const AdminPage = lazy(() => import('./components/AdminPage'));
 const AccountPage = lazy(() => import('./components/AccountPage'));
@@ -230,6 +232,7 @@ function RoomNotFoundScreen({ code, onCreateRoom, onJoinRoom, roomLoading }) {
 }
 
 function DuetAppShell() {
+  const communityEnabled = useFeature('community');
   const {
     roomState,
     roomError,
@@ -455,7 +458,17 @@ function DuetAppShell() {
     );
   }
 
-  if (joinProfile && !pendingApproval) {
+  if (pendingApproval) {
+    return <StudioShell path="/studio/join">{theme => <div className="duet-home duet-studio-home" data-theme={theme}><Suspense fallback={<LoadingFallback />}>
+      <JoinRequestDialog request={pendingApproval} onBack={() => {
+        setJoinProfile(null);
+        handleLeave();
+        void cancelJoinRequest().then(leftApprovedRoom => { if (leftApprovedRoom) handleLeave(); });
+      }} />
+    </Suspense></div>}</StudioShell>;
+  }
+
+  if (joinProfile) {
     return <StudioShell path="/studio/join">{(theme) => <main className="duet-library" data-theme={theme}>
       <div className="duet-library-inner" data-width="compact">
         <ListenerProfile available={joinProfile.available} initial={joinProfile.account?.profile}
@@ -500,7 +513,12 @@ function DuetAppShell() {
       <Suspense fallback={<LoadingFallback appearance={theme} />}><MonthlyRecap appearance={theme} /></Suspense>
     }</StudioShell>;
   }
-  if (page === '/community' || page === '/community/') {
+  if (!communityEnabled && (['/community', '/messages', '/notifications'].includes(page) || page.startsWith('/profile/'))) {
+    return <StudioShell path="/studio"><main className="social-page">
+      <h1>Community is currently unavailable</h1><a href="/studio">Back to the lobby</a>
+    </main></StudioShell>;
+  }
+  if (page === '/community') {
     return <StudioShell path="/community"><Suspense fallback={<LoadingFallback />}><CommunityPage onListen={listenTogether} /></Suspense></StudioShell>;
   }
   if (page === '/messages' || page === '/notifications') {
@@ -512,7 +530,7 @@ function DuetAppShell() {
   if (page === '/profile' || page === '/settings/profile' || profileHandle) {
     return <StudioShell path={page === '/settings/profile' ? '/settings' : '/profile'}>{(theme) =>
       <Suspense fallback={<LoadingFallback appearance={theme} />}>
-        <CommunityProfile handle={profileHandle} edit={page === '/settings/profile'}
+        <CommunityProfile handle={profileHandle} edit={page === '/settings/profile' || !communityEnabled}
           onListen={listenTogether} />
       </Suspense>
     }</StudioShell>;
@@ -563,14 +581,6 @@ function DuetAppShell() {
             lastRoomCode={lastRoomCode}
             roomLoading={roomLoading}
             roomError={spotifyCallbackError || roomError}
-            pendingApproval={pendingApproval}
-            onCancelJoin={() => {
-              setJoinProfile(null);
-              handleLeave();
-              void cancelJoinRequest().then((leftApprovedRoom) => {
-                if (leftApprovedRoom) handleLeave();
-              });
-            }}
           />
         </Suspense>
       )}

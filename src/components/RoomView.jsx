@@ -92,9 +92,10 @@ const MOBILE_ROOM_NAVIGATION = [
 const MEMBERSHIP_ERROR_CODES = ['NOT_IN_ROOM', 'PARTICIPANT_NOT_FOUND', 'UNAUTHORIZED'];
 
 function PersonalRoomInvites() {
+  const communityEnabled = useFeature('community');
   const account = useCommunitySession();
   const token = account?.access_token;
-  const activity = useCommunityData(token ? '/activity' : null, token, { pollMs: 15000 });
+  const activity = useCommunityData(token && communityEnabled ? '/activity' : null, token, { pollMs: 15000 });
   const invites = activity.data?.entries.filter(item => item.type === 'roomInvite') || [];
   if (!invites.length) return null;
   return <section className="room-private-invites"><h3>Invites for you</h3>
@@ -105,7 +106,8 @@ function PersonalRoomInvites() {
 }
 
 function InviteDialog({ invite, roomSession, onClose }) {
-  const invitesEnabled = useFeature('invites');
+  const communityEnabled = useFeature('community');
+  const invitesEnabled = useFeature('invites') && communityEnabled;
   const dialogRef = useRef(null);
 
   useEffect(() => {
@@ -116,7 +118,7 @@ function InviteDialog({ invite, roomSession, onClose }) {
 
   const account = useCommunitySession();
   const token = account?.access_token;
-  const me = useCommunityData(token ? '/me' : null, token);
+  const me = useCommunityData(token && invitesEnabled ? '/me' : null, token);
   const handle = me.data?.profile?.handle;
   const friends = useCommunityData(handle ? '/profiles/' + encodeURIComponent(handle) + '/following' : null, token);
   const [recipient, setRecipient] = useState('');

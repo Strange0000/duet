@@ -1,3 +1,4 @@
+import { useFeature } from '../services/features';
 import React, { lazy, Suspense, useEffect, useId, useRef, useState } from 'react';
 import { ArrowUpRight, Bell, CalendarDays, ChartNoAxesCombined, Headphones, History, House, Menu, MessageCircle, Moon, PanelLeftClose, PanelLeftOpen, Plus, Radio, Settings, Sun, Ticket, UserRound, UsersRound, X } from 'lucide-react';
 import { accountClient, accountsAvailable, onAccountProfileSaved, requestAccount } from '../services/accountClient';
@@ -167,6 +168,7 @@ function StudioProfileMenu() {
 }
 
 export default function StudioShell({ path, theme, onThemeChange, toolbar, children }) {
+  const communityEnabled = useFeature('community');
   const [uncontrolledTheme, toggleUncontrolledTheme] = useStudioAppearance();
   const [compact, setCompact] = useState(() => Boolean(window.matchMedia?.(COMPACT_STUDIO).matches));
   const [menuOpen, setMenuOpen] = useState(false);
@@ -233,7 +235,7 @@ export default function StudioShell({ path, theme, onThemeChange, toolbar, child
       </div>
       <div className="studio-app-toolbar-actions">
         {toolbar}
-        <StudioNotifications />
+        {communityEnabled && <StudioNotifications />}
         <BackdropPicker lobby theme={backdrop} onChange={chooseBackdrop} glass={glass} onGlassChange={chooseGlass} />
         <button type="button" className="studio-app-icon studio-app-theme" aria-label={`Switch to ${nextTheme} mode`}
           title={`Switch to ${nextTheme} mode`} onClick={onThemeChange || toggleUncontrolledTheme}>
@@ -243,7 +245,7 @@ export default function StudioShell({ path, theme, onThemeChange, toolbar, child
       </div>
     </header>
     <aside className="studio-app-rail" id="studio-navigation" hidden={compact && !navigationOpen}>
-      {destinations.map(([heading, items]) => <nav key={heading} aria-label={heading}>
+      {destinations.filter(([heading]) => communityEnabled || heading !== 'Community').map(([heading, items]) => <nav key={heading} aria-label={heading}>
         <h2>{heading}</h2>
         {items.map(([href, label, Icon]) => <a key={href} href={href} aria-label={label} title={label} aria-current={path === href ? 'page' : undefined}>
           <Icon size={17} aria-hidden="true" /><span>{label}</span>
@@ -253,7 +255,7 @@ export default function StudioShell({ path, theme, onThemeChange, toolbar, child
     </aside>
     <div className="studio-app-content">{typeof children === 'function' ? children(appearance, { glass, chooseGlass }) : children}</div>
     <nav className="studio-mobile-dock" aria-label="Quick navigation">
-      {[[House, 'Lobby', '/studio'], [Radio, 'Live', '/live'], [UsersRound, 'Feed', '/community'], [MessageCircle, 'Inbox', '/messages']].map(([Icon, label, href]) =>
+      {[[House, 'Lobby', '/studio'], [Radio, 'Live', '/live'], [UsersRound, 'Feed', '/community'], [MessageCircle, 'Inbox', '/messages']].filter(([, , href]) => communityEnabled || !['/community', '/messages'].includes(href)).map(([Icon, label, href]) =>
         <a key={href} href={href} aria-current={path === href ? 'page' : undefined}><Icon size={19} aria-hidden="true" />{label}</a>)}
     </nav>
   </div>;

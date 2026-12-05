@@ -50,6 +50,7 @@ model AccountProfile {
   name       String
   color      String
   avatar     String?
+  username   String?               @unique
   handle     String                @unique
   bio        String                @default("")
   genres     String[]              @default([])

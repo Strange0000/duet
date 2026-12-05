@@ -191,3 +191,27 @@ it('opens the charcoal studio by default and persists the shared light appearanc
     localStorage.removeItem(LANDING_THEME_KEY);
   }
 });
+
+it('removes Community links and the lobby feed when the site switch is off', async () => {
+  const { FeatureProvider } = await import('../src/services/features');
+  const { vi } = await import('vitest');
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal('fetch', vi.fn(async url => new Response(JSON.stringify(
+    String(url).endsWith('/api/features') ? { features: { community: false } } : { posts: [], rooms: [], parties: [] },
+  ))));
+  const container = document.createElement('div');
+  document.body.append(container);
+  const root = createRoot(container);
+  try {
+    await act(async () => root.render(<FeatureProvider><LandingPage page="studio" /></FeatureProvider>));
+    expect(container.textContent).not.toContain('From the community');
+    expect(container.querySelector('a[href="/community"]')).toBeNull();
+    expect(container.querySelector('a[href="/messages"]')).toBeNull();
+    expect(container.querySelector('a[href="/notifications"]')).toBeNull();
+    expect(container.querySelector('a[href="/studio/create"]')).not.toBeNull();
+  } finally {
+    act(() => root.unmount());
+    container.remove();
+    vi.unstubAllGlobals();
+  }
+});

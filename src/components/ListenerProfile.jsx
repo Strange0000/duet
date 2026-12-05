@@ -51,8 +51,11 @@ export default function ListenerProfile({ available = Object.keys(listenerColour
   const color = available.includes(profile.color) ? profile.color : available[0];
   const [genresInput, setGenresInput] = useState(() => draft?.genresInput ?? (initial?.genres?.join(', ') || ''));
   const genres = [...new Set(genresInput.split(',').map((value) => value.trim()).filter(Boolean))];
+  const username = (profile.username ?? '').trim().toLowerCase();
+  const usernameInvalid = (onboarding || (social && username)) && !/^[a-z0-9][a-z0-9_]{2,23}$/.test(username);
   const reason = busy ? (joining ? 'Joining the room…' : 'Saving your profile…')
     : !profile.name.trim() ? 'Enter a display name.' : !color ? 'Choose an available colour.'
+    : usernameInvalid ? 'Choose a username with 3 to 24 letters, numbers or underscores.'
     : (social || onboarding) && (genres.length > 6 || genres.some((genre) => genre.length > 24)) ? 'Use up to six genres, 24 characters each.'
     : social && (profile.bio ?? '').split('\n').length > 2 ? 'Keep your bio to two lines.' : '';
 
@@ -82,7 +85,7 @@ export default function ListenerProfile({ available = Object.keys(listenerColour
       return;
     }
     const next = { name: profile.name.trim(), color, ...(profile.avatar !== undefined ? { avatar: profile.avatar } : {}),
-      ...((social || onboarding) && { genres }), ...(social && { bio: profile.bio ?? '' }) };
+      ...((social || onboarding) && { genres, ...(username && { username }) }), ...(social && { bio: profile.bio ?? '' }) };
     if (!next.name || !color) {
       setFeedback('Enter a name and choose an available colour.');
       return;
@@ -154,6 +157,9 @@ export default function ListenerProfile({ available = Object.keys(listenerColour
       required maxLength={32} value={profile.name} autoComplete="nickname" disabled={busy}
       onChange={(event) => setProfile({ ...profile, name: event.target.value })} /></label>
     {(social || onboarding) && <>
+      <label className="block">Username<input className="listener-name" name="username" disabled={busy}
+        autoComplete="username" autoCapitalize="none" spellCheck={false} maxLength={24}
+        value={profile.username ?? ''} onChange={event => setProfile({ ...profile, username: event.target.value })} /></label>
       {social && <label className="block">Bio<textarea aria-label="Bio" className="listener-name" rows={2} maxLength={160}
         disabled={busy} value={profile.bio ?? ''} onChange={(event) => setProfile({ ...profile, bio: event.target.value })} /></label>}
       <label className="block">Favourite genres<input className="listener-name" disabled={busy} maxLength={150}

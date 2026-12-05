@@ -60,6 +60,7 @@ it.each(['back', 'decline', 'approve'])('shows the join popup and handles %s', a
         expect(dialog.textContent).toContain('The host declined your request.');
       }
       await act(async () => back.click());
+      await act(async () => vi.dynamicImportSettled());
       expect(window.location.pathname).toBe('/');
       expect(container.querySelector('.duet-home')).not.toBeNull();
       if (action === 'back') expect(emitAck).toHaveBeenCalledWith('room:join-cancel', pending, 3000);

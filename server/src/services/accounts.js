@@ -8,6 +8,7 @@ const limit = 2 * 1024 * 1024;
 const imageMessage = 'Please choose a square JPG, PNG, or WebP image under 2 MB.';
 const profileInput = z.object({
   name: listenerName, color: listenerColor, avatar: presetAvatar.optional(),
+  username: z.string().trim().toLowerCase().regex(/^[a-z0-9][a-z0-9_]{2,23}$/).optional(),
   bio: z.string().trim().max(160).refine((value) => value.split(/\r?\n/).length <= 2).optional(),
   genres: z.array(z.string().trim().min(1).max(24)).max(6).transform((genres) => [...new Set(genres)]).optional(),
 });
@@ -59,7 +60,7 @@ export function createAccounts(prisma, config, fetcher = fetch) {
     return { id: user.id, email: user.email, verified: Boolean(user.email_confirmed_at), secondFactor };
   }
 
-  const editorFields = { ...profileFields, bio: true, genres: true };
+  const editorFields = { ...profileFields, username: true, bio: true, genres: true };
   const find = (id, select = profileFields) => prisma.accountProfile.findUnique({ where: { userId: id }, select });
   const save = (id, input) => prisma.accountProfile.upsert({
     where: { userId: id }, create: { ...defaults, ...input, userId: id, handle: profileHandle(id, input.name ?? defaults.name) }, update: input, select: editorFields,
@@ -85,9 +86,18 @@ export function createAccounts(prisma, config, fetcher = fetch) {
       return res.status(400).json({ error: 'Choose a picture from your own profile.' });
     }
     const input = profileInput.safeParse(uploaded ? { ...req.body, avatar: undefined } : req.body);
-    if (!input.success) return res.status(400).json({ error: 'Enter a name and choose a colour.' });
+    if (!input.success) return res.status(400).json({ error: input.error.issues.some(issue => issue.path[0] === 'username')
+      ? 'Use 3 to 24 letters, numbers or underscores. Start with a letter or number.'
+      : 'Enter a name and choose a colour.' });
     if (uploaded) input.data.avatar = req.body.avatar;
-    res.json({ accountId: req.accountUser.id, profile: await save(req.accountUser.id, input.data) });
+    try {
+      res.json({ accountId: req.accountUser.id, profile: await save(req.accountUser.id, input.data) });
+    } catch (error) {
+      if (error.code === 'P2002' && error.meta?.target?.includes('username')) {
+        return res.status(409).json({ error: 'That username is already taken. Choose another.' });
+      }
+      throw error;
+    }
   }));
   const readImage = express.raw({ limit, inflate: false, type: ['image/jpeg', 'image/png', 'image/webp'] });
   router.put('/avatar', (req, res, next) => readImage(req, res, (error) => {
