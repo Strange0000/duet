@@ -5,7 +5,7 @@
 // responses are cached and served cache-first.
 const CACHE_NAME = 'duet-shell-v6';
 const RUNTIME_CACHE = 'duet-runtime-v5';
-const SHELL_ASSETS = ['/', '/index.html', '/manifest.webmanifest', '/duet-icon.svg', '/hero-phones.jpg'];
+const SHELL_ASSETS = ['/', '/index.html', '/manifest.webmanifest', '/duet-icon.svg'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(

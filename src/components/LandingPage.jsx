@@ -509,7 +509,7 @@ function LobbyWelcome({ children }) {
 
 function LobbyCommunity() {
   const session = useCommunitySession();
-  const feed = useCommunityData(session === undefined ? null : '/posts?feed=for-you', session?.access_token);
+  const feed = useCommunityData(session === undefined ? null : '/posts?feed=for-you&preview=lobby', session?.access_token);
   const posts = feed.data?.posts?.slice(0, 3) || [];
   return <section className="lobby-dispatch" aria-labelledby="dispatch-title">
     <header><h2 id="dispatch-title">From the community</h2><a href="/community">Open feed <ArrowRight size={16} aria-hidden="true" /></a></header>

@@ -10,12 +10,12 @@ const rooms = [['Room', r => r.roomName], ['Code', r => r.roomCode], ['Listeners
 const date = value => new Date(value).toLocaleString();
 const sections = {
   overview: { title: 'Overview', icon: LayoutDashboard, columns: rooms },
-  users: { title: 'Listeners', icon: Users, search: 'Name or handle', columns: [
-    ['Name', r => r.name], ['Handle', r => '@' + r.handle], ['Posts', r => r._count.posts], ['Followers', r => r._count.followers],
+  users: { title: 'Listeners', icon: Users, search: 'Name or username', columns: [
+    ['Name', r => r.name], ['Username', r => r.username ? '@' + r.username : r.handle], ['Posts', r => r._count.posts], ['Followers', r => r._count.followers],
   ] },
   rooms: { title: 'Live rooms', icon: Radio, search: 'Room name or code', columns: rooms },
   community: { title: 'Community', icon: Disc3, search: 'Post text or author', columns: [
-    ['Post', r => <>{r.text || r.song?.title || 'Media post'}{!r.hidden && r.photo && <a href={API_URL + '/api/community/posts/' + encodeURIComponent(r.id) + '/photo'} target="_blank" rel="noreferrer"> View attachment</a>}</>], ['Author', r => '@' + r.author.handle], ['Published', r => date(r.createdAt)],
+    ['Post', r => <>{r.text || r.song?.title || 'Media post'}{!r.hidden && r.photo && <a href={API_URL + '/api/community/posts/' + encodeURIComponent(r.id) + '/photo'} target="_blank" rel="noreferrer"> View attachment</a>}</>], ['Author', r => r.author.username ? '@' + r.author.username : r.author.handle], ['Published', r => date(r.createdAt)],
     ['Likes', r => r._count.likes], ['Comments', r => r._count.comments],
   ] },
   events: { title: 'Scheduled rooms', icon: CalendarDays, search: 'Event name', columns: [['Event', r => r.title], ['Starts', r => date(r.startsAt)]] },
@@ -71,7 +71,7 @@ function VerifyAdmin() {
     <h2>Verify your identity</h2>
     {factor?.totp?.qr_code && <><p>Scan this QR code with your authenticator app.</p><img alt="Authenticator setup" width="200" src={factor.totp.qr_code} /></>}
     {factor && <label>Authenticator code <input name="code" autoComplete="one-time-code" inputMode="numeric" pattern="[0-9]{6}" required /></label>}
-    <button disabled={busy}>{busy ? 'Checking�' : factor ? 'Verify code' : 'Set up or verify authenticator'}</button>
+    <button disabled={busy}>{busy ? 'Checking…' : factor ? 'Verify code' : 'Set up or verify authenticator'}</button>
     {error && <p role="alert">{error}</p>}
   </form>;
 }
@@ -105,7 +105,7 @@ function AdminAction({ action, label, target, token, onDone }) {
         {action === 'grant' && <label>Role<select name="role"><option>Analyst</option><option>Moderator</option><option>Admin</option></select></label>}
         <label>Reason for audit log<textarea name="reason" required minLength={3} maxLength={250} /></label>
         {error && <p role="alert">{error}</p>}
-        <button disabled={busy}>{busy ? 'Saving�' : 'Confirm'}</button>
+        <button disabled={busy}>{busy ? 'Saving…' : 'Confirm'}</button>
         <button type="button" disabled={busy} onClick={() => dialog.current.close()}>Cancel</button>
       </form>
     </dialog></>;
@@ -181,7 +181,7 @@ export default function AdminPage({ path }) {
       label={row.enabled ? 'Disable ' + row.label : 'Enable ' + row.label} onDone={actionProps.onDone} />]);
   if (body && rowActions[page] && body.role !== 'Analyst') columns.push(['Action', row => {
     const action = rowActions[page](row);
-    return action ? <AdminAction {...actionProps} action={action[0]} label={action[1]} target={action[2]} /> : '�';
+    return action ? <AdminAction {...actionProps} action={action[0]} label={action[1]} target={action[2]} /> : '—';
   }]);
   return <div className="admin-shell">
     <aside className="admin-rail">

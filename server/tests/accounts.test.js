@@ -111,6 +111,13 @@ it.runIf(process.env.RUN_POSTGRES_TESTS === '1')('reserves usernames case-insens
     const result = await api.get('/api/community/search').query({ q: username }).expect(200);
     expect(result.body.people.map(person => person.username)).toEqual([username]);
     expect(result.body.posts).toHaveLength(1);
+    const direct = await api.get('/api/community/search').query({ q: '@' + username.toUpperCase() }).expect(200);
+    expect(direct.body.people.map(person => person.username)).toEqual([username]);
+    expect(direct.body.posts).toEqual([]);
+    await db.communityPost.createMany({ data: Array.from({ length: 4 }, () => ({ authorId: author.userId, text: 'Preview' })) });
+    const lobby = await api.get('/api/community/posts?preview=lobby').expect(200);
+    expect(lobby.body.posts).toHaveLength(3);
+    expect(Object.keys(lobby.body.posts[0].author)).toEqual(['name']);
     await db.siteFeature.upsert({ where: { key: 'community' }, create: { key: 'community', enabled: false }, update: { enabled: false } });
     await api.get('/api/community/search').query({ q: username }).expect(403);
     await api.get('/api/features').expect(200, { features: { community: false } });

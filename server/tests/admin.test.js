@@ -1,3 +1,4 @@
+import { featureFlags } from '../src/services/featureFlags.js';
 import express from 'express';
 import request from 'supertest';
 import { expect, it, vi } from 'vitest';
@@ -29,10 +30,14 @@ it.runIf(process.env.RUN_POSTGRES_TESTS === '1')('verifies owner email and MFA, 
   const id = randomUUID();
   const analyst = randomUUID();
   const email = id + '@example.test';
+  const room = { settings: { isPublic: true } };
+  const closeRoom = vi.fn();
+  const emit = vi.fn();
   const app = express();
   app.use(express.json());
   app.use(createAdmin({
-    db, ownerEmail: email, store: { listLiveRooms: () => [] },
+    db, flags: featureFlags(db), ownerEmail: email, store: { listLiveRooms: () => [], getRoom: code => code === 'PUBLIC' ? room : null, closeRoom },
+    io: { to: () => ({ emit }) },
     accounts: { authenticate: async token => ({
       id: token === 'staff' ? analyst : id, email: token === 'staff' ? null : email,
       verified: token !== 'unverified', secondFactor: token !== 'password',
@@ -44,20 +49,41 @@ it.runIf(process.env.RUN_POSTGRES_TESTS === '1')('verifies owner email and MFA, 
   try {
     await api.get('/overview').set('Authorization', 'Bearer unverified').expect(403);
     await api.get('/overview').set('Authorization', 'Bearer password').expect(403);
-    await db.accountProfile.create({ data: { userId: id, name: 'Test', handle: id, color: 'blue' } });
+    await db.accountProfile.create({ data: { userId: id, name: 'Test', username: 'dj_' + id.slice(0, 8), handle: id, color: 'blue' } });
     const post = await db.communityPost.create({ data: { authorId: id, text: 'Test' } });
+    for (const page of ['users', 'community']) {
+      const result = await api.get('/' + page).query({ q: '@DJ_' + id.slice(0, 8) }).set('Authorization', 'Bearer owner').expect(200);
+      expect(result.body.rows).toHaveLength(1);
+    }
     await call('grant', analyst).expect(204);
     await api.get('/analytics').set('Authorization', 'Bearer staff').expect(200);
     await call('hide', post.id, 'staff').expect(403);
+    await call('revoke', analyst).expect(204);
+    await api.get('/analytics').set('Authorization', 'Bearer staff').expect(403);
+    await call('restrict', id).expect(204);
+    expect((await db.accountProfile.findUnique({ where: { userId: id } })).postingRestricted).toBe(true);
+    await call('reinstate', id).expect(204);
+    const report = await db.adminReport.create({ data: { postId: post.id, reporterId: id, reason: 'Test' } });
+    await call('resolve', report.id).expect(204);
+    await call('reopen', report.id).expect(204);
+    await call('publish', email).expect(204);
+    const notice = await db.adminNotice.findFirstOrThrow({ where: { text: email, active: true } });
+    await call('withdraw', notice.id).expect(204);
+    expect((await db.adminNotice.findUnique({ where: { id: notice.id } })).active).toBe(false);
+    await call('close', 'PUBLIC').expect(204);
+    expect(closeRoom).toHaveBeenCalledWith('PUBLIC');
+    expect(emit).toHaveBeenCalledWith('room:closed', expect.any(Object));
     await call('hide', post.id).expect(204);
     expect((await db.communityPost.findUnique({ where: { id: post.id } })).hidden).toBe(true);
     await call('restore', post.id).expect(204);
     expect((await db.communityPost.findUnique({ where: { id: post.id } })).hidden).toBe(false);
-    for (const page of ['overview', 'users', 'community', 'events', 'reports', 'team', 'music', 'health', 'audit', 'announcements']) {
+    for (const page of ['overview', 'features', 'rooms', 'analytics', 'users', 'community', 'events', 'reports', 'team', 'music', 'health', 'audit', 'announcements']) {
       await api.get('/' + page).set('Authorization', 'Bearer owner').expect(200);
     }
     expect(await db.adminAudit.count({ where: { actorId: id, target: post.id } })).toBe(2);
   } finally {
+    await db.adminReport.deleteMany({ where: { reporterId: id } });
+    await db.adminNotice.deleteMany({ where: { text: email } });
     await db.adminRole.deleteMany({ where: { userId: analyst } });
     await db.adminAudit.deleteMany({ where: { actorId: { in: [id, analyst] } } });
     await db.accountProfile.deleteMany({ where: { userId: id } });
@@ -66,7 +92,6 @@ it.runIf(process.env.RUN_POSTGRES_TESTS === '1')('verifies owner email and MFA, 
 }, 20000);
 
 it('restricts email and feature changes to owners and enforces disabled API routes', async () => {
-  const { featureFlags } = await import('../src/services/featureFlags.js');
   const lookupEmail = vi.fn().mockResolvedValue('listener@example.test');
   let setting;
   const db = {

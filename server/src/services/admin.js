@@ -42,16 +42,17 @@ export function createAdmin({ db, accounts, store, io, flags, ownerEmail, adminI
       };
     },
     users: async search => ({ rows: await db.accountProfile.findMany({
-      where: { OR: ['name', 'handle'].map(field => ({ [field]: { contains: search, mode: 'insensitive' } })) },
+      where: { OR: ['name', 'handle', 'username'].map(field => ({ [field]: { contains: search.replace(/^@/, ''), mode: 'insensitive' } })) },
       orderBy: { handle: 'asc' }, take: 100,
-      select: { handle: true, name: true, postingRestricted: true, _count: { select: { posts: true, followers: true } } },
+      select: { handle: true, username: true, name: true, postingRestricted: true, _count: { select: { posts: true, followers: true } } },
     }) }),
     rooms: async search => ({ rows: store.listLiveRooms().filter(room =>
       [room.roomCode, room.roomName].some(value => value?.toLowerCase().includes(search.toLowerCase()))).slice(0, 100) }),
     community: async search => ({ rows: await db.communityPost.findMany({
-      where: { OR: [{ id: search }, { text: { contains: search, mode: 'insensitive' } }, { author: { handle: { contains: search, mode: 'insensitive' } } }] },
+      where: { OR: [{ id: search }, { text: { contains: search, mode: 'insensitive' } }, { author: { handle: { contains: search, mode: 'insensitive' } } },
+        { author: { username: { contains: search.replace(/^@/, ''), mode: 'insensitive' } } }] },
       orderBy: latest, take: 100,
-      select: { id: true, hidden: true, song: true, photo: { select: { contentType: true } }, text: true, createdAt: true, author: { select: { handle: true } }, _count: { select: { likes: true, comments: true } } },
+      select: { id: true, hidden: true, song: true, photo: { select: { contentType: true } }, text: true, createdAt: true, author: { select: { handle: true, username: true } }, _count: { select: { likes: true, comments: true } } },
     }) }),
     events: async search => ({ rows: await db.scheduledParty.findMany({
       where: { startsAt: { gte: new Date() }, title: { contains: search, mode: 'insensitive' } },

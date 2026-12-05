@@ -346,11 +346,19 @@ export function createCommunity(prisma, accounts, liveRooms = () => [], isRoomMe
   router.get('/search', handle(async (req, res) => {
     const query = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 80) : '';
     if (!query || query === '@') return res.json({ people: [], posts: [] });
+    const username = query.replace(/^@/, '').toLowerCase();
+    const exact = /^[a-z0-9][a-z0-9_]{2,23}$/.test(username)
+      ? prisma.accountProfile.findUnique({ where: { username }, select: publicFields }) : null;
+    if (query.startsWith('@')) {
+      const person = await exact;
+      return res.json({ people: person ? [person] : [], posts: [] });
+    }
     const viewer = await getViewer(req);
-    const contains = value => ({ contains: value, mode: 'insensitive' });
-    const [people, posts] = await Promise.all([
+    const contains = value => ({ contains: value.replace(/[\\%_]/g, '\\$&'), mode: 'insensitive' });
+    const [person, people, posts] = await Promise.all([
+      exact,
       prisma.accountProfile.findMany({
-        where: { OR: [{ name: contains(query) }, { username: contains(query.replace(/^@/, '')) }] },
+        where: { OR: [{ name: contains(query) }, { username: contains(username) }] },
         select: publicFields, orderBy: [{ name: 'asc' }, { handle: 'asc' }], take: 20,
       }),
       prisma.communityPost.findMany({
@@ -359,7 +367,8 @@ export function createCommunity(prisma, accounts, liveRooms = () => [], isRoomMe
         select: postFields(viewer), orderBy: latest, take: 20,
       }),
     ]);
-    res.json({ people, posts: posts.map(showPost) });
+    const ranked = person ? [person, ...people.filter(row => row.handle !== person.handle)] : people;
+    res.json({ people: ranked.slice(0, 20), posts: posts.map(showPost) });
   }));
 
   router.get('/posts', handle(async (req, res) => {
@@ -368,6 +377,13 @@ export function createCommunity(prisma, accounts, liveRooms = () => [], isRoomMe
       : req.query.feed === 'following' ? { author: { followers: { some: { followerId: viewer?.userId ?? '', muted: false } } } }
       : viewer ? { author: { followers: { none: { followerId: viewer.userId, muted: true } } } } : {};
     where.hidden = false;
+    if (req.query.preview === 'lobby') {
+      const posts = await prisma.communityPost.findMany({ where, orderBy: latest, take: 3,
+        select: { id: true, text: true, song: true, author: { select: { name: true } }, photo: { select: { contentType: true } } },
+      });
+      return res.json({ posts: posts.map(({ photo, ...post }) => ({ ...post,
+        hasPhoto: photo?.contentType === 'image/webp', hasVideo: photo?.contentType === 'video/mp4' })) });
+    }
     const records = await prisma.communityPost.findMany({ where, orderBy: latest, select: postFields(viewer), take: 50 });
     res.json({ posts: records.map(showPost) });
   }));
