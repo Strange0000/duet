@@ -1,4 +1,4 @@
-import { useFeature } from './services/features';
+import { useDestinationEnabled } from './services/features';
 import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { RoomProvider, useRoom } from './context/RoomContext';
 import ListenerProfile from './components/ListenerProfile';
@@ -234,7 +234,7 @@ function RoomNotFoundScreen({ code, onCreateRoom, onJoinRoom, roomLoading }) {
 }
 
 function DuetAppShell() {
-  const communityEnabled = useFeature('community');
+  const enabled = useDestinationEnabled();
   const {
     roomState,
     roomError,
@@ -504,6 +504,11 @@ function DuetAppShell() {
   if (accountReturn || /^\/(sign-in|sign-up)(\/details)?\/?$/.test(page)) {
     return <Suspense fallback={<LoadingFallback />}><AccountPage mode={page.startsWith('/sign-up') ? 'signup' : 'login'} accountReturn={accountReturn} /></Suspense>;
   }
+  if (!enabled(page)) {
+    return <StudioShell path="/studio"><main className="social-page">
+      <h1>This feature is currently unavailable</h1><a href="/studio">Back to the lobby</a>
+    </main></StudioShell>;
+  }
   const partyCode = /^\/party\/([A-Z2-9]{6})\/?$/i.exec(page)?.[1]?.toUpperCase();
   if (partyCode || page === '/scheduled') {
     return <StudioShell path="/scheduled">{(theme) =>
@@ -514,11 +519,6 @@ function DuetAppShell() {
     return <StudioShell path={page}>{(theme) =>
       <Suspense fallback={<LoadingFallback appearance={theme} />}><MonthlyRecap appearance={theme} /></Suspense>
     }</StudioShell>;
-  }
-  if (!communityEnabled && (['/friends', '/community', '/messages', '/notifications'].includes(page) || page.startsWith('/profile/'))) {
-    return <StudioShell path="/studio"><main className="social-page">
-      <h1>Community is currently unavailable</h1><a href="/studio">Back to the lobby</a>
-    </main></StudioShell>;
   }
   if (page === '/friends') {
     async function start(tracks, seconds, recipient, token) {
@@ -549,7 +549,7 @@ function DuetAppShell() {
   if (page === '/profile' || page === '/settings/profile' || profileHandle) {
     return <StudioShell path={page === '/settings/profile' ? '/settings' : '/profile'}>{(theme) =>
       <Suspense fallback={<LoadingFallback appearance={theme} />}>
-        <CommunityProfile handle={profileHandle} edit={page === '/settings/profile' || !communityEnabled}
+        <CommunityProfile handle={profileHandle} edit={page === '/settings/profile'}
           onListen={listenTogether} />
       </Suspense>
     }</StudioShell>;

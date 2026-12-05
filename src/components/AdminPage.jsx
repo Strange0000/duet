@@ -217,6 +217,7 @@ export default function AdminPage({ path }) {
           <p>{session.user.id}</p><button onClick={async () => {
             try { await navigator.clipboard.writeText(session.user.id); setCopied(true); } catch { setCopied(false); }
           }}>{copied ? 'Copied' : 'Copy account ID'}</button></div>}
+        {body && page === 'features' && <p>Community controls the feed, posts and saved posts. Profiles, people search and friend requests stay available when the feed is off. Friends also controls access to dedications. Open apps refresh within 30 seconds.</p>}
         {body && page === 'team' && <AdminAction {...actionProps} action="grant" label="Assign role" />}
         {body && page === 'announcements' && <AdminAction {...actionProps} action="publish" label="Publish announcement" />}
         {body?.metrics && <dl className="admin-metrics">{Object.entries(body.metrics).map(([label, value]) =>

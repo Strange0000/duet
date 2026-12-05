@@ -119,7 +119,23 @@ it.runIf(process.env.RUN_POSTGRES_TESTS === '1')('reserves usernames case-insens
     expect(lobby.body.posts).toHaveLength(3);
     expect(Object.keys(lobby.body.posts[0].author)).toEqual(['name']);
     await db.siteFeature.upsert({ where: { key: 'community' }, create: { key: 'community', enabled: false }, update: { enabled: false } });
-    await api.get('/api/community/search').query({ q: username }).expect(403);
+    await api.get('/api/community/posts').expect(403);
+    await api.get('/api/community/saved').expect(403);
+    const peopleOnly = await api.get('/api/community/search').query({ q: username }).expect(200);
+    expect(peopleOnly.body.people[0].username).toBe(username);
+    expect(peopleOnly.body.posts).toEqual([]);
+    await api.get('/api/community/profiles/' + author.handle).expect(200);
+    const other = await save(ids[1], 'alt_' + username.slice(-12)).expect(200);
+    const auth = (req, index) => req.set('Authorization', 'Bearer ' + ids[index]);
+    const follow = (index, handle) => auth(api.put('/api/community/profiles/' + handle + '/follow'), index).send({ action: 'follow' });
+    await follow(1, author.handle).expect(200);
+    const pending = await auth(api.get('/api/community/friends/requests'), 0).expect(200);
+    expect(pending.body.requests[0].username).toBe(other.body.profile.username);
+    await follow(0, pending.body.requests[0].handle).expect(200);
+    expect((await auth(api.get('/api/community/friends'), 0).expect(200)).body.friends).toHaveLength(1);
+    const taste = await auth(api.get('/api/community/taste/' + author.handle), 1).expect(200);
+    expect(taste.body.mix).toEqual([]);
+    await auth(api.get('/api/community/inbox'), 0).expect(200);
     await api.get('/api/features').expect(200, { features: { community: false } });
   } finally {
     clearInterval(cleanupInterval);

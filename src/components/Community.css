@@ -61,6 +61,7 @@
 .social-song-picker li span { font-size: .85rem; color: var(--mist); }
 .social-song { margin: .65rem .85rem; display: flex; align-items: center; gap: .55rem; padding: .55rem; border-radius: var(--button-radius); background: var(--raised); }
 .social-song > span { flex: 1; display: grid; }
+.social-caption-hint { display:flex; justify-content:space-between; gap:.5rem; margin-top:.5rem; color:var(--studio-muted); font-size:.85rem; font-variant-numeric:tabular-nums; }
 .social-attachment { display: flex; align-items: start; gap: .55rem; padding-block-start: .7rem; }
 .social-attachment img { max-inline-size: 75%; max-block-size: 8rem; border-radius: var(--button-radius); object-fit: contain; }
 .social-notice, .social-signout { margin-block: .75rem; }

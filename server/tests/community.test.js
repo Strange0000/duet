@@ -41,6 +41,10 @@ it.runIf(process.env.RUN_POSTGRES_TESTS === '1')('shares photos and songs and is
     const song = { id: 'song123', title: 'Midnight City', artist: 'M83', youtubeId: 'dX3k_QDnzHE', durationSec: 243 };
     await api.post(base + '/posts').send({ text: 'Guest', song }).expect(401);
     await authenticated(api.post(base + '/posts'), first).field('text', '').attach('photo', Buffer.from('invalid'), 'file.png').expect(400);
+    const caption = 'Photo\r\n'.padEnd(501, 'x');
+    const photoPost = await authenticated(api.post(base + '/posts'), first).field('text', caption).attach('photo', patch, 'phone.jpg.png').expect(201);
+    expect(photoPost.body.post).toMatchObject({ text: caption.replace('\r\n', '\n'), hasPhoto: true, author: { bio: 'Two lines\nof bio' } });
+    await authenticated(api.post(base + '/posts'), first).field('text', 'x'.repeat(501)).attach('photo', patch, 'phone.png').expect(400);
     const published = (await authenticated(api.post(base + '/posts'), first)
       .field('text', 'Record of the night').field('song', JSON.stringify(song)).attach('photo', patch, 'cover.png').expect(201)).body.post;
     expect(published).toMatchObject({ text: 'Record of the night', song, hasPhoto: true });
@@ -143,11 +147,11 @@ it.runIf(process.env.RUN_POSTGRES_TESTS === '1')('publishes playable videos and 
   const api = request(app);
   const auth = (req, i = 0) => req.set('Authorization', 'Bearer ' + ids[i]);
   try {
-    await db.accountProfile.createMany({ data: ids.map(userId => ({ userId, handle: userId, name: 'Listener', color: 'blue' })) });
+    await db.accountProfile.createMany({ data: ids.map(userId => ({ userId, handle: userId, name: 'Listener', color: 'blue', bio: 'My bio' })) });
     const clip = await readFile(new URL('../../public/home/listening-film.mp4', import.meta.url));
     await auth(api.post('/api/community/posts')).field('text', '').attach('video', Buffer.from('invalid'), 'bad.mp4').expect(400);
-    const result = await auth(api.post('/api/community/posts')).field('text', 'A clip').attach('video', clip, 'session.mp4').expect(201);
-    expect(result.body.post).toMatchObject({ hasVideo: true, hasPhoto: false, saved: false });
+    const result = await auth(api.post('/api/community/posts')).field('text', 'A clip\r\n'.padEnd(501, 'v')).attach('video', clip, 'session.mp4').expect(201);
+    expect(result.body.post).toMatchObject({ hasVideo: true, hasPhoto: false, saved: false, text: 'A clip\n'.padEnd(500, 'v'), author: { bio: 'My bio' } });
     const post = '/api/community/posts/' + result.body.post.id;
     await api.get(post + '/photo').set('Range', 'bytes=0-63').expect(206).expect('Content-Type', 'video/mp4')
       .expect('Content-Range', 'bytes 0-63/' + clip.length).expect('Content-Length', '64');

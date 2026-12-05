@@ -1,3 +1,4 @@
+import { useFeature } from '../services/features';
 import React, { useEffect, useRef, useState } from 'react';
 import { Disc3, MessageCircle, Settings, X } from 'lucide-react';
 import { accountClient, accountsAvailable, requestAccount, saveAccountProfile } from '../services/accountClient';
@@ -27,7 +28,12 @@ function PeopleDialog({ handle, kind, token, close }) {
 }
 
 function ProfileContent({ handle, viewer, token, onListen }) {
-  const [tab, setTab] = useState('posts');
+  const feed = useFeature('community');
+  const friends = useFeature('friends');
+  const messages = useFeature('messages');
+  const memories = useFeature('dedications');
+  const [selected, setTab] = useState('posts');
+  const tab = !feed && ['posts', 'saved'].includes(selected) ? 'rooms' : selected;
   const [layout, setLayout] = useState('grid');
   const [showPeople, setShowPeople] = useState(null);
   const path = '/profiles/' + encodeURIComponent(handle);
@@ -54,28 +60,28 @@ function ProfileContent({ handle, viewer, token, onListen }) {
       <div className="social-profile-actions">
         {own ? <><a className="studio-app-button" data-variant="primary" href="/settings/profile">Edit profile</a><ShareControl path={profilePath(handle)} label="Share profile" /></>
           : <>
-            {viewer && <a className="studio-app-button" href={'/friends?with=' + encodeURIComponent(handle)}>Compare music</a>}
+            {friends && viewer && <a className="studio-app-button" href={'/friends?with=' + encodeURIComponent(handle)}>Compare music</a>}
             <FollowControl subject={profile} viewer={viewer} token={token} onChange={(state) => resource.update(({ profile: current }) => ({
               profile: { ...current, ...state, counts: { ...current.counts,
                 followers: current.counts.followers + Number(state.following) - Number(current.following) } },
             }))} />
-            {profile.following ? <a className="studio-app-button" href={'/messages?to=' + encodeURIComponent(handle)}><MessageCircle size={16} aria-hidden="true" /> Message</a>
-              : <button type="button" disabled aria-describedby="message-reason">Message</button>}
+            {messages && (profile.following ? <a className="studio-app-button" href={'/messages?to=' + encodeURIComponent(handle)}><MessageCircle size={16} aria-hidden="true" /> Message</a>
+              : <button type="button" disabled aria-describedby="message-reason">Message</button>)}
             <ShareControl path={profilePath(handle)} label="Share profile" />
           </>}
       </div>
-      {!own && !profile.following && <p className="social-muted" id="message-reason">Follow this listener to start a conversation.</p>}
+      {messages && !own && !profile.following && <p className="social-muted" id="message-reason">Follow this listener to start a conversation.</p>}
       <div className="social-stats" aria-label="Profile statistics">
-        <button type="button" onClick={() => setTab('posts')}><strong>{profile.counts.posts}</strong> Posts</button>
+        {feed && <button type="button" onClick={() => setTab('posts')}><strong>{profile.counts.posts}</strong> Posts</button>}
         <button type="button" onClick={() => setShowPeople('followers')}><strong>{profile.counts.followers}</strong> Followers</button>
         <button type="button" onClick={() => setShowPeople('following')}><strong>{profile.counts.following}</strong> Following</button>
       </div>
     </section>
     <nav className="social-tabs" aria-label="Profile sections">
-      {(own ? [...tabs, ['saved', 'Saved']] : tabs).map(([value, label]) => <button type="button" key={value} aria-pressed={tab === value} onClick={() => setTab(value)}>{label}</button>)}
+      {(own ? [...tabs, ['saved', 'Saved']] : tabs).filter(([key]) => feed || !['posts', 'saved'].includes(key)).map(([value, label]) => <button type="button" key={value} aria-pressed={tab === value} onClick={() => setTab(value)}>{label}</button>)}
     </nav>
     {own && tab === 'saved' && <section aria-label="Saved posts">
-      <a className="studio-app-button" href="/friends?view=saved">Song memories</a>
+      {friends && memories && <a className="studio-app-button" href="/friends?view=saved">Song memories</a>}
       <Posts resource={saved} token={token} viewer={viewer} onListen={onListen} savedOnly
         empty={<p className="social-empty">Save a post from the feed to find it here. Only you can see this list.</p>} />
       {savedPages.length > 1 && <button type="button" onClick={() => setSavedPages(pages => pages.slice(0, -1))}>Previous saved posts</button>}

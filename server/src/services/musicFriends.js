@@ -6,7 +6,7 @@ const key = value => value.trim().normalize('NFKC').toLowerCase();
 const songKey = song => key(song.title) + '|' + key(song.artist);
 
 export function compareTaste(first, second) {
-  const songs = profile => profile.posts.map(post => post.song).filter(song => song?.title && song?.artist);
+  const songs = profile => (profile.posts ?? []).map(post => post.song).filter(song => song?.title && song?.artist);
   const left = songs(first);
   const right = songs(second);
   let shared = 0;
@@ -68,6 +68,16 @@ export function registerMusicFriends({ router, prisma, store, liveRooms, signedI
     followers: { some: { followerId: id, muted: false } },
     following: { some: { targetId: id, muted: false } },
   });
+  // Duet friendships are mutual follows. A one-way follower can be accepted by following back.
+  router.get('/friends/requests', signedIn, handle(async (req, res) => {
+    const id = req.viewer.userId;
+    const requests = await prisma.accountProfile.findMany({
+      where: { following: { some: { targetId: id, muted: false } }, followers: { none: { followerId: id } } },
+      select: person, take: 100, orderBy: [{ name: 'asc' }, { handle: 'asc' }],
+    });
+    res.json({ requests });
+  }));
+
   router.get('/friends', signedIn, handle(async (req, res) => {
     const friends = await prisma.accountProfile.findMany({
       where: mutual(req.viewer.userId), select: { ...person, userId: true },
@@ -90,7 +100,8 @@ export function registerMusicFriends({ router, prisma, store, liveRooms, signedI
   }));
 
   router.get('/taste/:handle', signedIn, handle(async (req, res) => {
-    const select = { ...person, genres: true, posts: {
+    const showPosts = !req.query.genresOnly && await flags.enabled('community');
+    const select = { ...person, genres: true, posts: showPosts && {
       where: { hidden: false, song: { not: Prisma.DbNull } }, select: { song: true },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 30,
     } };
@@ -107,7 +118,7 @@ export function registerMusicFriends({ router, prisma, store, liveRooms, signedI
     recipient: z.string().min(1).max(100), song: songInput, note: z.string().trim().max(280),
     startSec: z.number().int().min(0).max(43199), deliverAt: z.string().datetime().optional(),
   });
-  router.post('/dedications', limit, signedIn, flags.guard('messages'), handle(async (req, res) => {
+  router.post('/dedications', limit, signedIn, handle(async (req, res) => {
     const parsed = input.safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ error: 'Check your song, note and delivery time.' });
     const { recipient, song, note, startSec, deliverAt } = parsed.data;
@@ -129,7 +140,7 @@ export function registerMusicFriends({ router, prisma, store, liveRooms, signedI
     res.status(201).json(result);
   }));
 
-  router.get('/dedications', signedIn, flags.guard('messages'), handle(async (req, res) => {
+  router.get('/dedications', signedIn, handle(async (req, res) => {
     const userId = req.viewer.userId;
     const sent = req.query.view === 'sent';
     const where = sent ? { senderId: userId } : { recipientId: userId, deliverAt: { lte: new Date() } };
@@ -143,7 +154,7 @@ export function registerMusicFriends({ router, prisma, store, liveRooms, signedI
     res.json({ items });
   }));
 
-  router.put('/dedications/:id', limit, signedIn, flags.guard('messages'), handle(async (req, res) => {
+  router.put('/dedications/:id', limit, signedIn, handle(async (req, res) => {
     if (typeof req.body?.saved !== 'boolean') return res.sendStatus(400);
     const result = await prisma.songDedication.updateMany({
       where: { id: req.params.id, recipientId: req.viewer.userId, deliverAt: { lte: new Date() } },
@@ -152,4 +163,3 @@ export function registerMusicFriends({ router, prisma, store, liveRooms, signedI
     res.sendStatus(result.count ? 204 : 404);
   }));
 }
-

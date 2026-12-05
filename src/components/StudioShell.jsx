@@ -1,4 +1,4 @@
-import { useFeature } from '../services/features';
+import { useDestinationEnabled, useFeature } from '../services/features';
 import React, { lazy, Suspense, useEffect, useId, useRef, useState } from 'react';
 import { ArrowUpRight, Bell, CalendarDays, ChartNoAxesCombined, Headphones, HeartHandshake, History, House, Menu, MessageCircle, Moon, PanelLeftClose, PanelLeftOpen, Plus, Radio, Search, Settings, Sun, Ticket, UserRound, UsersRound, X } from 'lucide-react';
 import { useCommunityData, useCommunitySession } from '../services/communityClient';
@@ -48,6 +48,7 @@ export function useStudioAppearance() {
 const NotificationList = lazy(() => import('./CommunityInbox').then(module => ({ default: module.NotificationList })));
 
 function StudioSearch() {
+  const feed = useFeature('community');
   const session = useCommunitySession();
   const [input, setInput] = useState('');
   const [query, setQuery] = useState('');
@@ -59,19 +60,19 @@ function StudioSearch() {
   const ready = term && term !== '@' && term === query && session !== undefined;
   const { data, error, refresh } = useCommunityData(ready ? '/search?q=' + encodeURIComponent(query) : null, session?.access_token);
   return <form className="studio-search" role="search" onSubmit={event => { event.preventDefault(); setQuery(term); }}>
-    <input autoFocus type="search" aria-label="Find people or posts" placeholder="Name, @username or post text" maxLength={80}
+    <input autoFocus type="search" aria-label={feed ? 'Find people or posts' : 'Find people'} placeholder={feed ? 'Name, @username or post text' : 'Name or @username'} maxLength={80}
       autoCapitalize="none" autoCorrect="off" value={input} onChange={event => setInput(event.target.value)} />
     {!term || term === '@' ? <p>Use @username to find an exact match.</p>
       : error ? <p role="alert">{error} <button type="button" onClick={refresh}>Retry</button></p>
       : !data ? <p role="status">Searching…</p>
-      : !data.people.length && !data.posts.length ? <p role="status">No matches found.</p>
+      : !data.people.length && (!feed || !data.posts.length) ? <p role="status">No matches found.</p>
       : <>
         {data.people.length > 0 && <h3>People</h3>}
         {data.people.map(person => <a key={person.handle} href={'/profile/' + encodeURIComponent(person.handle)}>
           <strong>{person.name}</strong>{person.username && <span>@{person.username}</span>}
         </a>)}
-        {data.posts.length > 0 && <h3>Posts</h3>}
-        {data.posts.map(post => <a key={post.id} href={'/community?post=' + encodeURIComponent(post.id)}>
+        {feed && data.posts.length > 0 && <h3>Posts</h3>}
+        {feed && data.posts.map(post => <a key={post.id} href={'/community?post=' + encodeURIComponent(post.id)}>
           <strong>{post.author.name}</strong><span>{post.text || post.song?.title || (post.hasVideo ? 'Video' : 'Photo')}</span>
         </a>)}
       </>}
@@ -201,7 +202,8 @@ function StudioProfileMenu() {
 }
 
 export default function StudioShell({ path, theme, onThemeChange, toolbar, children }) {
-  const communityEnabled = useFeature('community');
+  const enabled = useDestinationEnabled();
+  const communityEnabled = enabled('/community');
   const [uncontrolledTheme, toggleUncontrolledTheme] = useStudioAppearance();
   const [compact, setCompact] = useState(() => Boolean(window.matchMedia?.(COMPACT_STUDIO).matches));
   const [menuOpen, setMenuOpen] = useState(false);
@@ -268,10 +270,8 @@ export default function StudioShell({ path, theme, onThemeChange, toolbar, child
       </div>
       <div className="studio-app-toolbar-actions">
         {toolbar}
-        {communityEnabled && <>
           <StudioPopover label="Search" icon={Search}><StudioSearch /></StudioPopover>
           <StudioPopover label="Notifications" icon={Bell}><NotificationList /></StudioPopover>
-        </>}
         <BackdropPicker lobby theme={backdrop} onChange={chooseBackdrop} glass={glass} onGlassChange={chooseGlass} />
         <button type="button" className="studio-app-icon studio-app-theme" aria-label={`Switch to ${nextTheme} mode`}
           title={`Switch to ${nextTheme} mode`} onClick={onThemeChange || toggleUncontrolledTheme}>
@@ -281,7 +281,9 @@ export default function StudioShell({ path, theme, onThemeChange, toolbar, child
       </div>
     </header>
     <aside className="studio-app-rail" id="studio-navigation" hidden={compact && !navigationOpen}>
-      {destinations.filter(([heading]) => communityEnabled || heading !== 'Community').map(([heading, items]) => <nav key={heading} aria-label={heading}>
+      {destinations.map(([heading, links]) => [
+        heading === 'Community' && !communityEnabled ? 'Social' : heading, links.filter(([href]) => enabled(href)),
+      ]).filter(([, links]) => links.length).map(([heading, items]) => <nav key={heading} aria-label={heading}>
         <h2>{heading}</h2>
         {items.map(([href, label, Icon]) => <a key={href} href={href} aria-label={label} title={label} aria-current={path === href ? 'page' : undefined}>
           <Icon size={17} aria-hidden="true" /><span>{label}</span>
@@ -291,7 +293,7 @@ export default function StudioShell({ path, theme, onThemeChange, toolbar, child
     </aside>
     <div className="studio-app-content">{typeof children === 'function' ? children(appearance, { glass, chooseGlass }) : children}</div>
     <nav className="studio-mobile-dock" aria-label="Quick navigation">
-      {[[House, 'Lobby', '/studio'], [Radio, 'Live', '/live'], [UsersRound, 'Feed', '/community'], [MessageCircle, 'Inbox', '/messages']].filter(([, , href]) => communityEnabled || !['/community', '/messages'].includes(href)).map(([Icon, label, href]) =>
+      {[[House, 'Lobby', '/studio'], [Radio, 'Live', '/live'], [UsersRound, 'Feed', '/community'], [MessageCircle, 'Inbox', '/messages']].filter(([, , href]) => enabled(href)).map(([Icon, label, href]) =>
         <a key={href} href={href} aria-current={path === href ? 'page' : undefined}><Icon size={19} aria-hidden="true" />{label}</a>)}
     </nav>
   </div>;

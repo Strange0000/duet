@@ -1,4 +1,4 @@
-import { useFeature } from '../services/features';
+import { useDestinationEnabled } from '../services/features';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft, ArrowRight, ChevronDown, Github, Headphones, Instagram, Linkedin, Link2, Phone,
@@ -478,9 +478,11 @@ function LobbyWelcome({ children }) {
   const token = session?.access_token;
   const { data } = useCommunityData(token ? '/me' : null, token);
   const [guest] = useState(loadListenerProfile);
+  const historyEnabled = useDestinationEnabled()('/history');
   const [hours, setHours] = useState(null);
 
   useEffect(() => {
+    if (!historyEnabled) return;
     const controller = new AbortController();
     requestHistory({ signal: controller.signal }).then((sessions) => {
       if (controller.signal.aborted) return;
@@ -488,7 +490,7 @@ function LobbyWelcome({ children }) {
       setHours(seconds / 3600);
     }).catch(() => { if (!controller.signal.aborted) setHours(false); });
     return () => controller.abort();
-  }, []);
+  }, [historyEnabled]);
 
   const name = data?.profile?.name || session?.user?.user_metadata?.display_name || guest?.name || 'listener';
   const hour = new Date().getHours();
@@ -500,10 +502,10 @@ function LobbyWelcome({ children }) {
       <p>Open a room and choose the first track, or use a friend’s code to listen along.</p>
       {children}
     </div>
-    <section className="studio-lobby-stat" aria-label="Listening statistics">
+    {historyEnabled && <section className="studio-lobby-stat" aria-label="Listening statistics">
       <span className="studio-stat-ring"><strong>{hours === null || hours === false ? '—' : new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 }).format(hours)}<small>{typeof hours === 'number' ? 'h' : ''}</small></strong></span>
       <div><h2>Total hours listened</h2><p>{hours === false ? 'History unavailable' : hours === null ? 'Loading history…' : 'On this device'}</p></div>
-    </section>
+    </section>}
   </header>;
 }
 
@@ -552,7 +554,8 @@ export default function LandingPage({
     return canUseSpotify() ? 'spotify' : 'youtube';
   });
   const [spotifyAuth, setSpotifyAuth] = useState(getStoredSpotifyAuth);
-  const communityEnabled = useFeature('community');
+  const enabled = useDestinationEnabled();
+  const communityEnabled = enabled('/community');
   const [homeTheme, toggleHomeTheme] = useStudioAppearance();
   const connectButtonRef = useRef(null);
 
@@ -693,21 +696,21 @@ export default function LandingPage({
             </a>}
             <h2 id="studio-discover-title">Discover</h2>
             <nav className="studio-lobby-discover" aria-labelledby="studio-discover-title">
-              <a href="/live"><Radio size={20} aria-hidden="true" /><span><strong>Live rooms</strong>See who’s listening now</span><ArrowRight size={17} aria-hidden="true" /></a>
+              {enabled('/live') && <a href="/live"><Radio size={20} aria-hidden="true" /><span><strong>Live rooms</strong>See who’s listening now</span><ArrowRight size={17} aria-hidden="true" /></a>}
               {communityEnabled && <a href="/community"><Users size={20} aria-hidden="true" /><span><strong>Community</strong>Find songs to share</span><ArrowRight size={17} aria-hidden="true" /></a>}
-              <a href="/tracks"><Headphones size={20} aria-hidden="true" /><span><strong>Trending tracks</strong>Find your first song</span><ArrowRight size={17} aria-hidden="true" /></a>
+              {enabled('/tracks') && <a href="/tracks"><Headphones size={20} aria-hidden="true" /><span><strong>Trending tracks</strong>Find your first song</span><ArrowRight size={17} aria-hidden="true" /></a>}
               <a href="/scheduled"><CalendarDays size={20} aria-hidden="true" /><span><strong>Scheduled rooms</strong>Plan a session for later</span><ArrowRight size={17} aria-hidden="true" /></a>
             </nav>
             <div className="lobby-directory">
               {[
-                ...(communityEnabled ? [['Social activity', [[Users, 'Friends', '/friends'], [MessageCircle, 'Messages', '/messages'], [Bell, 'Notifications', '/notifications'], [UserRound, 'Profile', '/profile']]]] : []),
-                ['Your listening', [[History, 'Listening history', '/history'], [ChartNoAxesCombined, 'Monthly recap', '/recap'], [Settings, 'Settings', '/settings']]],
+                ['Social activity', [[Users, 'Friends', '/friends'], [MessageCircle, 'Messages', '/messages'], [Bell, 'Notifications', '/notifications'], [UserRound, 'Profile', '/profile']].filter(([, , href]) => enabled(href))],
+                ['Your listening', [[History, 'Listening history', '/history'], [ChartNoAxesCombined, 'Monthly recap', '/recap'], [Settings, 'Settings', '/settings']].filter(([, , href]) => enabled(href))],
               ].map(([group, links]) => <section key={group}>
                 <h2>{group}</h2>
                 {links.map(([Icon, label, href]) => <a key={href} href={href}><Icon size={19} aria-hidden="true" />{label}<ArrowRight size={16} aria-hidden="true" /></a>)}
               </section>)}
             </div>
-            <RecapBanner />
+            {enabled('/recap') && <RecapBanner />}
           </div>
         </section>}
 
@@ -838,7 +841,7 @@ export default function LandingPage({
         <div className="home-shell home-header-inner">
           <a href="/" className="home-brand" aria-label="Duet home"><img src="/duet-icon.svg" alt="" width="32" height="32" />Duet</a>
           <nav className="home-nav" aria-label="Main navigation">
-            {(landing ? LANDING_NAV : PUBLIC_NAV).map(([href, label, key]) => <a key={key} href={href} aria-current={landing ? (landingSection === key ? 'location' : undefined) : (page === key ? 'page' : undefined)}>{label}</a>)}
+            {(landing ? LANDING_NAV : PUBLIC_NAV).filter(([href]) => enabled(href)).map(([href, label, key]) => <a key={key} href={href} aria-current={landing ? (landingSection === key ? 'location' : undefined) : (page === key ? 'page' : undefined)}>{label}</a>)}
           </nav>
           <div className="home-header-actions">
             <a href="/studio" className="home-account-link">Studio</a>
@@ -861,8 +864,8 @@ export default function LandingPage({
           <div className="studio-footer-links">
             <a href="/how-it-works">How it works</a><a href="/features">Room features</a>{communityEnabled && !landing && <a href="/community">Community</a>}
             {landing ? <><a href="/sign-in">Sign in</a><a href="/sign-up">Sign up</a><a href="/studio">Listening lobby</a></> : <>
-              <a href="/scheduled">Scheduled rooms</a><a href="/studio">Listening lobby</a><a href="/tracks">Tracks</a>
-              <a href="/history">History</a><a href="/profile">Profile</a>
+              <a href="/scheduled">Scheduled rooms</a><a href="/studio">Listening lobby</a>{enabled('/tracks') && <a href="/tracks">Tracks</a>}
+              {enabled('/history') && <a href="/history">History</a>}<a href="/profile">Profile</a>
             </>}
           </div>
         </div>

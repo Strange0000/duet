@@ -202,8 +202,9 @@ it('removes Community links and the lobby feed when the site switch is off', asy
   const { FeatureProvider } = await import('../src/services/features');
   const { vi } = await import('vitest');
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  let switches = { community: false };
   vi.stubGlobal('fetch', vi.fn(async url => new Response(JSON.stringify(
-    String(url).endsWith('/api/features') ? { features: { community: false } } : { posts: [], rooms: [], parties: [] },
+    String(url).endsWith('/api/features') ? { features: switches } : { posts: [], rooms: [], parties: [] },
   ))));
   const container = document.createElement('div');
   document.body.append(container);
@@ -212,8 +213,16 @@ it('removes Community links and the lobby feed when the site switch is off', asy
     await act(async () => root.render(<FeatureProvider><LandingPage page="studio" /></FeatureProvider>));
     expect(container.textContent).not.toContain('From the community');
     expect(container.querySelector('a[href="/community"]')).toBeNull();
-    expect(container.querySelector('a[href="/messages"]')).toBeNull();
-    expect(container.querySelector('a[href="/notifications"]')).toBeNull();
+    for (const href of ['/messages', '/friends', '/notifications', '/profile']) {
+      expect(container.querySelector('a[href="' + href + '"]')).not.toBeNull();
+    }
+    expect(container.querySelector('[aria-label="Search"]')).not.toBeNull();
+    switches = { community: true, friends: false, messages: false, live: false, history: false, recap: false, tracks: false };
+    await act(async () => window.dispatchEvent(new Event('focus')));
+    expect(container.querySelector('a[href="/community"]')).not.toBeNull();
+    for (const href of ['/friends', '/messages', '/live', '/history', '/recap', '/tracks']) {
+      expect(container.querySelector('a[href="' + href + '"]')).toBeNull();
+    }
     expect(container.querySelector('a[href="/studio/create"]')).not.toBeNull();
   } finally {
     act(() => root.unmount());
