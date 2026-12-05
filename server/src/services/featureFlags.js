@@ -1,4 +1,5 @@
 export const featureLabels = Object.freeze({
+  community: 'Community',
   posting: 'Community posts and comments',
   video: 'Video uploads',
   messages: 'Sending direct messages',
@@ -26,7 +27,7 @@ export function featureFlags(db) {
       if (method && req.method !== method) return next();
       try {
         if (await enabled(key)) return next();
-        return res.status(403).json({ error: featureLabels[key] + ' are currently disabled.' });
+        return res.status(403).json({ error: featureLabels[key] + ' is currently unavailable.' });
       } catch {
         return res.status(503).json({ error: 'Feature settings are temporarily unavailable.' });
       }

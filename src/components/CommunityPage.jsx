@@ -1,6 +1,6 @@
 import { useFeature } from '../services/features';
 import React, { useEffect, useId, useRef, useState } from 'react';
-import { Bell, Bookmark, Camera, ChevronDown, Disc3, Headphones, Heart, MessageCircle, Music2, Share2, Video, X } from 'lucide-react';
+import { Bell, Bookmark, Camera, ChevronDown, Disc3, Headphones, Heart, MessageCircle, Music2, Search, Share2, Video, X } from 'lucide-react';
 import { INITIAL_TRACKS } from '../data/mockTracks';
 import { searchMusicBackend } from '../services/apiClient';
 import { communityPhoto, communityRequest, shareCommunityPath, useCommunityData, useCommunitySession } from '../services/communityClient';
@@ -328,20 +328,48 @@ export default function CommunityPage({ onListen }) {
   const token = session?.access_token;
   const viewer = useCommunityData(token ? '/me' : null, token);
   const [tab, setTab] = useState('for-you');
+  const postingEnabled = useFeature('posting');
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const matches = useCommunityData(searchOpen && query ? '/search?q=' + encodeURIComponent(query) : null, token);
   const [posted, setPosted] = useState(false);
   const draftRef = useRef(null);
   const shared = new URLSearchParams(window.location.search).get('post');
-  const path = shared ? postPath(shared) : tab === 'events' ? null : '/posts?feed=' + tab;
+  const path = searchOpen ? null : shared ? postPath(shared) : tab === 'events' ? null : '/posts?feed=' + tab;
   const posts = useCommunityData(path, token);
 
   return <main className="social-page community-layout"><div className="community-stream">
     <header className="social-page-header"><h1>{shared ? 'Community post' : 'Community'}</h1>
       {shared ? <a className="studio-app-button" href="/community">Back to feed</a>
         : <div className="social-profile-actions">
+          <button type="button" className="studio-app-button" aria-label="Search Community" aria-expanded={searchOpen}
+            onClick={() => setSearchOpen(!searchOpen)}><Search size={18} aria-hidden="true" /> Search</button>
           <a className="studio-app-button" href="/messages" aria-label="Messages" title="Messages"><MessageCircle size={18} aria-hidden="true" /></a>
           <a className="studio-app-button" href="/notifications" aria-label="Notifications" title="Notifications"><Bell size={18} aria-hidden="true" /></a>
         </div>}
     </header>
+    {searchOpen ? <>
+      <form className="social-search" role="search" onSubmit={event => {
+        event.preventDefault();
+        setQuery(String(new FormData(event.currentTarget).get('query')).trim());
+      }}>
+        <label>Find people or posts<input name="query" type="search" placeholder="Name, username or post text" maxLength={80} autoFocus /></label>
+        <button type="submit" data-tone="primary">Search</button>
+      </form>
+      {query && <>
+        {matches.data && <section aria-labelledby="people-results">
+          <h2 id="people-results">People</h2>
+          {matches.data.people.length ? <ul className="social-inbox-list">{matches.data.people.map(person => <li key={person.handle}>
+            <a className="social-inbox-row" href={profilePath(person.handle)}>
+              <CommunityAvatar profile={person} /><span><strong>{person.name}</strong>{person.username && <span>@{person.username}</span>}</span>
+            </a></li>)}</ul> : <p>No matching people.</p>}
+        </section>}
+        <section aria-labelledby="post-results">
+          <h2 id="post-results">Posts</h2>
+          <Posts resource={matches} viewer={viewer.data?.profile} token={token} onListen={onListen} empty={<p>No matching posts.</p>} />
+        </section>
+      </>}
+    </> : <>
     {!shared && <>
       {viewer.error && <p role="alert">{viewer.error} <button type="button" onClick={viewer.refresh}>Retry</button></p>}
       {session === undefined || (token && !viewer.data && !viewer.error) ? <p role="status">Loading your profile…</p>
@@ -358,10 +386,10 @@ export default function CommunityPage({ onListen }) {
         onFollow={(_handle, state) => { if (state.muted || tab === 'following') posts.refresh(); }}
         empty={<div className="social-empty">
           <p>{tab === 'following' ? 'No posts from the people you follow yet.' : 'No posts yet — follow people or be the first to post'}</p>
-          {viewer.data?.profile ? <button type="button" data-tone="primary" onClick={() => draftRef.current?.focus()}>Create your first post</button>
-            : <a className="studio-app-button" href={token ? '/settings/profile' : '/sign-in'}>Create your first post</a>}
+          {postingEnabled && (viewer.data?.profile ? <button type="button" data-tone="primary" onClick={() => draftRef.current?.focus()}>Create your first post</button>
+            : <a className="studio-app-button" href={token ? '/settings/profile' : '/sign-in'}>Create your first post</a>)}
         </div>} />}
-  </div>
+  </>}</div>
     <aside className="community-discovery" aria-label="Music discovery">
       <section className="feed-room-entry">
         <Headphones size={26} aria-hidden="true" /><h2>Listen together</h2>

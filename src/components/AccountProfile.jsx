@@ -18,6 +18,7 @@ export default function AccountProfile({ startMode = 'login', page = false, acco
   const accountRoute = startMode === 'signup' ? '/sign-up' : '/sign-in';
   const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [confirmationEmail, setConfirmationEmail] = useState('');
   const [notice, setNotice] = useState(accountReturn?.error || '');
   const [profileError, setProfileError] = useState('');
   const [retry, setRetry] = useState(0);
@@ -167,7 +168,8 @@ export default function AccountProfile({ startMode = 'login', page = false, acco
     await run(async (auth) => {
       if (mode === 'signup') {
         const result = await auth.signUp({ email, password, options: { emailRedirectTo: returnUrl() } });
-        return { ...result, message: !result.data?.session ? 'Check your email to confirm your account.' : '' };
+        if (!result.error && !result.data?.session) setConfirmationEmail(email);
+        return result;
       }
       if (mode === 'reset') {
         const result = await auth.resetPasswordForEmail(email, { redirectTo: returnUrl() });
@@ -186,6 +188,13 @@ export default function AccountProfile({ startMode = 'login', page = false, acco
   const submitLabel = { signup: 'Continue', reset: 'Send reset link', recovery: 'Save new password' };
   const choosingEmail = page && !email && ['signup', 'login'].includes(mode);
   if (!loaded) return <p role="status">Loading your profile…</p>;
+
+  if (confirmationEmail && !session) return <section className="duet-account-card" aria-labelledby="confirmation-title">
+    <h2 id="confirmation-title">Check your email to confirm your account.</h2>
+    <p role="status">Open the verification link sent to <strong>{confirmationEmail}</strong> to finish setting up Duet. If the email is missing, check your spam folder.</p>
+    <a className="studio-app-button" href="/sign-in">Go to sign in</a>
+    <button type="button" onClick={() => { setConfirmationEmail(''); setEmail(''); if (page) history.replaceState(null, '', accountRoute); }}>Use a different email</button>
+  </section>;
 
   return (
     <div className="duet-account">

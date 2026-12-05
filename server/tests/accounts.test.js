@@ -85,3 +85,39 @@ it('isolates optional profiles by verified identity and validates uploads before
 
 const fields = ({ name, color }) => ({ name, color });
 const fieldsFor = (data, select) => data ? Object.fromEntries(Object.entries(data).filter(([key]) => select[key])) : null;
+
+it.runIf(process.env.RUN_POSTGRES_TESTS === '1')('reserves usernames case-insensitively, searches people and posts, and gates Community', async () => {
+  const { PrismaClient } = await import('@prisma/client');
+  const { randomUUID } = await import('node:crypto');
+  const db = new PrismaClient();
+  const ids = [randomUUID(), randomUUID()];
+  const username = 'record_' + ids[0].slice(0, 8);
+  const accounts = createAccounts(db, {
+    SUPABASE_URL: 'https://accounts.example.test', SUPABASE_ANON_KEY: 'stub',
+  }, async (_url, options) => Response.json({ id: options.headers.Authorization.slice(7) }));
+  const { app, cleanupInterval } = createApp({ accounts, communityDb: db });
+  const api = request(app);
+  const save = (id, name) => api.put('/api/account/profile').set('Authorization', 'Bearer ' + id)
+    .send({ name: 'Record collector', color: 'blue', username: name });
+  try {
+    const saved = await save(ids[0], username.toUpperCase()).expect(200);
+    expect(saved.body.profile.username).toBe(username);
+    await save(ids[1], username).expect(409);
+    const [author] = await db.accountProfile.findMany({ where: { userId: ids[0] } });
+    await db.communityPost.createMany({ data: [
+      { authorId: author.userId, text: username },
+      { authorId: author.userId, text: username, hidden: true },
+    ] });
+    const result = await api.get('/api/community/search').query({ q: username }).expect(200);
+    expect(result.body.people.map(person => person.username)).toEqual([username]);
+    expect(result.body.posts).toHaveLength(1);
+    await db.siteFeature.upsert({ where: { key: 'community' }, create: { key: 'community', enabled: false }, update: { enabled: false } });
+    await api.get('/api/community/search').query({ q: username }).expect(403);
+    await api.get('/api/features').expect(200, { features: { community: false } });
+  } finally {
+    clearInterval(cleanupInterval);
+    await db.siteFeature.deleteMany({ where: { key: 'community' } });
+    await db.accountProfile.deleteMany({ where: { userId: { in: ids } } });
+    await db.$disconnect();
+  }
+});

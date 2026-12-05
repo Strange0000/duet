@@ -1,3 +1,4 @@
+import { useFeature } from '../services/features';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft, ArrowRight, ChevronDown, Github, Headphones, Instagram, Linkedin, Link2, Phone,
@@ -49,33 +50,6 @@ function CreateRoomForm({ onCreate, loading }) {
     </fieldset>
     <CreateRoomButton type="submit" loading={loading} />
   </form>;
-}
-
-function JoinRequestDialog({ request, onBack }) {
-  const dialogRef = useRef(null);
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (typeof dialog.showModal === 'function') dialog.showModal();
-    else dialog.setAttribute('open', '');
-  }, []);
-
-  return (
-    <dialog
-      ref={dialogRef}
-      className="home-join-dialog"
-      aria-labelledby="join-request-heading"
-      aria-describedby="join-request-status"
-      onCancel={(event) => { event.preventDefault(); onBack(); }}
-    >
-      <h2 id="join-request-heading">{request.declined ? 'Request declined' : 'Request sent'}</h2>
-      <p id="join-request-status" aria-live="polite">
-        {request.declined
-          ? 'The host declined your request.'
-          : `Waiting for the host to let you into ${request.roomName || request.roomCode}.`}
-      </p>
-      <button type="button" className="home-primary" onClick={onBack} autoFocus><ArrowLeft size={17} aria-hidden="true" /> Back</button>
-    </dialog>
-  );
 }
 
 function RecapBanner() {
@@ -560,8 +534,6 @@ export default function LandingPage({
   lastRoomCode,
   roomLoading,
   roomError,
-  pendingApproval,
-  onCancelJoin,
   page = 'home',
 }) {
   useLandingArtwork(page);
@@ -580,6 +552,7 @@ export default function LandingPage({
     return canUseSpotify() ? 'spotify' : 'youtube';
   });
   const [spotifyAuth, setSpotifyAuth] = useState(getStoredSpotifyAuth);
+  const communityEnabled = useFeature('community');
   const [homeTheme, toggleHomeTheme] = useStudioAppearance();
   const connectButtonRef = useRef(null);
 
@@ -713,7 +686,7 @@ export default function LandingPage({
             </div>
             {(joinErr || roomError) && <p role="alert">{joinErr || friendlyRoomError(roomError)}</p>}
           </LobbyWelcome>
-          <LobbyCommunity />
+          {communityEnabled && <LobbyCommunity />}
           <div className="studio-lobby-links">
             {lastRoomCode && <a className="studio-lobby-recent" href="/studio/join">
               <RotateCcw size={19} aria-hidden="true" /><span>Rejoin your last room <strong>{lastRoomCode}</strong></span><ArrowRight size={18} aria-hidden="true" />
@@ -721,13 +694,13 @@ export default function LandingPage({
             <h2 id="studio-discover-title">Discover</h2>
             <nav className="studio-lobby-discover" aria-labelledby="studio-discover-title">
               <a href="/live"><Radio size={20} aria-hidden="true" /><span><strong>Live rooms</strong>See who’s listening now</span><ArrowRight size={17} aria-hidden="true" /></a>
-              <a href="/community"><Users size={20} aria-hidden="true" /><span><strong>Community</strong>Find songs to share</span><ArrowRight size={17} aria-hidden="true" /></a>
+              {communityEnabled && <a href="/community"><Users size={20} aria-hidden="true" /><span><strong>Community</strong>Find songs to share</span><ArrowRight size={17} aria-hidden="true" /></a>}
               <a href="/tracks"><Headphones size={20} aria-hidden="true" /><span><strong>Trending tracks</strong>Find your first song</span><ArrowRight size={17} aria-hidden="true" /></a>
               <a href="/scheduled"><CalendarDays size={20} aria-hidden="true" /><span><strong>Scheduled rooms</strong>Plan a session for later</span><ArrowRight size={17} aria-hidden="true" /></a>
             </nav>
             <div className="lobby-directory">
               {[
-                ['Social activity', [[MessageCircle, 'Messages', '/messages'], [Bell, 'Notifications', '/notifications'], [UserRound, 'Profile', '/profile']]],
+                ...(communityEnabled ? [['Social activity', [[MessageCircle, 'Messages', '/messages'], [Bell, 'Notifications', '/notifications'], [UserRound, 'Profile', '/profile']]]] : []),
                 ['Your listening', [[History, 'Listening history', '/history'], [ChartNoAxesCombined, 'Monthly recap', '/recap'], [Settings, 'Settings', '/settings']]],
               ].map(([group, links]) => <section key={group}>
                 <h2>{group}</h2>
@@ -805,7 +778,7 @@ export default function LandingPage({
               ['chat', 'Talk while you listen', 'Use chat, reactions, and voice when it’s available.'],
               ['privacy', 'Open or private sessions', 'List a room live, schedule one for later, or use an invite with host approval.'],
               ['sleep', 'Settle in for the night', 'Set a sleep timer, change the room backdrop, or switch between YouTube and Spotify Audio Only.'],
-              ...(!landing ? [
+              ...(!landing && communityEnabled ? [
                 ['create', 'A feed for your music', 'Share songs, photos, and videos. Save a post to your profile, or open a room from a track.'],
                 ['join', 'Keep in touch', 'Follow a listener, send a private message, and see replies and reactions in Notifications.'],
               ] : []),
@@ -849,7 +822,6 @@ export default function LandingPage({
 
   return (
     <div className="duet-home duet-studio-home" data-page={page} data-workspace={Boolean(STUDIO_PATHS[page])} data-theme={homeTheme} data-glass={glass ? 'on' : 'off'} id="home">
-      {pendingApproval && <JoinRequestDialog key={pendingApproval.requestId} request={pendingApproval} onBack={onCancelJoin} />}
       {STUDIO_PATHS[page] ? <>
         <SpotifyConnectModal
           open={spotifyModalOpen}
@@ -887,7 +859,7 @@ export default function LandingPage({
         <div>
           <h2>Duet</h2>
           <div className="studio-footer-links">
-            <a href="/how-it-works">How it works</a><a href="/features">Room features</a>{!landing && <a href="/community">Community</a>}
+            <a href="/how-it-works">How it works</a><a href="/features">Room features</a>{communityEnabled && !landing && <a href="/community">Community</a>}
             {landing ? <><a href="/sign-in">Sign in</a><a href="/sign-up">Sign up</a><a href="/studio">Listening lobby</a></> : <>
               <a href="/scheduled">Scheduled rooms</a><a href="/studio">Listening lobby</a><a href="/tracks">Tracks</a>
               <a href="/history">History</a><a href="/profile">Profile</a>

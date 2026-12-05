@@ -125,3 +125,6 @@
 .social-message-form { display: flex; align-items: end; gap: .5rem; padding: .75rem; border-top: 1px solid var(--hairline); }
 .social-message-form label { flex: 1; min-width: 0; }
 .social-message-form textarea { display: block; width: 100%; }
+.social-search { display: flex; flex-wrap: wrap; gap: .75rem; align-items: end; margin-block: 1rem; }
+.social-search label { display: grid; flex: 1 0 min(100%, 14rem); gap: .35rem; }
+.social-search input { min-width: 0; min-height: 44px; padding: .6rem; border: 1px solid var(--studio-edge); border-radius: .5rem; color: inherit; background: transparent; }

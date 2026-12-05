@@ -159,6 +159,11 @@ it('prefills the Google display name and keeps a photo ready to retry after a fa
     expect(element.textContent).not.toContain('Sign out');
     expect(element.querySelector('input[type="file"]')).toBeNull();
     await act(async () => [...element.querySelectorAll('button')].find(b => b.textContent === 'Jazz').click());
+    await act(async () => {
+      const username = element.querySelector('input[name="username"]');
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(username, 'jazz_listener');
+      username.dispatchEvent(new Event('input', { bubbles: true }));
+    });
     await act(async () => element.querySelector('button[type="submit"]').click());
     expect(location.hash).toBe('#photo');
     expect(element.querySelector('.setup-portrait')).toBeTruthy();

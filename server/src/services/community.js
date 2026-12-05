@@ -8,7 +8,7 @@ import { trackSchema } from '../validators/events.js';
 const photoLimit = 8 * 1024 * 1024;
 const videoLimit = 16 * 1024 * 1024;
 const imageTypes = { 'image/jpeg': 'jpeg', 'image/png': 'png', 'image/webp': 'webp' };
-const publicFields = { handle: true, name: true, avatar: true, bio: true, genres: true };
+const publicFields = { handle: true, username: true, name: true, avatar: true, bio: true, genres: true };
 const latest = [{ createdAt: 'desc' }, { id: 'desc' }];
 const songInput = trackSchema.pick({
   id: true, title: true, artist: true, album: true, durationSec: true,
@@ -341,6 +341,25 @@ export function createCommunity(prisma, accounts, liveRooms = () => [], isRoomMe
       data: { activitySeenAt: through },
     });
     res.sendStatus(204);
+  }));
+
+  router.get('/search', handle(async (req, res) => {
+    const query = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 80) : '';
+    if (!query || query === '@') return res.json({ people: [], posts: [] });
+    const viewer = await getViewer(req);
+    const contains = value => ({ contains: value, mode: 'insensitive' });
+    const [people, posts] = await Promise.all([
+      prisma.accountProfile.findMany({
+        where: { OR: [{ name: contains(query) }, { username: contains(query.replace(/^@/, '')) }] },
+        select: publicFields, orderBy: [{ name: 'asc' }, { handle: 'asc' }], take: 20,
+      }),
+      prisma.communityPost.findMany({
+        where: { hidden: false, text: contains(query),
+          ...(viewer && { author: { followers: { none: { followerId: viewer.userId, muted: true } } } }) },
+        select: postFields(viewer), orderBy: latest, take: 20,
+      }),
+    ]);
+    res.json({ people, posts: posts.map(showPost) });
   }));
 
   router.get('/posts', handle(async (req, res) => {

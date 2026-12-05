@@ -21,7 +21,7 @@ function PeopleDialog({ handle, kind, token, close }) {
       : !result.data ? <p role="status">Loading listeners…</p>
         : result.data.profiles.length ? <ul>{result.data.profiles.map((profile) => <li key={profile.handle}>
           <a className="social-person" href={profilePath(profile.handle)}><CommunityAvatar profile={profile} />
-          <span><strong>{profile.name}</strong><small>@{profile.handle}</small></span></a>
+          <span><strong>{profile.name}</strong><small>@{profile.username || profile.handle}</small></span></a>
         </li>)}</ul> : <p>{kind === 'followers' ? 'No followers yet.' : 'This listener hasn’t followed anyone yet.'}</p>}
   </dialog>;
 }
