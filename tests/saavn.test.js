@@ -1,0 +1,49 @@
+import { afterEach, expect, it, vi } from 'vitest';
+import { SaavnPlayer, saavnCatalog } from '../src/players/SaavnPlayer';
+
+afterEach(() => vi.unstubAllGlobals());
+const catalog = saavnCatalog('https://catalog.test/api');
+const song = { id: 'test_42', name: 'Midnight', duration: 190, artists: { primary: [{ name: 'Artist' }] },
+  downloadUrl: [{ url: 'https://catalog.test/audio.mp3' }] };
+
+it('searches only the selected source and shares IDs without audio links', async () => {
+  const request = vi.fn(async () => Response.json({ data: { results: [song, { ...song, downloadUrl: [] }] } }));
+  vi.stubGlobal('fetch', request);
+  const results = await catalog.search('A & B', new AbortController().signal);
+  expect(request.mock.calls[0][0]).toContain('query=A%20%26%20B');
+  expect(results).toHaveLength(1);
+  expect(results[0]).toMatchObject({ title: 'Midnight', artist: 'Artist', saavnId: 'test_42' });
+  expect(JSON.stringify(results)).not.toContain('audio.mp3');
+});
+
+it('rejects unexpected media hosts and invalid IDs', async () => {
+  vi.stubGlobal('fetch', async () => Response.json({ data: [{ ...song, downloadUrl: [{ url: 'https://saavncdn.com.example.org/a' }] }] }));
+  const signal = new AbortController().signal;
+  await expect(catalog.resolve(song.id, signal)).rejects.toThrow('unavailable');
+  await expect(catalog.resolve('../anything', signal)).rejects.toThrow('Invalid');
+});
+
+it('keeps the newest song when requests finish out of order and handles blocked autoplay', async () => {
+  vi.stubGlobal('Audio', class {
+    pause() {}
+    load() {}
+    removeAttribute() {}
+    play() { throw new DOMException('Gesture required', 'NotAllowedError'); }
+  });
+  const blocked = vi.fn();
+  let release;
+  const player = new SaavnPlayer({ onAutoplayBlocked: blocked }, {
+    resolve: id => id === 'old' ? new Promise(resolve => { release = resolve; }) : 'new.mp3',
+  });
+  const old = player.loadTrack({ saavnId: 'old' });
+  await player.loadTrack({ saavnId: 'new' }, 4500, true);
+  release('old.mp3');
+  await old;
+  expect(blocked).toHaveBeenCalledOnce();
+  expect(player.audio.src).toBe('new.mp3');
+  expect(await player.getPosition()).toBe(4500);
+  await player.seek(8650);
+  expect(await player.getPosition()).toBe(8650);
+  await player.destroy();
+  expect(await player.getLoadedVideoId()).toBeNull();
+});

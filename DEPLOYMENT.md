@@ -35,3 +35,13 @@ Supabase's Free plan includes 50,000 monthly active users, 1 GB of file storage,
 ## Hosting Caveats
 - Free-tier web services spin down after inactivity, causing 30–50s cold starts and dropping active WebSocket connections.
 - In-memory room storage is ephemeral across server restarts.
+
+## Experimental JioSaavn-compatible room audio
+
+Disabled by default. Use only a catalog and recordings for which you have permission to search and stream in shared rooms. This adapter follows the [unofficial API schema](https://github.com/sumitkolhe/jiosaavn-api). It does not grant rights to JioSaavn content. [JioSaavn terms](https://corporate.saavn.com/terms/) restrict unofficial access.
+
+For a local test catalog set VITE_JIOSAAVN_API_URL=http://127.0.0.1:4490/api in the frontend environment and ENABLE_JIOSAAVN=true in the server environment. Restart both. Use a separate port for Duet. The URL is public in the client build, so never include credentials. All participants need the same configuration.
+
+Under Room → Add, select JioSaavn. The catalog must allow browser CORS and return data.results for GET /search/songs?query=...&limit=10 and a data array for GET /songs/:id. Song objects contain id, name, artists.primary, duration in seconds and downloadUrl entries with url. Only catalog-origin or HTTPS saavncdn.com media is accepted. Supply seekable audio with byte-range support. Each browser resolves its own URL when a queued song becomes current.
+
+Before enabling any live catalog, test on physical iPhones with two listeners, including lock/unlock, background track changes and reconnection. Safari can suspend the room connection. No live catalog or device validation is implied by the automated tests.

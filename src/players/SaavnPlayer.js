@@ -1,0 +1,122 @@
+import { BasePlayer } from './BasePlayer.js';
+
+// Set only for a provider that permits Duet to search and stream its catalogue.
+const api = import.meta.env.VITE_JIOSAAVN_API_URL?.replace(/\/+$/, '');
+export const saavnEnabled = Boolean(api && (/^https:\/\//.test(api) ||
+  (import.meta.env.DEV && /^http:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(api))));
+
+function mediaUrl(value, base) {
+  try {
+    const url = new URL(value);
+    if (url.username || url.password) return null;
+    if (url.origin === new URL(base).origin ||
+      (url.protocol === 'https:' && /(^|\.)saavncdn\.com$/.test(url.hostname))) return url.href;
+  } catch { /* Invalid upstream URL. */ }
+  return null;
+}
+
+export function saavnCatalog(base) {
+  async function read(path, signal) {
+    if (!base) throw new Error('JioSaavn is unavailable on this site.');
+    const response = await fetch(base + path, { signal: AbortSignal.any([signal, AbortSignal.timeout(12000)]), credentials: 'omit' });
+    if (!response.ok) throw new Error('JioSaavn is unavailable. Try again later.');
+    const json = await response.json();
+    if (!json.data || json.success === false) throw new Error('JioSaavn returned an invalid response.');
+    return json.data;
+  }
+  function audio(song) {
+    const links = Array.isArray(song?.downloadUrl) ? song.downloadUrl : [];
+    return links.map(link => mediaUrl(link?.url, base)).filter(Boolean).at(-1);
+  }
+  return {
+    async search(query, signal) {
+      const data = await read('/search/songs?limit=10&query=' + encodeURIComponent(query), signal);
+      return data.results.filter(s => /^[\w-]{1,64}$/.test(s?.id || '') && s.name?.trim() && audio(s)).map(s => ({
+        id: 'saavn-' + s.id, saavnId: s.id, title: s.name.trim().slice(0, 200),
+        artist: s.artists?.primary?.map(a => a.name).join(', ').slice(0, 200) || 'Unknown artist',
+        album: s.album?.name?.slice(0, 200) || 'Single',
+        durationSec: s.duration > 0 && s.duration <= 43200 ? Number(s.duration) : null,
+        coverImage: mediaUrl(s.image?.at(-1)?.url, base), sourceAttribution: 'JioSaavn',
+      }));
+    },
+    async resolve(id, signal) {
+      if (!/^[\w-]{1,64}$/.test(id || '')) throw new Error('Invalid song ID.');
+      const songs = await read('/songs/' + id, signal);
+      const url = audio(songs.find(s => s.id === id));
+      if (!url) throw new Error('This recording is unavailable. Choose another song.');
+      return url;
+    },
+  };
+}
+
+export const saavn = saavnCatalog(saavnEnabled ? api : null);
+
+export class SaavnPlayer extends BasePlayer {
+  constructor(callbacks, catalog = saavn) {
+    super(callbacks);
+    this.catalog = catalog;
+    this.audio = new Audio();
+    this.audio.preload = 'metadata';
+    this.audio.onended = () => { this.change('ended'); callbacks.onEnded?.(); };
+    this.audio.onplaying = () => this.change('playing');
+    this.audio.onwaiting = () => this.change('buffering');
+    this.audio.onerror = () => this.fail('Could not play this JioSaavn track.');
+  }
+  change(state) { this.state = state; this.callbacks.onStateChange?.(state); }
+  fail(message) {
+    this.change('error');
+    this.callbacks.onError?.({ code: 'SAAVN_AUDIO', message });
+  }
+  async initialize() { this.callbacks.onReady?.(); }
+  async loadTrack(track, position = 0, play = false) {
+    this.request?.abort();
+    this.request = new AbortController();
+    const { signal } = this.request;
+    this.audio.pause();
+    this.audio.removeAttribute('src');
+    this.audio.load();
+    this.id = null;
+    this.position = position;
+    this.wanted = play;
+    this.change('buffering');
+    try {
+      const url = await this.catalog.resolve(track.saavnId, signal);
+      if (signal.aborted) return;
+      this.audio.src = url;
+      this.id = track.saavnId;
+      await this.seek(this.position);
+      if (signal.aborted) return;
+      if (this.wanted) await this.play();
+      else this.change('paused');
+    } catch (err) { if (!signal.aborted) this.fail(err.message); }
+  }
+  async play() {
+    this.wanted = true;
+    if (!this.id || this.state === 'error') return;
+    const request = this.request;
+    try { await this.audio.play(); }
+    catch (error) {
+      if (request.signal.aborted || !this.wanted || error.name === 'AbortError') return;
+      if (error.name === 'NotAllowedError') { this.change('paused'); this.callbacks.onAutoplayBlocked?.(); }
+      else this.fail('Unable to play this track. Try reloading the player.');
+    }
+  }
+  async pause() { this.wanted = false; this.audio.pause(); this.change('paused'); }
+  async seek(ms) { this.position = ms; if (this.id) this.audio.currentTime = Math.max(0, ms / 1000); }
+  async getPosition() { return this.id ? this.audio.currentTime * 1000 : this.position || 0; }
+  async getDuration() { return Number.isFinite(this.audio.duration) ? this.audio.duration * 1000 : 0; }
+  async getLoadedVideoId() { return this.id; }
+  async getState() { return this.state || 'idle'; }
+  async setVolume(level) { this.audio.volume = Math.max(0, Math.min(1, level)); }
+  async getVolume() { return this.audio.volume; }
+  async setMuted(muted) { this.audio.muted = muted; }
+  getCapabilities() { return { ...super.getCapabilities(), canSeek: true, canReportPosition: true, backgroundPlayback: true }; }
+  async destroy() {
+    this.request?.abort();
+    this.id = null;
+    this.audio.onended = this.audio.onplaying = this.audio.onwaiting = this.audio.onerror = null;
+    this.audio.pause();
+    this.audio.removeAttribute('src');
+    this.audio.load();
+  }
+}

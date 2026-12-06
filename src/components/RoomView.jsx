@@ -49,6 +49,7 @@ import { INITIAL_TRACKS, SEARCH_CATALOG, formatTime } from '../data/mockTracks';
 import { usesAppleMobilePlayback } from '../players/YouTubePlayer';
 import { resolveNowPlayingDurationSec } from '../utils/playbackSync';
 import { useRoom } from '../context/RoomContext';
+import { saavn, saavnEnabled } from '../players/SaavnPlayer';
 import { searchMusicBackend } from '../services/apiClient';
 import { accountSessionToken, onAccountProfileSaved, requestAccount, saveAccountProfile } from '../services/accountClient';
 import { generateCommandId } from '../services/socketClient';
@@ -451,6 +452,7 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
     if (!isMobileLayout && activeTab === 'lyrics') setActiveTab('queue');
   }, [activeTab, isMobileLayout]);
   const chatInView = activeTab === 'chat' && (!isMobileLayout || activityInView);
+  const [saavnSearch, setSaavnSearch] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [dedication, setDedication] = useState('');
   const [liveResults, setLiveResults] = useState([]);
@@ -575,7 +577,7 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
   const showTransport = isDemo || isHost || isDj;
   const canControlPlayback = roomConnected && (djId ? isDj : hasRoomControl);
   const canAddTracks = isDemo || (roomConnected && (hasRoomControl || Boolean(roomState?.settings?.allowGuestQueue)));
-  const mySource = isDemo ? demoSource : myParticipant?.source || 'youtube';
+  const mySource = isDemo ? demoSource : saavnEnabled && realTrack?.saavnId ? 'saavn' : myParticipant?.source || 'youtube';
   const audioUnlocked = isDemo ? demoUnlocked : realAudioUnlocked;
   const currentTrack = isDemo ? demoQueue[demoIdx] || demoQueue[0] : realTrack;
   const hasVideo = !isDemo && mySource === 'youtube' && Boolean(currentTrack);
@@ -811,22 +813,34 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
           const items = await searchRealSongs(q, 8);
           setLiveResults(items);
         } else {
+          if (saavnSearch) {
+            const items = await saavn.search(q, controller.signal);
+            if (!controller.signal.aborted) setLiveResults(items);
+            return;
+          }
           const data = await searchMusicBackend(q, controller.signal);
+          if (controller.signal.aborted) return;
           setLiveResults(data.items || []);
           setYoutubeApiConfigured(data.youtubeConfigured !== false);
           if (data.error) setSearchError(data.error);
         }
       } catch (err) {
+        if (controller.signal.aborted) return;
+        if (saavnSearch) {
+          setLiveResults([]);
+          setSearchError('JioSaavn search is unavailable. Try again or switch sources.');
+          return;
+        }
         if (err.name !== 'AbortError') {
           try {
             const fallback = await searchRealSongs(q, 8);
-            setLiveResults(fallback);
+            if (!controller.signal.aborted) setLiveResults(fallback);
           } catch {
             setSearchError('Search unavailable right now.');
           }
         }
       } finally {
-        setIsSearching(false);
+        if (!controller.signal.aborted) setIsSearching(false);
       }
     }, 350);
 
@@ -834,16 +848,17 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
       clearTimeout(timer);
       controller.abort();
     };
-  }, [searchQuery, isDemo]);
+  }, [searchQuery, isDemo, saavnSearch]);
 
   const filteredCatalog = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
+    if (saavnSearch) return liveResults;
     if (!q) return SEARCH_CATALOG;
     if (liveResults.length > 0) return liveResults;
     return SEARCH_CATALOG.filter(
       (t) => t.title.toLowerCase().includes(q) || t.artist.toLowerCase().includes(q)
     );
-  }, [searchQuery, liveResults]);
+  }, [searchQuery, liveResults, saavnSearch]);
 
   const handleCopyCode = () => {
     navigator.clipboard?.writeText(roomCode).catch(() => {});
@@ -1100,7 +1115,7 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
     }
     // N-01: never add a track with no verified YouTube ID. Resolve it first;
     // if no playable version exists, say so and do NOT add the broken track.
-    if (!trackPayload.youtubeId) {
+    if (!trackPayload.youtubeId && !trackPayload.saavnId) {
       setSearchError('');
       const resolved = await resolveYouTubeTrack(trackPayload.title, trackPayload.artist);
       if (resolved?.item?.youtubeId) {
@@ -2194,7 +2209,7 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                     </p>
                     <p className="text-sm font-bold text-white">Playback Source</p>
                   </div>
-                  <div role="group" aria-label="Playback source" className="room-source-options">
+                  {mySource === 'saavn' ? <strong>JioSaavn audio</strong> : <div role="group" aria-label="Playback source" className="room-source-options">
                     <button
                       type="button"
                       disabled={!roomConnected}
@@ -2217,7 +2232,7 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                         <span className="block text-[10px]">{spotifyAvailable ? 'Spotify Premium' : spotifyAuth?.accessToken ? 'Premium required' : 'Client ID + Premium'}</span>
                       </span>
                     </button>
-                  </div>
+                  </div>}
                 </div>
 
                 {usesSpotify && !isDemo && (
@@ -2377,6 +2392,16 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
 
               {activeTab === 'search' && (
                 <div className="mt-4 flex flex-col gap-3">
+                  {saavnEnabled && !isDemo && <div role="group" aria-label="Search source" className="flex gap-2">
+                    {['YouTube', 'JioSaavn'].map(label => <button key={label} type="button" className="room-button"
+                      aria-pressed={saavnSearch === (label === 'JioSaavn')}
+                      onClick={() => {
+                        if (saavnSearch === (label === 'JioSaavn')) return;
+                        setLiveResults([]);
+                        setSearchError('');
+                        setSaavnSearch(label === 'JioSaavn');
+                      }}>{label}</button>)}
+                  </div>}
                   <div className="relative">
                     <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-zinc-500" />
                     <input
@@ -2391,6 +2416,10 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                           e.preventDefault();
                           // A pasted YouTube link adds directly (no waiting
                           // for the search round-trip).
+                          if (saavnSearch) {
+                            if (!isSearching && filteredCatalog.length) handleAddTrack(filteredCatalog[0]);
+                            return;
+                          }
                           handleAddYouTubeLink(searchQuery).then((added) => {
                             if (!added && filteredCatalog.length > 0) {
                               handleAddTrack(filteredCatalog[0]);
@@ -2398,8 +2427,8 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                           });
                         }
                       }}
-                      placeholder="Search or paste a YouTube link"
-                      aria-label="Search songs or paste a YouTube link"
+                      placeholder={saavnSearch ? 'Search JioSaavn' : 'Search or paste a YouTube link'}
+                      aria-label={saavnSearch ? 'Search JioSaavn' : 'Search songs or paste a YouTube link'}
                       className="w-full rounded-2xl border border-white/10 bg-white/5 py-2.5 pr-4 pl-10 text-sm text-white placeholder:text-zinc-600 focus:border-white/20 focus:outline-none"
                     />
                   </div>
@@ -2408,7 +2437,7 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                       {roomConnected ? 'The host has turned off guest queue additions.' : 'You can add songs once the room reconnects.'}
                     </p>
                   )}
-                  {canAddTracks && !isDemo && !youtubeApiConfigured && (
+                  {canAddTracks && !isDemo && !saavnSearch && !youtubeApiConfigured && (
                     <p className="text-[11px] text-amber-300/90">
                       Keyword search needs the YouTube API — paste any YouTube link to add a song.
                     </p>
@@ -2429,7 +2458,7 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                   <div className="room-search-results space-y-2 overflow-y-auto pr-1">
                     {!isSearching && !searchError && filteredCatalog.length === 0 && (
                       <p className="room-empty-copy">
-                        {searchQuery.trim() ? 'No songs found. Try another search or paste a YouTube link.' : 'Enter a song title, artist, or YouTube link.'}
+                        {saavnSearch ? (searchQuery.trim().length < 2 ? 'Enter a song or artist.' : 'No playable songs found.') : searchQuery.trim() ? 'No songs found. Try another search or paste a YouTube link.' : 'Enter a song title, artist, or YouTube link.'}
                       </p>
                     )}
                     {filteredCatalog.map((track) => (
