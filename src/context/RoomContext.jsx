@@ -9,6 +9,7 @@ import React, {
 } from 'react';
 import { INITIAL_TRACKS } from '../data/mockTracks';
 import { LocalAudioPlayer } from '../players/LocalAudioPlayer';
+import { SaavnPlayer, saavnEnabled } from '../players/SaavnPlayer';
 import { SpotifyPlayer } from '../players/SpotifyPlayer';
 import { preloadYouTubeAPI, usesAppleMobilePlayback, YouTubePlayer } from '../players/YouTubePlayer';
 import { emitAck, generateCommandId, getSocket } from '../services/socketClient';
@@ -76,6 +77,7 @@ function clearSession() {
 // guard and for deciding whether a real duration is safe to report (R5).
 function expectedMediaId(track, source) {
   if (!track) return null;
+  if (saavnEnabled && track.saavnId) return track.saavnId;
   if (source === 'spotify' || source === 'audio') return track.spotifyUri || null;
   if (source === 'local') return track.id || null;
   return track.youtubeId || null;
@@ -501,6 +503,7 @@ export function RoomProvider({ children }) {
       const player = playerRef.current;
       if (!player || !playback || !track) return;
 
+      if ((player instanceof SaavnPlayer) !== Boolean(saavnEnabled && track.saavnId)) return;
       const isLocalAudio = player instanceof LocalAudioPlayer;
       const isYouTube = player instanceof YouTubePlayer;
       const appleMobile = isYouTube && usesAppleMobilePlayback();
@@ -851,7 +854,8 @@ export function RoomProvider({ children }) {
         },
       };
 
-      const adapter = wantsYouTube
+      const adapter = source === 'saavn' && saavnEnabled ? new SaavnPlayer(callbacks)
+        : wantsYouTube
         ? new YouTubePlayer(callbacks)
         : source === 'spotify' || source === 'audio'
           ? new SpotifyPlayer(callbacks)
@@ -1830,7 +1834,7 @@ export function RoomProvider({ children }) {
           st?.participants?.find((p) => sessionRef.current && p.id === sessionRef.current.participantId)?.source ||
           myParticipant?.source ||
           'youtube';
-        ok = await initPlayerForSource(source, playerContainerRef.current);
+        ok = await initPlayerForSource(player instanceof SaavnPlayer ? 'saavn' : source, playerContainerRef.current);
       }
     } catch {
       ok = false;

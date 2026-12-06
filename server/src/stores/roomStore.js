@@ -1109,8 +1109,8 @@ export class RoomStore {
     }, {
       id: `${sessionId}:${play.version}`,
       sessionId,
-      source: track.youtubeId ? 'youtube' : track.spotifyUri ? 'spotify' : 'local',
-      trackId: track.youtubeId || track.spotifyUri || track.id,
+      source: track.saavnId ? 'saavn' : track.youtubeId ? 'youtube' : track.spotifyUri ? 'spotify' : 'local',
+      trackId: track.saavnId || track.youtubeId || track.spotifyUri || track.id,
       title: track.title,
       artist: track.artist,
       playedAt: new Date(play.playedAt),

@@ -23,6 +23,8 @@ export const trackSchema = z.object({
   coverGradient: z.string().max(120).optional(),
   accentColor: z.string().max(32).optional(),
   secondaryColor: z.string().max(32).optional(),
+  saavnId: z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/)
+    .refine(() => process.env.ENABLE_JIOSAAVN === 'true', 'JioSaavn is disabled on this server.').optional(),
   youtubeId: z.string().max(64).nullable().optional(),
   spotifyUri: z.string().max(64).regex(/^spotify:track:[A-Za-z0-9]+$/).nullable().optional(),
   localFixtureId: z.string().max(64).nullable().optional(),
