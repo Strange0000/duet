@@ -8,7 +8,7 @@
     "start": "node src/index.js",
     "test": "vitest run",
     "postinstall": "prisma generate",
-    "prestart": "prisma migrate deploy",
+    "prestart": "prisma migrate status || prisma migrate deploy",
     "db:migrate": "prisma migrate deploy"
   },
   "dependencies": {
