@@ -9,7 +9,7 @@ import React, {
 } from 'react';
 import { INITIAL_TRACKS } from '../data/mockTracks';
 import { LocalAudioPlayer } from '../players/LocalAudioPlayer';
-import { SaavnPlayer, saavnEnabled } from '../players/SaavnPlayer';
+import { SaavnPlayer, roomPlaybackSource } from '../players/SaavnPlayer';
 import { SpotifyPlayer } from '../players/SpotifyPlayer';
 import { preloadYouTubeAPI, usesAppleMobilePlayback, YouTubePlayer } from '../players/YouTubePlayer';
 import { emitAck, generateCommandId, getSocket } from '../services/socketClient';
@@ -77,7 +77,7 @@ function clearSession() {
 // guard and for deciding whether a real duration is safe to report (R5).
 function expectedMediaId(track, source) {
   if (!track) return null;
-  if (saavnEnabled && track.saavnId) return track.saavnId;
+  if (track.saavnId) return track.saavnId;
   if (source === 'spotify' || source === 'audio') return track.spotifyUri || null;
   if (source === 'local') return track.id || null;
   return track.youtubeId || null;
@@ -503,7 +503,7 @@ export function RoomProvider({ children }) {
       const player = playerRef.current;
       if (!player || !playback || !track) return;
 
-      if ((player instanceof SaavnPlayer) !== Boolean(saavnEnabled && track.saavnId)) return;
+      if ((player instanceof SaavnPlayer) !== Boolean(track.saavnId)) return;
       const isLocalAudio = player instanceof LocalAudioPlayer;
       const isYouTube = player instanceof YouTubePlayer;
       const appleMobile = isYouTube && usesAppleMobilePlayback();
@@ -854,7 +854,7 @@ export function RoomProvider({ children }) {
         },
       };
 
-      const adapter = source === 'saavn' && saavnEnabled ? new SaavnPlayer(callbacks)
+      const adapter = source === 'saavn' ? new SaavnPlayer(callbacks)
         : wantsYouTube
         ? new YouTubePlayer(callbacks)
         : source === 'spotify' || source === 'audio'
@@ -1815,7 +1815,7 @@ export function RoomProvider({ children }) {
   const reloadPlayer = useCallback(async () => {
     const player = playerRef.current;
     if (!player) {
-      const source = myParticipant?.source || 'youtube';
+      const source = roomPlaybackSource(currentTrack, myParticipant?.source);
       return initPlayerForSource(source, playerContainerRef.current);
     }
     setPlayerError(null);
@@ -1856,7 +1856,7 @@ export function RoomProvider({ children }) {
       await applyPlaybackToPlayer(st.playback, trk);
     }
     return true;
-  }, [applyPlaybackToPlayer, initPlayerForSource, myParticipant?.source]);
+  }, [applyPlaybackToPlayer, currentTrack, initPlayerForSource, myParticipant?.source]);
 
   // F2: wait (bounded) for this socket to be adopted into the room before
   // emitting a command. After a refresh or a mid-room socket drop, the

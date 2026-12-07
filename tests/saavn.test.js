@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { SaavnPlayer, saavnCatalog, trialCatalog } from '../src/players/SaavnPlayer';
+import { SaavnPlayer, saavnCatalog, trialCatalog, roomPlaybackSource, saavn, saavnSearchEnabled } from '../src/players/SaavnPlayer';
 
 afterEach(() => vi.unstubAllGlobals());
 const catalog = saavnCatalog('https://catalog.test/api');
@@ -59,4 +59,17 @@ it('keeps the catalog trial in one tab until opted out and ignores arbitrary end
   expect(trialCatalog('')).toBe('https://saavn.sumit.co/api');
   expect(trialCatalog('?saavn=0')).toBeUndefined();
   expect(trialCatalog('')).toBeUndefined();
+});
+
+it('plays a shared song for an invite guest without enabling search or changing their next source', async () => {
+  expect(saavnSearchEnabled).toBe(false);
+  const track = { saavnId: song.id };
+  expect(roomPlaybackSource(track, 'youtube')).toBe('saavn');
+  const url = 'https://aac.saavncdn.com/test.mp4';
+  const request = vi.fn(async () => Response.json({ data: [{ ...song, downloadUrl: [{ url }] }] }));
+  vi.stubGlobal('fetch', request);
+  await expect(saavn.resolve(track.saavnId, new AbortController().signal)).resolves.toBe(url);
+  expect(request.mock.calls[0][0]).toBe('https://saavn.sumit.co/api/songs/' + song.id);
+  expect(roomPlaybackSource({ youtubeId: 'video' }, 'youtube')).toBe('youtube');
+  expect(roomPlaybackSource({}, 'spotify')).toBe('spotify');
 });

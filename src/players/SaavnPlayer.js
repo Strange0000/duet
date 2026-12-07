@@ -1,6 +1,8 @@
 import { BasePlayer } from './BasePlayer.js';
 
-// The trial is scoped to this tab. Never accept a catalog URL from a link.
+const trialApi = 'https://saavn.sumit.co/api';
+
+// Search is scoped to this tab. Never accept a catalog URL from a link.
 export function trialCatalog(search) {
   const choice = new URLSearchParams(search).get('saavn');
   let enabled = choice === '1';
@@ -9,12 +11,12 @@ export function trialCatalog(search) {
     if (choice === '0') sessionStorage.removeItem('duet.saavnTrial');
     enabled = sessionStorage.getItem('duet.saavnTrial') === '1';
   } catch { /* Private browsing can block storage. Use the current URL only. */ }
-  return enabled ? 'https://saavn.sumit.co/api' : undefined;
+  return enabled ? trialApi : undefined;
 }
 
 const api = import.meta.env.VITE_JIOSAAVN_API_URL?.replace(/\/+$/, '') ||
   trialCatalog(globalThis.location?.search);
-export const saavnEnabled = Boolean(api && (/^https:\/\//.test(api) ||
+export const saavnSearchEnabled = Boolean(api && (/^https:\/\//.test(api) ||
   (import.meta.env.DEV && /^http:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(api))));
 
 function mediaUrl(value, base) {
@@ -61,7 +63,13 @@ export function saavnCatalog(base) {
   };
 }
 
-export const saavn = saavnCatalog(saavnEnabled ? api : null);
+// Guests joining by code or invite have no trial flag. The server-validated
+// track determines playback, independently of who can search the catalog.
+export function roomPlaybackSource(track, preference) {
+  return track?.saavnId ? 'saavn' : preference || 'youtube';
+}
+
+export const saavn = saavnCatalog(saavnSearchEnabled ? api : trialApi);
 
 export class SaavnPlayer extends BasePlayer {
   constructor(callbacks, catalog = saavn) {

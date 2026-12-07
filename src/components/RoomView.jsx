@@ -49,7 +49,7 @@ import { INITIAL_TRACKS, SEARCH_CATALOG, formatTime } from '../data/mockTracks';
 import { usesAppleMobilePlayback } from '../players/YouTubePlayer';
 import { resolveNowPlayingDurationSec } from '../utils/playbackSync';
 import { useRoom } from '../context/RoomContext';
-import { saavn, saavnEnabled } from '../players/SaavnPlayer';
+import { roomPlaybackSource, saavn, saavnSearchEnabled } from '../players/SaavnPlayer';
 import { searchMusicBackend } from '../services/apiClient';
 import { accountSessionToken, onAccountProfileSaved, requestAccount, saveAccountProfile } from '../services/accountClient';
 import { generateCommandId } from '../services/socketClient';
@@ -577,7 +577,7 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
   const showTransport = isDemo || isHost || isDj;
   const canControlPlayback = roomConnected && (djId ? isDj : hasRoomControl);
   const canAddTracks = isDemo || (roomConnected && (hasRoomControl || Boolean(roomState?.settings?.allowGuestQueue)));
-  const mySource = isDemo ? demoSource : saavnEnabled && realTrack?.saavnId ? 'saavn' : myParticipant?.source || 'youtube';
+  const mySource = isDemo ? demoSource : roomPlaybackSource(realTrack, myParticipant?.source);
   const audioUnlocked = isDemo ? demoUnlocked : realAudioUnlocked;
   const currentTrack = isDemo ? demoQueue[demoIdx] || demoQueue[0] : realTrack;
   const hasVideo = !isDemo && mySource === 'youtube' && Boolean(currentTrack);
@@ -2392,7 +2392,7 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
 
               {activeTab === 'search' && (
                 <div className="mt-4 flex flex-col gap-3">
-                  {saavnEnabled && !isDemo && <div role="group" aria-label="Search source" className="flex gap-2">
+                  {saavnSearchEnabled && !isDemo && <div role="group" aria-label="Search source" className="flex gap-2">
                     {['YouTube', 'JioSaavn'].map(label => <button key={label} type="button" className="room-button"
                       aria-pressed={saavnSearch === (label === 'JioSaavn')}
                       onClick={() => {
