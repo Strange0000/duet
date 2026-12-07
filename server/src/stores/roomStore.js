@@ -287,6 +287,7 @@ export class RoomStore {
 
     return {
       roomCode: room.code,
+      saavnAvailable: process.env.ENABLE_JIOSAAVN === 'true',
       lifecycleState: this._deriveLifecycleState(room),
       roomVersion: room.roomVersion,
       createdAtMs: room.createdAtMs,
