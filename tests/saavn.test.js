@@ -73,3 +73,21 @@ it('plays a shared song for an invite guest without enabling search or changing 
   expect(roomPlaybackSource({ youtubeId: 'video' }, 'youtube')).toBe('youtube');
   expect(roomPlaybackSource({}, 'spotify')).toBe('spotify');
 });
+
+it('browses English tracks and checks beyond the first ten covers for a typed search', async () => {
+  const results = [
+    ...Array(10).fill({ ...song, language: 'instrumental' }),
+    { ...song, language: 'English', name: 'Ride It' },
+    { ...song, language: 'hindi' },
+    { ...song, language: 'english', downloadUrl: [] },
+  ];
+  const request = vi.fn(async () => Response.json({ data: { results } }));
+  vi.stubGlobal('fetch', request);
+  for (const term of ['', 'Ride It']) {
+    const tracks = await catalog.search(term, new AbortController().signal, true);
+    expect(tracks.map(track => track.title)).toEqual(['Ride It']);
+    const url = new URL(request.mock.calls.at(-1)[0]);
+    expect(url.searchParams.get('limit')).toBe('40');
+    expect(url.searchParams.get('query')).toBe(term || 'English songs');
+  }
+});
