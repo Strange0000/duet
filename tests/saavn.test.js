@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { SaavnPlayer, saavnCatalog } from '../src/players/SaavnPlayer';
+import { SaavnPlayer, saavnCatalog, trialCatalog } from '../src/players/SaavnPlayer';
 
 afterEach(() => vi.unstubAllGlobals());
 const catalog = saavnCatalog('https://catalog.test/api');
@@ -46,4 +46,17 @@ it('keeps the newest song when requests finish out of order and handles blocked 
   expect(await player.getPosition()).toBe(8650);
   await player.destroy();
   expect(await player.getLoadedVideoId()).toBeNull();
+});
+
+it('keeps the catalog trial in one tab until opted out and ignores arbitrary endpoints', () => {
+  const data = new Map();
+  vi.stubGlobal('sessionStorage', {
+    getItem: key => data.get(key), setItem: (key, value) => data.set(key, value),
+    removeItem: key => data.delete(key),
+  });
+  expect(trialCatalog('?saavn=https://example.org')).toBeUndefined();
+  expect(trialCatalog('?saavn=1')).toBe('https://saavn.sumit.co/api');
+  expect(trialCatalog('')).toBe('https://saavn.sumit.co/api');
+  expect(trialCatalog('?saavn=0')).toBeUndefined();
+  expect(trialCatalog('')).toBeUndefined();
 });

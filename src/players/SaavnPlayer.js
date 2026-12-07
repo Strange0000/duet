@@ -1,7 +1,19 @@
 import { BasePlayer } from './BasePlayer.js';
 
-// Set only for a provider that permits Duet to search and stream its catalogue.
-const api = import.meta.env.VITE_JIOSAAVN_API_URL?.replace(/\/+$/, '');
+// The trial is scoped to this tab. Never accept a catalog URL from a link.
+export function trialCatalog(search) {
+  const choice = new URLSearchParams(search).get('saavn');
+  let enabled = choice === '1';
+  try {
+    if (choice === '1') sessionStorage.setItem('duet.saavnTrial', '1');
+    if (choice === '0') sessionStorage.removeItem('duet.saavnTrial');
+    enabled = sessionStorage.getItem('duet.saavnTrial') === '1';
+  } catch { /* Private browsing can block storage. Use the current URL only. */ }
+  return enabled ? 'https://saavn.sumit.co/api' : undefined;
+}
+
+const api = import.meta.env.VITE_JIOSAAVN_API_URL?.replace(/\/+$/, '') ||
+  trialCatalog(globalThis.location?.search);
 export const saavnEnabled = Boolean(api && (/^https:\/\//.test(api) ||
   (import.meta.env.DEV && /^http:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(api))));
 

@@ -38,7 +38,7 @@ Supabase's Free plan includes 50,000 monthly active users, 1 GB of file storage,
 
 ## Experimental JioSaavn-compatible room audio
 
-Disabled by default. Use only a catalog and recordings for which you have permission to search and stream in shared rooms. This adapter follows the [unofficial API schema](https://github.com/sumitkolhe/jiosaavn-api). It does not grant rights to JioSaavn content. [JioSaavn terms](https://corporate.saavn.com/terms/) restrict unofficial access.
+Disabled by default. For the unofficial catalog trial, open /studio/create?saavn=1 in each test tab and use a private room. Open /studio?saavn=0 to end the trial. The server must have ENABLE_JIOSAAVN=true. A configured frontend catalog takes precedence. Use only a catalog and recordings for which you have permission to search and stream in shared rooms. This adapter follows the [unofficial API schema](https://github.com/sumitkolhe/jiosaavn-api). It does not grant rights to JioSaavn content. [JioSaavn terms](https://corporate.saavn.com/terms/) restrict unofficial access.
 
 For a local test catalog set VITE_JIOSAAVN_API_URL=http://127.0.0.1:4490/api in the frontend environment and ENABLE_JIOSAAVN=true in the server environment. Restart both. Use a separate port for Duet. The URL is public in the client build, so never include credentials. All participants need the same configuration.
 
