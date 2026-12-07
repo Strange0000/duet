@@ -288,6 +288,28 @@ describe('RoomView', () => {
     }
   });
 
+  it('lets a host choose JioSaavn from Add without a trial link and respects the server switch', () => {
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    const ctx = makeCtx();
+    const render = available => act(() => root.render(
+      <RoomContext.Provider value={{ ...ctx, roomState: { ...ctx.roomState, saavnAvailable: available } }}>
+        <RoomView />
+      </RoomContext.Provider>
+    ));
+    try {
+      render(true);
+      act(() => container.querySelector('[aria-label="Add song"]').click());
+      const group = container.querySelector('[aria-label="Search source"]');
+      expect(group.querySelector('[aria-pressed="true"]').textContent).toBe('YouTube');
+      act(() => [...group.querySelectorAll('button')].find(b => b.textContent === 'JioSaavn').click());
+      expect(container.querySelector('[aria-label="Search JioSaavn"]')).toBeTruthy();
+      render(false);
+      expect(container.querySelector('[aria-label="Search source"]')).toBeNull();
+      expect(container.querySelector('[aria-label="Search songs or paste a YouTube link"]')).toBeTruthy();
+    } finally { act(() => root.unmount()); }
+  });
+
   it('puts desktop lyrics in the room sidebar and player tools below playback controls', () => {
     const container = document.createElement('div');
     const root = createRoot(container);

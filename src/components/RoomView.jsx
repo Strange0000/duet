@@ -452,7 +452,7 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
     if (!isMobileLayout && activeTab === 'lyrics') setActiveTab('queue');
   }, [activeTab, isMobileLayout]);
   const chatInView = activeTab === 'chat' && (!isMobileLayout || activityInView);
-  const [saavnSearch, setSaavnSearch] = useState(false);
+  const [preferSaavn, setSaavnSearch] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [dedication, setDedication] = useState('');
   const [liveResults, setLiveResults] = useState([]);
@@ -577,6 +577,9 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
   const showTransport = isDemo || isHost || isDj;
   const canControlPlayback = roomConnected && (djId ? isDj : hasRoomControl);
   const canAddTracks = isDemo || (roomConnected && (hasRoomControl || Boolean(roomState?.settings?.allowGuestQueue)));
+  const showSaavnSearch = !isDemo && roomState?.saavnAvailable !== false &&
+    (saavnSearchEnabled || (isHost && roomState?.saavnAvailable === true));
+  const saavnSearch = showSaavnSearch && preferSaavn;
   const mySource = isDemo ? demoSource : roomPlaybackSource(realTrack, myParticipant?.source);
   const audioUnlocked = isDemo ? demoUnlocked : realAudioUnlocked;
   const currentTrack = isDemo ? demoQueue[demoIdx] || demoQueue[0] : realTrack;
@@ -2392,7 +2395,7 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
 
               {activeTab === 'search' && (
                 <div className="mt-4 flex flex-col gap-3">
-                  {saavnSearchEnabled && !isDemo && <div role="group" aria-label="Search source" className="flex gap-2">
+                  {showSaavnSearch && <div role="group" aria-label="Search source" className="room-source-options">
                     {['YouTube', 'JioSaavn'].map(label => <button key={label} type="button" className="room-button"
                       aria-pressed={saavnSearch === (label === 'JioSaavn')}
                       onClick={() => {
