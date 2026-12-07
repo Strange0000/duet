@@ -498,6 +498,14 @@
 #root .lobby-room-launcher .home-join > div:focus-within { outline:2px solid var(--mist); outline-offset:2px; }
 @media(max-width:680px) { #root .room-header-actions .room-voice-menu { position:static; } #root .room-header-actions .room-voice-popover { inset:100% .5rem auto auto; } }
 .studio-notifications { position:relative; }
+.studio-notifications > .studio-app-icon { position:relative; overflow:visible; }
+.studio-unread-count {
+  position:absolute; top:-5px; right:-5px; pointer-events:none;
+  display:grid; place-items:center; min-width:20px; height:20px; padding:0 5px;
+  border-radius:999px; background:var(--pm-danger); color:var(--deep);
+  box-shadow:0 0 0 2px var(--canvas); font:800 12px/1 Manrope,sans-serif;
+  font-variant-numeric:tabular-nums;
+}
 #root .studio-notification-popover { position:absolute; inset:calc(100% + .5rem) 0 auto auto; z-index:60; width:min(23rem,calc(100vw - 1rem)); max-height:65dvh; overflow:auto; border:1px solid var(--studio-line); background:var(--canvas); color:var(--studio-ink); border-radius:12px; padding:1rem; box-shadow:0 12px 30px #17101933; }
 .studio-notification-popover > header { display:flex; align-items:center; justify-content:space-between; margin-bottom:.75rem; }
 .studio-notification-popover > header button { width:44px; display:grid; place-items:center; }

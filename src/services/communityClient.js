@@ -53,10 +53,15 @@ export function useCommunityData(path, token, { pollMs } = {}) {
       }).finally(() => { pending = false; });
     }
     load();
-    const timer = pollMs ? setInterval(() => { if (!document.hidden) load(); }, pollMs) : null;
+    const loadVisible = () => { if (!document.hidden) load(); };
+    const timer = pollMs ? setInterval(loadVisible, pollMs) : null;
+    if (pollMs) document.addEventListener('visibilitychange', loadVisible);
     return () => {
       controller.abort();
-      if (timer !== null) clearInterval(timer);
+      if (timer !== null) {
+        clearInterval(timer);
+        document.removeEventListener('visibilitychange', loadVisible);
+      }
     };
   }, [path, token, revision, pollMs]);
   const current = result?.path === path && result?.token === token && result?.revision === revision ? result : null;
