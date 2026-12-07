@@ -1,3 +1,4 @@
+import { NotificationContext } from '../services/notifications';
 import { useFeature } from '../services/features';
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Bell, MessageCircle, Send } from 'lucide-react';
@@ -94,21 +95,10 @@ function Inbox({ token }) {
 }
 
 function Activity({ token }) {
-  const feed = useFeature('community');
-  const invites = useFeature('invites');
-  const friends = useFeature('friends');
-  const dedications = useFeature('dedications');
-  const resource = useCommunityData('/activity', token, { pollMs: 15_000 });
+  const { resource, entries } = React.useContext(NotificationContext);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   if (!resource.data) return <ServiceStatus resource={resource} hasToken />;
-  const entries = resource.data.entries.filter(item => {
-    if (item.postId) return feed;
-    if (item.type === 'roomInvite') return invites;
-    if (item.type === 'follow') return friends;
-    if (item.type === 'dedication') return friends && dedications;
-    return true;
-  });
 
   async function changeActivity(clear) {
     const through = entries[0]?.createdAt;
@@ -144,7 +134,7 @@ function Activity({ token }) {
 }
 
 export function NotificationList() {
-  const session = useCommunitySession();
+  const { session } = React.useContext(NotificationContext);
   if (session === undefined) return <p role="status">Loading…</p>;
   if (!session) return <p><a href="/sign-in">Sign in</a> to see your notifications.</p>;
   return <Activity token={session.access_token} />;
@@ -167,7 +157,7 @@ export default function CommunityInbox({ activity }) {
     {session === undefined ? <p role="status">Loading…</p>
       : !session ? <div className="social-empty"><p>Sign in to see your {title.toLowerCase()}.</p>
         <a className="studio-app-button" href="/sign-in">Sign in</a></div>
-      : activity ? <Activity key={session.user.id} token={session.access_token} />
+      : activity ? <NotificationList />
         : handle ? <Thread key={session.user.id + handle} handle={handle} token={session.access_token} />
           : <Inbox key={session.user.id} token={session.access_token} />}
   </main>;

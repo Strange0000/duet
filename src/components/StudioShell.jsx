@@ -1,3 +1,4 @@
+import { NotificationContext, useNotifications } from '../services/notifications';
 import { useDestinationEnabled, useFeature } from '../services/features';
 import React, { lazy, Suspense, useEffect, useId, useRef, useState } from 'react';
 import { ArrowUpRight, Bell, CalendarDays, ChartNoAxesCombined, Headphones, HeartHandshake, History, House, Menu, MessageCircle, Moon, PanelLeftClose, PanelLeftOpen, Plus, Radio, Search, Settings, Sun, Ticket, UserRound, UsersRound, X } from 'lucide-react';
@@ -79,7 +80,7 @@ function StudioSearch() {
   </form>;
 }
 
-function StudioPopover({ label, icon: Icon, children }) {
+function StudioPopover({ label, icon: Icon, unread = 0, children }) {
   const [open, setOpen] = useState(false);
   const menu = useRef(null);
   const trigger = useRef(null);
@@ -96,8 +97,11 @@ function StudioPopover({ label, icon: Icon, children }) {
     };
   }, [open]);
   return <div className="studio-notifications" ref={menu}>
-    <button ref={trigger} type="button" className="studio-app-icon" aria-label={label} title={label}
-      aria-expanded={open} aria-controls={panelId} onClick={() => setOpen(!open)}><Icon size={18} aria-hidden="true" /></button>
+    <button ref={trigger} type="button" className="studio-app-icon" aria-label={unread ? label + ', ' + unread + ' unread' : label} title={label}
+      aria-expanded={open} aria-controls={panelId} onClick={() => setOpen(!open)}>
+      <Icon size={18} aria-hidden="true" />
+      {unread > 0 && <span className="studio-unread-count" aria-hidden="true">{unread}</span>}
+    </button>
     {open && <section id={panelId} className="studio-notification-popover" aria-label={label}>
       <header><h2>{label}</h2><button type="button" aria-label={`Close ${label.toLowerCase()}`} onClick={() => { setOpen(false); trigger.current?.focus(); }}><X size={18} /></button></header>
       <Suspense fallback={<p role="status">Loading…</p>}>{children}</Suspense>
@@ -255,7 +259,8 @@ export default function StudioShell({ path, theme, onThemeChange, toolbar, child
   }
 
   const backdropConfig = THEME_CONFIG[backdrop];
-  return <div className="studio-application" data-theme={appearance} data-sidebar-open={navigationOpen}
+  const notifications = useNotifications();
+  return <NotificationContext.Provider value={notifications}><div className="studio-application" data-theme={appearance} data-sidebar-open={navigationOpen}
     data-backdrop={backdrop} data-glass={glass ? 'on' : 'off'}
     style={backdropConfig ? { '--studio-backdrop': `url(${backdropConfig.image})` } : undefined}>
     <header className="studio-app-toolbar">
@@ -271,7 +276,7 @@ export default function StudioShell({ path, theme, onThemeChange, toolbar, child
       <div className="studio-app-toolbar-actions">
         {toolbar}
           <StudioPopover label="Search" icon={Search}><StudioSearch /></StudioPopover>
-          <StudioPopover label="Notifications" icon={Bell}><NotificationList /></StudioPopover>
+          <StudioPopover label="Notifications" icon={Bell} unread={notifications.unread}><NotificationList /></StudioPopover>
         <BackdropPicker lobby theme={backdrop} onChange={chooseBackdrop} glass={glass} onGlassChange={chooseGlass} />
         <button type="button" className="studio-app-icon studio-app-theme" aria-label={`Switch to ${nextTheme} mode`}
           title={`Switch to ${nextTheme} mode`} onClick={onThemeChange || toggleUncontrolledTheme}>
@@ -296,5 +301,5 @@ export default function StudioShell({ path, theme, onThemeChange, toolbar, child
       {[[House, 'Lobby', '/studio'], [Radio, 'Live', '/live'], [UsersRound, 'Feed', '/community'], [MessageCircle, 'Inbox', '/messages']].filter(([, , href]) => enabled(href)).map(([Icon, label, href]) =>
         <a key={href} href={href} aria-current={path === href ? 'page' : undefined}><Icon size={19} aria-hidden="true" />{label}</a>)}
     </nav>
-  </div>;
+  </div></NotificationContext.Provider>;
 }
