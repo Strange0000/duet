@@ -43,9 +43,15 @@ export function saavnCatalog(base) {
     return links.map(link => mediaUrl(link?.url, base)).filter(Boolean).at(-1);
   }
   return {
-    async search(query, signal) {
-      const data = await read('/search/songs?limit=10&query=' + encodeURIComponent(query), signal);
-      return data.results.filter(s => /^[\w-]{1,64}$/.test(s?.id || '') && s.name?.trim() && audio(s)).map(s => ({
+    async search(query, signal, englishOnly = false) {
+      // The catalog mixes languages and instrumental covers in its first page.
+      const limit = englishOnly ? 40 : 10;
+      const term = query || (englishOnly ? 'English songs' : '');
+      const data = await read('/search/songs?limit=' + limit + '&query=' + encodeURIComponent(term), signal);
+      const matches = englishOnly
+        ? data.results.filter(song => song?.language?.toLowerCase() === 'english')
+        : data.results;
+      return matches.filter(s => /^[\w-]{1,64}$/.test(s?.id || '') && s.name?.trim() && audio(s)).map(s => ({
         id: 'saavn-' + s.id, saavnId: s.id, title: s.name.trim().slice(0, 200),
         artist: s.artists?.primary?.map(a => a.name).join(', ').slice(0, 200) || 'Unknown artist',
         album: s.album?.name?.slice(0, 200) || 'Single',

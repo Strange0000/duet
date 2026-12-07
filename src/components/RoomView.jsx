@@ -452,6 +452,7 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
     if (!isMobileLayout && activeTab === 'lyrics') setActiveTab('queue');
   }, [activeTab, isMobileLayout]);
   const chatInView = activeTab === 'chat' && (!isMobileLayout || activityInView);
+  const [englishOnly, setEnglishOnly] = useState(false);
   const [preferSaavn, setSaavnSearch] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [dedication, setDedication] = useState('');
@@ -799,7 +800,7 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
   // Debounced search
   useEffect(() => {
     const q = searchQuery.trim();
-    if (q.length < 2) {
+    if (q.length < 2 && !(saavnSearch && englishOnly && !q)) {
       setLiveResults([]);
       setIsSearching(false);
       setSearchError('');
@@ -807,6 +808,7 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
     }
 
     const controller = new AbortController();
+    if (saavnSearch) setLiveResults([]);
     setIsSearching(true);
     setSearchError('');
 
@@ -817,7 +819,7 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
           setLiveResults(items);
         } else {
           if (saavnSearch) {
-            const items = await saavn.search(q, controller.signal);
+            const items = await saavn.search(q, controller.signal, englishOnly);
             if (!controller.signal.aborted) setLiveResults(items);
             return;
           }
@@ -851,7 +853,7 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
       clearTimeout(timer);
       controller.abort();
     };
-  }, [searchQuery, isDemo, saavnSearch]);
+  }, [searchQuery, isDemo, saavnSearch, englishOnly]);
 
   const filteredCatalog = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -2435,6 +2437,16 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                       className="w-full rounded-2xl border border-white/10 bg-white/5 py-2.5 pr-4 pl-10 text-sm text-white placeholder:text-zinc-600 focus:border-white/20 focus:outline-none"
                     />
                   </div>
+                  {saavnSearch && <div>
+                    <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 text-sm font-bold">
+                      <input type="checkbox" className="size-4" checked={englishOnly}
+                        onChange={event => setEnglishOnly(event.target.checked)} />
+                      English songs only
+                    </label>
+                    {searchQuery.trim().length >= 2 && <p className="room-empty-copy">
+                      Missing the original? Choose YouTube above to keep your search.
+                    </p>}
+                  </div>}
                   {!canAddTracks && (
                     <p className="room-permission-note">
                       {roomConnected ? 'The host has turned off guest queue additions.' : 'You can add songs once the room reconnects.'}
@@ -2461,7 +2473,9 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                   <div className="room-search-results space-y-2 overflow-y-auto pr-1">
                     {!isSearching && !searchError && filteredCatalog.length === 0 && (
                       <p className="room-empty-copy">
-                        {saavnSearch ? (searchQuery.trim().length < 2 ? 'Enter a song or artist.' : 'No playable songs found.') : searchQuery.trim() ? 'No songs found. Try another search or paste a YouTube link.' : 'Enter a song title, artist, or YouTube link.'}
+                        {saavnSearch && englishOnly && searchQuery.trim().length !== 1
+                          ? 'No English recordings found. Turn off the filter to see all results.'
+                          : saavnSearch ? (searchQuery.trim().length < 2 ? 'Enter a song or artist.' : 'No playable songs found.') : searchQuery.trim() ? 'No songs found. Try another search or paste a YouTube link.' : 'Enter a song title, artist, or YouTube link.'}
                       </p>
                     )}
                     {filteredCatalog.map((track) => (
