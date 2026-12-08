@@ -288,6 +288,48 @@ describe('RoomView', () => {
     }
   });
 
+  it('shows available results when one music provider fails and keeps the query when filtering', async () => {
+    vi.useFakeTimers();
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    const ctx = makeCtx();
+    ctx.roomState.saavnAvailable = true;
+    const requests = [];
+    vi.stubGlobal('fetch', vi.fn(async url => {
+      requests.push(String(url));
+      if (String(url).includes('api.audius.co')) return Response.json({ data: [
+        { id: 'AbC', title: 'Open recording', is_streamable: true, user: { name: 'Artist' } },
+      ] });
+      if (String(url).includes('/api/search?')) return Response.json({ items: [
+        { id: 'video', title: 'Video recording', artist: 'Artist', youtubeId: 'abcdefghijk' },
+      ] });
+      return Response.json({}, { status: 429 });
+    }));
+    try {
+      act(() => root.render(<RoomContext.Provider value={ctx}><RoomView /></RoomContext.Provider>));
+      act(() => container.querySelector('[aria-label="Add song"]').click());
+      const input = container.querySelector('[placeholder="Song, artist or YouTube link"]');
+      act(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'Artist');
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      await act(async () => vi.advanceTimersByTimeAsync(600));
+      expect(container.querySelector('.room-search-results').textContent).toContain('Audius · Background audio');
+      expect(container.querySelector('.room-search-results').textContent).toContain('YouTube · Video');
+      expect(container.textContent).toContain('Search unavailable on JioSaavn');
+      requests.length = 0;
+      act(() => [...container.querySelectorAll('.room-catalog-tabs button')].find(b => b.textContent === 'Audius').click());
+      await act(async () => vi.advanceTimersByTimeAsync(600));
+      expect(input.value).toBe('Artist');
+      expect(requests.some(url => url.includes('saavn') || url.includes('/api/search?'))).toBe(false);
+      expect(container.querySelectorAll('.room-search-result')).toHaveLength(1);
+    } finally {
+      act(() => root.unmount());
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
+  });
+
   it('lets a host choose JioSaavn from Add without a trial link and respects the server switch', () => {
     const container = document.createElement('div');
     const root = createRoot(container);
@@ -301,11 +343,12 @@ describe('RoomView', () => {
       render(true);
       act(() => container.querySelector('[aria-label="Add song"]').click());
       const group = container.querySelector('[aria-label="Search source"]');
-      expect(group.querySelector('[aria-pressed="true"]').textContent).toBe('YouTube');
+      expect(group.querySelector('[aria-pressed="true"]').textContent).toBe('All');
+      expect(group.textContent).toContain('Audius');
       act(() => [...group.querySelectorAll('button')].find(b => b.textContent === 'JioSaavn').click());
       expect(container.querySelector('[aria-label="Search JioSaavn"]')).toBeTruthy();
       render(false);
-      expect(container.querySelector('[aria-label="Search source"]')).toBeNull();
+      expect(container.querySelector('[aria-label="Search source"]').textContent).not.toContain('JioSaavn');
       expect(container.querySelector('[aria-label="Search songs or paste a YouTube link"]')).toBeTruthy();
     } finally { act(() => root.unmount()); }
   });

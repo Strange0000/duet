@@ -682,3 +682,42 @@
  .duet-room :is(.room-dialog-surface,.room-settings,.room-sleep-dialog[open],.room-share-dialog[open]) { animation:duet-unfold 240ms var(--duet-ease) both; }
  .duet-room .room-activity-content { animation:duet-message-in 220ms var(--duet-ease) both; }
 }
+
+.duet-room .room-catalog-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+#root .duet-room .room-catalog-tabs button {
+  flex: 1 0 auto;
+  min-width: 44px;
+  min-height: 44px;
+  font-size: .8125rem;
+  padding: 0 .4rem;
+}
+#root .duet-room .room-catalog-tabs button[aria-pressed="true"] {
+  color: var(--room-on-action);
+  background: var(--room-action);
+  border-color: var(--room-action);
+}
+.duet-room .room-result-source {
+  display: block;
+  font-size: .75rem;
+  line-height: 1.45;
+  color: var(--room-muted);
+}
+.duet-room .room-upload summary {
+  display: flex;
+  gap: .5rem;
+  font-weight: 650;
+  font-size: .875rem;
+  align-items: center;
+  min-height: 44px;
+  cursor: pointer;
+}
+.duet-room .room-upload p { font-size: .8125rem; margin: 0 0 .75rem; }
+.duet-room .room-upload input[hidden] { display: none; }
+#root .duet-room .room-search-result p[title] { color: var(--room-ink); }
+#root .duet-room .room-search-result p[title] + p { color: var(--room-muted); }
+#root .duet-room .room-search-result button { min-width: 44px; min-height: 44px; }
+.duet-room .room-search-result .room-add-label { display: none; }

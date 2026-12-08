@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { SaavnPlayer, saavnCatalog, trialCatalog, roomPlaybackSource, saavn, saavnSearchEnabled } from '../src/players/SaavnPlayer';
+import { RoomAudioPlayer, saavnCatalog, trialCatalog, roomPlaybackSource, saavn, saavnSearchEnabled } from '../src/players/SaavnPlayer';
 
 afterEach(() => vi.unstubAllGlobals());
 const catalog = saavnCatalog('https://catalog.test/api');
@@ -12,6 +12,8 @@ it('searches only the selected source and shares IDs without audio links', async
   const results = await catalog.search('A & B', new AbortController().signal);
   expect(request.mock.calls[0][0]).toContain('query=A%20%26%20B');
   expect(results).toHaveLength(1);
+  await catalog.search('A & B', new AbortController().signal);
+  expect(request).toHaveBeenCalledTimes(1);
   expect(results[0]).toMatchObject({ title: 'Midnight', artist: 'Artist', saavnId: 'test_42' });
   expect(JSON.stringify(results)).not.toContain('audio.mp3');
 });
@@ -32,7 +34,7 @@ it('keeps the newest song when requests finish out of order and handles blocked 
   });
   const blocked = vi.fn();
   let release;
-  const player = new SaavnPlayer({ onAutoplayBlocked: blocked }, {
+  const player = new RoomAudioPlayer({ onAutoplayBlocked: blocked }, {
     resolve: id => id === 'old' ? new Promise(resolve => { release = resolve; }) : 'new.mp3',
   });
   const old = player.loadTrack({ saavnId: 'old' });

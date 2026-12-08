@@ -30,6 +30,8 @@ function mediaUrl(value, base) {
 }
 
 export function saavnCatalog(base) {
+  // Switching between All and JioSaavn should not spend a second API request.
+  const recent = new Map();
   async function read(path, signal) {
     if (!base) throw new Error('JioSaavn is unavailable on this site.');
     const response = await fetch(base + path, { signal: AbortSignal.any([signal, AbortSignal.timeout(12000)]), credentials: 'omit' });
@@ -47,17 +49,23 @@ export function saavnCatalog(base) {
       // The catalog mixes languages and instrumental covers in its first page.
       const limit = englishOnly ? 40 : 10;
       const term = query || (englishOnly ? 'English songs' : '');
+      const key = limit + ':' + term.toLowerCase();
+      const cached = recent.get(key);
+      if (cached && cached.expires > Date.now()) return cached.tracks;
       const data = await read('/search/songs?limit=' + limit + '&query=' + encodeURIComponent(term), signal);
       const matches = englishOnly
         ? data.results.filter(song => song?.language?.toLowerCase() === 'english')
         : data.results;
-      return matches.filter(s => /^[\w-]{1,64}$/.test(s?.id || '') && s.name?.trim() && audio(s)).map(s => ({
+      const tracks = matches.filter(s => /^[\w-]{1,64}$/.test(s?.id || '') && s.name?.trim() && audio(s)).map(s => ({
         id: 'saavn-' + s.id, saavnId: s.id, title: s.name.trim().slice(0, 200),
         artist: s.artists?.primary?.map(a => a.name).join(', ').slice(0, 200) || 'Unknown artist',
         album: s.album?.name?.slice(0, 200) || 'Single',
         durationSec: s.duration > 0 && s.duration <= 43200 ? Number(s.duration) : null,
         coverImage: mediaUrl(s.image?.at(-1)?.url, base), sourceAttribution: 'JioSaavn',
       }));
+      if (recent.size >= 15) recent.delete(recent.keys().next().value);
+      recent.set(key, { tracks, expires: Date.now() + 60000 });
+      return tracks;
     },
     async resolve(id, signal) {
       if (!/^[\w-]{1,64}$/.test(id || '')) throw new Error('Invalid song ID.');
@@ -72,26 +80,31 @@ export function saavnCatalog(base) {
 // Guests joining by code or invite have no trial flag. The server-validated
 // track determines playback, independently of who can search the catalog.
 export function roomPlaybackSource(track, preference) {
+  if (track?.audiusId) return 'audius';
+  if (track?.uploadId) return 'upload';
   return track?.saavnId ? 'saavn' : preference || 'youtube';
 }
 
 export const saavn = saavnCatalog(saavnSearchEnabled ? api : trialApi);
 
-export class SaavnPlayer extends BasePlayer {
-  constructor(callbacks, catalog = saavn) {
+export const audioId = track => track?.saavnId || track?.audiusId || track?.uploadId;
+
+export class RoomAudioPlayer extends BasePlayer {
+  constructor(callbacks, catalog = saavn, source = 'saavn') {
     super(callbacks);
     this.catalog = catalog;
+    this.source = source;
     this.audio = new Audio();
     this.audio.preload = 'metadata';
     this.audio.onended = () => { this.change('ended'); callbacks.onEnded?.(); };
     this.audio.onplaying = () => this.change('playing');
     this.audio.onwaiting = () => this.change('buffering');
-    this.audio.onerror = () => this.fail('Could not play this JioSaavn track.');
+    this.audio.onerror = () => this.fail('Could not play this audio track.');
   }
   change(state) { this.state = state; this.callbacks.onStateChange?.(state); }
   fail(message) {
     this.change('error');
-    this.callbacks.onError?.({ code: 'SAAVN_AUDIO', message });
+    this.callbacks.onError?.({ code: this.source.toUpperCase() + '_AUDIO', message });
   }
   async initialize() { this.callbacks.onReady?.(); }
   async loadTrack(track, position = 0, play = false) {
@@ -99,6 +112,8 @@ export class SaavnPlayer extends BasePlayer {
     this.request = new AbortController();
     const { signal } = this.request;
     this.audio.pause();
+    if (this.objectUrl) URL.revokeObjectURL(this.objectUrl);
+    this.objectUrl = null;
     this.audio.removeAttribute('src');
     this.audio.load();
     this.id = null;
@@ -106,10 +121,11 @@ export class SaavnPlayer extends BasePlayer {
     this.wanted = play;
     this.change('buffering');
     try {
-      const url = await this.catalog.resolve(track.saavnId, signal);
+      const url = await this.catalog.resolve(audioId(track), signal);
       if (signal.aborted) return;
-      this.audio.src = url;
-      this.id = track.saavnId;
+      if (url instanceof Blob) this.objectUrl = URL.createObjectURL(url);
+      this.audio.src = this.objectUrl || url;
+      this.id = audioId(track);
       await this.seek(this.position);
       if (signal.aborted) return;
       if (this.wanted) await this.play();
@@ -142,6 +158,8 @@ export class SaavnPlayer extends BasePlayer {
     this.id = null;
     this.audio.onended = this.audio.onplaying = this.audio.onwaiting = this.audio.onerror = null;
     this.audio.pause();
+    if (this.objectUrl) URL.revokeObjectURL(this.objectUrl);
+    this.objectUrl = null;
     this.audio.removeAttribute('src');
     this.audio.load();
   }

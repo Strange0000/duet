@@ -45,3 +45,9 @@ For a local test catalog set VITE_JIOSAAVN_API_URL=http://127.0.0.1:4490/api in 
 Under Room → Add, select JioSaavn. The catalog must allow browser CORS and return data.results for GET /search/songs?query=...&limit=10 and a data array for GET /songs/:id. Song objects contain id, name, artists.primary, duration in seconds and downloadUrl entries with url. Only catalog-origin or HTTPS saavncdn.com media is accepted. Supply seekable audio with byte-range support. Each browser resolves its own URL when a queued song becomes current.
 
 Before enabling any live catalog, test on physical iPhones with two listeners, including lock/unlock, background track changes and reconnection. Safari can suspend the room connection. No live catalog or device validation is implied by the automated tests.
+
+## Room music search and temporary uploads
+
+The Add panel searches YouTube, enabled JioSaavn catalogs and public Audius tracks. A single-provider filter limits where typed queries are sent. Audius streams resolve from an ID on each device. No audio from these catalogs is proxied through the room server. Background playback depends on browser and device policy.
+
+Hosts can share MP3s they have permission to distribute. Files are held in the room server process, limited to 10 MiB per file, three per room and six per instance including in-flight uploads. Only connected room participants with a matching bearer session can fetch them. Room closure cuts off access immediately. A minute sweep frees closed-room buffers and removes unqueued files after a two-minute grace period. Server restarts drop all uploaded audio and remove its queue entries during restoration. Participants may keep copies of media they receive. Use invite-only rooms to restrict who can join.
