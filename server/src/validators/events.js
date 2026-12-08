@@ -23,6 +23,8 @@ export const trackSchema = z.object({
   coverGradient: z.string().max(120).optional(),
   accentColor: z.string().max(32).optional(),
   secondaryColor: z.string().max(32).optional(),
+  audiusId: z.string().regex(/^[a-zA-Z0-9]{1,32}$/).optional(),
+  uploadId: z.string().uuid().optional(),
   saavnId: z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/)
     .refine(() => process.env.ENABLE_JIOSAAVN === 'true', 'JioSaavn is disabled on this server.').optional(),
   youtubeId: z.string().max(64).nullable().optional(),
@@ -32,13 +34,16 @@ export const trackSchema = z.object({
   attributionUrl: z.string().max(500).optional(),
   dedication: z.string().trim().max(180).optional(),
 });
+const roomTrack = trackSchema.refine(track => !(track.audiusId || track.uploadId || track.saavnId) ||
+  [track.audiusId, track.uploadId, track.saavnId, track.youtubeId, track.spotifyUri, track.localFixtureId].filter(Boolean).length === 1,
+  'Choose one recording source.');
 
 export const createRoomSchema = z.object({
   name: z.string().trim().min(1).max(40).optional().default('Host'),
   source: sourceSchema.optional().default('youtube'),
   avatar: presetAvatar.optional(),
   accountToken,
-  initialTracks: z.array(trackSchema).max(50).optional(),
+  initialTracks: z.array(roomTrack.refine(track => !track.uploadId)).max(50).optional(),
   roomName: z.string().trim().min(1).max(60).optional(),
   requireApproval: z.boolean().optional(),
   isPublic: z.boolean().optional(),
@@ -104,12 +109,12 @@ export const playerDurationSchema = z.object({
 });
 
 export const queueAddSchema = commandBaseSchema.extend({
-  track: trackSchema,
+  track: roomTrack,
   playNow: z.boolean().optional().default(false),
 });
 
 export const queueImportSchema = z.object({
-  tracks: z.array(trackSchema.refine((track) => /^[A-Za-z0-9_-]{11}$/.test(track.youtubeId ?? ''))).min(1).max(50),
+  tracks: z.array(roomTrack.refine((track) => /^[A-Za-z0-9_-]{11}$/.test(track.youtubeId ?? ''))).min(1).max(50),
 });
 
 export const queueRemoveSchema = commandBaseSchema.extend({

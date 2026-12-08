@@ -1,3 +1,4 @@
+import { installRoomAudio } from './services/roomAudio.js';
 import http from 'node:http';
 import { pathToFileURL } from 'node:url';
 import { PrismaClient } from '@prisma/client';
@@ -74,6 +75,7 @@ export function createApp({ store: customStore, persistence, getLyrics, history,
     message: { error: 'Too many requests. Try again in a minute.' },
   });
   app.use('/api/', apiLimiter);
+  const sweepAudio = installRoomAudio(app, store);
   const flags = featureFlags(communityDb);
   app.get('/api/features', async (_req, res) => {
     res.set('Cache-Control', 'no-store');
@@ -385,6 +387,7 @@ export function createApp({ store: customStore, persistence, getLyrics, history,
 
   const cleanupInterval = setInterval(() => {
     store.cleanupExpired();
+    sweepAudio();
   }, 60 * 1000);
   cleanupInterval.unref?.();
 

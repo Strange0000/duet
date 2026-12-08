@@ -34,7 +34,7 @@ function hashSessionToken(token) {
 
 function isSameQueuedTrack(first, second) {
   // A different YouTube video can be an intentional replacement for a blocked embed.
-  for (const field of ['youtubeId', 'spotifyUri', 'localFixtureId']) {
+  for (const field of ['youtubeId', 'spotifyUri', 'localFixtureId', 'saavnId', 'audiusId', 'uploadId']) {
     if (first[field] && second[field]) return first[field] === second[field];
   }
   return first.id === second.id;
@@ -192,7 +192,7 @@ export class RoomStore {
         skipVoteTrackVersion: record.playback.trackVersion,
         pendingJoins: new Map(),
         participants: new Map(),
-        queue: record.queue.map((item) => ({
+        queue: record.queue.filter(item => !item.trackDetails.uploadId).map((item) => ({
           queueItemId: item.id,
           addedBy: item.addedBy,
           addedByName: item.addedByName,
@@ -208,6 +208,15 @@ export class RoomStore {
         lastPlayedTrackVersion: record.lastPlayedTrackVersion,
         stats: record.stats,
       };
+      // Uploaded bytes never survive a restart. Do not restore a dead player.
+      if (record.queue.some(item => item.id === room.currentQueueItemId && item.trackDetails.uploadId)) {
+        if (room.queue.length) this._selectQueueItemInternal(room, room.queue[0], false);
+        else {
+          room.currentQueueItemId = null;
+          Object.assign(room.playback, { trackId: null, playbackState: 'paused', anchorPositionMs: 0, durationMs: 0 });
+          room.playback.trackVersion++;
+        }
+      }
       this.rooms.set(room.code, room);
       const reservedColors = new Set(record.members.map(({ color }) => color).filter((color) => listenerColors.includes(color)));
       for (const member of record.members) {
@@ -1110,8 +1119,8 @@ export class RoomStore {
     }, {
       id: `${sessionId}:${play.version}`,
       sessionId,
-      source: track.saavnId ? 'saavn' : track.youtubeId ? 'youtube' : track.spotifyUri ? 'spotify' : 'local',
-      trackId: track.saavnId || track.youtubeId || track.spotifyUri || track.id,
+      source: track.audiusId ? 'audius' : track.uploadId ? 'upload' : track.saavnId ? 'saavn' : track.youtubeId ? 'youtube' : track.spotifyUri ? 'spotify' : 'local',
+      trackId: track.audiusId || track.uploadId || track.saavnId || track.youtubeId || track.spotifyUri || track.id,
       title: track.title,
       artist: track.artist,
       playedAt: new Date(play.playedAt),
@@ -1188,6 +1197,10 @@ export class RoomStore {
 
     if (!this._canControl(room, p) && !room.settings.allowGuestQueue && !(request && room.currentDjId === p.id)) {
       return { error: 'Guest queue additions are disabled by the host', code: 'UNAUTHORIZED' };
+    }
+
+    if (track.uploadId && (p.role !== 'host' || !this.hasRoomAudio?.(room, track.uploadId))) {
+      return { error: 'Upload is unavailable for this room.', code: 'INVALID_UPLOAD' };
     }
 
     // Check before the version guard so a simultaneous add gets the duplicate result.
