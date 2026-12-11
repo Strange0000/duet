@@ -391,16 +391,16 @@ export function createApp({ store: customStore, persistence, getLyrics, history,
   }, 60 * 1000);
   cleanupInterval.unref?.();
 
-  const savePlayback = () => {
+  const savePlayback = (playbackOnly = false) => {
     for (const room of store.rooms.values()) {
       if (room.playback.playbackState === 'playing' && room.emptySinceMs == null) {
-        store.saveRoom(room);
+        store.saveRoom(room, { playbackOnly });
       }
     }
     return persistence?.flush();
   };
   const snapshotInterval = persistence && setInterval(() => {
-    void savePlayback().catch(() => console.error('Duet could not save playback to Postgres.'));
+    void savePlayback(true).catch(() => console.error('Duet could not save playback to Postgres.'));
   }, 3000);
   snapshotInterval?.unref?.();
 

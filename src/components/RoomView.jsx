@@ -1,3 +1,4 @@
+import { coverArt } from '../utils/coverArt';
 import { useFeature } from '../services/features';
 import ListenerProfile, { ListenerAvatar, ListenerDot } from './ListenerProfile';
 import { listenerColours } from '../utils/listenerProfile';
@@ -1957,7 +1958,7 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                   {currentTrack && (
                     <div key={currentTrack.id} className="room-video-details flex flex-wrap items-center justify-between gap-2">
                       <div className="room-video-track">
-                        {currentTrack.coverImage && <img src={currentTrack.coverImage} alt="" width={48} height={48} />}
+                        {currentTrack.coverImage && <img src={coverArt(currentTrack.coverImage)} alt="" width={48} height={48} />}
                         <div className="min-w-0">
                           <h2 className="room-track-title font-display text-xl font-bold break-words text-white">{currentTrack.title}</h2>
                           <p className="text-sm text-zinc-400">{currentTrack.artist}</p>
@@ -2023,7 +2024,7 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                       )}
                       <div className="room-video relative overflow-hidden rounded-2xl border border-white/10 bg-black" data-keep-poster={keepVideoPoster}>
                         <div className="studio-video-poster" aria-hidden="true">
-                          {currentTrack.coverImage ? <img src={currentTrack.coverImage} alt="" /> : <Disc3 size={64} />}
+                          {currentTrack.coverImage ? <img src={coverArt(currentTrack.coverImage, 480)} alt="" /> : <Disc3 size={64} />}
                         </div>
                         <div ref={ytContainerRef} className="room-video-frame relative aspect-video min-h-[200px] w-full" />
                         {reactionFloats}
@@ -2035,13 +2036,13 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                     <div className="room-track flex flex-col items-center gap-6 sm:flex-row">
                       <div className="room-artwork relative h-44 w-44 shrink-0 overflow-hidden rounded-2xl shadow-2xl ring-1 ring-white/10 sm:h-48 sm:w-48">
                         {currentTrack.coverImage && (
-                          <img src={currentTrack.coverImage} alt="" className="room-cover" loading="lazy" />
+                          <img src={coverArt(currentTrack.coverImage, 480)} alt="" className="room-cover" loading="lazy" />
                         )}
                         <AudioVisualizerCanvas
                           isPlaying={isPlaying}
                           accentColor={currentTrack.accentColor || (THEME_STYLES[theme] || THEME_STYLES.midnight).accent}
                           secondaryColor={currentTrack.secondaryColor || (THEME_STYLES[theme] || THEME_STYLES.midnight).secondary || '#f43f5e'}
-                          coverImage={currentTrack.coverImage}
+                          coverImage={coverArt(currentTrack.coverImage, 480)}
                           className={`room-visualizer h-full w-full ${currentTrack.coverImage ? 'room-visualizer-with-cover' : ''}`}
                         />
                         {!currentTrack.coverImage && (
@@ -2468,12 +2469,12 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                         <div className="flex min-w-0 items-center gap-3">
                           {track.coverImage ? (
                             <img
-                              src={track.coverImage}
+                              src={coverArt(track.coverImage)}
                               loading="lazy"
                               alt=""
                               className="h-11 w-11 shrink-0 rounded-xl object-cover"
                               onError={({ currentTarget }) => {
-                                if (!currentTarget.src.endsWith('/cover-soul.jpg')) currentTarget.src = '/cover-soul.jpg';
+                                if (!currentTarget.src.endsWith('/optimized/cover-soul-144.webp')) currentTarget.src = '/optimized/cover-soul-144.webp';
                               }}
                             />
                           ) : (
@@ -2556,7 +2557,7 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                         >
                           <span className="relative block h-11 w-11 shrink-0 overflow-hidden rounded-xl">
                             {track.coverImage ? (
-                              <img src={track.coverImage} alt="" className="h-full w-full object-cover" />
+                              <img src={coverArt(track.coverImage)} alt="" className="h-full w-full object-cover" />
                             ) : (
                               <span className={`flex h-full w-full items-center justify-center bg-gradient-to-br ${track.coverGradient || 'from-violet-600 to-rose-500'} text-white`}>
                                 <Disc3 className="h-4 w-4 opacity-80" />

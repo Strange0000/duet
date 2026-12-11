@@ -74,7 +74,7 @@ it('creates a durable room while an unrelated background room save is still wait
       data: expect.objectContaining({
         code: result.roomCode,
         members: { create: [expect.objectContaining({ id: result.participantId })] },
-        queue: { create: [expect.objectContaining({ trackId: track.id, addedOrder: 0, votes: [] })] },
+        queue: { createMany: { data: [expect.objectContaining({ trackId: track.id, addedOrder: 0, votes: [] })] } },
       }),
     });
   } finally {
@@ -336,4 +336,26 @@ describe.runIf(process.env.RUN_POSTGRES_TESTS === '1')('Postgres room persistenc
     await persistence.flush();
     expect(await prisma.room.findUnique({ where: { code: roomCode } })).toBeNull();
   });
+});
+
+it('checkpoints playback without rewriting the roster and queue or losing pending edits', async () => {
+  const updateMany = vi.fn().mockResolvedValue({ count: 1 });
+  const persistence = new RoomPersistence({ room: { updateMany } });
+  const { room } = new RoomStore().createRoom();
+  persistence.savePlayback(room, 3200, 9000);
+  await persistence.flush();
+  expect(updateMany).toHaveBeenCalledWith({
+    where: { code: room.code, roomVersion: room.roomVersion },
+    data: { playback: { ...room.playback, anchorPositionMs: 3200, anchorServerTimeMs: 9000 } },
+  });
+
+  // Hold the writer busy while newer edits and ticks arrive.
+  persistence.writing = Promise.resolve();
+  persistence.save(room, 4000, 9800);
+  persistence.savePlayback(room, 6200, 12000);
+  expect(persistence.pending.get(room.code).members).toHaveLength(1);
+  expect(persistence.pending.get(room.code).room.playback.anchorPositionMs).toBe(6200);
+  persistence.remove(room.code);
+  persistence.savePlayback(room, 9200, 15000);
+  expect(persistence.pending.get(room.code)).toBeNull();
 });

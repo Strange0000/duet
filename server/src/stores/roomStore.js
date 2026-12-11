@@ -161,13 +161,18 @@ export class RoomStore {
     this.saveRoom(room);
   }
 
-  saveRoom(room) {
+  saveRoom(room, { playbackOnly = false } = {}) {
     if (!this.persistence || room.closed) return;
     const now = this._now();
     if (!Array.from(room.participants.values()).some((member) => member.connected)) {
       room.emptySinceMs ??= now;
     }
-    this.persistence.save(room, this._computeCurrentPositionMs(room, now), now);
+    const position = this._computeCurrentPositionMs(room, now);
+    if (playbackOnly && this.persistence.savePlayback && room.emptySinceMs == null) {
+      this.persistence.savePlayback(room, position, now);
+    } else {
+      this.persistence.save(room, position, now);
+    }
   }
 
   restoreRooms(records, onHostGraceExpired, onGuestRemoved) {

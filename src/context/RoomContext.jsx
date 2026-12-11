@@ -1011,7 +1011,7 @@ export function RoomProvider({ children }) {
     const onConnect = () => {
       const cur = sessionRef.current;
       setConnectionStatus(cur ? 'reconnecting' : 'connected');
-      runClockSync();
+      if (cur) runClockSync();
       // Initial invite navigation restores its session through room:join.
       // An already-mounted room re-adopts its socket after a network drop.
       if (cur?.roomCode && cur?.sessionToken) {
@@ -1060,6 +1060,7 @@ export function RoomProvider({ children }) {
     };
 
     const onDisconnect = () => {
+      if (!sessionRef.current) return;
       setConnectionStatus('reconnecting');
       // F2: this socket is no longer adopted — the server attached the
       // participant to the OLD socket id. Commands must wait for the
