@@ -62,6 +62,9 @@ model AccountProfile {
   hosted     CommunityHostedRoom[]
   activityClearedAt DateTime?
   activitySeenAt DateTime?
+  emailAlerts Boolean @default(true)
+  lastActiveAt DateTime?
+  offlineEmails OfflineEmail[]
   postingRestricted Boolean @default(false)
   sentRoomInvites RoomInvite[] @relation("RoomInviteSender")
   receivedRoomInvites RoomInvite[] @relation("RoomInviteRecipient")
@@ -69,6 +72,17 @@ model AccountProfile {
   receivedDedications SongDedication[] @relation("DedicationRecipient")
   sentMessages CommunityMessage[] @relation("MessageSender")
   receivedMessages CommunityMessage[] @relation("MessageRecipient")
+}
+
+model OfflineEmail {
+  id BigInt @id @default(autoincrement())
+  recipientId String
+  recipient AccountProfile @relation(fields: [recipientId], references: [userId], onDelete: Cascade, onUpdate: NoAction)
+  kind String
+  eventAt DateTime
+  nextAttempt DateTime
+  attempts Int @default(0)
+  @@index([nextAttempt])
 }
 
 model RoomInvite {
@@ -268,6 +282,7 @@ model ScheduledParty {
 }
 
 model PartyReminder {
+  accountId    String?
   roomId       String
   deviceKey    String
   subscription Json?

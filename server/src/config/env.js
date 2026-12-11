@@ -18,6 +18,8 @@ const envSchema = z.object({
   LASTFM_API_KEY: z.string().optional(),
   VAPID_PUBLIC_KEY: z.string().optional(),
   VAPID_PRIVATE_KEY: z.string().optional(),
+  RESEND_API_KEY: z.string().optional(),
+  DUET_EMAIL_FROM: z.string().optional(),
   VAPID_SUBJECT: z.string().optional(),
   LIVEKIT_URL: z.string().optional(),
   LIVEKIT_API_KEY: z.string().optional(),

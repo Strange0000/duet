@@ -57,3 +57,9 @@ npm run build
 ## Known Limitations
 - **Spotify** is enabled by default (`ENABLE_SPOTIFY=true`). Each listener connects their own Spotify Premium account via OAuth PKCE; see [PROVIDER_LIMITATIONS.md](PROVIDER_LIMITATIONS.md). Set `ENABLE_SPOTIFY=false` to disable it.
 - **Free Hosting**: Render free-tier instances sleep after inactivity (cold starts) and in-memory room state resets on restart (there is no Redis adapter yet).
+
+### Offline notification emails
+
+On the API server, set `RESEND_API_KEY`, `DUET_EMAIL_FROM` (a verified sender), and `SUPABASE_SERVICE_ROLE_KEY`. Set the first URL in `CLIENT_ORIGIN` to the public Duet frontend. Run `npm run db:migrate` from `server` before starting the new release.
+
+Signed-in listeners can turn email alerts off in Settings. A visible Duet tab reports presence every 45 seconds. After 90 seconds without a heartbeat, new account notifications qualify for email. The server checks eligibility again before sending. Messages and comments stay inside Duet. The email includes a link back to the app. The worker checks every minute while the API is running and retries eligible alerts for up to 23 hours.

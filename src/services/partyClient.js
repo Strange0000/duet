@@ -1,9 +1,14 @@
 import { getDeviceKey } from './historyClient';
+import { accountSessionToken } from './accountClient';
 import { API_URL } from './apiClient';
 
 export async function requestParties(path = '', { signal, method = 'GET', data } = {}) {
   const key = getDeviceKey('duet_party_device');
   const headers = key ? { Authorization: `Bearer ${key}` } : {};
+  if (method === 'POST' && path.endsWith('/remind')) {
+    const token = await accountSessionToken();
+    if (token) headers['X-Duet-Account'] = token;
+  }
   if (data) headers['Content-Type'] = 'application/json';
   const response = await fetch(`${API_URL}/api/parties${path}`, {
     method, signal, headers, body: data ? JSON.stringify(data) : undefined,
