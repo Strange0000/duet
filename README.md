@@ -60,6 +60,10 @@ npm run build
 
 ### Offline notification emails
 
-On the API server, set `RESEND_API_KEY`, `DUET_EMAIL_FROM` (a verified sender), and `SUPABASE_SERVICE_ROLE_KEY`. Set the first URL in `CLIENT_ORIGIN` to the public Duet frontend. Run `npm run db:migrate` from `server` before starting the new release.
+For Gmail, enable the Gmail API in a Google Cloud project and create a web OAuth client with `https://developers.google.com/oauthplayground` as an authorized redirect URI. In [OAuth Playground](https://developers.google.com/oauthplayground/), use your own OAuth credentials, select offline access, and authorize only `https://www.googleapis.com/auth/gmail.send` with the dedicated sender mailbox. Exchange the authorization code for a refresh token. For ongoing delivery, use a production OAuth configuration. External apps in testing can issue refresh tokens that expire after seven days.
+
+Set the API server secrets `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, and `GMAIL_REFRESH_TOKEN`. Set `DUET_EMAIL_PROVIDER=gmail` and `DUET_EMAIL_FROM` to the authorized mailbox address. Gmail may deliver a duplicate after an ambiguous network timeout.
+
+For Resend, set `DUET_EMAIL_PROVIDER=resend`, `RESEND_API_KEY`, and `DUET_EMAIL_FROM` (a verified sender). Both providers require `SUPABASE_SERVICE_ROLE_KEY`. Set the first URL in `CLIENT_ORIGIN` to the public Duet frontend. Run `npm run db:migrate` from `server` before starting the new release.
 
 Signed-in listeners can turn email alerts off in Settings. A visible Duet tab reports presence every 45 seconds. After 90 seconds without a heartbeat, new account notifications qualify for email. The server checks eligibility again before sending. Messages and comments stay inside Duet. The email includes a link back to the app. The worker checks every minute while the API is running and retries eligible alerts for up to 23 hours.

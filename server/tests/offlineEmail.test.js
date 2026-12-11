@@ -14,7 +14,7 @@ function fixture({ active = false, enabled = true, email = 'listener@example.tes
   const directory = { lookupEmail: vi.fn(async () => email) };
   const fetcher = vi.fn(async () => ({ ok: status === 200 }));
   const config = { CLIENT_ORIGIN: 'https://duet.example', SUPABASE_SERVICE_ROLE_KEY: 'fixture', RESEND_API_KEY: 'fixture', DUET_EMAIL_FROM: 'duet@example.test' };
-  return { db, directory, fetcher, run: () => sendOfflineEmails(db, directory, config, fetcher, now) };
+  return { db, directory, fetcher, config, run: () => sendOfflineEmails(db, directory, config, fetcher, now) };
 }
 describe('offline delivery', () => {
   it('sends one private notification with a stable retry key to the verified recipient', async () => {
@@ -25,6 +25,19 @@ describe('offline delivery', () => {
     expect(request.headers['Idempotency-Key']).toBe('duet-offline-42');
     expect(JSON.parse(request.body)).toMatchObject({ to: ['listener@example.test'], subject: 'You have a new direct message.' });
     expect(db.offlineEmail.deleteMany).toHaveBeenCalledWith({ where: { id: 42n } });
+  });
+  it('routes a verified offline notification through the authorized Gmail mailbox', async () => {
+    const { run, fetcher, config } = fixture();
+    Object.assign(config, { DUET_EMAIL_PROVIDER: 'gmail', GMAIL_CLIENT_ID: 'client', GMAIL_CLIENT_SECRET: 'secret', GMAIL_REFRESH_TOKEN: 'token', RESEND_API_KEY: '' });
+    fetcher.mockResolvedValueOnce({ ok: true, json: async () => ({ access_token: 'access' }) });
+    await run();
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    const [url, request] = fetcher.mock.calls[1];
+    expect(url).toBe('https://gmail.googleapis.com/gmail/v1/users/me/messages/send');
+    expect(request.headers.Authorization).toBe('Bearer access');
+    const message = Buffer.from(JSON.parse(request.body).raw, 'base64url').toString();
+    expect(message).toContain('From: Duet <duet@example.test>\r\nTo: listener@example.test');
+    expect(message).toContain('Subject: You have a new direct message.');
   });
   it.each([{ active: true }, { enabled: false }, { claimed: false }, { email: null }])('suppresses ineligible delivery %o', async options => {
     const { run, fetcher } = fixture(options);
