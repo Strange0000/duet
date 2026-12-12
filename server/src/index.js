@@ -2,6 +2,7 @@ import { installRoomAudio } from './services/roomAudio.js';
 import http from 'node:http';
 import { pathToFileURL } from 'node:url';
 import { PrismaClient } from '@prisma/client';
+import { sendOfflineEmails } from './services/offlineEmail.js';
 import express from 'express';
 import cron from 'node-cron';
 import cors from 'cors';
@@ -187,7 +188,9 @@ export function createApp({ store: customStore, persistence, getLyrics, history,
   app.post('/api/parties/:roomId/remind', partyRoute(async (req, res, key) => {
     const roomId = req.params.roomId.toUpperCase();
     if (!await parties.byCode(roomId, key)) return res.status(404).json({ error: 'Scheduled room not found.' });
-    await parties.remind(roomId, key, req.body?.subscription);
+    const token = req.get('X-Duet-Account');
+    const account = token && accounts ? await accounts.authenticate(token) : null;
+    await parties.remind(roomId, key, req.body?.subscription, account?.id ?? null);
     return res.status(204).end();
   }));
 
@@ -391,16 +394,16 @@ export function createApp({ store: customStore, persistence, getLyrics, history,
   }, 60 * 1000);
   cleanupInterval.unref?.();
 
-  const savePlayback = () => {
+  const savePlayback = (playbackOnly = false) => {
     for (const room of store.rooms.values()) {
       if (room.playback.playbackState === 'playing' && room.emptySinceMs == null) {
-        store.saveRoom(room);
+        store.saveRoom(room, { playbackOnly });
       }
     }
     return persistence?.flush();
   };
   const snapshotInterval = persistence && setInterval(() => {
-    void savePlayback().catch(() => console.error('Duet could not save playback to Postgres.'));
+    void savePlayback(true).catch(() => console.error('Duet could not save playback to Postgres.'));
   }, 3000);
   snapshotInterval?.unref?.();
 
@@ -433,7 +436,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const prisma = new PrismaClient({ datasourceUrl: env.DATABASE_URL });
   const persistence = new RoomPersistence(prisma);
   const parties = createScheduledParties({ prisma, persistence });
-  const { server, io, cleanupInterval, snapshotInterval, restore, savePlayback } = createApp({ persistence, parties, accounts: createAccounts(prisma, env), communityDb: prisma, songNotes: createSongNotes(prisma), getLyrics: createLyricsService(prisma), history: createListeningHistory(prisma), playlistImport: createPlaylistImporter({ prisma }), autoDj: createAutoDj({ prisma }) });
+  const accounts = createAccounts(prisma, env);
+  const { server, io, cleanupInterval, snapshotInterval, restore, savePlayback } = createApp({ persistence, parties, accounts, communityDb: prisma, songNotes: createSongNotes(prisma), getLyrics: createLyricsService(prisma), history: createListeningHistory(prisma), playlistImport: createPlaylistImporter({ prisma }), autoDj: createAutoDj({ prisma }) });
   try {
     await restore();
   } catch {
@@ -456,11 +460,15 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const reminders = cron.schedule('* * * * *', async () => {
     await parties.sendDue().catch(() => console.error('Could not send scheduled party reminders.'));
   }, { noOverlap: true });
+  const emailWorker = cron.schedule('* * * * *', () =>
+    sendOfflineEmails(prisma, accounts, env).catch(() => console.error('Offline notification queue unavailable.')),
+  { noOverlap: true });
   let stopping = false;
   const shutdown = async () => {
     if (stopping) return;
     stopping = true;
     reminders.stop();
+    emailWorker.stop();
     clearInterval(cleanupInterval);
     clearInterval(snapshotInterval);
     try {

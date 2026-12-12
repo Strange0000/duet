@@ -1,3 +1,4 @@
+import { coverArt } from './coverArt';
 // Tiny 0.1s silent PCM WAV data URI used to keep the mobile browser audio session
 // alive when minimized or when the screen is locked.
 const SILENT_WAV_DATA_URI =
@@ -80,10 +81,11 @@ class BackgroundAudioManager {
 
     const artwork = [];
     if (track.coverImage) {
-      const src = track.coverImage.startsWith('http')
-        ? track.coverImage
-        : `${window.location.origin}${track.coverImage}`;
-      artwork.push({ src, sizes: '512x512', type: 'image/jpeg' });
+      const image = coverArt(track.coverImage, 480);
+      const src = image.startsWith('http') ? image : window.location.origin + image;
+      artwork.push(image === track.coverImage
+        ? { src, sizes: '512x512', type: 'image/jpeg' }
+        : { src, sizes: '480x480', type: 'image/webp' });
     }
 
     try {

@@ -77,6 +77,20 @@ export function createAccounts(prisma, config, fetcher = fetch) {
     }
   };
 
+  router.post('/presence', authorized(async (req, res) => {
+    await prisma.accountProfile.updateMany({ where: { userId: req.accountUser.id }, data: { lastActiveAt: new Date() } });
+    res.json({ ok: true });
+  }));
+  router.get('/email-alerts', authorized(async (req, res) => {
+    const profile = await prisma.accountProfile.findUnique({ where: { userId: req.accountUser.id }, select: { emailAlerts: true } });
+    res.json({ enabled: profile?.emailAlerts ?? true });
+  }));
+  router.put('/email-alerts', authorized(async (req, res) => {
+    if (typeof req.body?.enabled !== 'boolean') return res.status(400).json({ error: 'Choose on or off.' });
+    const result = await prisma.accountProfile.updateMany({ where: { userId: req.accountUser.id }, data: { emailAlerts: req.body.enabled } });
+    if (!result.count) return res.status(409).json({ error: 'Finish setting up your profile first.' });
+    res.json({ enabled: req.body.enabled });
+  }));
   router.get('/profile', authorized(async (req, res) => {
     res.json({ accountId: req.accountUser.id, email: req.accountUser.email, profile: await find(req.accountUser.id, editorFields), canUpload: Boolean(SUPABASE_SERVICE_ROLE_KEY) });
   }));
@@ -136,7 +150,7 @@ export function createAccounts(prisma, config, fetcher = fetch) {
   return {
     router,
     authenticate,
-    async lookupEmail(id) {
+    async lookupEmail(id, { verifiedOnly = false } = {}) {
       if (!userId.safeParse(id).success) return null;
       if (!SUPABASE_SERVICE_ROLE_KEY) throw new Error('Directory credentials unavailable');
       const response = await fetcher(origin + '/auth/v1/admin/users/' + id, {
@@ -146,6 +160,7 @@ export function createAccounts(prisma, config, fetcher = fetch) {
       if (response.status === 404) return null;
       if (!response.ok) throw new Error('Account directory unavailable');
       const user = await response.json();
+      if (verifiedOnly && !user.email_confirmed_at) return null;
       return user.id === id && typeof user.email === 'string' ? user.email : null;
     },
     async roomProfile(token, includeIdentity = false) {

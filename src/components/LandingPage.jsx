@@ -1,3 +1,5 @@
+import { warmRoomConnection } from '../services/socketClient';
+import { coverArt } from '../utils/coverArt';
 import { useDestinationEnabled } from '../services/features';
 import React, { useEffect, useRef, useState } from 'react';
 import {
@@ -221,17 +223,36 @@ function ListeningFilm() {
   const [moving, setMoving] = useState(false);
   const [shot, setShot] = useState(0);
 
+  const manualPlay = useRef(null);
+
   useEffect(() => {
     const preference = window.matchMedia?.('(prefers-reduced-motion: reduce)');
     const player = video.current;
-    if (!preference || !player) return;
+    let nearby = !window.IntersectionObserver;
     const update = () => {
-      if (preference.matches) player.pause();
-      else player.play()?.catch(() => {});
+      if (nearby && !document.hidden && (manualPlay.current ?? !preference?.matches)) {
+        player.play()?.catch(() => {});
+      } else if (!player.paused) {
+        player.pause();
+      }
+    };
+    const observer = window.IntersectionObserver && new IntersectionObserver(([entry]) => {
+      nearby = entry.isIntersecting;
+      update();
+    }, { rootMargin: '160px 0px' });
+    observer?.observe(player);
+    const reset = () => {
+      manualPlay.current = null;
+      update();
     };
     update();
-    preference.addEventListener?.('change', update);
-    return () => preference.removeEventListener?.('change', update);
+    document.addEventListener('visibilitychange', update);
+    preference?.addEventListener?.('change', reset);
+    return () => {
+      observer?.disconnect();
+      document.removeEventListener('visibilitychange', update);
+      preference?.removeEventListener?.('change', reset);
+    };
   }, []);
 
   useEffect(() => {
@@ -250,7 +271,7 @@ function ListeningFilm() {
 
   return (
     <figure className="home-listening-film">
-      <video ref={video} muted loop playsInline preload="metadata" poster="/home/listening-film.jpg"
+      <video ref={video} muted loop playsInline preload="none" poster="/home/listening-film.jpg"
         aria-label="A rotating selection of records floats, tilts, and lands on a walnut turntable"
         onTimeUpdate={({ currentTarget }) => {
           if (!currentTarget.requestVideoFrameCallback) {
@@ -264,7 +285,11 @@ function ListeningFilm() {
         <span>{track.title}</span><small>{track.artist}</small>
       </span>
       <button type="button" aria-label={moving ? 'Pause hero film' : 'Play hero film'}
-        onClick={() => moving ? video.current.pause() : video.current.play()?.catch(() => {})}>
+        onClick={() => {
+          manualPlay.current = !moving;
+          if (moving) video.current.pause();
+          else video.current.play()?.catch(() => {});
+        }}>
         {moving ? <Pause size={16} /> : <Play size={16} />}
       </button>
     </figure>
@@ -302,7 +327,7 @@ function SyncPlayground({ onOpenDemo }) {
 
       <div className="home-demo">
         <div className="home-demo-record">
-          <img src={track.coverImage} alt="" loading="lazy" width="200" height="200" />
+          <img src={coverArt(track.coverImage, 480)} alt="" loading="lazy" width="200" height="200" />
           <div className="home-demo-track">
             <h3>{track.title}</h3>
             <p>{track.artist}</p>
@@ -436,7 +461,7 @@ function RoomTrackShelf({ onPlayTrack, roomLoading, roomError }) {
           >
             <span className="home-shelf-cover">
               <img
-                src={song.coverImage}
+                src={coverArt(song.coverImage)}
                 alt=""
                 width="220"
                 height="220"
@@ -444,7 +469,7 @@ function RoomTrackShelf({ onPlayTrack, roomLoading, roomError }) {
                 fetchPriority={index === 0 ? 'high' : 'auto'}
                 onError={(event) => {
                   const image = event.currentTarget;
-                  if (!image.src.endsWith('/cover-soul.jpg')) image.src = '/cover-soul.jpg';
+                  if (!image.src.endsWith('/optimized/cover-soul-144.webp')) image.src = '/optimized/cover-soul-144.webp';
                 }}
               />
               <span aria-hidden="true"><Play size={16} fill="currentColor" /></span>
@@ -520,7 +545,7 @@ function LobbyCommunity() {
       : posts.length ? <ul>{posts.map(post => <li key={post.id}>
         <a href={'/community?post=' + encodeURIComponent(post.id)}>
           {post.hasPhoto || post.song?.coverImage
-            ? <img src={post.hasPhoto ? communityPhoto(post.id) : post.song.coverImage} alt="" loading="lazy" />
+            ? <img src={post.hasPhoto ? communityPhoto(post.id) : coverArt(post.song.coverImage)} alt="" loading="lazy" />
             : <span className="dispatch-initial" aria-hidden="true">{post.author.name.slice(0,1)}</span>}
           <span><strong>{post.song?.title || post.text || (post.hasVideo ? 'Video post' : 'Photo post')}</strong><small>{post.author.name}</small></span>
           <ArrowRight aria-hidden="true" size={16} />
@@ -544,6 +569,9 @@ export default function LandingPage({
   const landing = page === 'home';
   const pageDetails = PAGE_DETAILS[page];
   const roomAction = page === 'create' || page === 'join';
+  useEffect(() => {
+    if (roomAction) return warmRoomConnection();
+  }, [roomAction]);
   const [sleevePaused, setSleevePaused] = useState(false);
   const [joinCode, setJoinCode] = useState('');
   const [joinErr, setJoinErr] = useState('');

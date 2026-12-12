@@ -90,7 +90,7 @@ export class RoomPersistence {
         data: {
           ...saved.room,
           members: { create: saved.members },
-          queue: { create: saved.queue },
+          ...(saved.queue.length ? { queue: { createMany: { data: saved.queue } } } : {}),
           ...(party ? { scheduledParty: { create: party } } : {}),
         },
       });
@@ -99,6 +99,19 @@ export class RoomPersistence {
 
   save(room, positionMs, now) {
     this.pending.set(room.code, snapshot(room, positionMs, now));
+    this.schedule();
+  }
+
+  savePlayback(room, positionMs, now) {
+    const pending = this.pending.get(room.code);
+    // Never replace an uncommitted full snapshot or revive a deleted room.
+    if (pending === null) return;
+    if (pending?.room) return this.save(room, positionMs, now);
+    this.pending.set(room.code, {
+      playbackOnly: true,
+      roomVersion: room.roomVersion,
+      playback: { ...room.playback, anchorPositionMs: positionMs, anchorServerTimeMs: now },
+    });
     this.schedule();
   }
 
@@ -127,7 +140,12 @@ export class RoomPersistence {
   async writePending() {
     for (const [code, state] of this.pending) {
       try {
-        if (state) {
+        if (state?.playbackOnly) {
+          await this.prisma.room.updateMany({
+            where: { code, roomVersion: state.roomVersion },
+            data: { playback: state.playback },
+          });
+        } else if (state) {
           const { room, members, queue } = state;
           await this.prisma.$transaction([
             this.prisma.room.upsert({ where: { code }, create: room, update: room }),

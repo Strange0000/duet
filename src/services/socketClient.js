@@ -21,8 +21,29 @@ export function getSocket() {
   return socketInstance;
 }
 
+// Overlap the handshake with filling out the create/join form.
+let claimWarmConnection;
+export function warmRoomConnection() {
+  const socket = getSocket();
+  if (socket.active || socket.connected) return;
+  const claim = () => {
+    clearTimeout(timer);
+    claimWarmConnection = undefined;
+  };
+  const release = () => {
+    if (claimWarmConnection !== claim) return;
+    claim();
+    socket.disconnect();
+  };
+  const timer = setTimeout(release, 30000);
+  claimWarmConnection = claim;
+  socket.connect();
+  return release;
+}
+
 export function emitAck(event, payload = {}, timeoutMs = 60000) {
   const socket = getSocket();
+  if (event.startsWith('room:')) claimWarmConnection?.();
   if (!socket.connected) {
     socket.connect();
   }

@@ -234,6 +234,25 @@ function RoomNotFoundScreen({ code, onCreateRoom, onJoinRoom, roomLoading }) {
 }
 
 function DuetAppShell() {
+  useEffect(() => {
+    let pending = false;
+    const heartbeat = async () => {
+      if (document.hidden || pending) return;
+      pending = true;
+      try {
+        const token = await accountSessionToken();
+        if (token) await requestAccount(token, 'presence', { method: 'POST' });
+      } catch { /* Retry when the app is visible again. */ }
+      finally { pending = false; }
+    };
+    heartbeat();
+    const timer = setInterval(heartbeat, 45000);
+    document.addEventListener('visibilitychange', heartbeat);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', heartbeat);
+    };
+  }, []);
   const enabled = useDestinationEnabled();
   const {
     roomState,

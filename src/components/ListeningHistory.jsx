@@ -1,5 +1,6 @@
 import { useDestinationEnabled } from '../services/features';
 import { ListenerDot } from './ListenerProfile';
+import OfflineEmailSetting from './OfflineEmailSetting';
 import AccountProfile from './AccountProfile';
 import RoomSwitch from './RoomSwitch';
 import { ArrowLeft, ArrowRight, BarChart3, History } from 'lucide-react';
@@ -87,6 +88,7 @@ export default function ListeningHistory({ onBack, onReplay, view = 'history', a
               <h2 id="studio-settings-account">Account</h2>
               <a className="studio-settings-link" href="/settings/profile">Edit profile <ArrowRight size={16} aria-hidden="true" /></a>
               <AccountProfile settings />
+              <OfflineEmailSetting />
             </section>
             <section className="studio-library-panel" aria-labelledby="studio-settings-appearance">
               <h2 id="studio-settings-appearance">Appearance</h2>
