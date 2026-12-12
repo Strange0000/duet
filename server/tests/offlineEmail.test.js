@@ -14,7 +14,7 @@ function fixture({ active = false, enabled = true, email = 'listener@example.tes
   const directory = { lookupEmail: vi.fn(async () => email) };
   const fetcher = vi.fn(async () => ({ ok: status === 200 }));
   const config = { CLIENT_ORIGIN: 'https://duet.example', SUPABASE_SERVICE_ROLE_KEY: 'fixture', RESEND_API_KEY: 'fixture', DUET_EMAIL_FROM: 'duet@example.test' };
-  return { db, directory, fetcher, config, run: () => sendOfflineEmails(db, directory, config, fetcher, now) };
+  return { row, db, directory, fetcher, config, run: () => sendOfflineEmails(db, directory, config, fetcher, now) };
 }
 describe('offline delivery', () => {
   it('sends one private notification with a stable retry key to the verified recipient', async () => {
@@ -37,7 +37,29 @@ describe('offline delivery', () => {
     expect(request.headers.Authorization).toBe('Bearer access');
     const message = Buffer.from(JSON.parse(request.body).raw, 'base64url').toString();
     expect(message).toContain('From: Duet <duet@example.test>\r\nTo: listener@example.test');
+    expect(message).toContain('multipart/alternative');
+    const parts = message.split('--duet_42').slice(1, 3).map(part =>
+      Buffer.from(part.split('\r\n\r\n')[1], 'base64').toString());
+    expect(parts[0]).toContain('https://duet.example/messages');
+    expect(parts[1]).toContain('href="https://duet.example/messages"');
     expect(message).toContain('Subject: You have a new direct message.');
+  });
+  it.each([[false, 'Join room'], [true, 'Request to join']])('links directly to the invited room with approval=%s', async (requireApproval, label) => {
+    const { row, db, fetcher, run } = fixture();
+    Object.assign(row, { kind: 'invite', roomCode: 'TEST22' });
+    db.room = { findUnique: async () => ({ settings: { requireApproval } }) };
+    await run();
+    const { html, text } = JSON.parse(fetcher.mock.calls[0][1].body);
+    expect(html).toContain('href="https://duet.example/room/TEST22"');
+    expect(html).toContain('>' + label + '</a>');
+    expect(text).toContain(label + ': https://duet.example/room/TEST22');
+    expect(html).toContain('href="https://duet.example/settings"');
+  });
+  it('keeps old invitations usable without guessing a room', async () => {
+    const { row, fetcher, run } = fixture();
+    row.kind = 'invite';
+    await run();
+    expect(JSON.parse(fetcher.mock.calls[0][1].body).html).toContain('href="https://duet.example/notifications"');
   });
   it.each([{ active: true }, { enabled: false }, { claimed: false }, { email: null }])('suppresses ineligible delivery %o', async options => {
     const { run, fetcher } = fixture(options);
@@ -59,12 +81,17 @@ it.runIf(process.env.RUN_POSTGRES_TESTS === '1')('queues committed offline messa
     await db.accountProfile.createMany({ data: [senderId, recipientId].map(userId => ({
       userId, name: 'Test', color: 'plum', handle: userId,
     })) });
+    await db.roomInvite.createMany({ data: ['TEST22', 'TEST33'].map(roomCode => ({ senderId, recipientId, roomCode })) });
+    const invites = await db.offlineEmail.findMany({ where: { recipientId, kind: 'invite' }, orderBy: { roomCode: 'asc' } });
+    expect(invites.map(row => row.roomCode)).toEqual(['TEST22', 'TEST33']);
     await createMessage();
     await db.accountProfile.update({ where: { userId: recipientId }, data: { lastActiveAt: new Date() } });
     await createMessage();
     await db.accountProfile.update({ where: { userId: recipientId }, data: { lastActiveAt: null, emailAlerts: false } });
     await createMessage();
-    expect(await db.offlineEmail.findMany({ where: { recipientId }, select: { kind: true } })).toEqual([{ kind: 'message' }]);
+    await db.roomInvite.create({ data: { senderId, recipientId, roomCode: 'TEST44' } });
+    expect(await db.offlineEmail.count({ where: { recipientId, kind: 'invite' } })).toBe(2);
+    expect(await db.offlineEmail.findMany({ where: { recipientId, kind: 'message' }, select: { kind: true } })).toEqual([{ kind: 'message' }]);
   } finally {
     await db.accountProfile.deleteMany({ where: { userId: { in: [senderId, recipientId] } } });
     await db.$disconnect();

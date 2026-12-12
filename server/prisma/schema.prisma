@@ -75,6 +75,7 @@ model AccountProfile {
 }
 
 model OfflineEmail {
+  roomCode String?
   id BigInt @id @default(autoincrement())
   recipientId String
   recipient AccountProfile @relation(fields: [recipientId], references: [userId], onDelete: Cascade, onUpdate: NoAction)
