@@ -1,3 +1,4 @@
+import { notificationEmail } from './notificationEmail.js';
 import { gmailSender } from './gmailSender.js';
 import { featureFlags } from './featureFlags.js';
 
@@ -37,15 +38,20 @@ export async function sendOfflineEmails(db, accounts, config, fetcher = fetch, n
         const to = await accounts.lookupEmail(row.recipientId, { verifiedOnly: true });
         if (to) {
           const origin = config.CLIENT_ORIGIN.split(',')[0].trim().replace(/\/$/, '');
-          const path = row.kind === 'message' ? '/messages' : row.kind.startsWith('party') ? '/scheduled' : '/notifications';
-          const body = text + '\n\nOpen Duet: ' + origin + path + '\n\nManage offline emails: ' + origin + '/settings';
+          const invite = row.kind === 'invite' && /^[A-Z2-9]{6}$/.test(row.roomCode ?? '');
+          const room = invite ? await db.room.findUnique({
+            where: { code: row.roomCode }, select: { settings: true },
+          }) : null;
+          const body = notificationEmail({
+            origin, kind: row.kind, subject: text, roomCode: row.roomCode, approval: room?.settings?.requireApproval,
+          });
           if (gmail) {
             await sendGmail(to, text, body, row.id);
           } else {
             const response = await fetcher('https://api.resend.com/emails', {
               method: 'POST', signal: AbortSignal.timeout(8000),
               headers: { Authorization: 'Bearer ' + config.RESEND_API_KEY, 'Content-Type': 'application/json', 'Idempotency-Key': 'duet-offline-' + row.id },
-              body: JSON.stringify({ from: config.DUET_EMAIL_FROM, to: [to], subject: text, text: body }),
+              body: JSON.stringify({ from: config.DUET_EMAIL_FROM, to: [to], subject: text, ...body }),
             });
             if (!response.ok) throw new Error('Email provider rejected delivery');
           }
