@@ -382,7 +382,7 @@ export function createApp({ store: customStore, persistence, getLyrics, history,
 
   if (accounts) app.use('/api/account', accounts.router);
   if (accounts && communityDb) app.use('/api/admin', createAdmin({
-    db: communityDb, accounts, store, io, flags, adminIds: env.ADMIN_ACCOUNT_IDS, ownerEmail: env.ADMIN_OWNER_EMAIL,
+    db: communityDb, accounts, store, io, flags, emailConfig: env, adminIds: env.ADMIN_ACCOUNT_IDS, ownerEmail: env.ADMIN_OWNER_EMAIL,
   }));
   if (communityDb) app.use('/api/community', createCommunity(communityDb, accounts, () => store.listLiveRooms(),
     (code, token) => Boolean(store.getParticipantBySessionToken(code, token)?.connected), flags, store));

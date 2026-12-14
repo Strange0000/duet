@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { accountClient } from '../services/accountClient';
-import { Flag, Shield, Music, ChartColumn, Activity, BellRing, CalendarDays, ClipboardList, Disc3, LayoutDashboard, Radio, Users } from 'lucide-react';
+import { Mail, Flag, Shield, Music, ChartColumn, Activity, BellRing, CalendarDays, ClipboardList, Disc3, LayoutDashboard, Radio, Users } from 'lucide-react';
 import { useCommunitySession } from '../services/communityClient';
 import { API_URL } from '../services/apiClient';
 import './AdminPage.css';
@@ -35,6 +35,7 @@ const sections = {
   analytics: { title: 'Playback analytics', icon: ChartColumn, columns: [
     ['Source', r => r.source], ['Plays', r => r._count.id], ['Hours played', r => (r._sum.secondsListened / 3600).toFixed(1)],
   ] },
+  emails: { title: 'Email alerts', icon: Mail },
   health: { title: 'System health', icon: Activity },
   audit: { title: 'Audit log', icon: ClipboardList, columns: [
     ['Action', r => r.action], ['Page', r => r.target], ['Admin account ID', r => r.actorId], ['Time', r => date(r.createdAt)],
@@ -223,6 +224,26 @@ export default function AdminPage({ path }) {
         {body?.metrics && <dl className="admin-metrics">{Object.entries(body.metrics).map(([label, value]) =>
           <div key={label}><dt>{label}</dt><dd>{typeof value === 'number' ? value.toLocaleString() : value}</dd></div>
         )}</dl>}
+        {body && page === 'emails' && <>
+          <section className="admin-state admin-mail-status">
+            <div>
+              <h2>{body.enabled ? 'Offline alerts enabled' : 'Offline alerts paused'}</h2>
+              <p>Pausing stops new batches. Pending alerts can be sent after you resume and expire after 23 hours.</p>
+              <p>Configuration checks saved settings only. Queue counts exclude completed deliveries.</p>
+            </div>
+            {body.role === 'Owner' && <OwnerControl token={token} path="/features/offlineEmails"
+              label={body.enabled ? 'Pause delivery' : 'Resume delivery'} enabled={!body.enabled} onDone={actionProps.onDone} />}
+          </section>
+          <section className="admin-mail-previews" aria-label="Invitation previews">
+            {body.previews.map((html, i) => {
+              const label = i ? 'Host approval required' : 'Open room';
+              return <figure key={label}>
+                <figcaption>{label}</figcaption>
+                <iframe title={label + ' email preview'} sandbox="" srcDoc={html} tabIndex={-1} inert="" />
+              </figure>;
+            })}
+          </section>
+        </>}
         {body?.rows && <section className="admin-table">
           <h2>{page === 'overview' ? 'Public rooms live' : section.title}</h2>
           {body.rows.length ? <div className="admin-scroll" tabIndex={0} role="region" aria-label={section.title + ' table'}>

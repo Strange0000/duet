@@ -19,12 +19,17 @@ export function gmailSender(config, fetcher) {
       accessToken = (await response.json()).access_token;
       if (!accessToken) throw new Error('Missing Gmail access token');
     }
-    const encodedBody = Buffer.from(body).toString('base64').match(/.{1,76}/g).join('\r\n');
+    const boundary = 'duet_' + notificationId;
+    const part = (type, content) => [
+      '--' + boundary, 'Content-Type: text/' + type + '; charset=UTF-8',
+      'Content-Transfer-Encoding: base64', '',
+      Buffer.from(content).toString('base64').match(/.{1,76}/g).join('\r\n'),
+    ];
     const raw = [
       'From: Duet <' + from + '>', 'To: ' + to, 'Subject: ' + subject,
       'Message-ID: <duet-offline-' + notificationId + '.' + from.replace('@', '.') + '@' + from.split('@')[1] + '>',
-      'MIME-Version: 1.0', 'Content-Type: text/plain; charset=UTF-8',
-      'Content-Transfer-Encoding: base64', '', encodedBody,
+      'MIME-Version: 1.0', 'Content-Type: multipart/alternative; boundary="' + boundary + '"', '',
+      ...part('plain', body.text), ...part('html', body.html), '--' + boundary + '--', '',
     ].join('\r\n');
     const response = await fetcher('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', {
       method: 'POST', signal: AbortSignal.timeout(8000),

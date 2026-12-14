@@ -1,9 +1,11 @@
+import { emailConfigured } from './offlineEmail.js';
+import { notificationEmail } from './notificationEmail.js';
 import { featureLabels } from './featureFlags.js';
 import { z } from 'zod';
 import express from 'express';
 import rateLimit from 'express-rate-limit';
 
-export function createAdmin({ db, accounts, store, io, flags, ownerEmail, adminIds = '' }) {
+export function createAdmin({ db, accounts, store, io, flags, emailConfig = {}, ownerEmail, adminIds = '' }) {
   const router = express.Router();
   const allowed = new Set(adminIds.split(',').map(id => id.trim()).filter(Boolean));
 
@@ -73,6 +75,25 @@ export function createAdmin({ db, accounts, store, io, flags, ownerEmail, adminI
       by: ['source'], _count: { id: true }, _sum: { secondsListened: true },
       orderBy: { _count: { id: 'desc' } },
     }) }),
+    emails: async () => {
+      const [enabled, waiting, attempted] = await Promise.all([
+        flags.enabled('offlineEmails'),
+        db.offlineEmail.count({ where: { attempts: 0 } }),
+        db.offlineEmail.count({ where: { attempts: { gt: 0 } } }),
+      ]);
+      return {
+        enabled,
+        metrics: {
+          Provider: emailConfig.DUET_EMAIL_PROVIDER === 'gmail' ? 'Gmail' : 'Resend',
+          Configuration: emailConfigured(emailConfig) ? 'Configured' : 'Incomplete',
+          'Awaiting first attempt': waiting, 'Sending or retrying': attempted,
+        },
+        previews: [false, true].map(approval => notificationEmail({
+          origin: 'https://example.invalid', kind: 'invite', roomCode: 'TEST22',
+          subject: 'You have a new room invitation.', approval,
+        }).html),
+      };
+    },
     health: async () => {
       const started = Date.now();
       await db.$queryRaw`SELECT 1`;
