@@ -88,9 +88,9 @@ vi.mock('../src/components/RoomView.jsx', () => ({
   },
 }));
 
-it('returns a cancelled Google callback to the sign-in page with a retry message', async () => {
+it.each(['/profile', '/studio'])('handles a cancelled auth callback on %s with a retry message', async (path) => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-  window.history.replaceState(null, '', '/profile#error=access_denied&error_code=access_denied');
+  window.history.replaceState(null, '', path + '#error=access_denied&error_code=access_denied');
   const container = document.createElement('div');
   document.body.append(container);
   const root = createRoot(container);

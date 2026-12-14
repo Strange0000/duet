@@ -151,11 +151,6 @@
   color: var(--paper);
   color-scheme: dark;
 }
-#root .studio-room[data-glass="on"] :is(.room-player, .room-activity-surface, .room-partner, .room-lyrics-panel) {
-  background: var(--deep);
-  border-color: var(--hairline);
-  box-shadow: none;
-}
 #root .studio-room :is(.room-header, .room-mobile-nav) {
   background: var(--canvas);
   color: var(--deep);
@@ -207,17 +202,6 @@
   background: var(--action); color: white;
 }
 #root .studio-app-rail h2 { font-size: .72rem; letter-spacing: .09em; text-transform: uppercase; }
-#root .studio-application[data-glass="on"] {
-  background: linear-gradient(110deg, color-mix(in srgb, var(--canvas) 93%, transparent), color-mix(in srgb, var(--canvas) 76%, transparent)), var(--studio-backdrop) center / cover fixed;
-}
-#root .studio-room[data-glass="on"] .room-ambient { opacity: .5; filter: none; }
-#root .studio-room[data-glass="on"] :is(.room-player, .room-activity-surface, .room-partner, .room-lyrics-panel),
-#root .studio-application[data-glass="on"] .social-card {
-  background: color-mix(in srgb, var(--deep) 88%, transparent);
-  backdrop-filter: blur(18px);
-  border: 1px solid var(--hairline);
-}
-
 #root .duet-studio-home .studio-hero {
   display: grid; place-items: center; min-height: clamp(33rem, 68svh, 46rem);
   background: #211b25; border: none; border-radius: 8px; padding: clamp(2rem, 5vw, 5rem) 1rem;
@@ -553,7 +537,17 @@
 }
 @keyframes duet-level { from { transform: scaleY(.28); } to { transform: scaleY(1); } }
 
-.room-timer-panel .room-dialog-heading { border-bottom: 1px solid var(--room-button-border); padding-block-end: .75rem; }
+#root .studio-room .room-sleep-dialog {
+  --button-ink: var(--paper);
+  --button-surface: var(--raised);
+  --button-edge: var(--button-focus);
+  --button-focus: var(--mist);
+}
+#root .studio-room .room-sleep-options button[aria-pressed="true"] {
+  --button-fill: var(--mist);
+  --button-color: var(--deep);
+}
+.room-timer-panel .room-dialog-heading { border-bottom: 1px solid var(--hairline); padding-block-end: .75rem; }
 .room-timer-panel .room-dialog-heading h2 { display: flex; align-items: center; gap: .5rem; margin: 0; line-height: 1.2; }
 .room-timer-panel .room-timer-description { margin-block: .875rem; }
 

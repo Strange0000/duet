@@ -1,3 +1,4 @@
+import { getGlassAppearance } from '../utils/appearance';
 import React, { useEffect, useState } from 'react';
 import { accountClient } from '../services/accountClient';
 import { Mail, Flag, Shield, Music, ChartColumn, Activity, BellRing, CalendarDays, ClipboardList, Disc3, LayoutDashboard, Radio, Users } from 'lucide-react';
@@ -184,7 +185,7 @@ export default function AdminPage({ path }) {
     const action = rowActions[page](row);
     return action ? <AdminAction {...actionProps} action={action[0]} label={action[1]} target={action[2]} /> : '—';
   }]);
-  return <div className="admin-shell">
+  return <div className="admin-shell" data-glass={getGlassAppearance() ? 'on' : 'off'}>
     <aside className="admin-rail">
       <a className="admin-brand" href="/admin"><img src="/duet-icon.svg" width="34" height="34" alt="" /> Duet Admin</a>
       <nav aria-label="Admin sections">

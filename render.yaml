@@ -19,5 +19,5 @@ services:
         value: "true"
 
 # NOTE: there is intentionally no frontend service here. The frontend is
-# deployed on Netlify (https://duet-music.netlify.app/); a Render static
+# deployed on Cloudflare Pages (https://duet-music-app.pages.dev/); a Render static
 # service here would create a duplicate, unused copy of the site.

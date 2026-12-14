@@ -55,6 +55,7 @@ import './index.css';
 import './buttons.css';
 import './studio.css';
 import './atlantic.css';
+import './glass.css';
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
   window.addEventListener('load', () => {

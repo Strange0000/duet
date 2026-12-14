@@ -159,7 +159,8 @@ export default function AccountProfile({ startMode = 'login', page = false, acco
     }
   }
 
-  const returnUrl = () => new URL('/profile', window.location.origin).href;
+  const returnUrl = (path = '/profile') => new URL(path, window.location.origin === 'https://duet-music.netlify.app'
+    ? 'https://duet-music-app.pages.dev' : window.location.origin).href;
   function nextStep(event) {
     event.preventDefault();
     const address = String(new FormData(event.currentTarget).get('email') || '').trim();
@@ -181,7 +182,7 @@ export default function AccountProfile({ startMode = 'login', page = false, acco
     const password = String(data.get('password') ?? '');
     await run(async (auth) => {
       if (mode === 'signup') {
-        const result = await auth.signUp({ email, password, options: { emailRedirectTo: returnUrl() } });
+        const result = await auth.signUp({ email, password, options: { emailRedirectTo: returnUrl('/studio') } });
         if (!result.error && !result.data?.session) setConfirmationEmail(email);
         return result;
       }
@@ -212,7 +213,7 @@ export default function AccountProfile({ startMode = 'login', page = false, acco
     <h2 id="confirmation-title">Check your email to confirm your account.</h2>
     <p role="status">Open the verification link sent to <strong>{confirmationEmail}</strong> to finish setting up Duet. If the email is missing, check your spam folder.</p>
     <button type="button" disabled={busy} onClick={() => run(async auth => {
-      const result = await auth.resend({ type: 'signup', email: confirmationEmail, options: { emailRedirectTo: returnUrl() } });
+      const result = await auth.resend({ type: 'signup', email: confirmationEmail, options: { emailRedirectTo: returnUrl('/studio') } });
       return { ...result, message: 'Verification email requested. Check your inbox for the latest link.' };
     })}>{busy ? 'Sending…' : 'Resend verification email'}</button>
     {notice && <p role="status">{notice}</p>}

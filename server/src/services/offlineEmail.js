@@ -92,7 +92,10 @@ export async function sendOfflineEmails(db, accounts, config, fetcher = fetch, n
         const to = await accounts.lookupEmail(row.recipientId, { verifiedOnly: true });
         const context = to && await deliveryContext(db, row, now);
         if (context) {
-          const origin = config.CLIENT_ORIGIN.split(',')[0].trim().replace(/\/$/, '');
+          // The CORS list can still start with the previous deployment.
+          const client = config.CLIENT_ORIGIN.split(',')[0].trim().replace(/\/$/, '');
+          const origin = ['https://duet-music.netlify.app', 'https://duet-music.pages.dev'].includes(client)
+            ? 'https://duet-music-app.pages.dev' : client;
           const body = notificationEmail({
             origin, kind: row.kind, subject: text, roomCode: row.roomCode, approval: context.approval,
           });
