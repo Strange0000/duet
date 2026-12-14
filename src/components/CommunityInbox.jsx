@@ -31,10 +31,16 @@ function Thread({ handle, token }) {
   const lastUnread = messages?.findLast((message) => !message.mine && !message.readAt)?.id;
 
   useEffect(() => {
-    if (!lastUnread || seen.current === lastUnread) return;
-    seen.current = lastUnread;
-    void communityRequest(path + '/read', token, { method: 'PUT', body: { through: lastUnread } })
-      .catch(() => { if (seen.current === lastUnread) seen.current = null; });
+    if (!lastUnread) return;
+    function markVisible() {
+      if (document.hidden || seen.current === lastUnread) return;
+      seen.current = lastUnread;
+      void communityRequest(path + '/read', token, { method: 'PUT', body: { through: lastUnread } })
+        .catch(() => { if (seen.current === lastUnread) seen.current = null; });
+    }
+    markVisible();
+    document.addEventListener('visibilitychange', markVisible);
+    return () => document.removeEventListener('visibilitychange', markVisible);
   }, [messages, lastUnread, path, token]);
 
   if (!resource.data) return <ServiceStatus resource={resource} hasToken />;
@@ -48,7 +54,8 @@ function Thread({ handle, token }) {
     setError('');
     try {
       const { message } = await communityRequest(path, token, { method: 'POST', body: { text: draft } });
-      resource.update((current) => ({ ...current, messages: [...current.messages, message].slice(-50) }));
+      resource.update(current => current.messages.some(item => item.id === message.id)
+        ? current : { ...current, messages: [...current.messages, message].slice(-50) });
       setText('');
     } catch (failure) { setError(failure.message); }
     finally { setBusy(false); }

@@ -1,5 +1,5 @@
 import { pollSignal, visiblePoll } from './visiblePoll';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { accountClient, accountsAvailable, mayHaveSession } from './accountClient';
 import { API_URL } from './apiClient';
 
@@ -50,12 +50,15 @@ export async function communityRequest(path, token, { method = 'GET', body, sign
 export function useCommunityData(path, token, { pollMs } = {}) {
   const [result, setResult] = useState(null);
   const [revision, setRevision] = useState(0);
+  const changes = useMemo(() => ({ version: 0 }), [path, token, revision]);
   useEffect(() => {
     if (!path) return;
     const controller = new AbortController();
     function load() {
+      const version = changes.version;
       return communityRequest(path, token, { signal: pollMs ? pollSignal(controller.signal) : controller.signal }).then((data) => {
-        if (!controller.signal.aborted) setResult({ path, token, revision, data });
+        if (controller.signal.aborted || version !== changes.version) return;
+        setResult({ path, token, revision, data });
       }).catch((error) => {
         if (!controller.signal.aborted) setResult((current) =>
           pollMs && current?.data && current.path === path && current.token === token && current.revision === revision
@@ -68,12 +71,17 @@ export function useCommunityData(path, token, { pollMs } = {}) {
       controller.abort();
       stop?.();
     };
-  }, [path, token, revision, pollMs]);
+  }, [path, token, revision, pollMs, changes]);
   const current = result?.path === path && result?.token === token && result?.revision === revision ? result : null;
   return {
     data: current?.data, error: current?.error,
     refresh: () => setRevision((value) => value + 1),
-    update: (change) => setResult((previous) => previous?.data ? { ...previous, data: change(previous.data) } : previous),
+    update(change) {
+      // An earlier poll may still contain the pre-edit conversation.
+      if (current?.data) changes.version++;
+      setResult(previous => previous?.data && previous.path === path && previous.token === token && previous.revision === revision
+        ? { ...previous, data: change(previous.data) } : previous);
+    },
   };
 }
 

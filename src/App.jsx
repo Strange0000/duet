@@ -267,6 +267,7 @@ function DuetAppShell() {
     setRoomError,
   } = useRoom();
   const homeTheme = getHomeTheme();
+  const [inviteFailure, setInviteFailure] = useState(null);
   const [resolvingInvite, setResolvingInvite] = useState(() => Boolean(getInviteCode()));
   const [demoActive, setDemoActive] = useState(() => window.location.pathname === '/demo');
   const [accountReturn] = useState(getAccountReturn);
@@ -350,6 +351,12 @@ function DuetAppShell() {
     if (!code) return;
     if (joinAttemptedRef.current === code) return;
     joinAttemptedRef.current = code;
+    openInvitation(code);
+  }, [joinRoom, isHandlingSpotifyCallback]);
+
+  function openInvitation(code) {
+    setInviteFailure(null);
+    setResolvingInvite(true);
     loadRoomView().catch(() => {});
     setRoomLoading(true);
     joinRoom({ roomCode: code, source: 'youtube', sessionToken: getRoomSessionToken(code) })
@@ -357,13 +364,15 @@ function DuetAppShell() {
       .catch((err) => {
         if (/not found|expired|ROOM_NOT_FOUND/i.test(err?.message || '')) {
           setRoomNotFound(code);
+        } else {
+          setInviteFailure({ code, message: err?.message });
         }
       })
       .finally(() => {
         setResolvingInvite(false);
         setRoomLoading(false);
       });
-  }, [joinRoom, isHandlingSpotifyCallback]);
+  }
 
   useEffect(() => {
     if (roomState?.roomCode) {
@@ -514,6 +523,17 @@ function DuetAppShell() {
 
   if (resolvingInvite && !roomNotFound) {
     return <LoadingFallback message="Joining your room…" appearance={homeTheme} />;
+  }
+
+  if (inviteFailure) {
+    const { code, message } = inviteFailure;
+    return <main className="duet-system-screen grid min-h-screen place-content-center gap-4 px-5 text-center">
+      <h1 className="font-display text-3xl">Couldn’t join room {code}</h1>
+      <p role="alert">{!message || /timed out|network|connect/i.test(message)
+        ? 'Duet couldn’t reach the room. Check your connection and try again.' : message}</p>
+      <button type="button" data-tone="primary" onClick={() => openInvitation(code)}>Try again</button>
+      <a className="underline" href="/studio">Back to lobby</a>
+    </main>;
   }
 
   const page = window.location.pathname.replace(/\/+$/, '') || '/';

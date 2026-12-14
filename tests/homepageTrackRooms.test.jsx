@@ -171,3 +171,33 @@ it('starts a shareable room on the exact track selected on the Tracks page', asy
     vi.unstubAllGlobals();
   }
 });
+
+it('keeps a failed invitation visible and retries the same code through host approval', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal('YT', { Player: vi.fn() });
+  window.history.replaceState(null, '', '/room/TEST22');
+  let attempts = 0;
+  emitAck.mockImplementation(async (event, payload) => {
+    if (event !== 'room:join') return { ok: false };
+    if (++attempts === 1) throw Error('Request timed out (room:join)');
+    return { ok: true, pendingApproval: true, roomCode: payload.roomCode, requestId: 'retry' };
+  });
+  const node = document.createElement('div');
+  document.body.append(node);
+  const root = createRoot(node);
+  try {
+    await act(async () => root.render(<App />));
+    expect(node.querySelector('[role=alert]').textContent).toContain('connection');
+    expect(node.querySelector('h1').textContent).toContain('TEST22');
+    await act(async () => node.querySelector('button').click());
+    await act(async () => vi.dynamicImportSettled());
+    expect(attempts).toBe(2);
+    expect(node.querySelector('dialog[open]').textContent).toContain('TEST22');
+  } finally {
+    act(() => root.unmount());
+    node.remove();
+    window.history.replaceState(null, '', '/');
+    emitAck.mockReset();
+    vi.unstubAllGlobals();
+  }
+});

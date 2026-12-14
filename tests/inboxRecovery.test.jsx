@@ -1,0 +1,94 @@
+// @vitest-environment jsdom
+import React, { act } from 'react';
+import { createRoot } from 'react-dom/client';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import OfflineEmailSetting from '../src/components/OfflineEmailSetting';
+import CommunityInbox from '../src/components/CommunityInbox';
+
+const auth = vi.hoisted(() => ({ request: vi.fn(), change: null }));
+vi.mock('../src/services/accountClient', () => ({
+  accountsAvailable: true,
+  accountClient: async () => ({ auth: { onAuthStateChange(callback) {
+    auth.change = session => callback('SIGNED_IN', session);
+    auth.change({ user: { id: 'first' }, access_token: 'first-token' });
+    return { data: { subscription: { unsubscribe() {} } } };
+  } } }),
+  requestAccount: auth.request,
+}));
+vi.mock('../src/components/CommunityPage', () => ({ CommunityAvatar: () => null, profilePath: () => '/profile' }));
+
+let node, root;
+beforeEach(() => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  node = document.createElement('div');
+  root = createRoot(node);
+  auth.request.mockReset();
+});
+afterEach(() => {
+  act(() => root.unmount());
+  history.replaceState(null, '', '/');
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+it('retries a failed email setting and drops it on account switch or logout', async () => {
+  auth.request.mockRejectedValueOnce(Error('offline')).mockResolvedValueOnce({ enabled: true })
+    .mockResolvedValueOnce({ enabled: false }).mockResolvedValueOnce({ enabled: true });
+  await act(async () => root.render(<OfflineEmailSetting />));
+  expect(node.textContent).toContain('Retry email settings');
+  await act(async () => node.querySelector('button').click());
+  expect(node.querySelector('button').getAttribute('aria-checked')).toBe('true');
+  await act(async () => auth.change({ user: { id: 'second' }, access_token: 'second-token' }));
+  expect(node.querySelector('button').getAttribute('aria-checked')).toBe('false');
+  await act(async () => node.querySelector('button').click());
+  expect(auth.request).toHaveBeenLastCalledWith('second-token', 'email-alerts', { method: 'PUT', body: { enabled: true } });
+  act(() => auth.change(null));
+  expect(node.textContent).toBe('');
+});
+
+const peer = { handle: 'test', name: 'Test' };
+const message = { id: 'new', text: 'New message', mine: true, createdAt: new Date().toISOString() };
+const response = data => ({ ok: true, json: async () => data });
+const conversation = messages => response({ messages, canSend: true, peer });
+
+it('does not mark messages as read if a response arrives in a background tab', async () => {
+  history.replaceState(null, '', '/messages?to=test');
+  let hidden = false;
+  vi.spyOn(document, 'hidden', 'get').mockImplementation(() => hidden);
+  let finish;
+  const fetcher = vi.fn().mockReturnValueOnce(new Promise(resolve => { finish = resolve; }))
+    .mockResolvedValueOnce(conversation([{ ...message, mine: false }])).mockResolvedValue({ status: 204 });
+  vi.stubGlobal('fetch', fetcher);
+  await act(async () => root.render(<CommunityInbox />));
+  hidden = true;
+  document.dispatchEvent(new Event('visibilitychange'));
+  await act(async () => finish(conversation([{ ...message, mine: false }])));
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  hidden = false;
+  await act(async () => document.dispatchEvent(new Event('visibilitychange')));
+  expect(fetcher.mock.calls.filter(([url]) => url.endsWith('/read'))).toHaveLength(1);
+});
+
+it.each([false, true])('keeps one copy when a poll races a send, poll first %s', async pollFirst => {
+  vi.useFakeTimers();
+  history.replaceState(null, '', '/messages?to=test');
+  let poll, send;
+  const fetcher = vi.fn().mockResolvedValueOnce(conversation([]))
+    .mockReturnValueOnce(new Promise(resolve => { poll = resolve; }))
+    .mockReturnValueOnce(new Promise(resolve => { send = resolve; }));
+  vi.stubGlobal('fetch', fetcher);
+  await act(async () => root.render(<CommunityInbox />));
+  await act(async () => vi.advanceTimersByTimeAsync(15000));
+  const input = node.querySelector('textarea');
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(input, message.text);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  act(() => node.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+  if (pollFirst) await act(async () => poll(conversation([message])));
+  await act(async () => send(response({ message })));
+  if (!pollFirst) await act(async () => poll(conversation([])));
+  expect(node.querySelectorAll('li')).toHaveLength(1);
+  expect(node.textContent).toContain(message.text);
+});
