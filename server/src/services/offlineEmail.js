@@ -14,16 +14,23 @@ const notifications = {
   announcement: [null, 'Duet has a new announcement.'],
 };
 
+export function emailConfigured(config) {
+  const credentials = config.DUET_EMAIL_PROVIDER === 'gmail'
+    ? config.GMAIL_CLIENT_ID && config.GMAIL_CLIENT_SECRET && config.GMAIL_REFRESH_TOKEN
+    : config.RESEND_API_KEY;
+  return Boolean(credentials && config.DUET_EMAIL_FROM && config.SUPABASE_SERVICE_ROLE_KEY);
+}
+
 export async function sendOfflineEmails(db, accounts, config, fetcher = fetch, now = new Date()) {
   // Expire stale alerts even while the sender is unconfigured.
   await db.offlineEmail.deleteMany({ where: { eventAt: { lt: new Date(+now - 23 * 3600000) } } });
   const gmail = config.DUET_EMAIL_PROVIDER === 'gmail';
-  const ready = gmail ? config.GMAIL_CLIENT_ID && config.GMAIL_CLIENT_SECRET && config.GMAIL_REFRESH_TOKEN : config.RESEND_API_KEY;
-  if (!ready || !accounts || !config.DUET_EMAIL_FROM || !config.SUPABASE_SERVICE_ROLE_KEY) return;
+  if (!accounts || !emailConfigured(config)) return;
   const sendGmail = gmail && gmailSender(config, fetcher);
   const due = await db.offlineEmail.findMany({ where: { nextAttempt: { lte: now } }, orderBy: { id: 'asc' }, take: 40 });
   if (!due.length) return;
   const flags = await featureFlags(db).read();
+  if (flags.offlineEmails === false) return;
   for (const row of due) {
     const claim = await db.offlineEmail.updateMany({
       where: { id: row.id, nextAttempt: { lte: now } },

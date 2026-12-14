@@ -66,6 +66,15 @@ describe('offline delivery', () => {
     await run();
     expect(fetcher).not.toHaveBeenCalled();
   });
+  it('leaves pending alerts untouched until the owner resumes delivery', async () => {
+    const { db, run, fetcher } = fixture();
+    db.siteFeature.findMany = vi.fn().mockResolvedValueOnce([{ key: 'offlineEmails', enabled: false }]).mockResolvedValue([]);
+    await run();
+    expect(fetcher).not.toHaveBeenCalled();
+    expect(db.offlineEmail.deleteMany).not.toHaveBeenCalledWith({ where: { id: 42n } });
+    await run();
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
   it('retains a failed email for retry', async () => {
     const { run, db } = fixture({ status: 429 });
     await run();

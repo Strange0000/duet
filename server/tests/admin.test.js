@@ -60,17 +60,24 @@ it.runIf(process.env.RUN_POSTGRES_TESTS === '1')('verifies owner email and MFA, 
     await call('hide', post.id, 'staff').expect(403);
     const change = (key, enabled, token = 'owner') => api.put('/features/' + key)
       .set('Authorization', 'Bearer ' + token).send({ enabled });
+    await api.get('/emails').set('Authorization', 'Bearer staff').expect(403);
+    await change('offlineEmails', false, 'staff').expect(403);
+    const alerts = await api.get('/emails').set('Authorization', 'Bearer owner').expect(200);
+    expect(alerts.body.metrics.Configuration).toBe('Incomplete');
+    expect(alerts.body.previews[0]).toContain('Join room');
+    expect(alerts.body.previews[1]).toContain('Request to join');
+    expect(alerts.text).not.toContain(email);
     await change('friends', false, 'staff').expect(403);
     const before = await featureFlags(db).read();
     try {
-      for (const key of ['community', 'friends', 'messages', 'dedications']) {
+      for (const key of ['community', 'friends', 'messages', 'dedications', 'offlineEmails']) {
         await change(key, false).expect(204);
         expect(await featureFlags(db).enabled(key)).toBe(false);
         await change(key, true).expect(204);
         expect(await featureFlags(db).enabled(key)).toBe(true);
       }
     } finally {
-      for (const key of ['community', 'friends', 'messages', 'dedications']) {
+      for (const key of ['community', 'friends', 'messages', 'dedications', 'offlineEmails']) {
         if (key in before) await change(key, before[key]).expect(204);
         else await db.siteFeature.deleteMany({ where: { key } });
       }

@@ -5,6 +5,7 @@ export const featureLabels = Object.freeze({
   posting: 'Community posts and comments',
   video: 'Video uploads',
   messages: 'Direct messages',
+  offlineEmails: 'Offline email notifications',
   invites: 'In-app room invitations',
   scheduling: 'Scheduling new rooms',
   live: 'Public live room directory',
