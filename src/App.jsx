@@ -354,12 +354,12 @@ function DuetAppShell() {
     openInvitation(code);
   }, [joinRoom, isHandlingSpotifyCallback]);
 
-  function openInvitation(code) {
+  function openInvitation(code, options = {}) {
     setInviteFailure(null);
     setResolvingInvite(true);
     loadRoomView().catch(() => {});
     setRoomLoading(true);
-    joinRoom({ roomCode: code, source: 'youtube', sessionToken: getRoomSessionToken(code) })
+    joinRoom({ roomCode: code, source: 'youtube', ...options, sessionToken: getRoomSessionToken(code) })
       .then(() => setRoomNotFound(null))
       .catch((err) => {
         if (/not found|expired|ROOM_NOT_FOUND/i.test(err?.message || '')) {
@@ -490,7 +490,11 @@ function DuetAppShell() {
 
   if (pendingApproval) {
     return <StudioShell path="/studio/join">{theme => <div className="duet-home duet-studio-home" data-theme={theme}><Suspense fallback={<LoadingFallback />}>
-      <JoinRequestDialog request={pendingApproval} onBack={() => {
+      <JoinRequestDialog request={pendingApproval} onRetry={() => {
+        void cancelJoinRequest();
+        setJoinProfile(null);
+        openInvitation(pendingApproval.roomCode, pendingApproval.retryOptions);
+      }} onBack={() => {
         setJoinProfile(null);
         handleLeave();
         void cancelJoinRequest().then(leftApprovedRoom => { if (leftApprovedRoom) handleLeave(); });

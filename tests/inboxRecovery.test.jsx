@@ -92,3 +92,23 @@ it.each([false, true])('keeps one copy when a poll races a send, poll first %s',
   expect(node.querySelectorAll('li')).toHaveLength(1);
   expect(node.textContent).toContain(message.text);
 });
+
+it('shares unread activity between the bell and popover and resets it when cleared', async () => {
+  const { StudioActivity } = await import('../src/services/studioActivity');
+  const { NotificationBell } = await import('../src/components/StudioShell');
+  const entry = { type: 'roomInvite', actor: peer, roomCode: 'TEST22', createdAt: message.createdAt };
+  const fetcher = vi.fn().mockResolvedValueOnce(response({ entries: [
+    { ...entry, id: 'a', unread: true }, { ...entry, id: 'b', unread: false },
+  ] })).mockResolvedValueOnce({ status: 204 }).mockResolvedValueOnce(response({ entries: [] }));
+  vi.stubGlobal('fetch', fetcher);
+  await act(async () => root.render(<StudioActivity><NotificationBell /></StudioActivity>));
+  const bell = node.querySelector('button');
+  expect(bell.getAttribute('aria-label')).toBe('Notifications, 1 unread');
+  await act(async () => bell.click());
+  await act(async () => vi.dynamicImportSettled());
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  await act(async () => [...node.querySelectorAll('button')].find(b => b.textContent === 'Clear notifications').click());
+  expect(fetcher.mock.calls[1][1].method).toBe('DELETE');
+  expect(bell.getAttribute('aria-label')).toBe('Notifications');
+  expect(node.querySelector('.studio-alert-count')).toBeNull();
+});

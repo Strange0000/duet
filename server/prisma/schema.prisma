@@ -75,6 +75,8 @@ model AccountProfile {
 }
 
 model OfflineEmail {
+  sourceId String?
+  actorId String?
   roomCode String?
   id BigInt @id @default(autoincrement())
   recipientId String
@@ -276,18 +278,20 @@ model ScheduledParty {
   invitees          String[]
   reminder15Sent    Boolean  @default(false)
   reminderStartSent Boolean  @default(false)
-  room              Room     @relation(fields: [roomId], references: [code], onDelete: Cascade)
+  room              Room     @relation(fields: [roomId], references: [code], onDelete: Cascade, onUpdate: NoAction)
   reminders         PartyReminder[]
 
   @@index([startsAt])
 }
 
 model PartyReminder {
+  soonPushAt   DateTime?
+  startPushAt  DateTime?
   accountId    String?
   roomId       String
   deviceKey    String
   subscription Json?
-  party        ScheduledParty @relation(fields: [roomId], references: [roomId], onDelete: Cascade)
+  party        ScheduledParty @relation(fields: [roomId], references: [roomId], onDelete: Cascade, onUpdate: NoAction)
 
   @@id([roomId, deviceKey])
 }

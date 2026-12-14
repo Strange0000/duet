@@ -284,8 +284,16 @@ export function createCommunity(prisma, accounts, liveRooms = () => [], isRoomMe
     if (!friend || !await prisma.profileFollow.findUnique({
       where: { followerId_targetId: { followerId: senderId, targetId: friend.userId } },
     })) return res.status(403).json({ error: 'Choose someone you follow.' });
-    const invite = { senderId, recipientId: friend.userId, roomCode };
-    await prisma.roomInvite.upsert({ where: { senderId_recipientId_roomCode: invite }, create: invite, update: {} });
+    // Collapse rapid double taps. Allow a fresh invitation immediately after clearing.
+    const written = await prisma.$executeRaw`
+      INSERT INTO "RoomInvite" ("senderId", "recipientId", "roomCode", "createdAt")
+      VALUES (${senderId}, ${friend.userId}, ${roomCode}, clock_timestamp() AT TIME ZONE 'UTC')
+      ON CONFLICT ("senderId", "recipientId", "roomCode") DO UPDATE
+        SET "createdAt" = GREATEST(EXCLUDED."createdAt", "RoomInvite"."createdAt" + interval '1 millisecond')
+        WHERE "RoomInvite"."createdAt" <= EXCLUDED."createdAt" - interval '30 seconds'
+           OR "RoomInvite"."createdAt" <= (SELECT "activityClearedAt" FROM "AccountProfile" WHERE "userId" = ${friend.userId})
+    `;
+    if (req.query.receipt === '1') return res.json({ sent: written > 0 });
     res.sendStatus(204);
   }));
 

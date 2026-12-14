@@ -101,25 +101,60 @@ export function createScheduledParties({ prisma, persistence, config = env, send
       const parties = await prisma.scheduledParty.findMany({
         where: {
           startsAt: { gte: new Date(now.getTime() - FIFTEEN_MINUTES), lte: new Date(now.getTime() + FIFTEEN_MINUTES) },
-          OR: [{ reminder15Sent: false }, { reminderStartSent: false }],
+          OR: [
+            { startsAt: { gt: now }, OR: [{ reminder15Sent: false }, { reminders: { some: { soonPushAt: { lte: now } } } }] },
+            { startsAt: { lte: now }, OR: [{ reminderStartSent: false }, { reminders: { some: { startPushAt: { lte: now } } } }] },
+          ],
         },
-        include: { reminders: true },
+        select: { roomId: true, title: true, startsAt: true, reminder15Sent: true, reminderStartSent: true },
       });
       for (const party of parties) {
         const atStart = party.startsAt <= now;
         const flag = atStart ? 'reminderStartSent' : 'reminder15Sent';
-        const claim = await prisma.scheduledParty.updateMany({
-          where: { roomId: party.roomId, [flag]: false },
-          data: { [flag]: true },
-        });
-        if (!claim.count || !canPush) continue;
-        const body = JSON.stringify({ title: party.title, roomId: party.roomId,
+        const due = atStart ? 'startPushAt' : 'soonPushAt';
+        const roomId = party.roomId;
+        // Party flags claim the event once, including its email trigger.
+        // Device jobs survive process restarts independently of the event flag.
+        if (!party[flag]) {
+          await prisma.$transaction(async tx => {
+            const claim = await tx.scheduledParty.updateMany({
+              where: { roomId, [flag]: false }, data: { [flag]: true },
+            });
+            if (claim.count && canPush) await tx.partyReminder.updateMany({
+              where: { roomId }, data: { [due]: now },
+            });
+          });
+        }
+        if (!canPush) continue;
+        const expires = +party.startsAt + (atStart ? FIFTEEN_MINUTES : 0);
+        const body = JSON.stringify({ title: party.title, roomId,
           message: atStart ? 'Your listening party is starting now.' : 'Your listening party starts soon.' });
-        await Promise.allSettled(party.reminders.filter(({ subscription }) => subscription).map(({ subscription }) =>
-          sendPush(subscription, body, {
-            TTL: 900, timeout: 5000,
-            vapidDetails: { subject: config.VAPID_SUBJECT, publicKey, privateKey: config.VAPID_PRIVATE_KEY },
-          })));
+        const jobs = await prisma.partyReminder.findMany({ where: { roomId, [due]: { lte: now } } });
+        await Promise.all(jobs.map(async ({ subscription, deviceKey }) => {
+          const lease = new Date(+now + 60000);
+          const claimed = await prisma.partyReminder.updateMany({
+            where: { roomId, deviceKey, [due]: { lte: now } }, data: { [due]: lease },
+          });
+          if (!claimed.count) return;
+          if (subscription) {
+            try {
+              await sendPush(subscription, body, {
+                TTL: Math.max(1, Math.ceil((expires - now) / 1000)), timeout: 5000,
+                vapidDetails: { subject: config.VAPID_SUBJECT, publicKey, privateKey: config.VAPID_PRIVATE_KEY },
+              });
+            } catch (error) {
+              const status = error?.statusCode;
+              if (!status || status >= 500 || status === 408 || status === 429) {
+                console.warn('Party push temporarily unavailable. Retrying within the reminder window.');
+                return;
+              }
+              console.warn('Party push rejected. Skipping this device for this reminder.');
+            }
+          }
+          await prisma.partyReminder.updateMany({
+            where: { roomId, deviceKey, [due]: lease }, data: { [due]: null },
+          });
+        }));
       }
     },
   };

@@ -1,0 +1,28 @@
+import React, { createContext, useContext } from 'react';
+import { useCommunityData, useCommunitySession } from './communityClient';
+import { useFeature } from './features';
+
+const ActivityContext = createContext(null);
+
+// The bell, popover and notifications page share one visible-tab poll.
+export function StudioActivity({ children }) {
+  const session = useCommunitySession();
+  const token = session?.access_token;
+  const feed = useFeature('community');
+  const invites = useFeature('invites');
+  const friends = useFeature('friends');
+  const dedications = useFeature('dedications');
+  const resource = useCommunityData(token ? '/activity' : null, token, { pollMs: 30000 });
+  const entries = resource.data?.entries?.filter(item => {
+    if (item.postId) return feed;
+    if (item.type === 'roomInvite') return invites;
+    if (item.type === 'follow') return friends;
+    if (item.type === 'dedication') return friends && dedications;
+    return true;
+  }) ?? [];
+  return <ActivityContext.Provider value={{ session, resource, entries }}>{children}</ActivityContext.Provider>;
+}
+
+export function useStudioActivity() {
+  return useContext(ActivityContext);
+}

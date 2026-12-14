@@ -505,18 +505,18 @@ describe('RoomStore unit tests', () => {
     expect(store.serializeRoom(host.room).participants).toHaveLength(1);
   });
 
-  it('dedupes pending joins by (name + source) as well as socketId (N-29)', () => {
+  it('dedupes socket retries while keeping guests with the same display name separate', () => {
     const host = store.createRoom({ name: 'Host', initialTracks: [sampleTrack] });
     store.updateSettings(host.room.code, host.participantId, { requireApproval: true });
 
     const req1 = store.requestJoin({ roomCode: host.room.code, name: 'Guest', source: 'youtube', socketId: 'sock-1' });
-    // Same guest reconnects with a new socket — same pending request, no duplicate.
-    const req2 = store.requestJoin({ roomCode: host.room.code, name: 'Guest', source: 'youtube', socketId: 'sock-2' });
+    // Retry from the same socket must return the same request.
+    const req2 = store.requestJoin({ roomCode: host.room.code, name: 'Guest', source: 'youtube', socketId: 'sock-1' });
     expect(req2.request.id).toBe(req1.request.id);
     expect(store.serializeRoom(host.room).pendingJoins).toHaveLength(1);
 
     // A different guest still gets their own request.
-    const req3 = store.requestJoin({ roomCode: host.room.code, name: 'Other', source: 'youtube', socketId: 'sock-3' });
+    const req3 = store.requestJoin({ roomCode: host.room.code, name: 'Guest', source: 'youtube', socketId: 'sock-3' });
     expect(req3.request.id).not.toBe(req1.request.id);
     expect(store.serializeRoom(host.room).pendingJoins).toHaveLength(2);
   });

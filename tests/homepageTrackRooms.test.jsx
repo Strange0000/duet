@@ -201,3 +201,36 @@ it('keeps a failed invitation visible and retries the same code through host app
     vi.unstubAllGlobals();
   }
 });
+
+it('resends after disconnect and ignores late close notices for the previous request', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal('YT', { Player: vi.fn() });
+  history.replaceState(null, '', '/room/TEST22');
+  const node = document.createElement('div');
+  document.body.append(node);
+  const root = createRoot(node);
+  let attempts = 0;
+  emitAck.mockImplementation(async event => event === 'room:join'
+    ? { ok: true, roomCode: 'TEST22', pendingApproval: true, requestId: String(++attempts) }
+    : { ok: false });
+  try {
+    await act(async () => root.render(<App />));
+    await act(async () => vi.dynamicImportSettled());
+    act(() => socketListeners.get('disconnect')());
+    expect(node.textContent).toContain('Connection lost');
+    await act(async () => [...node.querySelectorAll('button')].find(b => b.textContent === 'Send again').click());
+    expect(attempts).toBe(2);
+    act(() => socketListeners.get('room:join-ended')({ roomCode: 'TEST22', requestId: '1' }));
+    expect(node.textContent).toContain('Request sent');
+    act(() => socketListeners.get('room:join-ended')({ roomCode: 'TEST22', requestId: '2' }));
+    expect(node.textContent).toContain('Room closed');
+    await act(async () => node.querySelector('dialog button').click());
+    expect(node.querySelector('dialog')).toBeNull();
+  } finally {
+    act(() => root.unmount());
+    node.remove();
+    history.replaceState(null, '', '/');
+    emitAck.mockReset();
+    vi.unstubAllGlobals();
+  }
+});
