@@ -56,7 +56,7 @@ it('takes signup from email to a separate details route without putting the emai
     await act(async () => element.querySelector('button[type="submit"]').click());
     expect(services.signUp).toHaveBeenCalledWith(expect.objectContaining({
       email: 'night@example.test',
-      options: expect.objectContaining({ emailRedirectTo: expect.any(String) }),
+      options: expect.objectContaining({ emailRedirectTo: location.origin + '/studio' }),
     }));
     expect(element.textContent).toContain('Check your email to confirm your account.');
     services.resend.mockResolvedValueOnce({ error: { code: 'over_email_send_rate_limit' } }).mockResolvedValueOnce({});
@@ -64,7 +64,7 @@ it('takes signup from email to a separate details route without putting the emai
     await act(async () => resend.click());
     expect(element.textContent).toContain('Email delivery is temporarily limited');
     await act(async () => resend.click());
-    expect(services.resend).toHaveBeenCalledWith({ type: 'signup', email: 'night@example.test', options: { emailRedirectTo: location.origin + '/profile' } });
+    expect(services.resend).toHaveBeenCalledWith({ type: 'signup', email: 'night@example.test', options: { emailRedirectTo: location.origin + '/studio' } });
     expect(element.textContent).toContain('Verification email requested');
   } finally {
     act(() => root.unmount());

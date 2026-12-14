@@ -1,0 +1,98 @@
+/* Solid surfaces are the default for Glass off, reduced transparency and older browsers. */
+@media not all and (prefers-reduced-transparency: reduce) {
+  @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+    #root [data-glass="on"] {
+      --frost: blur(22px) saturate(145%);
+      --rim: inset 0 1px 0 #ffffff35, inset 0 -1px 0 #ffffff09;
+      --float: var(--rim), 0 10px 28px -14px #140c2066;
+      --sheen: linear-gradient(135deg, #ffffff10, transparent 46%, #ffffff05);
+      --smoke: color-mix(in srgb, var(--deep) 80%, transparent);
+      --chrome: color-mix(in srgb, var(--studio-ground) 79%, transparent);
+    }
+    @media (max-width: 760px) {
+      #root [data-glass="on"] { --frost: blur(13px) saturate(125%); }
+    }
+
+    /* One fixed photo behind the entire workspace, including tall feeds on iOS. */
+    #root .studio-application[data-glass="on"] { isolation: isolate; }
+    #root .studio-application[data-glass="on"]::before {
+      content: "";
+      position: fixed;
+      inset: -10px;
+      filter: blur(7px);
+      z-index: -1;
+      pointer-events: none;
+      background: linear-gradient(125deg, color-mix(in srgb, var(--canvas) 90%, transparent),
+        color-mix(in srgb, var(--canvas) 76%, transparent)), var(--studio-backdrop) center / cover;
+    }
+    #root .studio-application[data-glass="on"] .studio-app-content .duet-library { background: transparent; }
+    #root .studio-room[data-glass="on"] .room-ambient { opacity: .8; filter: none; }
+
+    #root .duet-studio-home[data-glass="on"] .home-header,
+    #root .studio-application[data-glass="on"] :is(.studio-app-toolbar, .studio-app-rail, .studio-mobile-dock),
+    #root .studio-room[data-glass="on"] :is(.room-header, .room-mobile-nav) {
+      background: var(--sheen), var(--chrome);
+      border-color: color-mix(in srgb, var(--studio-ink) 16%, transparent);
+      box-shadow: var(--rim), 0 2px 14px #190c2110;
+      -webkit-backdrop-filter: var(--frost);
+      backdrop-filter: var(--frost);
+    }
+
+    #root .studio-room[data-glass="on"] :is(.room-player, .room-activity-surface, .room-partner, .room-lyrics-panel),
+    #root .studio-application[data-glass="on"] :is(.studio-room-actions, .studio-library-panel, .party-card, .studio-lobby-stat, .social-card) {
+      background: var(--sheen), var(--smoke);
+      border-color: #ffffff29;
+      box-shadow: var(--float);
+      -webkit-backdrop-filter: var(--frost);
+      backdrop-filter: var(--frost);
+    }
+    @media (max-width: 760px) {
+      #root .studio-application[data-glass="on"] .studio-lobby-welcome::before {
+        background: linear-gradient(115deg, #211b25f2, #211b2580);
+      }
+    }
+    #root .studio-application[data-glass="on"] .studio-lobby-stat { --smoke: #211b25a8; }
+    #root .studio-application[data-glass="on"] .studio-lobby-welcome {
+      border-color: #ffffff29;
+      box-shadow: var(--float);
+    }
+
+    /* Menus need more opacity over moving content and nested navigation. */
+    #root .studio-room[data-glass="on"] :is(.room-settings, .room-metrics, .room-notifications, .room-dialog-surface,
+      .room-share-dialog, .room-sleep-dialog, .room-voice-popover, .spotify-connect-panel, .room-theme-options),
+    #root .studio-application[data-glass="on"] :is(.studio-profile-popover, .studio-notification-popover),
+    #root .duet-studio-home[data-glass="on"] .guest-account-reminder {
+      background: var(--sheen), color-mix(in srgb, var(--deep) 92%, transparent);
+      border-color: #ffffff30;
+      box-shadow: var(--rim), 0 18px 48px -12px #0c071a80;
+      -webkit-backdrop-filter: var(--frost);
+      backdrop-filter: var(--frost);
+    }
+    #root .studio-application[data-glass="on"] .studio-notification-popover {
+      background-color: color-mix(in srgb, var(--canvas) 95%, transparent);
+      border-color: var(--studio-line);
+    }
+    #root .studio-room[data-glass="on"] .room-dialog-heading { background-color: var(--deep); }
+
+    #root .studio-auth[data-glass="on"], #root .admin-shell[data-glass="on"] {
+      background-image: radial-gradient(ellipse at 78% 12%, #aa70c343, transparent 57%);
+    }
+    #root .studio-auth[data-glass="on"] .studio-auth-content,
+    #root .admin-shell[data-glass="on"] :is(.admin-rail, .admin-metrics > div, .admin-table, .admin-state) {
+      background: var(--sheen), var(--chrome);
+      box-shadow: var(--float);
+      -webkit-backdrop-filter: var(--frost);
+      backdrop-filter: var(--frost);
+    }
+    #root .admin-shell[data-glass="on"] { --chrome: #221c28cf; }
+    #root .studio-auth[data-glass="on"] .studio-auth-content {
+      width: min(100% - 2rem, 32rem);
+      margin-block: auto;
+      border: 1px solid color-mix(in srgb, var(--studio-ink) 14%, transparent);
+      border-radius: 1.25rem;
+    }
+    @media (max-width: 760px) {
+      #root .studio-auth[data-glass="on"] .studio-auth-content { margin-block: 1rem; padding: 1.125rem; }
+    }
+  }
+}

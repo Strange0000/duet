@@ -55,6 +55,22 @@ describe('offline delivery', () => {
     expect(text).toContain(label + ': https://duet.example/room/TEST22');
     expect(html).toContain('href="https://duet.example/settings"');
   });
+  it.each([['invite', '/room/TEST22'], ['message', '/messages'], ['announcement', '/notifications']])(
+    'uses the current Pages domain for %s even with Netlify first', async (kind, path) => {
+      const { config, row, db, run, fetcher } = fixture();
+      config.CLIENT_ORIGIN = 'https://duet-music.netlify.app/,https://duet-music-app.pages.dev';
+      Object.assign(row, { kind, roomCode: 'TEST22' });
+      db.adminNotice = { findFirst: async () => ({ id: 1 }) };
+      db.room = { findUnique: async () => ({ settings: { requireApproval: true } }) };
+      await run();
+      const { html, text } = JSON.parse(fetcher.mock.calls[0][1].body);
+      for (const body of [html, text]) {
+        expect(body).toContain('https://duet-music-app.pages.dev' + path);
+        expect(body).toContain('https://duet-music-app.pages.dev/settings');
+        expect(body).not.toContain('netlify.app');
+      }
+    },
+  );
   it('keeps old invitations usable without guessing a room', async () => {
     const { row, fetcher, run } = fixture();
     row.kind = 'invite';

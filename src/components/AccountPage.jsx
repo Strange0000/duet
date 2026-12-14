@@ -1,11 +1,11 @@
 import React from 'react';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
 import AccountProfile from './AccountProfile';
-import { getHomeTheme } from '../utils/appearance';
+import { getGlassAppearance, getHomeTheme } from '../utils/appearance';
 
 export default function AccountPage({ mode, accountReturn }) {
   return (
-    <main className="studio-auth" data-theme={getHomeTheme()}>
+    <main className="studio-auth" data-glass={getGlassAppearance() ? 'on' : 'off'} data-theme={getHomeTheme()}>
       <div className="studio-auth-art">
         <img src={mode === 'signup' ? '/home/studio/sign-up-maroon.webp' : '/home/studio/sign-in-maroon.webp'} alt="" fetchPriority="high" />
         <p>One song.<br /><em>Same second.</em></p>

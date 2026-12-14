@@ -42,7 +42,7 @@ const LAST_ROOM_KEY = 'duet_last_room';
 const SESSION_STORAGE_KEY = 'duet_active_session';
 
 function getAccountReturn() {
-  if (location.pathname !== '/' && !/^\/profile\/?$/.test(location.pathname)) return null;
+  if (location.pathname !== '/' && !/^\/(profile|studio)\/?$/.test(location.pathname)) return null;
   const query = new URLSearchParams(location.search);
   const hash = new URLSearchParams(location.hash.slice(1));
   const error = query.get('error_code') || hash.get('error_code') || query.get('error') || hash.get('error');

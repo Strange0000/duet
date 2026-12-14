@@ -55,6 +55,7 @@ import './index.css';
 import './buttons.css';
 import './studio.css';
 import './atlantic.css';
+import './glass.css';
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
   window.addEventListener('load', () => {
@@ -62,9 +63,16 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
   });
 }
 
-if (window.location.hostname === 'duet-music.pages.dev') {
+// Previously sent emails may still use Netlify. Keep the original room or
+// activity path, and let Studio handle account callbacks on the canonical site.
+const legacyEmail = location.hostname === 'duet-music.netlify.app' && (
+  /^\/(notifications|messages|scheduled|settings|room|party)(\/|$)/.test(location.pathname)
+  || (/^\/(profile\/?|studio\/?)?$/.test(location.pathname) && /[?#&](code|access_token|error|error_code)=/.test(location.search + location.hash))
+);
+if (legacyEmail || location.hostname === 'duet-music.pages.dev') {
   const destination = new URL(window.location.href);
   destination.hostname = 'duet-music-app.pages.dev';
+  if (legacyEmail && destination.pathname === '/') destination.pathname = '/studio';
   window.location.replace(destination.href);
 } else {
   ReactDOM.createRoot(document.getElementById('root')).render(
