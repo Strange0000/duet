@@ -72,7 +72,7 @@ export default function RoomLyrics({ track, duration, playback, getSyncedPositio
     ? JSON.stringify([title, artist, seconds])
     : null;
   const [result, setResult] = useState(null);
-  const [positionMs, setPositionMs] = useState(0);
+  const [playingLine, setPlayingLine] = useState(null);
   const viewport = useRef(null);
   const currentLine = useRef(null);
 
@@ -89,20 +89,33 @@ export default function RoomLyrics({ track, duration, playback, getSyncedPositio
     return () => controller.abort();
   }, [signature, title, artist, seconds]);
 
-  useEffect(() => {
-    if (playback?.playbackState !== 'playing' || !getSyncedPositionMs) return;
-    const update = () => setPositionMs(getSyncedPositionMs(playback));
-    update();
-    const timer = setInterval(update, 100);
-    return () => clearInterval(timer);
-  }, [playback, getSyncedPositionMs]);
-
-  const lines = result?.signature === signature ? result.lines : [];
+  const lines = result?.signature === signature ? result.lines : null;
   const playing = playback?.playbackState === 'playing';
-  const position = playing ? positionMs : (playback && getSyncedPositionMs ? getSyncedPositionMs(playback) : 0);
-  const atStart = position <= 0 || (!playing && position < 1000);
-  const index = activeLine(lines, position);
-  const following = !atStart && index >= 0;
+  useLayoutEffect(() => {
+    if (!playing || !lines?.length || !getSyncedPositionMs) return;
+    let timer;
+    function update() {
+      const position = getSyncedPositionMs(playback);
+      // Keep the 100 ms sync resolution without rebuilding the list on every tick.
+      setPlayingLine(position <= 0 ? null : activeLine(lines, position));
+    }
+    function resume() {
+      clearInterval(timer);
+      if (document.hidden) return;
+      update();
+      timer = setInterval(update, 100);
+    }
+    resume();
+    document.addEventListener('visibilitychange', resume);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', resume);
+    };
+  }, [playing, playback, getSyncedPositionMs, lines]);
+
+  const position = !playing && playback && getSyncedPositionMs ? getSyncedPositionMs(playback) : 0;
+  const index = playing && playingLine !== null ? playingLine : activeLine(lines ?? [], position);
+  const following = index >= 0 && (playing ? playingLine !== null : position >= 1000);
   useLayoutEffect(() => {
     const container = viewport.current;
     if (!container) return;
@@ -122,7 +135,7 @@ export default function RoomLyrics({ track, duration, playback, getSyncedPositio
   }, [following, index, result, signature, playback]);
 
   if (signature && result?.signature !== signature) return <p className="room-lyrics-status" role="status">Loading lyrics…</p>;
-  if (!lines.some((line) => line.text)) return <p className="room-lyrics-status" role="status">{unavailable}</p>;
+  if (!lines?.some((line) => line.text)) return <p className="room-lyrics-status" role="status">{unavailable}</p>;
 
   return (
     <div ref={viewport} className="room-lyrics-scroll" data-started={following} aria-label="Synced lyrics" role="region" tabIndex={0}>

@@ -1,4 +1,5 @@
 const artworkCache = new Map();
+const pendingArtwork = new Map();
 
 /**
  * Fetches real 600x600 album artwork and track metadata from the free iTunes Search API
@@ -10,6 +11,13 @@ export async function fetchSongArtwork(title, artist = '') {
     return artworkCache.get(key);
   }
 
+  if (!pendingArtwork.has(key)) {
+    pendingArtwork.set(key, loadArtwork(title, artist, key).finally(() => pendingArtwork.delete(key)));
+  }
+  return pendingArtwork.get(key);
+}
+
+async function loadArtwork(title, artist, key) {
   try {
     const query = encodeURIComponent(`${title} ${artist}`.trim());
     const res = await fetch(

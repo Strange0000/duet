@@ -1544,15 +1544,12 @@ export function RoomProvider({ children }) {
         !audioUnlockedRef.current &&
         playerStateRef.current !== 'error' &&
         (st.playback.playbackState === 'playing' || st.playback.playbackState === 'buffering');
-      setSyncMetrics((prev) =>
-        mirrorReported
-          ? {
-              ...prev,
-              expectedPositionMs: Math.round(expectedMs),
-              reportedPositionMs: Math.round(expectedMs),
-            }
-          : { ...prev, expectedPositionMs: Math.round(expectedMs) }
-      );
+      const expectedPositionMs = Math.round(expectedMs);
+      setSyncMetrics(prev => {
+        const reportedPositionMs = mirrorReported ? expectedPositionMs : prev.reportedPositionMs;
+        if (prev.expectedPositionMs === expectedPositionMs && prev.reportedPositionMs === reportedPositionMs) return prev;
+        return { ...prev, expectedPositionMs, reportedPositionMs };
+      });
     };
     updateExpected();
     const interval = setInterval(updateExpected, 1000);

@@ -1,3 +1,4 @@
+import { pollSignal, visiblePoll } from '../services/visiblePoll';
 import { useFeature } from '../services/features';
 import React, { useEffect, useState } from 'react';
 import { LockKeyhole, LockKeyholeOpen } from 'lucide-react';
@@ -11,14 +12,10 @@ export default function LiveRooms({ onJoin, roomLoading }) {
 
   useEffect(() => {
     if (!directoryEnabled) return;
-    if (!directoryEnabled) return;
-    let request;
+    const controller = new AbortController();
     const refresh = async () => {
-      request?.abort();
-      const controller = new AbortController();
-      request = controller;
       try {
-        const live = await getLiveRooms(controller.signal);
+        const live = await getLiveRooms(pollSignal(controller.signal));
         if (controller.signal.aborted) return;
         setRooms(live);
         setUnavailable(false);
@@ -26,9 +23,8 @@ export default function LiveRooms({ onJoin, roomLoading }) {
         if (!controller.signal.aborted) setUnavailable(true);
       }
     };
-    void refresh();
-    const timer = setInterval(refresh, 15000);
-    return () => { clearInterval(timer); request?.abort(); };
+    const stop = visiblePoll(refresh, 15000);
+    return () => { stop(); controller.abort(); };
   }, [retry, directoryEnabled]);
 
   if (!directoryEnabled) return <section className="home-shell"><p>The live room directory is currently disabled.</p></section>;

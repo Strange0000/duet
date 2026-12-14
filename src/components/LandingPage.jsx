@@ -10,7 +10,6 @@ import { INITIAL_TRACKS, formatTime } from '../data/mockTracks';
 import { TRENDING_CHART, TRENDING_TRACKS } from '../data/trendingTracks';
 import { fetchSongArtwork } from '../utils/artworkApi';
 import { canUseSpotify, getStoredSpotifyAuth } from '../utils/spotifyAuth';
-import SpotifyConnectModal from './SpotifyConnectModal';
 import { getGlassAppearance } from '../utils/appearance';
 import LiveRooms from './LiveRooms';
 import GuestAccountReminder from './GuestAccountReminder';
@@ -19,6 +18,8 @@ import { previousMonth, requestHistory, requestRecap } from '../services/history
 import { communityPhoto, useCommunityData, useCommunitySession } from '../services/communityClient';
 import { loadListenerProfile } from '../utils/listenerProfile';
 import './LandingPage.css';
+
+const SpotifyConnectModal = React.lazy(() => import('./SpotifyConnectModal'));
 
 function CreateRoomButton({ onClick, loading, type = "button" }) {
   return (
@@ -415,11 +416,10 @@ function RoomTrackShelf({ onPlayTrack, roomLoading, roomError }) {
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all(TRENDING_TRACKS.map(async (track) => {
+    TRENDING_TRACKS.forEach(async (track, index) => {
       const coverImage = await fetchSongArtwork(track.title, track.artist);
-      return coverImage ? { ...track, coverImage } : track;
-    })).then((updated) => {
-      if (!cancelled) setSongs(updated);
+      if (cancelled || !coverImage || coverImage === track.coverImage) return;
+      setSongs(current => current.map((song, i) => i === index ? { ...song, coverImage } : song));
     });
     return () => { cancelled = true; };
   }, []);
@@ -854,15 +854,17 @@ export default function LandingPage({
   return (
     <div className="duet-home duet-studio-home" data-page={page} data-workspace={Boolean(STUDIO_PATHS[page])} data-theme={homeTheme} data-glass={glass ? 'on' : 'off'} id="home">
       {STUDIO_PATHS[page] ? <>
-        <SpotifyConnectModal
-          open={spotifyModalOpen}
-          onClose={() => { setSpotifyModalOpen(false); connectButtonRef.current?.focus(); }}
-          onConnected={() => { setSpotifyAuth(getStoredSpotifyAuth()); rememberSource('spotify'); }}
-          onDisconnected={() => {
-            setSpotifyAuth(null);
-            if (connectedSource === 'spotify') rememberSource('youtube');
-          }}
-        />
+        {spotifyModalOpen && <React.Suspense fallback={<p role="status">Opening Spotify settings…</p>}>
+          <SpotifyConnectModal
+            open
+            onClose={() => { setSpotifyModalOpen(false); connectButtonRef.current?.focus(); }}
+            onConnected={() => { setSpotifyAuth(getStoredSpotifyAuth()); rememberSource('spotify'); }}
+            onDisconnected={() => {
+              setSpotifyAuth(null);
+              if (connectedSource === 'spotify') rememberSource('youtube');
+            }}
+          />
+        </React.Suspense>}
         <StudioShell path={STUDIO_PATHS[page]} theme={homeTheme} onThemeChange={toggleHomeTheme} toolbar={playbackPicker}>{main}</StudioShell>
       </> : <>
       <header className="home-header">

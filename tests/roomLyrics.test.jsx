@@ -148,3 +148,27 @@ it('ignores lyrics from a previous song when its request finishes late', async (
   await act(async () => completeFirst('[00:01.00] Old song'));
   expect(line('Old song')).toBeUndefined();
 });
+
+it('stops lyric polling while hidden and catches up immediately on return', async () => {
+  vi.useFakeTimers();
+  let hidden = false;
+  const visibility = vi.spyOn(document, 'hidden', 'get').mockImplementation(() => hidden);
+  const clock = vi.fn().mockReturnValue(1500);
+  getSyncedLyrics.mockResolvedValue('[00:01] First line\n[00:05] Second line');
+  try {
+    await render(<RoomLyrics track={track} duration={180} playback={{ playbackState: 'playing' }} getSyncedPositionMs={clock} />);
+    expect(line('First line').getAttribute('aria-current')).toBe('true');
+    hidden = true;
+    document.dispatchEvent(new Event('visibilitychange'));
+    clock.mockClear().mockReturnValue(5300);
+    await act(async () => vi.advanceTimersByTimeAsync(4000));
+    expect(clock).not.toHaveBeenCalled();
+    hidden = false;
+    act(() => document.dispatchEvent(new Event('visibilitychange')));
+    expect(line('Second line').getAttribute('aria-current')).toBe('true');
+  } finally {
+    act(() => root.render(null));
+    visibility.mockRestore();
+    vi.useRealTimers();
+  }
+});
