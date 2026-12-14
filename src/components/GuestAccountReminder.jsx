@@ -6,7 +6,7 @@ const storageKey = 'duet_guest_account_reminder';
 const delay = 30_000;
 
 export default function GuestAccountReminder() {
-  const session = useCommunitySession();
+  const session = useCommunitySession({ deferGuest: true });
   const [visible, setVisible] = useState(false);
 
   useEffect(() => {

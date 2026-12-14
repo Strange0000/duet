@@ -1,3 +1,4 @@
+import { pollSignal, visiblePoll } from '../services/visiblePoll';
 import { useFeature } from '../services/features';
 import React, { useEffect, useRef, useState } from 'react';
 import { partyLocalTime, partyPushSubscription, requestParties } from '../services/partyClient';
@@ -11,17 +12,31 @@ const displayError = (error) => /fetch|network|load failed/i.test(error.message)
 function useParties(roomId) {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
+  // A read started before a successful edit must not overwrite that edit.
+  const changes = useRef(0);
+  function commit(change) {
+    changes.current++;
+    setData(change);
+    setError('');
+  }
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
-    const refresh = () => requestParties(roomId ? `/${roomId}` : '', { signal: controller.signal })
-      .then((result) => { if (!controller.signal.aborted) { setData(result); setError(''); } })
-      .catch((failure) => { if (!controller.signal.aborted) setError(displayError(failure)); });
-    refresh();
-    const interval = setInterval(refresh, roomId ? 10000 : 30000);
-    return () => { clearInterval(interval); controller.abort(); };
+    const refresh = async () => {
+      const version = changes.current;
+      try {
+        const result = await requestParties(roomId ? '/' + roomId : '', { signal: pollSignal(controller.signal) });
+        if (controller.signal.aborted || changes.current !== version) return;
+        setData(result);
+        setError('');
+      } catch (failure) {
+        if (!controller.signal.aborted && changes.current === version) setError(displayError(failure));
+      }
+    };
+    const stop = visiblePoll(refresh, roomId ? 10000 : 30000);
+    return () => { stop(); controller.abort(); };
   }, [roomId, attempt]);
-  return { data, error, setData, retry: () => { setError(''); setAttempt((value) => value + 1); } };
+  return { data, error, setData: commit, retry: () => { setError(''); setAttempt((value) => value + 1); } };
 }
 
 function PartyError({ error, retry }) {
@@ -79,7 +94,7 @@ export function ComingUp() {
 
 function joinParty(roomId) {
   try {
-    const token = localStorage.getItem(`duet_party_host_${roomId}`);
+    const token = sessionStorage.getItem(`duet_party_host_${roomId}`) || localStorage.getItem(`duet_party_host_${roomId}`);
     if (token) sessionStorage.setItem('duet_active_session', JSON.stringify({ roomCode: roomId, sessionToken: token }));
   } catch { /* Device storage may be unavailable. */ }
   window.location.assign(`/room/${roomId}`);
@@ -117,7 +132,7 @@ function PartyInvite({ roomId }) {
         try {
           const subscription = await partyPushSubscription(data.pushPublicKey).catch(() => null);
           await requestParties(`/${roomId}/remind`, { method: 'POST', data: { subscription } });
-          setData({ ...data, party: { ...party, reminded: true } });
+          setData(current => ({ ...current, party: { ...current.party, reminded: true } }));
           setFeedback(subscription ? 'Reminder set.' : 'You’ll see reminders in Duet.');
         } catch (failure) { setFeedback(failure.message); }
         finally { setWorking(false); }
@@ -143,9 +158,19 @@ function PartyPlanner() {
     try {
       const startsAt = new Date(`${form.get('date')}T${form.get('time')}`).toISOString();
       const result = await requestParties('', { method: 'POST', data: { title: form.get('title'), note: form.get('note'), startsAt } });
-      localStorage.setItem(`duet_party_host_${result.party.roomId}`, result.sessionToken);
+      try {
+        localStorage.setItem(`duet_party_host_${result.party.roomId}`, result.sessionToken);
+      } catch {
+        try {
+          sessionStorage.setItem(`duet_party_host_${result.party.roomId}`, result.sessionToken);
+          setFeedback('Room scheduled. Keep this tab open to retain host access.');
+        } catch { setFeedback('Room scheduled. This browser could not save host access.'); }
+      }
       setCreated(result.party);
-      setData({ parties: [...(data?.parties ?? []), result.party] });
+      setData(current => ({
+        ...current,
+        parties: [...(current?.parties ?? []).filter(item => item.roomId !== result.party.roomId), result.party],
+      }));
     } catch (failure) { setFeedback(displayError(failure)); }
     finally { setBusy(false); }
   }

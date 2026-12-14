@@ -53,3 +53,30 @@ it('labels upcoming, live, and missed rooms and prefills the planner', async () 
     vi.unstubAllGlobals();
   }
 });
+
+it('retains a scheduled room after a late list response and a blocked storage write', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const element = document.createElement('div');
+  const root = createRoot(element);
+  let finish;
+  const party = { title: 'Evening session', roomId: 'TEST22', startsAt: '2099-01-01T12:00:00Z' };
+  requestParties.mockReset().mockReturnValueOnce(new Promise(resolve => { finish = resolve; }))
+    .mockResolvedValueOnce({ party, sessionToken: 'host-test' });
+  const storage = vi.spyOn(Storage.prototype, 'setItem').mockImplementationOnce(() => { throw Error('Quota exceeded'); });
+  try {
+    await act(async () => root.render(<ScheduledParties />));
+    element.querySelector('[name=date]').value = '2099-01-01';
+    element.querySelector('[name=time]').value = '12:00';
+    element.querySelector('[name=title]').value = party.title;
+    await act(async () => element.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+    await act(async () => finish({ parties: [] }));
+    expect(element.textContent).toContain('Evening session');
+    expect(element.textContent).toContain('Keep this tab open');
+    expect(sessionStorage.getItem('duet_party_host_TEST22')).toBe('host-test');
+  } finally {
+    storage.mockRestore();
+    sessionStorage.removeItem('duet_party_host_TEST22');
+    act(() => root.unmount());
+    vi.unstubAllGlobals();
+  }
+});

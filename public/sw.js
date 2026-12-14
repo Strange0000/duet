@@ -48,17 +48,19 @@ self.addEventListener('fetch', (event) => {
 
   if (!url.pathname.startsWith('/assets/') || !/-[\w-]{8}\.[\w]+$/.test(url.pathname)) return;
 
-  event.respondWith(
-    caches.open(RUNTIME_CACHE).catch(() => null).then(async (cache) => {
-      const cached = await cache?.match(event.request).catch(() => undefined);
-      if (cached) return cached;
-      const response = await fetch(event.request);
-      if (response.ok && response.status !== 206 && !response.headers.get('content-type')?.includes('text/html')) {
-        await cache?.put(event.request, response.clone()).catch(() => {});
-      }
-      return response;
-    })
-  );
+  // Stream the network response immediately. A slow disk must not block rendering.
+  const result = caches.open(RUNTIME_CACHE).catch(() => null).then(async cache => {
+    const cached = await cache?.match(event.request).catch(() => undefined);
+    if (cached) return { response: cached };
+    const response = await fetch(event.request);
+    if (cache && response.ok && response.status !== 206 && !response.headers.get('content-type')?.includes('text/html')) {
+      const write = cache.put(event.request, response.clone()).catch(() => {});
+      return { response, write };
+    }
+    return { response };
+  });
+  event.respondWith(result.then(({ response }) => response));
+  event.waitUntil?.(result.then(({ write }) => write).catch(() => {}));
 });
 
 self.addEventListener('push', (event) => {

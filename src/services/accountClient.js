@@ -6,6 +6,17 @@ export const accountsAvailable = Boolean(supabaseUrl && anonKey);
 let client;
 const profileChanged = 'duet:account-profile-changed';
 
+// Only skip loading the auth SDK when a public visitor cannot have a session.
+// A storage hint is never used as proof of identity.
+export function mayHaveSession() {
+  if (!accountsAvailable) return false;
+  if (client || location.search || /access_token|error=/.test(location.hash)) return true;
+  try {
+    const project = new URL(supabaseUrl).hostname.split('.')[0];
+    return Boolean(localStorage.getItem('sb-' + project + '-auth-token'));
+  } catch { return true; }
+}
+
 export function accountClient() {
   if (!accountsAvailable) return null;
   client ??= import('@supabase/supabase-js').then(({ createClient }) => {
@@ -22,7 +33,7 @@ export function accountClient() {
 }
 
 export async function accountSessionToken(accountId) {
-  if (!accountsAvailable) return undefined;
+  if (!mayHaveSession()) return undefined;
   try {
     const { auth } = await accountClient();
     const { data } = await auth.getSession();

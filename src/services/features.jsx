@@ -15,7 +15,11 @@ export function FeatureProvider({ children }) {
         const response = await fetch(API_URL + '/api/features', { signal: controller.signal, cache: 'no-store' });
         if (!response.ok) return;
         const payload = await response.json();
-        if (!controller.signal.aborted && payload.features) setFeatures(payload.features);
+        if (!controller.signal.aborted && payload.features) setFeatures(previous => {
+          const next = payload.features;
+          return Object.keys(previous).length === Object.keys(next).length &&
+            Object.keys(next).every(key => previous[key] === next[key]) ? previous : next;
+        });
       } catch { /* The server still enforces settings when this request fails. */ }
       finally { pending = false; }
     }

@@ -1,20 +1,33 @@
+import { pollSignal, visiblePoll } from './visiblePoll';
 import { useEffect, useState } from 'react';
-import { accountClient, accountsAvailable } from './accountClient';
+import { accountClient, accountsAvailable, mayHaveSession } from './accountClient';
 import { API_URL } from './apiClient';
 
-export function useCommunitySession() {
+export function useCommunitySession({ deferGuest = false } = {}) {
   const [session, setSession] = useState(() => accountsAvailable ? undefined : null);
   useEffect(() => {
-    const client = accountClient();
-    if (!client) return;
+    if (!accountsAvailable) return;
     let active = true;
     let subscription;
-    client.then(({ auth }) => {
-      if (!active) return;
-      subscription = auth.onAuthStateChange((_event, session) => setSession(session)).data.subscription;
-    }).catch(() => { if (active) setSession(null); });
-    return () => { active = false; subscription?.unsubscribe(); };
-  }, []);
+    function subscribe() {
+      if (deferGuest && !mayHaveSession()) {
+        setSession(null);
+        window.addEventListener('storage', subscribe);
+        return;
+      }
+      window.removeEventListener('storage', subscribe);
+      accountClient().then(({ auth }) => {
+        if (!active) return;
+        subscription = auth.onAuthStateChange((_event, session) => setSession(session)).data.subscription;
+      }).catch(() => { if (active) setSession(null); });
+    }
+    subscribe();
+    return () => {
+      active = false;
+      window.removeEventListener('storage', subscribe);
+      subscription?.unsubscribe();
+    };
+  }, [deferGuest]);
   return session;
 }
 
@@ -40,23 +53,20 @@ export function useCommunityData(path, token, { pollMs } = {}) {
   useEffect(() => {
     if (!path) return;
     const controller = new AbortController();
-    let pending = false;
     function load() {
-      if (pending) return;
-      pending = true;
-      communityRequest(path, token, { signal: controller.signal }).then((data) => {
+      return communityRequest(path, token, { signal: pollMs ? pollSignal(controller.signal) : controller.signal }).then((data) => {
         if (!controller.signal.aborted) setResult({ path, token, revision, data });
       }).catch((error) => {
         if (!controller.signal.aborted) setResult((current) =>
           pollMs && current?.data && current.path === path && current.token === token && current.revision === revision
             ? current : { path, token, revision, error: error.message });
-      }).finally(() => { pending = false; });
+      });
     }
-    load();
-    const timer = pollMs ? setInterval(() => { if (!document.hidden) load(); }, pollMs) : null;
+    const stop = pollMs ? visiblePoll(load, pollMs) : null;
+    if (!pollMs) load();
     return () => {
       controller.abort();
-      if (timer !== null) clearInterval(timer);
+      stop?.();
     };
   }, [path, token, revision, pollMs]);
   const current = result?.path === path && result?.token === token && result?.revision === revision ? result : null;

@@ -48,3 +48,21 @@ it('only stores versioned assets and ignores range requests and mutable files', 
   expect(await (await dispatch(path)).text()).toBe('Cached bundle');
   expect(fetch).toHaveBeenCalledTimes(1);
 });
+
+it('streams the bundle before the cache finishes writing', async () => {
+  const listeners = {};
+  let finish;
+  const write = new Promise(resolve => { finish = resolve; });
+  const cache = { match: async () => undefined, put: () => write };
+  vm.runInNewContext(await readFile(new URL('../public/sw.js', import.meta.url), 'utf8'), {
+    self: { location: { origin: 'https://duet.example' }, addEventListener: (name, cb) => { listeners[name] = cb; } },
+    URL, Response, caches: { open: async () => cache }, fetch: async () => new Response('bundle'),
+  });
+  let response, lifetime;
+  listeners.fetch({ request: { method: 'GET', url: 'https://duet.example/assets/main-12345678.js' },
+    respondWith: p => { response = p; }, waitUntil: p => { lifetime = p; } });
+  expect(await (await response).text()).toBe('bundle');
+  expect(lifetime).toBeDefined();
+  finish();
+  await lifetime;
+});
