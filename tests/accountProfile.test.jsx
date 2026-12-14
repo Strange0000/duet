@@ -260,3 +260,23 @@ it('returns admins to the requested review once and rejects expired or external 
   save('//outside.example');
   expect(consumeAdminReturn()).toBeNull();
 });
+
+it('returns to email entry when navigating back from password reset', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  history.replaceState({ duetEmail: 'listener@example.test' }, '', '/sign-in/details');
+  const node = document.createElement('div');
+  const root = createRoot(node);
+  try {
+    await act(async () => root.render(<AccountProfile page />));
+    act(() => [...node.querySelectorAll('button')].find(b => b.textContent === 'Forgot password?').click());
+    expect(node.textContent).toContain('Send reset link');
+    history.replaceState(null, '', '/sign-in');
+    act(() => window.dispatchEvent(new PopStateEvent('popstate')));
+    expect(node.textContent).toContain('Continue with email');
+    expect(node.textContent).not.toContain('Send reset link');
+  } finally {
+    act(() => root.unmount());
+    history.replaceState(null, '', '/');
+    vi.unstubAllGlobals();
+  }
+});

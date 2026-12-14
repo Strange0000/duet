@@ -46,13 +46,15 @@ export default function AccountProfile({ startMode = 'login', page = false, acco
   useEffect(() => {
     if (!page) return;
     const updateStep = () => {
+      setMode(current => current === 'reset' ? startMode : current);
+      setShowPassword(false);
       setConfirmationEmail('');
       setNotice('');
       setEmail(location.pathname.endsWith('/details') ? history.state?.duetEmail || '' : '');
     };
     window.addEventListener('popstate', updateStep);
     return () => window.removeEventListener('popstate', updateStep);
-  }, [page]);
+  }, [page, startMode]);
 
   useEffect(() => {
     if (!page || !session || !account?.profile || mode === 'recovery' || redirecting.current) return;

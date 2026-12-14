@@ -18,9 +18,10 @@ function escapeHtml(value) {
 export function notificationEmail({ origin, kind, subject, roomCode, approval }) {
   const [category, defaultAction, path = '/notifications'] = actions[kind];
   const invite = kind === 'invite' && /^[A-Z2-9]{6}$/.test(roomCode ?? '');
-  const url = origin + (invite ? '/room/' + roomCode : path);
+  const party = ['partySoon', 'partyStart'].includes(kind) && /^[A-Z2-9]{6}$/.test(roomCode ?? '');
+  const url = origin + (invite ? '/room/' + roomCode : party ? '/party/' + roomCode : path);
   const settings = origin + '/settings';
-  const action = invite ? (approval ? 'Request to join' : 'Join room') : defaultAction;
+  const action = invite ? (approval ? 'Request to join' : 'Join room') : party ? 'View listening party' : defaultAction;
   const heading = invite ? 'You’re invited to listen together.' : subject;
   const detail = invite
     ? (approval ? 'Send a request to the host. You’ll enter the room once they approve.'

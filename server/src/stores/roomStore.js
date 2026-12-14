@@ -474,15 +474,9 @@ export class RoomStore {
       return { error: 'This listening party has not started yet.', code: 'PARTY_NOT_STARTED' };
     }
     name = cleanListenerName(name) || 'Guest';
-    // Deduplicate by socketId, and by (name + source) for the same room (N-29):
-    // a reconnecting guest must not accumulate duplicate pending requests.
+    // A display name is not an identity. A disconnected socket loses its pending request.
     for (const existing of room.pendingJoins.values()) {
-      if (
-        existing.socketId === socketId ||
-        (!color && !existing.color && existing.name === name && existing.source === source)
-      ) {
-        return { room, request: existing };
-      }
+      if (existing.socketId === socketId) return { room, request: existing };
     }
     if (color && !this.availableListenerColors(room).includes(color)) {
       return { error: 'That colour is taken. Pick another one.', code: 'COLOR_TAKEN' };
@@ -822,6 +816,8 @@ export class RoomStore {
     if (!room) return null;
     this._finishHistoryPlay(room);
     room.closed = true;
+    for (const request of room.pendingJoins.values()) this.onPendingClosed?.(code, request);
+    room.pendingJoins.clear();
     if (room.hostGraceTimer) {
       clearTimeout(room.hostGraceTimer);
       room.hostGraceTimer = null;

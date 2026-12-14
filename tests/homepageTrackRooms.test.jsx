@@ -171,3 +171,66 @@ it('starts a shareable room on the exact track selected on the Tracks page', asy
     vi.unstubAllGlobals();
   }
 });
+
+it('keeps a failed invitation visible and retries the same code through host approval', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal('YT', { Player: vi.fn() });
+  window.history.replaceState(null, '', '/room/TEST22');
+  let attempts = 0;
+  emitAck.mockImplementation(async (event, payload) => {
+    if (event !== 'room:join') return { ok: false };
+    if (++attempts === 1) throw Error('Request timed out (room:join)');
+    return { ok: true, pendingApproval: true, roomCode: payload.roomCode, requestId: 'retry' };
+  });
+  const node = document.createElement('div');
+  document.body.append(node);
+  const root = createRoot(node);
+  try {
+    await act(async () => root.render(<App />));
+    expect(node.querySelector('[role=alert]').textContent).toContain('connection');
+    expect(node.querySelector('h1').textContent).toContain('TEST22');
+    await act(async () => node.querySelector('button').click());
+    await act(async () => vi.dynamicImportSettled());
+    expect(attempts).toBe(2);
+    expect(node.querySelector('dialog[open]').textContent).toContain('TEST22');
+  } finally {
+    act(() => root.unmount());
+    node.remove();
+    window.history.replaceState(null, '', '/');
+    emitAck.mockReset();
+    vi.unstubAllGlobals();
+  }
+});
+
+it('resends after disconnect and ignores late close notices for the previous request', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal('YT', { Player: vi.fn() });
+  history.replaceState(null, '', '/room/TEST22');
+  const node = document.createElement('div');
+  document.body.append(node);
+  const root = createRoot(node);
+  let attempts = 0;
+  emitAck.mockImplementation(async event => event === 'room:join'
+    ? { ok: true, roomCode: 'TEST22', pendingApproval: true, requestId: String(++attempts) }
+    : { ok: false });
+  try {
+    await act(async () => root.render(<App />));
+    await act(async () => vi.dynamicImportSettled());
+    act(() => socketListeners.get('disconnect')());
+    expect(node.textContent).toContain('Connection lost');
+    await act(async () => [...node.querySelectorAll('button')].find(b => b.textContent === 'Send again').click());
+    expect(attempts).toBe(2);
+    act(() => socketListeners.get('room:join-ended')({ roomCode: 'TEST22', requestId: '1' }));
+    expect(node.textContent).toContain('Request sent');
+    act(() => socketListeners.get('room:join-ended')({ roomCode: 'TEST22', requestId: '2' }));
+    expect(node.textContent).toContain('Room closed');
+    await act(async () => node.querySelector('dialog button').click());
+    expect(node.querySelector('dialog')).toBeNull();
+  } finally {
+    act(() => root.unmount());
+    node.remove();
+    history.replaceState(null, '', '/');
+    emitAck.mockReset();
+    vi.unstubAllGlobals();
+  }
+});

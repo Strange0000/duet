@@ -587,6 +587,19 @@ describe('RoomView', () => {
       expect(container.querySelectorAll('.room-notifications .max-h-64 button')).toHaveLength(1);
       act(() => notification.click());
       expect(container.querySelector('[aria-label="Chat message"]')).not.toBeNull();
+      const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+      try {
+        act(() => document.dispatchEvent(new Event('visibilitychange')));
+        ctx.setUnreadChatCount.mockClear();
+        ctx.unreadChatCount = 1;
+        render({ ...ctx.roomState, chat: [message, { ...message, id: 'background' }] });
+        expect(ctx.setUnreadChatCount).not.toHaveBeenCalled();
+        hidden.mockReturnValue(false);
+        act(() => document.dispatchEvent(new Event('visibilitychange')));
+        expect(ctx.setUnreadChatCount).toHaveBeenCalledWith(0);
+      } finally {
+        hidden.mockRestore();
+      }
     } finally {
       act(() => root.unmount());
       container.remove();

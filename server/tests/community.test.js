@@ -122,6 +122,8 @@ it.runIf(process.env.RUN_POSTGRES_TESTS === '1')('keeps messages private and sho
     await sendInvite(fan, invite).expect(204);
     await sendInvite(fan, invite).expect(204);
     expect((await withUser(api.get(route + '/activity'), fan)).body.entries.some(entry => entry.type === 'roomInvite')).toBe(false);
+    const receipt = await withUser(api.post(route + '/room-invites?receipt=1'), fan).send(invite).expect(200);
+    expect(receipt.body.sent).toBe(false);
     const act = (await withUser(api.get(route + '/activity'), author).expect(200)).body.entries;
     expect(act.map(({ type }) => type).sort()).toEqual(['comment', 'follow', 'like', 'roomInvite']);
     expect(act.every(({ actor, unread }) => actor.handle === fanHandle && unread)).toBe(true);
@@ -132,6 +134,12 @@ it.runIf(process.env.RUN_POSTGRES_TESTS === '1')('keeps messages private and sho
     expect((await withUser(api.get(route + '/activity'), author)).body.entries).toEqual([]);
     await withUser(api.post(route + '/posts/' + post.id + '/comments'), fan).send({ text: 'Another record' }).expect(201);
     expect((await withUser(api.get(route + '/activity'), author)).body.entries.map(entry => entry.text)).toEqual(['Another record']);
+    await sendInvite(fan, invite).expect(204);
+    const repeated = (await withUser(api.get(route + '/activity'), author)).body.entries.filter(entry => entry.type === 'roomInvite');
+    expect(repeated).toMatchObject([{ roomCode: 'PRI222', unread: true }]);
+    expect(Date.parse(repeated[0].createdAt)).toBeGreaterThan(Date.parse(act[0].createdAt));
+    const queued = await db.offlineEmail.findMany({ where: { recipientId: author, kind: 'invite' } });
+    expect(queued.filter(item => item.actorId === fan && +item.eventAt === Date.parse(repeated[0].createdAt))).toHaveLength(1);
   } finally {
     await db.accountProfile.deleteMany({ where: { userId: { in: ids } } });
     await db.$disconnect();

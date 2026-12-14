@@ -3,8 +3,8 @@ import { gmailSender } from './gmailSender.js';
 import { featureFlags } from './featureFlags.js';
 
 const notifications = {
-  partySoon: ['scheduling', 'Your scheduled listening room starts soon.'],
-  partyStart: ['scheduling', 'Your scheduled listening room is starting.'],
+  partySoon: [null, 'Your scheduled listening room starts soon.'],
+  partyStart: [null, 'Your scheduled listening room is starting.'],
   message: ['messages', 'You have a new direct message.'],
   invite: ['invites', 'You have a new room invitation.'],
   follow: ['friends', 'A listener followed you.'],
@@ -19,6 +19,53 @@ export function emailConfigured(config) {
     ? config.GMAIL_CLIENT_ID && config.GMAIL_CLIENT_SECRET && config.GMAIL_REFRESH_TOKEN
     : config.RESEND_API_KEY;
   return Boolean(credentials && config.DUET_EMAIL_FROM && config.SUPABASE_SERVICE_ROLE_KEY);
+}
+
+// Validate the original activity again after a delay or provider retry.
+async function deliveryContext(db, row, now) {
+  const { kind, recipientId, roomCode, sourceId, actorId, eventAt } = row;
+  if (kind === 'partyStart' || kind === 'partySoon') {
+    if (!roomCode) return null;
+    const party = await db.scheduledParty.findUnique({
+      where: { roomId: roomCode },
+      select: { startsAt: true, reminders: { where: { accountId: recipientId }, select: { accountId: true }, take: 1 } },
+    });
+    if (!party?.reminders.length) return null;
+    const age = now - party.startsAt;
+    if (kind === 'partySoon' ? (age < -900000 || age >= 0) : (age < 0 || age >= 900000)) return null;
+    return {};
+  }
+  if (kind === 'invite' && roomCode) {
+    const room = await db.room.findUnique({
+      where: { code: roomCode }, select: { settings: true, createdAt: true },
+    });
+    if (!room || room.createdAt > eventAt) return null;
+    if (actorId && !await db.roomInvite.findFirst({
+      where: { recipientId, senderId: actorId, roomCode, createdAt: eventAt }, select: { roomCode: true },
+    })) return null;
+    return { approval: room.settings?.requireApproval };
+  }
+  if (kind === 'follow') {
+    return db.profileFollow.findFirst({
+      where: { targetId: recipientId, followerId: actorId ?? undefined, createdAt: eventAt }, select: { targetId: true },
+    });
+  }
+  if (kind === 'announcement') {
+    return db.adminNotice.findFirst({ where: { id: sourceId ?? undefined, active: true, createdAt: eventAt }, select: { id: true } });
+  }
+  if (kind === 'like' || kind === 'comment') {
+    const post = { authorId: recipientId, hidden: false };
+    return kind === 'like'
+      ? db.communityLike.findFirst({ where: { post, postId: sourceId ?? undefined, userId: actorId ?? undefined, createdAt: eventAt }, select: { postId: true } })
+      : db.communityComment.findFirst({ where: { post, id: sourceId ?? undefined, createdAt: eventAt }, select: { id: true } });
+  }
+  if (kind === 'message' && sourceId) {
+    return db.communityMessage.findFirst({ where: { id: sourceId, recipientId, readAt: null }, select: { id: true } });
+  }
+  if (kind === 'dedication' && sourceId) {
+    return db.songDedication.findFirst({ where: { id: sourceId, recipientId, deliverAt: eventAt }, select: { id: true } });
+  }
+  return {};
 }
 
 export async function sendOfflineEmails(db, accounts, config, fetcher = fetch, now = new Date()) {
@@ -43,14 +90,11 @@ export async function sendOfflineEmails(db, accounts, config, fetcher = fetch, n
       if (profile?.emailAlerts && (!profile.lastActiveAt || +profile.lastActiveAt < +row.eventAt - 90000)
         && flags[feature] !== false && (row.kind !== 'dedication' || flags.friends !== false)) {
         const to = await accounts.lookupEmail(row.recipientId, { verifiedOnly: true });
-        if (to) {
+        const context = to && await deliveryContext(db, row, now);
+        if (context) {
           const origin = config.CLIENT_ORIGIN.split(',')[0].trim().replace(/\/$/, '');
-          const invite = row.kind === 'invite' && /^[A-Z2-9]{6}$/.test(row.roomCode ?? '');
-          const room = invite ? await db.room.findUnique({
-            where: { code: row.roomCode }, select: { settings: true },
-          }) : null;
           const body = notificationEmail({
-            origin, kind: row.kind, subject: text, roomCode: row.roomCode, approval: room?.settings?.requireApproval,
+            origin, kind: row.kind, subject: text, roomCode: row.roomCode, approval: context.approval,
           });
           if (gmail) {
             await sendGmail(to, text, body, row.id);

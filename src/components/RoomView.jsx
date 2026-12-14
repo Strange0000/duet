@@ -160,10 +160,12 @@ function InviteDialog({ invite, roomSession, onClose, isPublic }) {
     setBusy(true);
     setNotice('');
     try {
-      await communityRequest('/room-invites', token, { method: 'POST', body: {
+      const receipt = await communityRequest('/room-invites?receipt=1', token, { method: 'POST', body: {
         roomCode: roomSession.roomCode, sessionToken: roomSession.sessionToken, recipient,
       } });
-      setNotice('Invitation sent to @' + recipient + '.');
+      setNotice(receipt?.sent === false
+        ? 'You already invited @' + recipient + '. You can resend after 30 seconds.'
+        : 'Invitation sent to @' + recipient + '.');
     } catch (error) { setNotice(error.message); }
     finally { setBusy(false); }
   }
@@ -454,7 +456,13 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
   useEffect(() => {
     if (!isMobileLayout && activeTab === 'lyrics') setActiveTab('queue');
   }, [activeTab, isMobileLayout]);
-  const chatInView = activeTab === 'chat' && (!isMobileLayout || activityInView);
+  const [pageVisible, setPageVisible] = useState(() => !document.hidden);
+  useEffect(() => {
+    const update = () => setPageVisible(!document.hidden);
+    document.addEventListener('visibilitychange', update);
+    return () => document.removeEventListener('visibilitychange', update);
+  }, []);
+  const chatInView = pageVisible && activeTab === 'chat' && (!isMobileLayout || activityInView);
   const [englishOnly, setEnglishOnly] = useState(false);
   const [provider, setProvider] = useState('All');
   const [searchQuery, setSearchQuery] = useState('');

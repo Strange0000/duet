@@ -1060,6 +1060,8 @@ export function RoomProvider({ children }) {
     };
 
     const onDisconnect = () => {
+      setPendingApproval(pending => pending && !pending.declined && !pending.ended
+        ? { ...pending, interrupted: true } : pending);
       if (!sessionRef.current) return;
       setConnectionStatus('reconnecting');
       // F2: this socket is no longer adopted — the server attached the
@@ -1191,6 +1193,11 @@ export function RoomProvider({ children }) {
       });
     };
 
+    const onJoinEnded = ({ requestId, roomCode, error }) => {
+      setPendingApproval(pending => pending?.requestId === requestId && pending.roomCode === roomCode
+        ? { ...pending, ended: true, error } : pending);
+    };
+
     const onJoinDeclined = ({ requestId, roomCode }) => {
       setPendingApproval((pending) => pending?.requestId === requestId && pending.roomCode === roomCode
         ? { ...pending, declined: true }
@@ -1216,6 +1223,7 @@ export function RoomProvider({ children }) {
     socket.on('room:state', onRoomState);
     socket.on('room:created', onRoomCreated);
     socket.on('room:joined', onRoomJoined);
+    socket.on('room:join-ended', onJoinEnded);
     socket.on('room:join-declined', onJoinDeclined);
     socket.on('chat:message', onChatMessage);
     socket.on('chat:typing', onPartnerTyping);
@@ -1237,6 +1245,7 @@ export function RoomProvider({ children }) {
       socket.off('room:state', onRoomState);
       socket.off('room:created', onRoomCreated);
       socket.off('room:joined', onRoomJoined);
+      socket.off('room:join-ended', onJoinEnded);
       socket.off('room:join-declined', onJoinDeclined);
       socket.off('chat:message', onChatMessage);
       socket.off('chat:typing', onPartnerTyping);
@@ -1689,7 +1698,10 @@ export function RoomProvider({ children }) {
     }
 
     if (res.pendingApproval) {
-      setPendingApproval({ roomCode: res.roomCode, roomName: res.roomName, requestId: res.requestId });
+      setPendingApproval({
+        roomCode: res.roomCode, roomName: res.roomName, requestId: res.requestId,
+        retryOptions: { roomCode, name, color, avatar, source },
+      });
       return res;
     }
 
@@ -1727,7 +1739,7 @@ export function RoomProvider({ children }) {
     if (!pendingApproval) return;
     const { roomCode, requestId, declined } = pendingApproval;
     setPendingApproval(null);
-    if (declined) return;
+    if (declined || pendingApproval.ended || pendingApproval.interrupted) return;
     const socket = getSocket();
     if (!socket.connected) {
       socket.disconnect();

@@ -597,3 +597,11 @@
 #root .room-voice-output button[role=switch] { justify-content:space-between; }
 .room-voice-output button[role=switch] span { font-weight:800; }
 .room-voice-output button[aria-checked=true] span { text-decoration:underline; text-underline-offset:.2em; }
+
+.studio-notifications > .studio-app-icon { position: relative; }
+.studio-alert-count {
+  position: absolute; top: -4px; right: -4px; min-width: 19px; padding: 0 4px;
+  border-radius: 1rem; background: #ff9e9a; color: #211522;
+  font: 800 11px/19px Manrope, sans-serif; text-align: center;
+  font-variant-numeric: tabular-nums; pointer-events: none;
+}

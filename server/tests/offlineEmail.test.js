@@ -106,3 +106,29 @@ it.runIf(process.env.RUN_POSTGRES_TESTS === '1')('queues committed offline messa
     await db.$disconnect();
   }
 });
+
+it.each(['invite', 'follow', 'announcement', 'like', 'comment', 'message', 'dedication'])('drops obsolete %s alerts before delivery', async kind => {
+  const { row, db, run, fetcher } = fixture();
+  Object.assign(row, { kind, sourceId: 'origin', actorId: 'actor', roomCode: 'TEST22' });
+  const missing = { findFirst: async () => null, findUnique: async () => null };
+  Object.assign(db, { room: missing, profileFollow: missing, adminNotice: missing, communityLike: missing,
+    communityComment: missing, communityMessage: missing, songDedication: missing });
+  await run();
+  expect(fetcher).not.toHaveBeenCalled();
+  expect(db.offlineEmail.deleteMany).toHaveBeenCalledWith({ where: { id: row.id } });
+});
+
+it.each([['partySoon', 5, true], ['partySoon', -1, false], ['partyStart', -2, true], ['partyStart', -16, false]])
+  ('checks the delivery window for %s with %i minutes remaining', async (kind, minutes, deliver) => {
+    const { row, db, run, fetcher } = fixture();
+    Object.assign(row, { kind, roomCode: 'TEST22' });
+    db.siteFeature.findMany = async () => [{ key: 'scheduling', enabled: false }];
+    db.scheduledParty = { findUnique: async () => ({ startsAt: new Date(+now + minutes * 60000), reminders: [{}] }) };
+    await run();
+    expect(fetcher).toHaveBeenCalledTimes(deliver ? 1 : 0);
+    if (deliver) {
+      const { html, text } = JSON.parse(fetcher.mock.calls[0][1].body);
+      expect(html).toContain('href="https://duet.example/party/TEST22"');
+      expect(text).toContain('https://duet.example/party/TEST22');
+    }
+  });

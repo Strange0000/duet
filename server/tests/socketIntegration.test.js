@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import request from 'supertest';
 import { io as ioc } from 'socket.io-client';
 import { createApp } from '../src/index.js';
@@ -17,7 +17,8 @@ describe('Duet Backend HTTP & Socket.IO Integration', () => {
   let url;
   let cleanupInterval;
 
-  beforeAll(async () => {
+  // Requests in one test must not consume another test’s per-IP join budget.
+  beforeEach(async () => {
     const created = createApp();
     app = created.app;
     server = created.server;
@@ -31,9 +32,27 @@ describe('Duet Backend HTTP & Socket.IO Integration', () => {
     });
   });
 
-  afterAll(async () => {
+  afterEach(async () => {
     clearInterval(cleanupInterval);
     await new Promise((resolve) => server.close(resolve));
+  });
+
+  it('notifies both waiting guests with identical names when the room closes', async () => {
+    const [host, first, second] = Array.from({ length: 3 }, () => ioc(url, { transports: ['websocket'], forceNew: true }));
+    try {
+      const { roomCode } = await emitAck(host, 'room:create', { name: 'Host', source: 'local', requireApproval: true });
+      const guests = [first, second];
+      const pending = await Promise.all(guests.map(socket => emitAck(socket, 'room:join', { roomCode, name: 'Guest' })));
+      expect(pending.every(item => item.pendingApproval)).toBe(true);
+      expect(pending[0].requestId).not.toBe(pending[1].requestId);
+      const ended = guests.map(socket => new Promise(resolve => socket.once('room:join-ended', resolve)));
+      await emitAck(host, 'room:close');
+      expect(await Promise.all(ended)).toEqual(pending.map(({ requestId }) => ({ roomCode, requestId })));
+    } finally {
+      host.disconnect();
+      first.disconnect();
+      second.disconnect();
+    }
   });
 
   it('returns JSON errors for malformed API requests and rejected origins', async () => {

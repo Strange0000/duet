@@ -46,6 +46,11 @@ function validate(schema, raw) {
 }
 
 export function registerSocketHandlers(io, store, env, { searchSongRequests = searchYouTubeVideos, autoDj, songNotes, accounts } = {}) {
+  // Waiting sockets have not joined the room broadcast group yet.
+  store.onPendingClosed = (roomCode, request) => {
+    io.to(request.socketId).emit('room:join-ended', { roomCode, requestId: request.id });
+  };
+
   async function applyAccountProfile(data, creating = false) {
     const { accountToken } = data;
     delete data.accountToken;
@@ -304,9 +309,6 @@ export function registerSocketHandlers(io, store, env, { searchSongRequests = se
           socket.emit('room:error', { code: reqRes.code, error: reqRes.error });
           return reply(ack, { ok: false, code: reqRes.code, error: reqRes.error });
         }
-        if (reqRes.request.socketId !== socket.id) {
-          return reply(ack, { ok: false, error: 'A request with that name is already waiting. Try another name.' });
-        }
         reply(ack, {
           ok: true,
           pendingApproval: true,
@@ -396,7 +398,15 @@ export function registerSocketHandlers(io, store, env, { searchSongRequests = se
       }
 
       const res = store.respondToJoin(ctx.room.code, ctx.participant.id, v.data);
-      if (res.error) return reply(ack, { ok: false, code: res.code, error: res.error });
+      if (res.error) {
+        if (res.request) {
+          io.to(res.request.socketId).emit('room:join-ended', {
+            roomCode: ctx.room.code, requestId: res.request.id, error: res.error,
+          });
+          emitRoomState(ctx.room);
+        }
+        return reply(ack, { ok: false, code: res.code, error: res.error });
+      }
 
       const guestSocket = res.request?.socketId ? io.sockets.sockets.get(res.request.socketId) : null;
 

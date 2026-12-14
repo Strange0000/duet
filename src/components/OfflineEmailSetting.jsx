@@ -1,23 +1,31 @@
 import React, { useEffect, useState } from 'react';
-import { accountSessionToken, requestAccount } from '../services/accountClient';
+import { requestAccount } from '../services/accountClient';
+import { useCommunitySession } from '../services/communityClient';
 import RoomSwitch from './RoomSwitch';
 
 export default function OfflineEmailSetting() {
+  const session = useCommunitySession();
+  if (!session) return null;
+  return <EmailPreference key={session.user.id} token={session.access_token} />;
+}
+
+function EmailPreference({ token }) {
+  const [attempt, setAttempt] = useState(0);
   const [enabled, setEnabled] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   useEffect(() => {
-    let current = true;
-    accountSessionToken().then(token => token && requestAccount(token, 'email-alerts'))
-      .then(result => { if (current && result) setEnabled(result.enabled); })
-      .catch(() => { if (current) setError('Could not load email preferences.'); });
-    return () => { current = false; };
-  }, []);
+    const controller = new AbortController();
+    setError('');
+    requestAccount(token, 'email-alerts', { signal: controller.signal })
+      .then(result => { if (!controller.signal.aborted) setEnabled(result.enabled); })
+      .catch(() => { if (!controller.signal.aborted) setError('Could not load email preferences.'); });
+    return () => controller.abort();
+  }, [token, attempt]);
   async function change(next) {
     setBusy(true);
     setError('');
     try {
-      const token = await accountSessionToken();
       const result = await requestAccount(token, 'email-alerts', { method: 'PUT', body: { enabled: next } });
       setEnabled(result.enabled);
     } catch (err) { setError(err.message); }
@@ -26,5 +34,6 @@ export default function OfflineEmailSetting() {
   return <>
     {enabled !== null && <RoomSwitch checked={enabled} disabled={busy} onChange={change}>Email me notifications while I’m offline</RoomSwitch>}
     {error && <p role="alert">{error}</p>}
+    {error && enabled === null && <button type="button" onClick={() => setAttempt(value => value + 1)}>Retry email settings</button>}
   </>;
 }
