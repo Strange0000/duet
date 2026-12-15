@@ -1,3 +1,4 @@
+import SignupProgress from './SignupProgress';
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { listenerColours, loadListenerProfile, saveListenerProfile } from '../utils/listenerProfile';
 import { supabaseUrl } from '../services/accountClient';
@@ -50,14 +51,15 @@ export default function ListenerProfile({ available = Object.keys(listenerColour
   const reasonId = useId();
   const color = available.includes(profile.color) ? profile.color : available[0];
   const [genresInput, setGenresInput] = useState(() => draft?.genresInput ?? (initial?.genres?.join(', ') || ''));
-  const genres = [...new Set(genresInput.split(',').map((value) => value.trim()).filter(Boolean))];
+  const genres = genresInput.split(',').map(value => value.trim()).filter(Boolean)
+    .filter((value, index, all) => all.findIndex(other => other.toLowerCase() === value.toLowerCase()) === index);
   const username = (profile.username ?? '').trim().toLowerCase();
-  const usernameInvalid = (onboarding || (social && username)) && !/^[a-z0-9][a-z0-9_]{2,23}$/.test(username);
+  const usernameInvalid = (onboarding || (social && (username || initial?.username))) && !/^[a-z0-9][a-z0-9_]{2,23}$/.test(username);
   const reason = busy ? (joining ? 'Joining the room…' : 'Saving your profile…')
     : !profile.name.trim() ? 'Enter a display name.' : !color ? 'Choose an available colour.'
     : usernameInvalid ? 'Choose a username with 3 to 24 letters, numbers or underscores.'
     : (social || onboarding) && (genres.length > 6 || genres.some((genre) => genre.length > 24)) ? 'Use up to six genres, 24 characters each.'
-    : social && (profile.bio ?? '').split('\n').length > 2 ? 'Keep your bio to two lines.' : '';
+    : (social || onboarding) && (profile.bio ?? '').split('\n').length > 2 ? 'Keep your bio to two lines.' : '';
 
   useEffect(() => {
     if (!picture) { setPreview(''); return; }
@@ -85,7 +87,7 @@ export default function ListenerProfile({ available = Object.keys(listenerColour
       return;
     }
     const next = { name: profile.name.trim(), color, ...(profile.avatar !== undefined ? { avatar: profile.avatar } : {}),
-      ...((social || onboarding) && { genres, ...(username && { username }) }), ...(social && { bio: profile.bio ?? '' }) };
+      ...((social || onboarding) && { genres, ...(username && { username }), bio: profile.bio ?? '' }) };
     if (!next.name || !color) {
       setFeedback('Enter a name and choose an available colour.');
       return;
@@ -99,24 +101,27 @@ export default function ListenerProfile({ available = Object.keys(listenerColour
       if (pictureInput.current) pictureInput.current.value = '';
       setPicture(null);
       if (!joining) setFeedback('Saved.');
-    } catch (failure) { setFeedback(failure.message); }
+    } catch (failure) {
+      setFeedback(failure.message);
+      if (onboarding && photoStep && /username/i.test(failure.message)) history.back();
+    }
     finally { setBusy(false); }
   }}>
     {!social && !editor && !onboarding && <h2 className="text-2xl font-bold">{joining ? 'Set up your room profile' : 'Listener profile'}</h2>}
     {onboarding && <>
-      <ol className="account-steps" aria-label="Signup progress">
-        {['Email', 'Account', 'Profile', 'Photo'].map((label, index) => <li key={label} aria-current={index === (photoStep ? 3 : 2) ? 'step' : undefined}>{label}</li>)}
-      </ol>
+      <SignupProgress step={photoStep ? 3 : 2} />
       <h2 ref={stepHeading} tabIndex={-1}>{photoStep ? 'Add a profile photo' : 'Set up your profile'}</h2>
-      <p className="setup-intro">{photoStep ? 'Choose how other listeners see you.' : 'Choose your name and the music you’re into.'}</p>
+      <p className="setup-intro">{photoStep ? 'Upload a photo, pick an avatar or keep your initial.' : 'Your name and music taste appear on your public profile.'}</p>
       {photoStep && <div className="setup-portrait" role="group" aria-label="Profile preview">
         {preview ? <img src={preview} alt="Selected profile photo" /> : profile.avatar ? <ListenerAvatar avatar={profile.avatar} /> : profile.name.trim()[0]?.toUpperCase()}
       </div>}
+      {photoStep && <div className="setup-identity"><strong>{profile.name.trim()}</strong><span>@{username}</span></div>}
     </>}
     {showPreview && !onboarding && <div className="listener-preview" role="group" aria-label="Profile preview">
       <span className="listener-preview-picture">{preview ? <img src={preview} alt="" /> : profile.avatar
         ? <ListenerAvatar avatar={profile.avatar} /> : (profile.name.trim()[0] || '♪')}</span>
       <div><strong><ListenerDot color={color} />{profile.name.trim() || 'Your name'}</strong>
+        {social && username && <span className="preview-handle">@{username}</span>}
         {social && profile.bio?.trim() && <p>{profile.bio}</p>}
         {social && genres.length > 0 && <small>{genres.join(' · ')}</small>}
       </div>
@@ -159,14 +164,16 @@ export default function ListenerProfile({ available = Object.keys(listenerColour
     {(social || onboarding) && <>
       <label className="block">Username<input className="listener-name" name="username" disabled={busy}
         autoComplete="username" autoCapitalize="none" spellCheck={false} maxLength={24}
-        value={profile.username ?? ''} onChange={event => setProfile({ ...profile, username: event.target.value })} /></label>
-      {social && <label className="block">Bio<textarea aria-label="Bio" className="listener-name" rows={2} maxLength={160}
-        disabled={busy} value={profile.bio ?? ''} onChange={(event) => setProfile({ ...profile, bio: event.target.value })} /></label>}
+        value={profile.username ?? ''} onChange={event => { setFeedback(''); setProfile({ ...profile, username: event.target.value.replace(/^@/, '').toLowerCase() }); }} /></label>
+      <small className="profile-help">Use 3–24 letters, numbers or underscores. Start with a letter or number.</small>
+      <label className="block">Bio (optional)<textarea aria-label="Bio" className="listener-name" rows={2} maxLength={160}
+        disabled={busy} value={profile.bio ?? ''} onChange={(event) => setProfile({ ...profile, bio: event.target.value })} />
+        <small className="profile-help">Two lines max · {(profile.bio || '').length}/160</small></label>
       <label className="block">Favourite genres<input className="listener-name" disabled={busy} maxLength={150}
         value={genresInput} onChange={(event) => setGenresInput(event.target.value)} placeholder="Soul, indie, jazz" /></label>
-      <p className="social-muted">Choose a genre or type your own, separated by commas.</p>
+      <p className="social-muted">Pick up to six or type your own, separated by commas.</p>
       <div className="genre-suggestions" role="group" aria-label="Suggested genres">
-        {['Soul', 'Indie', 'Jazz', 'Hip-hop', 'Electronic', 'Rock'].map(genre => {
+        {['Soul', 'Indie', 'Jazz', 'Hip-hop', 'Electronic', 'Rock', 'Pop', 'R&B', 'Bollywood'].map(genre => {
           const selected = genres.some(item => item.toLowerCase() === genre.toLowerCase());
           return <button type="button" key={genre} aria-pressed={selected} disabled={busy || (!selected && genres.length >= 6)}
             onClick={() => setGenresInput((selected ? genres.filter(item => item.toLowerCase() !== genre.toLowerCase()) : [...genres, genre]).join(', '))}>
@@ -195,7 +202,7 @@ export default function ListenerProfile({ available = Object.keys(listenerColour
     <div className={showPreview ? 'social-edit-actions listener-editor-actions' : 'flex flex-wrap gap-3'}>
       {onboarding && photoStep && <button type="button" disabled={busy} onClick={() => { setFeedback(''); history.back(); }}>Back</button>}
       {!social && <button type="submit" data-tone="primary" aria-busy={busy} aria-describedby={reason ? reasonId : undefined}
-        disabled={Boolean(reason)}>{busy ? (joining ? 'Joining…' : 'Saving…') : joining ? 'Join' : onboarding && !photoStep ? 'Next' : 'Save profile'}</button>}
+        disabled={Boolean(reason)}>{busy ? (joining ? 'Joining…' : 'Saving…') : joining ? 'Join' : onboarding ? (photoStep ? 'Finish setup' : 'Next') : 'Save profile'}</button>}
       {onCancel && <button type="button" disabled={busy} onClick={onCancel}>Cancel</button>}
       {social && <button type="submit" data-tone="primary" disabled={Boolean(reason)} aria-describedby={reason ? reasonId : undefined}>
         {busy ? 'Saving…' : 'Save'}</button>}

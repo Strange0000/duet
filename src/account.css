@@ -1,0 +1,117 @@
+/* Toolbar popovers also appear inside the landing page heading scope. */
+#root .studio-notification-popover > header { gap: .75rem; }
+#root .studio-notification-popover > header h2 {
+  min-width: 0;
+  margin: 0;
+  font: 700 1.125rem/1.3 var(--font-sans);
+  letter-spacing: -.02em;
+  overflow-wrap: anywhere;
+}
+#root .studio-notification-popover > header button { flex: 0 0 44px; padding: 0; }
+#root .studio-notification-popover { overflow-wrap: anywhere; }
+#root .studio-notification-popover .social-inbox-toolbar { flex-wrap:wrap; gap:.4rem; }
+#root .studio-notification-popover .social-inbox-toolbar button { font-size:.875rem; padding-inline:.65rem; }
+#root .studio-auth .duet-account[data-entry] .duet-account-card > h2 + p { margin-top:0; }
+#root .studio-auth .duet-account .account-steps + .duet-account-card { margin-top:0; }
+
+#root .studio-auth .studio-auth-content {
+  max-width: 34rem;
+  padding: clamp(1.15rem, 3vw, 2.5rem);
+}
+#root .studio-auth .studio-brand { margin-bottom: 1.5rem; font-size: 1.25rem; }
+#root .studio-auth-content h1, #root .profile-editor-page h1 {
+  font: 650 clamp(1.8rem, 3vw, 2.4rem)/1.1 var(--font-sans);
+  letter-spacing: -.045em;
+}
+.studio-auth-content:has(.verify-account, .duet-account:not([data-entry]) #duet-account-heading) > h1 { display:none; }
+#root .studio-auth .duet-account-card h2:not(.sr-only) {
+  font: 700 1.6rem/1.18 var(--font-sans);
+  letter-spacing: -.035em;
+}
+#root .studio-auth .duet-account-card p, #root .profile-editor-page .social-muted {
+  font-size: .91rem;
+  line-height: 1.55;
+}
+#root .studio-auth .google-entry, #root .verify-account > :is(a,button) {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+#root .verify-account { text-align: center; }
+.verify-account > svg { margin-inline: auto; color: var(--studio-accent); }
+.auth-divider { display:flex; gap:.85rem; align-items:center; font-size:.85rem; color:var(--studio-muted); }
+.auth-divider::before, .auth-divider::after { content:''; flex:1; height:1px; background:var(--studio-line); }
+#root .studio-auth .duet-account-actions { justify-items:center; justify-content:space-between; }
+#root .studio-auth .duet-account-actions a { color:var(--studio-accent); font-weight:650; }
+#root .account-steps { gap: .25rem; margin-bottom: 1.3rem; }
+#root .account-steps li {
+  display: grid;
+  justify-items: center;
+  position: relative;
+  gap: .35rem;
+  border: 0;
+  padding: 0;
+  font-size: .75rem;
+}
+.account-steps li:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  top: .87rem;
+  left: calc(50% + 1.15rem);
+  width: calc(100% - 2.05rem);
+  height: 1px;
+  background: var(--studio-line);
+}
+.account-steps li span {
+  display:grid; place-items:center; width:1.75rem; height:1.75rem;
+  border-radius:50%; border:1px solid var(--studio-line); font-weight:700;
+}
+.account-steps li[aria-current] span { background:var(--action); border-color:var(--action); color:white; }
+.account-steps li[data-done] span { color:var(--studio-accent); border-color:currentColor; }
+
+#root :is(.studio-auth, .profile-editor-page) :is(.listener-name, .duet-account-form input:not([type="hidden"])) {
+  display:block; width:100%; min-width:0; min-height:48px; margin:0;
+  font:400 1rem/1.4 var(--font-sans); color:inherit;
+  background:color-mix(in srgb, currentColor 5%, transparent);
+  border:1px solid color-mix(in srgb, currentColor 32%, transparent);
+  border-radius:.75rem;
+}
+#root .studio-auth .account-password input { padding-right:3.25rem; }
+#root .listener-profile[data-editor] .listener-editor-details label, .studio-auth .duet-account-form label {
+  font-size:.88rem; font-weight:650; min-width:0;
+}
+#root .listener-editor-details .profile-help, #root .listener-profile[data-editor] .listener-upload-hint {
+  color:inherit; opacity:.8; font-size:.8rem; line-height:1.45; font-weight:400;
+}
+.listener-editor-details > .profile-help { margin-top:-.5rem; }
+#root .listener-profile[data-editor] .genre-suggestions button[aria-pressed=true] {
+  color:var(--deep); background:var(--mist); outline:0; border-color:transparent;
+}
+.setup-identity { display:grid; gap:.15rem; overflow-wrap:anywhere; }
+.setup-identity strong { font-size:1.25rem; }
+.setup-identity span, .preview-handle { font-size:.9rem; opacity:.8; }
+#root .listener-profile[data-setup] .listener-editor-actions button[data-tone=primary] { flex:1; }
+#root .profile-editor-page .listener-preview { overflow-wrap:anywhere; border-radius:1rem; }
+#root .profile-editor-page .listener-preview strong { font:700 1.4rem/1.25 var(--font-sans); }
+#root .profile-editor-page .listener-preview-picture { width:5rem; height:5rem; }
+#root .profile-editor-page .listener-picture-field { display:grid; gap:.75rem; min-width:0; }
+#root .profile-editor-page .listener-upload {
+  order:-1; position:relative; text-align:center; border:1px dashed currentColor;
+  border-radius:.85rem; padding:1rem; cursor:pointer;
+}
+.profile-editor-page .listener-upload input { position:absolute; inset:0; width:100%; height:100%; opacity:0; cursor:pointer; }
+.profile-editor-page .listener-upload:focus-within { outline:2px solid currentColor; outline-offset:3px; }
+#root .profile-editor-page .listener-avatar-options { grid-template-columns:repeat(auto-fit,minmax(3.25rem,1fr)); }
+@media (min-width: 1000px) {
+  #root .profile-editor-page .listener-preview { grid-column:1; grid-row:1; flex-direction:column; text-align:center; padding:1.65rem 1rem; }
+  #root .profile-editor-page .listener-picture-field { grid-column:1; grid-row:2; }
+  #root .profile-editor-page .listener-editor-details { grid-column:2; grid-row:1 / span 2; }
+}
+@media (max-width: 680px) {
+  #root .studio-auth .studio-auth-art { display:none; }
+  #root .studio-auth { align-content:center; }
+  #root .profile-editor-page .listener-preview-picture { width:3.5rem; height:3.5rem; }
+  #root .profile-editor-page .listener-preview { gap:.7rem; padding:.85rem; }
+  #root .listener-profile[data-setup] .listener-avatar-options { width:100%; }
+}

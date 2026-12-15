@@ -32,7 +32,8 @@ function EmailPreference({ token }) {
     finally { setBusy(false); }
   }
   return <>
-    {enabled !== null && <RoomSwitch checked={enabled} disabled={busy} onChange={change}>Email me notifications while I’m offline</RoomSwitch>}
+    {enabled !== null && <RoomSwitch checked={enabled} disabled={busy} onChange={change}>Email notifications</RoomSwitch>}
+    {enabled !== null && <p>Get invitations, reminders, unread messages, comments, dedications and announcements even while online. Likes and follows arrive by email only when you’re offline.</p>}
     {error && <p role="alert">{error}</p>}
     {error && enabled === null && <button type="button" onClick={() => setAttempt(value => value + 1)}>Retry email settings</button>}
   </>;

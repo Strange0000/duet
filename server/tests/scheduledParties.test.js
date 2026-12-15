@@ -73,13 +73,13 @@ it.runIf(process.env.RUN_POSTGRES_TESTS === '1')('queues a UTC party link and re
     }
     const tick = new Date();
     await parties.sendDue(tick);
-    const jobs = await prisma.offlineEmail.findMany({ where: { recipientId: userId } });
+    const jobs = await prisma.offlineEmail.findMany({ where: { recipientId: userId, kind: 'partySoon' } });
     expect(jobs).toMatchObject([{ kind: 'partySoon', roomCode: party.roomId }]);
     expect(Math.abs(+jobs[0].nextAttempt - Date.now())).toBeLessThan(10000);
     await parties.sendDue(new Date(+tick + 61000));
     await parties.sendDue(new Date(+tick + 121000));
     expect(attempts.sort()).toEqual(['1', '2', '2', '3']);
-    expect(await prisma.offlineEmail.count({ where: { recipientId: userId } })).toBe(1);
+    expect(await prisma.offlineEmail.count({ where: { recipientId: userId, kind: 'partySoon' } })).toBe(1);
   } finally {
     await persistence.flush();
     await prisma.room.deleteMany({ where: { code: party.roomId } });
