@@ -1,5 +1,6 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
+import { Capacitor } from '@capacitor/core';
 import { FeatureProvider } from './services/features';
 import App from './App.jsx';
 
@@ -58,7 +59,9 @@ import './atlantic.css';
 import './glass.css';
 import './account.css';
 
-if ('serviceWorker' in navigator && import.meta.env.PROD) {
+// The native (Capacitor) app serves bundled assets, so a service worker
+// would only risk serving a stale shell after an app update.
+if ('serviceWorker' in navigator && import.meta.env.PROD && !Capacitor.isNativePlatform()) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('/sw.js').catch(() => {});
   });

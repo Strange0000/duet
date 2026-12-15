@@ -47,12 +47,18 @@ if (!parsed.success) {
 
 const baseOrigins = parsed.data.CLIENT_ORIGIN.split(',').map(value => value.trim()).filter(Boolean);
 const productionOrigins = new Set(['https://duet-music-app.pages.dev', 'https://duet-music.netlify.app', ...baseOrigins]);
+// Origins the Capacitor Android app sends: https://localhost with the
+// configured androidScheme, capacitor://localhost on iOS/default schemes.
+const capacitorOrigins = new Set(['https://localhost', 'capacitor://localhost']);
 
 export const env = {
   ...parsed.data,
   ALLOWED_ORIGINS: baseOrigins,
   isAllowedOrigin(origin) {
     if (!origin) return true;
+    // Checked before URL parsing: capacitor:// is a non-special scheme, so
+    // new URL(origin).origin is 'null' and would never match the origin.
+    if (capacitorOrigins.has(origin)) return true;
     try {
       const url = new URL(origin);
       if (url.origin !== origin) return false;
