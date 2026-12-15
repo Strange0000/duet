@@ -69,7 +69,7 @@
       backdrop-filter: var(--frost);
     }
     #root .studio-application[data-glass="on"] .studio-notification-popover {
-      background-color: color-mix(in srgb, var(--canvas) 95%, transparent);
+      background-color: var(--canvas);
       border-color: var(--studio-line);
     }
     #root .studio-room[data-glass="on"] .room-dialog-heading { background-color: var(--deep); }

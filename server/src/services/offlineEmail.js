@@ -3,6 +3,7 @@ import { gmailSender } from './gmailSender.js';
 import { featureFlags } from './featureFlags.js';
 
 const notifications = {
+  welcome: [null, 'Welcome to Duet'],
   partySoon: [null, 'Your scheduled listening room starts soon.'],
   partyStart: [null, 'Your scheduled listening room is starting.'],
   message: ['messages', 'You have a new direct message.'],
@@ -85,9 +86,12 @@ export async function sendOfflineEmails(db, accounts, config, fetcher = fetch, n
     });
     if (!claim.count) continue;
     try {
-      const profile = await db.accountProfile.findUnique({ where: { userId: row.recipientId }, select: { emailAlerts: true, lastActiveAt: true } });
+      const profile = await db.accountProfile.findUnique({ where: { userId: row.recipientId }, select: { emailAlerts: true, lastActiveAt: true, activitySeenAt: true, activityClearedAt: true } });
       const [feature, text] = notifications[row.kind];
-      if (profile?.emailAlerts && (!profile.lastActiveAt || +profile.lastActiveAt < +row.eventAt - 90000)
+      const offlineOnly = ['like', 'follow'].includes(row.kind) || (row.kind === 'message' && !row.sourceId);
+      const handled = ['invite', 'comment', 'announcement', 'like', 'follow', 'dedication'].includes(row.kind)
+        && (profile?.activitySeenAt >= row.eventAt || profile?.activityClearedAt >= row.eventAt);
+      if (profile?.emailAlerts && !handled && (!offlineOnly || !profile.lastActiveAt || +profile.lastActiveAt < +row.eventAt - 90000)
         && flags[feature] !== false && (row.kind !== 'dedication' || flags.friends !== false)) {
         const to = await accounts.lookupEmail(row.recipientId, { verifiedOnly: true });
         const context = to && await deliveryContext(db, row, now);

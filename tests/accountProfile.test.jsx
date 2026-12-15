@@ -169,7 +169,10 @@ it('prefills the Google display name and keeps a photo ready to retry after a fa
     await act(async () => [...element.querySelectorAll('button')].find(b => b.textContent === 'Jazz').click());
     await act(async () => {
       const username = element.querySelector('input[name="username"]');
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(username, 'jazz_listener');
+      const bio = element.querySelector('textarea[aria-label="Bio"]');
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(bio, 'Jazz after dark');
+      bio.dispatchEvent(new Event('input', { bubbles: true }));
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(username, '@Jazz_Listener');
       username.dispatchEvent(new Event('input', { bubbles: true }));
     });
     await act(async () => element.querySelector('button[type="submit"]').click());
@@ -188,7 +191,7 @@ it('prefills the Google display name and keeps a photo ready to retry after a fa
     expect(element.textContent).toContain('Try the upload again.');
     expect(save.disabled).toBe(false);
     await act(async () => save.click());
-    expect(services.save).toHaveBeenNthCalledWith(2, 'google-token', expect.objectContaining({ name: saved.name, genres: ['Jazz'] }), file);
+    expect(services.save).toHaveBeenNthCalledWith(2, 'google-token', expect.objectContaining({ name: saved.name, username: 'jazz_listener', bio: 'Jazz after dark', genres: ['Jazz'] }), file);
     expect(element.querySelector('.duet-account-identity strong').textContent).toBe(saved.name);
   } finally {
     act(() => root.unmount());

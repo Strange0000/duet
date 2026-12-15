@@ -228,7 +228,7 @@ export default function AdminPage({ path }) {
         {body && page === 'emails' && <>
           <section className="admin-state admin-mail-status">
             <div>
-              <h2>{body.enabled ? 'Offline alerts enabled' : 'Offline alerts paused'}</h2>
+              <h2>{body.enabled ? 'Email delivery enabled' : 'Email delivery paused'}</h2>
               <p>Pausing stops new batches. Pending alerts can be sent after you resume and expire after 23 hours.</p>
               <p>Configuration checks saved settings only. Queue counts exclude completed deliveries.</p>
             </div>

@@ -1,5 +1,6 @@
+import SignupProgress from './SignupProgress';
 import React, { useEffect, useRef, useState } from 'react';
-import { Eye, EyeOff } from 'lucide-react';
+import { Eye, EyeOff, MailCheck } from 'lucide-react';
 import { accountClient, accountsAvailable, onAccountProfileSaved, requestAccount, saveAccountProfile } from '../services/accountClient';
 import ListenerProfile, { ListenerAvatar, ListenerDot } from './ListenerProfile';
 
@@ -209,7 +210,8 @@ export default function AccountProfile({ startMode = 'login', page = false, acco
   const choosingEmail = page && !email && ['signup', 'login'].includes(mode);
   if (!loaded) return <p role="status">Loading your profile…</p>;
 
-  if (confirmationEmail && !session) return <section className="duet-account-card" aria-labelledby="confirmation-title">
+  if (confirmationEmail && !session) return <section className="duet-account-card verify-account" aria-labelledby="confirmation-title">
+    <MailCheck size={40} aria-hidden="true" />
     <h2 id="confirmation-title">Check your email to confirm your account.</h2>
     <p role="status">Open the verification link sent to <strong>{confirmationEmail}</strong> to finish setting up Duet. If the email is missing, check your spam folder.</p>
     <button type="button" disabled={busy} onClick={() => run(async auth => {
@@ -222,18 +224,20 @@ export default function AccountProfile({ startMode = 'login', page = false, acco
   </section>;
 
   return (
-    <div className="duet-account">
-      {page && !session && startMode === 'signup' && accountsAvailable && mode === 'signup' && <ol className="account-steps" aria-label="Signup progress">
-        {['Email', 'Account', 'Profile', 'Photo'].map((label, i) => <li key={label} aria-current={i === (session ? 2 : email ? 1 : 0) ? 'step' : undefined}>{label}</li>)}
-      </ol>}
+    <div className="duet-account" data-entry={choosingEmail || undefined}>
+      {page && !session && startMode === 'signup' && accountsAvailable && mode === 'signup' && <SignupProgress step={email ? 1 : 0} />}
       {accountsAvailable && (!session || mode === 'recovery') && !settings && (
         <section className="duet-account-card" aria-labelledby="duet-account-heading">
           <h2 id="duet-account-heading" className={choosingEmail ? 'sr-only' : undefined} tabIndex={-1}>{page && email && ['signup', 'login'].includes(mode)
             ? (mode === 'signup' ? 'Set up your account' : 'Enter your password') : accountHeading[mode] || 'Sign in'}</h2>
-          {mode !== 'recovery' && <p>{page && email ? email : 'Save your profile across devices. You can also keep listening as a guest.'}</p>}
+          {mode !== 'recovery' && <p>{page && email ? email : 'Keep your rooms, friends and listening history together across devices.'}</p>}
+          {choosingEmail && <>
+            <button type="button" className="google-entry" disabled={busy} onClick={google}>Continue with Google</button>
+            <div className="auth-divider">or</div>
+          </>}
           {choosingEmail ? <form className="duet-account-form" onSubmit={nextStep}>
             <label>Email address<input required name="email" type="email" autoComplete="email" /></label>
-            <button type="submit" data-tone="primary">Continue with email</button>
+            <button type="submit" data-tone="primary" disabled={busy}>Continue with email</button>
           </form> : <form className="duet-account-form" onSubmit={submit} aria-busy={busy}>
             {mode !== 'recovery' && (page && email && mode !== 'reset'
               ? <input type="hidden" name="email" value={email} />
@@ -246,7 +250,7 @@ export default function AccountProfile({ startMode = 'login', page = false, acco
             </button>
           </form>}
           {mode !== 'recovery' && <div className="duet-account-actions">
-            {mode !== 'reset' && <button type="button" disabled={busy} onClick={google}>Continue with Google</button>}
+            {!choosingEmail && mode !== 'reset' && !page && <button type="button" disabled={busy} onClick={google}>Continue with Google</button>}
             {page ? <a href={email && mode !== 'reset' ? accountRoute : mode === 'login' ? '/sign-up' : '/sign-in'}>
               {email && mode !== 'reset' ? 'Change email' : mode === 'login' ? 'Create an account' : 'Back to sign in'}
             </a> : <button type="button" disabled={busy} onClick={() => { setNotice(''); setMode(mode === 'login' ? 'signup' : 'login'); }}>

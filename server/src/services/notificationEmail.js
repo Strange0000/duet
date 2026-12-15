@@ -1,4 +1,5 @@
 const actions = {
+  welcome: ['Getting started', 'Open Studio', '/studio'],
   message: ['Messages', 'Read message', '/messages'],
   partySoon: ['Scheduled room', 'View schedule', '/scheduled'],
   partyStart: ['Scheduled room', 'View schedule', '/scheduled'],
@@ -23,12 +24,14 @@ export function notificationEmail({ origin, kind, subject, roomCode, approval })
   const settings = origin + '/settings';
   const action = invite ? (approval ? 'Request to join' : 'Join room') : party ? 'View listening party' : defaultAction;
   const heading = invite ? 'You’re invited to listen together.' : subject;
-  const detail = invite
+  const detail = kind === 'welcome'
+    ? 'Your listener profile is ready. Open Studio to create your first room, share the invite code with a friend, or join their room.'
+    : invite
     ? (approval ? 'Send a request to the host. You’ll enter the room once they approve.'
       : 'Join the room to hear what’s playing and add songs to the shared queue.')
     : 'Open Duet for the details. We keep private content out of email.';
   const text = [heading, detail, invite && 'Room code: ' + roomCode, action + ': ' + url,
-    'Manage offline emails: ' + settings].filter(Boolean).join('\n\n');
+    'Manage email preferences: ' + settings].filter(Boolean).join('\n\n');
   // Inline styles and table layout survive email clients that strip stylesheets and remote images.
   const bars = [10,18,28,16,38,24,12,20,34,44,26,16,30,20,8].map(height =>
     `<td style="padding:0 2px;vertical-align:middle"><div style="width:4px;height:${height}px;background:#e4c4f4;border-radius:4px;font-size:0;line-height:0">&nbsp;</div></td>`).join('');
@@ -46,7 +49,7 @@ export function notificationEmail({ origin, kind, subject, roomCode, approval })
 ${invite ? `<div style="background:#f5f0f6;border-radius:12px;padding:16px 10px;text-align:center;margin-bottom:16px"><div style="font:14px Arial,sans-serif;color:#615268;margin-bottom:6px">Room code</div><strong style="font:bold 26px monospace;letter-spacing:5px;color:#382443">${roomCode}</strong></div>` : ''}
 <a href="${escapeHtml(url)}" style="display:block;text-align:center;background:#75458a;color:#ffffff;text-decoration:none;font:bold 16px/22px Arial,sans-serif;padding:15px 8px;border-radius:12px">${action}</a>
 </td></tr>
-<tr><td style="border-top:1px solid #ede6ef;padding:20px 28px;font:14px/1.55 Arial,sans-serif;color:#695b70">You’ve enabled offline alerts in Duet.<br><a style="color:#69397d;text-decoration:underline" href="${escapeHtml(settings)}">Manage email preferences</a></td></tr>
+<tr><td style="border-top:1px solid #ede6ef;padding:20px 28px;font:14px/1.55 Arial,sans-serif;color:#695b70">You’re receiving this email because Duet email alerts are on.<br><a style="color:#69397d;text-decoration:underline" href="${escapeHtml(settings)}">Manage email preferences</a></td></tr>
 </table></td></tr></table></body></html>`;
   return { text, html };
 }

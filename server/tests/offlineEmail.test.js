@@ -91,6 +91,34 @@ describe('offline delivery', () => {
     await run();
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
+  it('delivers an unread message to an active listener after the queue delay', async () => {
+    const { db, row, fetcher, run } = fixture({ active: true });
+    row.sourceId = 'message-1';
+    db.communityMessage = { findFirst: vi.fn(async () => ({ id: row.sourceId })) };
+    await run();
+    expect(db.communityMessage.findFirst).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: row.sourceId, recipientId: row.recipientId, readAt: null },
+    }));
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+  it.each(['activitySeenAt', 'activityClearedAt'])('skips notifications already handled via %s', async field => {
+    const { db, row, run, directory } = fixture();
+    row.kind = 'invite';
+    db.accountProfile.findUnique = async () => ({ emailAlerts: true, [field]: now });
+    await run();
+    expect(directory.lookupEmail).not.toHaveBeenCalled();
+  });
+  it('welcomes a verified active listener with a Studio link', async () => {
+    const { row, fetcher, run, directory } = fixture({ active: true });
+    row.kind = 'welcome';
+    await run();
+    expect(directory.lookupEmail).toHaveBeenCalledWith('listener', { verifiedOnly: true });
+    const { text, html } = JSON.parse(fetcher.mock.calls[0][1].body);
+    for (const body of [text, html]) {
+      expect(body).toContain('Welcome to Duet');
+      expect(body).toContain('https://duet.example/studio');
+    }
+  });
   it('retains a failed email for retry', async () => {
     const { run, db } = fixture({ status: 429 });
     await run();
@@ -98,7 +126,7 @@ describe('offline delivery', () => {
   });
 });
 
-it.runIf(process.env.RUN_POSTGRES_TESTS === '1')('queues committed offline messages and suppresses active and opted-out recipients', async () => {
+it.runIf(process.env.RUN_POSTGRES_TESTS === '1')('queues one welcome and delayed unread messages for active and offline listeners, respecting opt-out', async () => {
   const db = new PrismaClient();
   const [senderId, recipientId] = [randomUUID(), randomUUID()];
   const createMessage = () => db.communityMessage.create({ data: { senderId, recipientId, text: 'private' } });
@@ -116,7 +144,10 @@ it.runIf(process.env.RUN_POSTGRES_TESTS === '1')('queues committed offline messa
     await createMessage();
     await db.roomInvite.create({ data: { senderId, recipientId, roomCode: 'TEST44' } });
     expect(await db.offlineEmail.count({ where: { recipientId, kind: 'invite' } })).toBe(2);
-    expect(await db.offlineEmail.findMany({ where: { recipientId, kind: 'message' }, select: { kind: true } })).toEqual([{ kind: 'message' }]);
+    expect(await db.offlineEmail.count({ where: { recipientId, kind: 'welcome' } })).toBe(1);
+    const messages = await db.offlineEmail.findMany({ where: { recipientId, kind: 'message' } });
+    expect(messages).toHaveLength(2);
+    for (const row of messages) expect(row.nextAttempt - row.eventAt).toBe(90000);
   } finally {
     await db.accountProfile.deleteMany({ where: { userId: { in: [senderId, recipientId] } } });
     await db.$disconnect();
