@@ -59,6 +59,14 @@ import './atlantic.css';
 import './glass.css';
 import './account.css';
 
+// Native app: listen for the Google sign-in deep link
+// (in.sumitjaiswal.duet://auth-callback) and store the session it carries.
+if (Capacitor.isNativePlatform()) {
+  import('./services/nativeAuth.js')
+    .then(({ registerNativeAuthDeepLinks }) => registerNativeAuthDeepLinks())
+    .catch(() => {});
+}
+
 // The native (Capacitor) app serves bundled assets, so a service worker
 // would only risk serving a stale shell after an app update.
 if ('serviceWorker' in navigator && import.meta.env.PROD && !Capacitor.isNativePlatform()) {
