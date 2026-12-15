@@ -1,5 +1,6 @@
 import SignupProgress from './SignupProgress';
 import React, { useEffect, useRef, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
 import { Eye, EyeOff, MailCheck } from 'lucide-react';
 import { accountClient, accountsAvailable, onAccountProfileSaved, requestAccount, saveAccountProfile } from '../services/accountClient';
 import ListenerProfile, { ListenerAvatar, ListenerDot } from './ListenerProfile';
@@ -173,7 +174,16 @@ export default function AccountProfile({ startMode = 'login', page = false, acco
   }
 
   function google() {
-    return run((auth) => auth.signInWithOAuth({ provider: 'google', options: { redirectTo: returnUrl() } }));
+    return run(async (auth) => {
+      // In the Android app, redirecting to the WebView origin
+      // (https://localhost) is not in Supabase's allowlist, so it fell back
+      // to the website. Use a Custom Tab + deep link back into the app.
+      if (Capacitor.isNativePlatform()) {
+        const { startNativeGoogleSignIn } = await import('../services/nativeAuth.js');
+        return startNativeGoogleSignIn(auth);
+      }
+      return auth.signInWithOAuth({ provider: 'google', options: { redirectTo: returnUrl() } });
+    });
   }
 
   async function submit(event) {

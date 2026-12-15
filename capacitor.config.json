@@ -1,0 +1,9 @@
+{
+  "appId": "in.sumitjaiswal.duet",
+  "appName": "Duet",
+  "backgroundColor": "#18141c",
+  "server": {
+    "androidScheme": "https"
+  },
+  "webDir": "dist"
+}
