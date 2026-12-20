@@ -646,12 +646,13 @@ describe('RoomView', () => {
     }
   });
 
-  it('toggles the glass appearance independently of room settings and persists it', () => {
+  it('adjusts the glass intensity slider independently of room settings and persists it', () => {
     const ctx = makeCtx();
     const container = document.createElement('div');
     const root = createRoot(container);
     document.body.appendChild(container);
     localStorage.removeItem('duet_room_glass');
+    localStorage.removeItem('duet_glass_intensity');
 
     try {
       act(() => root.render(
@@ -660,13 +661,16 @@ describe('RoomView', () => {
         </RoomContext.Provider>
       ));
       act(() => container.querySelector('[aria-label="Room settings"]').click());
-      const toggle = container.querySelector('.room-glass-toggle');
-      expect(toggle.getAttribute('aria-checked')).toBe('true');
+      const slider = container.querySelector('.room-glass-slider-row input[type="range"]');
+      expect(slider).toBeTruthy();
       expect(container.querySelector('.duet-room').dataset.glass).toBe('on');
-      act(() => toggle.click());
-      expect(toggle.getAttribute('aria-checked')).toBe('false');
+      act(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(slider, '0');
+        slider.dispatchEvent(new Event('input', { bubbles: true }));
+      });
       expect(container.querySelector('.duet-room').dataset.glass).toBe('off');
       expect(localStorage.getItem('duet_room_glass')).toBe('off');
+      expect(localStorage.getItem('duet_glass_intensity')).toBe('0');
       expect(ctx.sendCommand).not.toHaveBeenCalled();
     } finally {
       act(() => root.unmount());
@@ -813,7 +817,7 @@ describe('RoomView', () => {
       expect(options.hidden).toBe(true);
       act(() => picker.click());
       expect(options.hidden).toBe(false);
-      expect(options.querySelectorAll('.room-theme-swatch')).toHaveLength(6);
+      expect(options.querySelectorAll('.room-theme-swatch')).toHaveLength(12);
       expect(options.querySelector('[aria-pressed="true"]').textContent).toContain('Deep Ocean');
       act(() => picker.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
       expect(options.hidden).toBe(true);

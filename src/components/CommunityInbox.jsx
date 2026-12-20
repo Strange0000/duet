@@ -1,7 +1,7 @@
 import { useStudioActivity } from '../services/studioActivity';
 import { useFeature } from '../services/features';
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Bell, MessageCircle, Send } from 'lucide-react';
+import { ArrowLeft, Headphones, MessageCircle, RefreshCw, Search, Send } from 'lucide-react';
 import { communityRequest, useCommunityData, useCommunitySession } from '../services/communityClient';
 import { CommunityAvatar, postLink, profilePath } from './CommunityPage';
 import './Community.css';
@@ -64,41 +64,76 @@ function Thread({ handle, token }) {
 
   return <section className="social-card social-thread" aria-label="Conversation">
     <header className="social-inbox-header">
-      <a className="studio-app-button" href="/messages" aria-label="Back to messages"><ArrowLeft size={18} aria-hidden="true" /></a>
-      <a className="social-person" href={profilePath(peer.handle)}><CommunityAvatar profile={peer} /><strong>{peer.name}</strong></a>
-      <button type="button" onClick={resource.refresh} disabled={busy}>Refresh</button>
+      <a className="studio-app-button social-thread-back" href="/messages" aria-label="Back to messages"><ArrowLeft size={18} aria-hidden="true" /></a>
+      <a className="social-person" href={profilePath(peer.handle)}>
+        <CommunityAvatar profile={peer} />
+        <span><strong>{peer.name}</strong><small>@{peer.handle}</small></span>
+      </a>
+      <button type="button" onClick={resource.refresh} disabled={busy} aria-label="Refresh conversation" title="Refresh">
+        <RefreshCw size={16} aria-hidden="true" />
+      </button>
     </header>
     {messages.length ? <ol className="social-thread-messages" aria-label="Messages">
       {messages.map((message) => <li key={message.id} data-mine={message.mine}>
         <p>{message.text}</p><time dateTime={message.createdAt}>{formatDate.format(new Date(message.createdAt))}</time>
       </li>)}
-    </ol> : <p className="social-thread-empty">No messages yet.</p>}
+    </ol> : <div className="social-thread-empty">
+      <p>No messages yet. Say hello or drop a song to listen together.</p>
+    </div>}
     {!messagingEnabled ? <p className="social-thread-empty">Sending messages is currently disabled.</p> : canSend ? <form className="social-message-form" onSubmit={send}>
-      <label><span className="sr-only">Message</span><textarea required maxLength={1000} rows={2} value={text} disabled={busy}
-        placeholder="Write a message" onChange={(event) => setText(event.target.value)} /></label>
-      <button type="submit" data-tone="primary" disabled={busy || !text.trim()} aria-label="Send message"><Send size={18} aria-hidden="true" /></button>
+      <label><span className="sr-only">Message</span><textarea required maxLength={1000} rows={1} value={text} disabled={busy}
+        placeholder="Write a message…" onChange={(event) => setText(event.target.value)} /></label>
+      <button type="submit" data-tone="primary" disabled={busy || !text.trim()} aria-label="Send message"><Send size={17} aria-hidden="true" /></button>
     </form> : <p className="social-thread-empty"><a href={profilePath(peer.handle)}>Follow {peer.name}</a> to start a conversation.</p>}
     {error && <p role="alert" className="social-thread-empty">{error}</p>}
   </section>;
 }
 
-function Inbox({ token }) {
+function InboxList({ token, activeHandle }) {
   const feed = useFeature('community');
   const resource = useCommunityData('/inbox', token, { pollMs: 15_000 });
+  const [filter, setFilter] = useState('');
   if (!resource.data) return <ServiceStatus resource={resource} hasToken />;
   const { threads } = resource.data;
-  return <>
-    <div className="social-inbox-toolbar"><button type="button" onClick={resource.refresh}>Refresh</button></div>
-    {threads.length ? <ul className="social-inbox-list">
-      {threads.map(({ peer, last, unread }) => <li key={peer.handle}>
-        <a className="social-inbox-row" href={messagePath(peer.handle)} data-unread={unread}>
+  const term = filter.trim().toLowerCase();
+  const visible = term
+    ? threads.filter(({ peer, last }) => peer.name.toLowerCase().includes(term) || (last.text || '').toLowerCase().includes(term))
+    : threads;
+
+  return <div className="social-inbox-pane">
+    <div className="social-inbox-filter">
+      <label className="social-inbox-search">
+        <Search size={15} aria-hidden="true" />
+        <input
+          type="search"
+          value={filter}
+          onChange={(event) => setFilter(event.target.value)}
+          placeholder="Filter conversations"
+          aria-label="Filter conversations"
+        />
+      </label>
+      <button type="button" onClick={resource.refresh} aria-label="Refresh messages" title="Refresh">
+        <RefreshCw size={15} aria-hidden="true" />
+      </button>
+    </div>
+    {visible.length ? <ul className="social-inbox-list">
+      {visible.map(({ peer, last, unread }) => <li key={peer.handle}>
+        <a
+          className="social-inbox-row"
+          href={messagePath(peer.handle)}
+          data-unread={unread}
+          aria-current={activeHandle === peer.handle ? 'true' : undefined}
+        >
           <CommunityAvatar profile={peer} />
           <span><strong>{peer.name}</strong><span>{last.mine && 'You: '}{last.text}</span></span>
           {unread && <small>Unread</small>}
         </a>
       </li>)}
-    </ul> : <div className="social-empty"><p>No conversations yet.</p>{feed ? <a className="studio-app-button" href="/community">Find listeners</a> : <p>Use Search to find a listener by username.</p>}</div>}
-  </>;
+    </ul> : <div className="social-empty">
+      <p>{term ? 'No conversations match your filter.' : 'No conversations yet.'}</p>
+      {feed ? <a className="studio-app-button" href="/community">Find listeners</a> : <p>Use Search to find a listener by username.</p>}
+    </div>}
+  </div>;
 }
 
 function Activity({ token, entries, resource }) {
@@ -153,18 +188,43 @@ export default function CommunityInbox({ activity }) {
   const session = useCommunitySession();
   const handle = activity ? null : new URLSearchParams(location.search).get('to');
   const title = activity ? 'Notifications' : 'Messages';
-  const alternate = activity ? { href: '/messages', label: 'Messages', Icon: MessageCircle }
-    : { href: '/notifications', label: 'Notifications', Icon: Bell };
-  return <main className="social-page">
-    <header className="social-page-header"><h1>{title}</h1>
-      {!activity && friends && dedications && <a className="studio-app-button" href="/friends?view=received">Dedications</a>}
-      {(!activity || messages) && <a className="studio-app-button" href={alternate.href} aria-label={alternate.label} title={alternate.label}><alternate.Icon size={18} aria-hidden="true" /></a>}
+
+  return <main className={activity ? 'social-page' : 'social-page social-chat-page'}>
+    <header className="social-page-header">
+      <div>
+        <h1>{title}</h1>
+        <p className="social-header-sub">
+          {activity ? 'Replies, invites, and song dedications in one place.' : 'Direct conversations with the listeners you follow.'}
+        </p>
+      </div>
+      <div className="social-profile-actions">
+        {!activity && friends && dedications && <a className="studio-app-button" href="/friends?view=received">Dedications</a>}
+        {activity && messages && <a className="studio-app-button" href="/messages"><MessageCircle size={17} aria-hidden="true" /> Messages</a>}
+      </div>
     </header>
-    {session === undefined ? <p role="status">Loading…</p>
-      : !session ? <div className="social-empty"><p>Sign in to see your {title.toLowerCase()}.</p>
-        <a className="studio-app-button" href="/sign-in">Sign in</a></div>
+
+    {session === undefined ? <p role="status" className="social-empty">Loading…</p>
+      : !session ? <div className="social-empty chat-signed-out">
+          <MessageCircle size={28} aria-hidden="true" />
+          <div>
+            <strong>Sign in to open {title.toLowerCase()}</strong>
+            <p>Connect with friends, send track links, and receive room invites across devices.</p>
+          </div>
+          <a className="studio-app-button" data-variant="primary" href="/sign-in">Sign in</a>
+        </div>
       : activity ? <NotificationList />
         : handle ? <Thread key={session.user.id + handle} handle={handle} token={session.access_token} />
-          : <Inbox key={session.user.id} token={session.access_token} />}
+          : <div className="social-chat-shell">
+              <InboxList key={session.user.id} token={session.access_token} activeHandle={handle} />
+              <section className="social-card social-chat-placeholder" aria-label="Select a conversation">
+                <Headphones size={30} aria-hidden="true" />
+                <h2>Pick a conversation</h2>
+                <p>Select a listener from the left to read messages, share a track, or invite them into a synced room.</p>
+                <div className="social-profile-actions">
+                  <a className="studio-app-button" data-variant="primary" href="/studio/create">Start a room</a>
+                  <a className="studio-app-button" href="/community">Explore feed</a>
+                </div>
+              </section>
+            </div>}
   </main>;
 }

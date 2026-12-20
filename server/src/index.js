@@ -381,6 +381,10 @@ export function createApp({ store: customStore, persistence, getLyrics, history,
   });
 
   if (accounts) app.use('/api/account', accounts.router);
+  else app.use('/api/account', (_req, res) => res.status(503).json({ error: 'Duet accounts are unavailable.' }));
+  if (!communityDb && env.NODE_ENV === 'production') {
+    app.use('/api/community', (_req, res) => res.status(503).json({ error: 'Community is unavailable.' }));
+  }
   if (accounts && communityDb) app.use('/api/admin', createAdmin({
     db: communityDb, accounts, store, io, flags, emailConfig: env, adminIds: env.ADMIN_ACCOUNT_IDS, ownerEmail: env.ADMIN_OWNER_EMAIL,
   }));

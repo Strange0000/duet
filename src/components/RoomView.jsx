@@ -19,7 +19,6 @@ import {
   Copy,
   Disc3,
   Heart,
-  Layers2,
   ListMusic,
   MicVocal,
   Lock,
@@ -56,15 +55,18 @@ import { audioId, roomPlaybackSource, saavn, saavnSearchEnabled } from '../playe
 import { searchMusicBackend } from '../services/apiClient';
 import { accountSessionToken, onAccountProfileSaved, requestAccount, saveAccountProfile } from '../services/accountClient';
 import { generateCommandId } from '../services/socketClient';
-import { resolveYouTubeTrack, searchRealSongs } from '../utils/artworkApi';
+import { resolvePlayableTrack, resolveYouTubeTrack, searchRealSongs } from '../utils/artworkApi';
 import { canUseSpotify, getStoredSpotifyAuth } from '../utils/spotifyAuth';
 import AudioVisualizerCanvas from './AudioVisualizerCanvas';
 import SpotifyConnectModal from './SpotifyConnectModal';
 import { communityRequest, useCommunityData, useCommunitySession } from '../services/communityClient';
 import RoomLobby from './RoomLobby';
 import RoomLyrics from './RoomLyrics';
+import KaraokeStage from './KaraokeStage';
 import { RoomReactionBar, RoomReactionFloats } from './RoomReactions';
 import RoomSwitch from './RoomSwitch';
+import RoomQrCode from './RoomQrCode';
+import GlassSlider from './GlassSlider';
 import ThemeBackground, { THEME_CONFIG } from './ThemeBackground';
 import BackdropPicker from './BackdropPicker';
 import './RoomView.css';
@@ -187,12 +189,13 @@ function InviteDialog({ invite, roomSession, onClose, isPublic }) {
         <button type="submit" className="room-button" disabled={!recipient || busy}>{busy ? 'Sending…' : 'Send invite'}</button>
         <p role="status">{notice || me.error || friends.error || (friends.data && !friends.data.profiles.length ? 'Follow a listener to invite them here.' : me.data && !handle ? 'Set up your listener profile to invite friends.' : '')}</p>
       </form>}
+      <RoomQrCode url={invite.url} label={roomSession?.roomCode ? `Scan to join ${roomSession.roomCode}` : 'Scan to join this room'} />
       <div className="room-share-targets">
         {typeof navigator.share === 'function' && <button type="button" className="room-button" onClick={async () => {
           try { await navigator.share({ title: 'Duet — listen together', ...invite }); }
           catch (error) { if (error.name !== 'AbortError') setNotice('Use the invite link below.'); }
         }}>More sharing options</button>}
-        <a href={`https://wa.me/?text=${message}`} target="_blank" rel="noreferrer">WhatsApp</a>
+        <a href={`https://wa.me/?text=${message}`} target="_blank" rel="noopener noreferrer">WhatsApp</a>
         <a href={`mailto:?subject=${encodeURIComponent('Join my Duet room')}&body=${message}`}>Email</a>
       </div>
       <label htmlFor="room-share-url">Invite link</label>
@@ -1028,11 +1031,63 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
     await sendCommand(dir > 0 ? 'player:next' : 'player:previous', {});
   };
 
+  const [smartSwitching, setSmartSwitching] = useState(false);
+
+  const handleSmartFormatSwitch = async (targetMode) => {
+    if (!currentTrack || smartSwitching || !canControl || isDemo) return;
+    setSmartSwitching(true);
+    try {
+      showToast(targetMode === 'audio' ? `Finding free audio for "${currentTrack.title}"…` : `Finding YouTube video for "${currentTrack.title}"…`);
+      const matched = await resolvePlayableTrack(
+        { title: currentTrack.title, artist: currentTrack.artist, coverImage: currentTrack.coverImage, durationSec: currentTrack.durationSec },
+        { prefer: targetMode === 'audio' ? 'audio' : 'youtube' }
+      );
+      if (!matched?.track) {
+        showToast(targetMode === 'audio' ? 'No free audio match found for this song.' : 'No embeddable YouTube video found — staying on audio.');
+        return;
+      }
+      const addRes = await sendCommand('queue:add', { track: matched.track });
+      if (addRes?.ok && addRes.state?.queue?.length) {
+        const foundItem = addRes.state.queue.find((item) => item.id === matched.track.id) || addRes.state.queue.at(-1);
+        if (foundItem?.queueItemId) {
+          const resumeMs = Math.max(0, Math.round((currentSec || 0) * 1000));
+          await sendCommand('queue:select', { queueItemId: foundItem.queueItemId });
+          await sendCommand('player:play', { positionMs: resumeMs });
+        }
+        showToast(
+          matched.source === 'youtube'
+            ? `Switched to YouTube video for "${currentTrack.title}"`
+            : `Switched to free ${matched.source === 'saavn' ? 'JioSaavn' : 'Audius'} audio`
+        );
+      }
+    } finally {
+      setSmartSwitching(false);
+    }
+  };
+
   // Clear any optimistic step/scrub once the new track or version takes over
   useEffect(() => {
     setScrubSec(null);
     scrubSecRef.current = null;
   }, [currentTrack?.id, roomState?.playback?.trackVersion]);
+
+  // Auto-skip unplayable / embed-blocked / missing-ID tracks to the next queued track
+  const autoSkippedRef = useRef(new Set());
+  useEffect(() => {
+    if (isDemo || !canControl || !playerError || !currentTrack?.id) return;
+    const unplayable = Boolean(playerError.isEmbedBlocked)
+      || [2, 5, 100, 101, 150].includes(Number(playerError.code))
+      || /verified embeddable|no playable|unavailable|removed|private|embedding/i.test(String(playerError.message || ''));
+    if (!unplayable || autoSkippedRef.current.has(currentTrack.id)) return;
+    if ((queue?.length || 0) <= 1) return;
+    autoSkippedRef.current.add(currentTrack.id);
+    showToast('Track unavailable — skipping to next song…');
+    const timer = setTimeout(() => {
+      setPlayerError(null);
+      void sendCommand('player:next', {});
+    }, 1500);
+    return () => clearTimeout(timer);
+  }, [isDemo, canControl, playerError, currentTrack?.id, queue?.length, sendCommand, setPlayerError]);
 
   // Paste-a-YouTube-link: extract the video ID from a pasted URL and add
   // it directly (fetching the title from YouTube's public oEmbed endpoint).
@@ -1269,6 +1324,18 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
       .then((account) => setCanUploadPicture(Boolean(account?.canUpload))).catch(() => {});
   }
   const [toolDetails, setToolDetails] = useState(null);
+  const [karaokeOpen, setKaraokeOpen] = useState(false);
+  const karaokeButton = (
+    <button
+      type="button"
+      className="room-karaoke-launch"
+      aria-label="Open full-screen Karaoke mode"
+      onClick={() => setKaraokeOpen(true)}
+    >
+      <MicVocal size={14} aria-hidden="true" />
+      <span>Karaoke</span>
+    </button>
+  );
   const lyrics = (
     <>
       <RoomLyrics
@@ -1520,7 +1587,7 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
             >
               <span>{roomCode}</span>
               {copied ? (
-                <Check className="h-3 w-3 text-emerald-400" />
+                <Check className="h-3 w-3 text-violet-300" />
               ) : (
                 <Copy className="h-3 w-3 text-zinc-500" />
               )}
@@ -1790,9 +1857,9 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                       <Moon size={15} aria-hidden="true" /> Dark
                     </button>
                   </div>
-                  <RoomSwitch checked={glass} onChange={toggleGlass} className="room-glass-toggle">
-                    <Layers2 size={15} aria-hidden="true" /> Glass appearance
-                  </RoomSwitch>
+                  <div className="room-glass-slider-row">
+                    <GlassSlider onChange={(val) => toggleGlass(val > 0)} />
+                  </div>
                   {!isDemo && myParticipant && <button type="button" className="room-button" onClick={() => {
                     setShowSettings(false);
                     openListenerProfile();
@@ -1885,25 +1952,27 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                 <button
                   onClick={async () => {
                     setPlayerError(null);
-                    const resolved = await resolveYouTubeTrack(currentTrack.title, currentTrack.artist);
-                    if (resolved?.item?.youtubeId) {
-                      const res = await sendCommand('queue:add', {
-                        track: {
-                          ...currentTrack,
-                          youtubeId: resolved.item.youtubeId,
-                          durationSec: resolved.item.durationSec || currentTrack.durationSec,
-                        },
-                      });
-                      if (res?.ok) showToast(res.alreadyInQueue ? 'Already in the queue' : 'Found a playable version — added to queue');
+                    const found = await resolvePlayableTrack({ title: currentTrack.title, artist: currentTrack.artist });
+                    if (found?.track) {
+                      const res = await sendCommand('queue:add', { track: found.track });
+                      if (res?.ok) {
+                        showToast(
+                          res.alreadyInQueue
+                            ? 'Already in the queue'
+                            : found.source === 'youtube'
+                              ? 'Found an embeddable version — added to queue'
+                              : `Switched to free ${found.source === 'saavn' ? 'JioSaavn' : 'Audius'} stream — added to queue`
+                        );
+                      }
                     } else {
                       navigateRoom('search');
                       setSearchQuery(`${currentTrack.title} ${currentTrack.artist}`);
-                      setSearchError('No playable YouTube version found — paste a YouTube link instead');
+                      setSearchError('No alternate version found — paste a YouTube link or try another song.');
                     }
                   }}
                   className="rounded-full bg-white/15 px-3 py-1 font-semibold text-white hover:bg-white/25 cursor-pointer"
                 >
-                  Find Embeddable Version
+                  Find Playable Version
                 </button>
               )}
               {playerError?.isEmbedBlocked && canControl && (
@@ -1912,7 +1981,7 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                     setPlayerError(null);
                     await sendCommand('player:next', {});
                   }}
-                  className="rounded-full bg-emerald-600 px-3 py-1 font-semibold text-white hover:bg-emerald-700 cursor-pointer"
+                  className="rounded-full bg-violet-600 px-3 py-1 font-semibold text-white hover:bg-violet-500 cursor-pointer"
                 >
                   Play next song
                 </button>
@@ -2064,7 +2133,7 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                       <div key={currentTrack.id} className="room-track-details w-full flex-1 text-center sm:text-left">
                         <span className={`room-source-badge mb-2 inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[10px] font-bold tracking-wider uppercase ${
                           usesSpotify
-                            ? 'border-emerald-500/30 bg-emerald-500/15 text-emerald-300'
+                            ? 'border-violet-400/35 bg-violet-500/15 text-violet-200'
                             : 'border-violet-500/30 bg-violet-500/15 text-violet-300'
                         }`}>
                           <Volume2 className="h-3 w-3" />{' '}
@@ -2211,30 +2280,57 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                     </p>
                     <p className="text-sm font-bold text-white">Playback Source</p>
                   </div>
-                  {!isDemo && audioId(currentTrack) ? <strong>{{ saavn: 'JioSaavn', audius: 'Audius', upload: 'Room upload' }[mySource]} · Audio</strong> : <div role="group" aria-label="Playback source" className="room-source-options">
-                    <button
-                      type="button"
-                      disabled={!roomConnected}
-                      onClick={() => handleSourceSwitch('youtube')}
-                      aria-pressed={mySource === 'youtube'}
-                      className="room-button"
-                    >
-                      YouTube
-                    </button>
-                    <button
-                      type="button"
-                      disabled={!roomConnected}
-                      onClick={() => handleSourceSwitch('spotify')}
-                      aria-pressed={usesSpotify || (isDemo && mySource === 'local')}
-                      title="Full tracks with Spotify Premium"
-                      className="room-button"
-                    >
-                      <span>
-                        <span className="block">{spotifyAvailable ? 'Audio Only' : spotifyAuth?.accessToken ? 'Manage Spotify' : 'Set up Spotify'}</span>
-                        <span className="block text-[10px]">{spotifyAvailable ? 'Spotify Premium' : spotifyAuth?.accessToken ? 'Premium required' : 'Client ID + Premium'}</span>
-                      </span>
-                    </button>
-                  </div>}
+                  {!isDemo && audioId(currentTrack) ? (
+                    <div className="room-smart-switch-row">
+                      <span className="room-source-pill-active">{{ saavn: 'JioSaavn', audius: 'Audius', upload: 'Room upload' }[mySource]} · Audio</span>
+                      {canControl && currentTrack && (
+                        <button
+                          type="button"
+                          className="room-button room-smart-switch-btn"
+                          disabled={smartSwitching || !roomConnected}
+                          onClick={() => handleSmartFormatSwitch('youtube')}
+                        >
+                          {smartSwitching ? 'Matching…' : 'Switch to Video'}
+                        </button>
+                      )}
+                    </div>
+                  ) : (
+                    <div role="group" aria-label="Playback source" className="room-source-options">
+                      <button
+                        type="button"
+                        disabled={!roomConnected}
+                        onClick={() => handleSourceSwitch('youtube')}
+                        aria-pressed={mySource === 'youtube'}
+                        className="room-button"
+                      >
+                        YouTube
+                      </button>
+                      {!isDemo && canControl && currentTrack ? (
+                        <button
+                          type="button"
+                          disabled={!roomConnected || smartSwitching}
+                          onClick={() => handleSmartFormatSwitch('audio')}
+                          className="room-button"
+                        >
+                          {smartSwitching ? 'Finding…' : 'Audio (Free)'}
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={!roomConnected}
+                          onClick={() => handleSourceSwitch('spotify')}
+                          aria-pressed={usesSpotify || (isDemo && mySource === 'local')}
+                          title="Full tracks with Spotify Premium"
+                          className="room-button"
+                        >
+                          <span>
+                            <span className="block">{spotifyAvailable ? 'Audio Only' : spotifyAuth?.accessToken ? 'Manage Spotify' : 'Set up Spotify'}</span>
+                            <span className="block text-[10px]">{spotifyAvailable ? 'Spotify Premium' : spotifyAuth?.accessToken ? 'Premium required' : 'Client ID + Premium'}</span>
+                          </span>
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
 
                 {usesSpotify && !isDemo && (
@@ -2242,7 +2338,7 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                     <p>Original tracks via Spotify Premium</p>
                     <button
                       type="button"
-                      className="min-h-11 font-semibold text-emerald-300 hover:text-emerald-100 cursor-pointer"
+                      className="min-h-11 font-semibold text-violet-300 hover:text-violet-100 cursor-pointer"
                       onClick={() => setShowSpotifyModal(true)}
                     >
                       {getStoredSpotifyAuth()?.accessToken ? 'Manage Spotify' : 'Connect Spotify'}
@@ -2256,7 +2352,10 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
           <aside className="room-console-listeners" aria-label="Room details">
             {showDesktopLyrics && (
               <section className="room-lyrics-panel" aria-labelledby="room-lyrics-title">
-                <h2 id="room-lyrics-title"><MicVocal size={18} aria-hidden="true" /> Lyrics</h2>
+                <div className="room-lyrics-header">
+                  <h2 id="room-lyrics-title"><MicVocal size={18} aria-hidden="true" /> Lyrics</h2>
+                  {karaokeButton}
+                </div>
                 {lyrics}
               </section>
             )}
@@ -2291,7 +2390,7 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                           <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-bold text-zinc-300 uppercase">
                             {partnerParticipant.source}
                           </span>
-                          <span className={`h-2 w-2 rounded-full ${partnerConnected ? 'bg-emerald-500' : 'bg-amber-500'}`} />
+                          <span className={`h-2 w-2 rounded-full ${partnerConnected ? 'bg-violet-400' : 'bg-amber-400'}`} />
                         </div>
                         <p className="mt-0.5 text-xs text-zinc-500">
                           {partnerConnected
@@ -2361,7 +2460,10 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
 
               <div key={activeTab} className="room-activity-content">
               {isMobileLayout && activeTab === 'lyrics' && (
-                <div className="room-lyrics-panel">{lyrics}</div>
+                <div className="room-lyrics-panel">
+                  <div className="room-mobile-karaoke-bar">{karaokeButton}</div>
+                  {lyrics}
+                </div>
               )}
               {activeTab === 'lobby' && (
                 <RoomLobby
@@ -2781,6 +2883,23 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
           );
         })}
       </nav>
+      <KaraokeStage
+        open={karaokeOpen}
+        onClose={() => setKaraokeOpen(false)}
+        track={currentTrack}
+        duration={durationKnown ? durationSec : currentTrack?.durationSec || 0}
+        playback={isDemo ? { playbackState: demoPlaying ? 'playing' : 'paused', anchorPositionMs: currentSec * 1000 } : roomState?.playback}
+        getSyncedPositionMs={isDemo ? (playback) => playback.anchorPositionMs : getSyncedPositionMs}
+        canControl={isDemo || canControlPlayback}
+        onTogglePlay={handlePlayPause}
+        onSeek={(sec) => {
+          if (isDemo) setDemoTime(sec);
+          else sendCommand('player:seek', { positionMs: Math.round(sec * 1000) });
+        }}
+        onReaction={isDemo ? sendDemoReaction : sendReaction}
+        participants={lobbyParticipants}
+        isDemo={isDemo}
+      />
     </div>
   );
 }

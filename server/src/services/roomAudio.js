@@ -41,7 +41,23 @@ export function installRoomAudio(app, store) {
   app.get(path + '/:id', member, (req, res) => {
     const item = files.get(req.params.id);
     if (!item || item.room !== req.audioRoom) return res.sendStatus(404);
-    res.set('Cache-Control', 'private, no-store').type('audio/mpeg').send(item.bytes);
+    const total = item.bytes.length;
+    res.set({ 'Cache-Control': 'private, no-store', 'Accept-Ranges': 'bytes' }).type('audio/mpeg');
+    const range = req.get('Range');
+    if (range) {
+      const match = /^bytes=(\d*)-(\d*)$/.exec(range);
+      if (!match) return res.status(416).set('Content-Range', `bytes */${total}`).end();
+      const start = match[1] ? Number(match[1]) : 0;
+      const end = match[2] ? Math.min(total - 1, Number(match[2])) : total - 1;
+      if (!Number.isInteger(start) || !Number.isInteger(end) || start > end || start >= total) {
+        return res.status(416).set('Content-Range', `bytes */${total}`).end();
+      }
+      return res.status(206).set({
+        'Content-Range': `bytes ${start}-${end}/${total}`,
+        'Content-Length': String(end - start + 1),
+      }).send(item.bytes.subarray(start, end + 1));
+    }
+    return res.set('Content-Length', String(total)).send(item.bytes);
   });
   const read = express.raw({ type: 'audio/mpeg', limit: maxBytes, inflate: false });
   app.post(path, member, (req, res) => {

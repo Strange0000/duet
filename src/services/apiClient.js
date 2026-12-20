@@ -1,4 +1,10 @@
-export const API_URL = (import.meta.env.VITE_API_URL || import.meta.env.VITE_SOCKET_URL || 'http://localhost:3001').replace(/\/$/, '');
+const endpoint = value => value?.trim().replace(/\/+$/, '');
+export const API_URL = endpoint(import.meta.env.VITE_API_URL) || endpoint(import.meta.env.VITE_SOCKET_URL)
+  || (import.meta.env.PROD ? '' : 'http://localhost:3001');
+export const SOCKET_URL = endpoint(import.meta.env.VITE_SOCKET_URL) || API_URL || undefined;
+export const localPreview = import.meta.env.DEV && typeof window !== 'undefined'
+  && ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname)
+  && /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(API_URL);
 
 export async function getLiveRooms(signal) {
   const response = await fetch(`${API_URL}/api/rooms/live`, { signal });

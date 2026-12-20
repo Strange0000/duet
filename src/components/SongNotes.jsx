@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { formatTime } from '../data/mockTracks';
 import { getSocket } from '../services/socketClient';
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001';
+import { API_URL } from '../services/apiClient';
 
 export async function noteRequest(session, version, path = '', { method = 'GET', data, signal } = {}) {
   const response = await fetch(`${API_URL}/api/rooms/${session.roomCode}/notes${path}?version=${version}`, {

@@ -10,6 +10,16 @@ export const roomCodeSchema = z
 
 export const sourceSchema = z.enum(['youtube', 'audio', 'local', 'spotify']);
 
+const safeMediaUrl = z.string().max(500).refine((value) => {
+  if (/^\/(?!\/)/.test(value)) return true;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' || (url.protocol === 'http:' && (url.hostname === 'localhost' || url.hostname === '127.0.0.1'));
+  } catch {
+    return false;
+  }
+}, 'URL must use https:// or a relative path.');
+
 export const trackSchema = z.object({
   id: z.string().min(1).max(128),
   title: z.string().trim().min(1).max(200),
@@ -19,7 +29,7 @@ export const trackSchema = z.object({
   // N-02: durationSec may be null ("unknown") for tracks resolved via oEmbed
   // without a YouTube API key; the client reports the real duration later
   // via player:duration. The room store treats null as durationMs 0.
-  coverImage: z.string().max(500).nullable().optional(),
+  coverImage: safeMediaUrl.nullable().optional(),
   coverGradient: z.string().max(120).optional(),
   accentColor: z.string().max(32).optional(),
   secondaryColor: z.string().max(32).optional(),
@@ -31,7 +41,7 @@ export const trackSchema = z.object({
   spotifyUri: z.string().max(64).regex(/^spotify:track:[A-Za-z0-9]+$/).nullable().optional(),
   localFixtureId: z.string().max(64).nullable().optional(),
   sourceAttribution: z.string().max(120).optional(),
-  attributionUrl: z.string().max(500).optional(),
+  attributionUrl: safeMediaUrl.optional(),
   dedication: z.string().trim().max(180).optional(),
 });
 const roomTrack = trackSchema.refine(track => !(track.audiusId || track.uploadId || track.saavnId) ||

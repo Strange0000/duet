@@ -263,19 +263,6 @@
   border-radius: 50%;
   object-fit: cover;
 }
-.listener-avatar-preset {
-  --avatar-ground: #21192d;
-  --avatar-ink: #c4a8eb;
-  background: radial-gradient(circle at 65% 35%, var(--avatar-ink) 0 16%, transparent 17%),
-    linear-gradient(135deg, var(--avatar-ground) 45%, var(--avatar-ink) 46% 60%, var(--avatar-ground) 61%);
-}
-.listener-avatar-preset[data-preset="preset-2"] { --avatar-ground: #e9e0f2; --avatar-ink: #704397; rotate: 45deg; }
-.listener-avatar-preset[data-preset="preset-3"] { --avatar-ground: #ebe0cf; --avatar-ink: #543b65; rotate: 90deg; }
-.listener-avatar-preset[data-preset="preset-4"] { --avatar-ground: #45345d; --avatar-ink: #fff4de; rotate: 135deg; }
-.listener-avatar-preset[data-preset="preset-5"] { --avatar-ground: #18121f; --avatar-ink: #d9bd99; rotate: 180deg; }
-.listener-avatar-preset[data-preset="preset-6"] { --avatar-ground: #c6a9e2; --avatar-ink: #312141; rotate: 225deg; }
-.listener-avatar-preset[data-preset="preset-7"] { --avatar-ground: #584076; --avatar-ink: #d8bcd8; rotate: 270deg; }
-.listener-avatar-preset[data-preset="preset-8"] { --avatar-ground: #faf0e0; --avatar-ink: #a37ab1; rotate: 315deg; }
 .listener-avatar-options { display: flex; flex-wrap: wrap; gap: .375rem; }
 .listener-avatar-options button { display: grid; place-items: center; }
 .room-header-listener, .room-message-byline { display: inline-flex; align-items: center; gap: .35rem; }

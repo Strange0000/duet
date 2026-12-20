@@ -4,6 +4,8 @@ import { Capacitor } from '@capacitor/core';
 import { Eye, EyeOff, MailCheck } from 'lucide-react';
 import { accountClient, accountsAvailable, onAccountProfileSaved, requestAccount, saveAccountProfile } from '../services/accountClient';
 import ListenerProfile, { ListenerAvatar, ListenerDot } from './ListenerProfile';
+import { localPreview } from '../services/apiClient';
+import InstagramLocalAuth from './InstagramLocalAuth';
 
 export function consumeAdminReturn() {
   try {
@@ -21,7 +23,7 @@ export function consumeAdminReturn() {
 function initialProfile(user) {
   const metadata = user.user_metadata ?? {};
   const name = metadata.display_name || metadata.full_name || metadata.name;
-  return { name: typeof name === 'string' && name !== user.email ? name.trim().slice(0, 32) : '', color: 'green' };
+  return { name: typeof name === 'string' && name !== user.email ? name.trim().slice(0, 32) : '', color: 'purple' };
 }
 
 export default function AccountProfile({ startMode = 'login', page = false, accountReturn = null, settings = false }) {
@@ -266,11 +268,19 @@ export default function AccountProfile({ startMode = 'login', page = false, acco
             </a> : <button type="button" disabled={busy} onClick={() => { setNotice(''); setMode(mode === 'login' ? 'signup' : 'login'); }}>
               {mode === 'login' ? 'Create an account' : 'Back to sign in'}
             </button>}
-            {mode === 'login' && !choosingEmail && <button type="button" disabled={busy} onClick={() => { setNotice(''); setMode('reset'); }}>Forgot password?</button>}
+            {mode === 'login' && <button type="button" disabled={busy} onClick={() => { setNotice(''); setMode('reset'); }}>Forgot password?</button>}
           </div>}
         </section>
       )}
-      {page && !accountsAvailable && <p role="status">Account sign-in is unavailable. You can still start or join a room as a guest.</p>}
+      {page && !accountsAvailable && !localPreview && (
+        <p role="status">Account sign-in is unavailable. You can continue as a guest and try again later.</p>
+      )}
+      {page && !accountsAvailable && localPreview && (
+        <p role="status">Local preview only. Use test credentials. Accounts reset when the server stops. No email is sent.</p>
+      )}
+      {page && !accountsAvailable && localPreview && (
+        <InstagramLocalAuth startMode={startMode} destination={accountReturn?.destination ?? '/studio'} />
+      )}
       {session && (settings || account?.profile) && mode !== 'recovery' && <div className="duet-account-card">
         <div className="duet-account-identity">
           <ListenerAvatar avatar={account?.profile?.avatar} />

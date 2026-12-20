@@ -146,13 +146,19 @@ it('saves a listener’s lobby backdrop and Glass mode independently of light an
     expect(studio.dataset.backdrop).toBe('ocean');
     expect(localStorage.getItem('duet_lobby_backdrop')).toBe('ocean');
     act(() => picker.click());
-    act(() => container.querySelector('.backdrop-glass-toggle').click());
+    const slider = container.querySelector('.backdrop-glass-slider input[type="range"]');
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(slider, '0');
+      slider.dispatchEvent(new Event('input', { bubbles: true }));
+    });
     expect(studio.dataset.glass).toBe('off');
     expect(localStorage.getItem('duet_room_glass')).toBe('off');
+    expect(localStorage.getItem('duet_glass_intensity')).toBe('0');
   } finally {
     act(() => root.unmount());
     localStorage.removeItem('duet_lobby_backdrop');
     localStorage.removeItem('duet_room_glass');
+    localStorage.removeItem('duet_glass_intensity');
   }
 });
 

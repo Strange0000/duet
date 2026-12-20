@@ -1,3 +1,5 @@
+import { emailConfigured } from './offlineEmail.js';
+import { featureFlags } from './featureFlags.js';
 import express from 'express';
 import { createHash } from 'node:crypto';
 import sharp from 'sharp';
@@ -83,7 +85,10 @@ export function createAccounts(prisma, config, fetcher = fetch) {
   }));
   router.get('/email-alerts', authorized(async (req, res) => {
     const profile = await prisma.accountProfile.findUnique({ where: { userId: req.accountUser.id }, select: { emailAlerts: true } });
-    res.json({ enabled: profile?.emailAlerts ?? true });
+    const delivery = !profile ? 'profile' : !req.accountUser.verified ? 'verify'
+      : !emailConfigured(config) ? 'unconfigured'
+      : await featureFlags(prisma).enabled('offlineEmails') ? 'configured' : 'paused';
+    res.json({ enabled: profile?.emailAlerts ?? true, delivery });
   }));
   router.put('/email-alerts', authorized(async (req, res) => {
     if (typeof req.body?.enabled !== 'boolean') return res.status(400).json({ error: 'Choose on or off.' });

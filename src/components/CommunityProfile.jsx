@@ -1,11 +1,11 @@
 import { useFeature } from '../services/features';
 import React, { useEffect, useRef, useState } from 'react';
-import { Disc3, MessageCircle, Settings, X } from 'lucide-react';
+import { Bookmark, Disc3, FileEdit, Grid3X3, MessageCircle, Plus, Settings, Trash2, X } from 'lucide-react';
 import { accountClient, accountsAvailable, requestAccount, saveAccountProfile } from '../services/accountClient';
 import { communityPhoto, useCommunityData, useCommunitySession } from '../services/communityClient';
 import { CommunityAvatar, FollowControl, Posts, postLink, profilePath, ShareControl } from './CommunityPage';
-import ListenerProfile from './ListenerProfile';
-import { loadListenerProfile, saveListenerProfile } from '../utils/listenerProfile';
+import ListenerProfile, { ListenerAvatar } from './ListenerProfile';
+import { loadLocalCollection, loadListenerProfile, saveLocalCollection, saveListenerProfile } from '../utils/listenerProfile';
 import './Community.css';
 
 const tabs = [['posts', 'Posts'], ['rooms', 'Rooms hosted'], ['about', 'About']];
@@ -123,24 +123,205 @@ function ProfileContent({ handle, viewer, token, onListen }) {
 }
 
 function GuestProfile({ unavailable }) {
-  const guest = loadListenerProfile();
-  return <main className="social-page">
-    <header className="social-page-header"><h1>Profile</h1></header>
-    <section className="social-card social-profile">
-      <div className="social-profile-info"><CommunityAvatar profile={guest} />
-        <div><strong>{guest?.name || 'Guest listener'}</strong><p className="social-muted">Saved on this device</p></div>
+  const [guest, setGuest] = useState(() => loadListenerProfile());
+  const [activeTab, setActiveTab] = useState(() => {
+    if (typeof window === 'undefined') return 'posts';
+    const param = new URLSearchParams(window.location.search).get('tab');
+    return ['posts', 'saved', 'drafts'].includes(param) ? param : 'posts';
+  });
+  const [posts, setPosts] = useState(() => loadLocalCollection('posts'));
+  const [saved, setSaved] = useState(() => loadLocalCollection('saved'));
+  const [drafts, setDrafts] = useState(() => loadLocalCollection('drafts'));
+  const [composerOpen, setComposerOpen] = useState(false);
+  const [noteText, setNoteText] = useState('');
+  const [trackTitle, setTrackTitle] = useState('');
+
+  function persist(kind, next) {
+    saveLocalCollection(kind, next);
+    if (kind === 'posts') setPosts(next);
+    if (kind === 'saved') setSaved(next);
+    if (kind === 'drafts') setDrafts(next);
+  }
+
+  function addEntry(target) {
+    const cleanText = noteText.trim();
+    const cleanTrack = trackTitle.trim();
+    if (!cleanText && !cleanTrack) return;
+    const entry = {
+      id: `local-${Date.now()}`,
+      text: cleanText,
+      track: cleanTrack,
+      createdAt: new Date().toISOString(),
+    };
+    const list = target === 'posts' ? posts : drafts;
+    persist(target, [entry, ...list]);
+    setNoteText('');
+    setTrackTitle('');
+    setComposerOpen(false);
+    setActiveTab(target);
+  }
+
+  function publishDraft(item) {
+    persist('drafts', drafts.filter((d) => d.id !== item.id));
+    persist('posts', [{ ...item, createdAt: new Date().toISOString() }, ...posts]);
+    setActiveTab('posts');
+  }
+
+  function toggleSavePost(item) {
+    const exists = saved.some((s) => s.id === item.id);
+    persist('saved', exists ? saved.filter((s) => s.id !== item.id) : [item, ...saved]);
+  }
+
+  function removeItem(kind, id) {
+    const list = kind === 'posts' ? posts : kind === 'saved' ? saved : drafts;
+    persist(kind, list.filter((item) => item.id !== id));
+  }
+
+  const currentItems = activeTab === 'posts' ? posts : activeTab === 'saved' ? saved : drafts;
+
+  return <main className="social-page ig-profile-page">
+    <section className="social-card ig-profile-header" aria-labelledby="guest-profile-name">
+      <div className="ig-profile-top">
+        <div className="ig-profile-avatar">
+          {guest?.avatar ? <ListenerAvatar avatar={guest.avatar} /> : <span>{(guest?.name || 'D')[0].toUpperCase()}</span>}
+        </div>
+        <div className="ig-profile-meta">
+          <div className="ig-profile-title-row">
+            <h1 id="guest-profile-name">{guest?.name || 'Duet listener'}</h1>
+            <a href="/settings" className="profile-gear-btn" aria-label="Settings"><Settings size={17} aria-hidden="true" /></a>
+          </div>
+          <p className="ig-profile-handle">{guest?.username ? `@${guest.username}` : 'Add a @username in Edit profile'}</p>
+          <div className="ig-profile-stats" aria-label="Profile counts">
+            <button type="button" onClick={() => setActiveTab('posts')}><strong>{posts.length}</strong><span>{posts.length === 1 ? 'post' : 'posts'}</span></button>
+            <button type="button" onClick={() => setActiveTab('saved')}><strong>{saved.length}</strong><span>saved</span></button>
+            <button type="button" onClick={() => setActiveTab('drafts')}><strong>{drafts.length}</strong><span>{drafts.length === 1 ? 'draft' : 'drafts'}</span></button>
+          </div>
+        </div>
       </div>
-      <p className="social-profile-summary">Choose the name and picture people see when you join a room.</p>
-      <div className="social-profile-actions"><a className="studio-app-button" href="/settings/profile">Edit guest profile</a></div>
+
+      {guest?.bio && <p className="ig-profile-bio">{guest.bio}</p>}
+
+      <div className="ig-profile-actions">
+        <a className="ig-btn-primary ig-profile-edit-btn" href="/settings/profile">Edit profile</a>
+        <div className="ig-profile-secondary-row">
+          <button type="button" className="ig-btn-secondary" onClick={() => setComposerOpen((open) => !open)}>
+            <Plus size={15} aria-hidden="true" />
+            New post
+          </button>
+          <a className="ig-btn-secondary" href="/studio/create">Create room</a>
+        </div>
+      </div>
+
+      {composerOpen && (
+        <div className="ig-composer-card">
+          <input
+            type="text"
+            value={trackTitle}
+            maxLength={80}
+            placeholder="Song title or artist (optional)"
+            onChange={(event) => setTrackTitle(event.target.value)}
+          />
+          <textarea
+            rows={2}
+            value={noteText}
+            maxLength={240}
+            placeholder="Share a note about what you’re playing…"
+            onChange={(event) => setNoteText(event.target.value)}
+          />
+          <div className="ig-composer-actions">
+            <button type="button" className="ig-btn-secondary" onClick={() => addEntry('drafts')} disabled={!noteText.trim() && !trackTitle.trim()}>
+              Save draft
+            </button>
+            <button type="button" className="ig-btn-primary" onClick={() => addEntry('posts')} disabled={!noteText.trim() && !trackTitle.trim()}>
+              Share post
+            </button>
+          </div>
+        </div>
+      )}
     </section>
-    <section className="social-empty social-profile-account">
-      <h2>Make a Community profile</h2>
-      <p>Keep your profile across devices, publish posts, and connect with other listeners.</p>
-      {unavailable ? <p>Account sign-in is unavailable right now.</p> : <div className="social-profile-actions">
-        <a className="studio-app-button" data-variant="primary" href="/sign-up">Create an account</a>
-        <a className="studio-app-button" href="/sign-in">Sign in</a>
-      </div>}
+
+    <nav className="ig-profile-tabs" aria-label="Profile content">
+      <button type="button" aria-pressed={activeTab === 'posts'} onClick={() => setActiveTab('posts')}>
+        <Grid3X3 size={16} aria-hidden="true" />
+        <span>Posts</span>
+      </button>
+      <button type="button" aria-pressed={activeTab === 'saved'} onClick={() => setActiveTab('saved')}>
+        <Bookmark size={16} aria-hidden="true" />
+        <span>Saved</span>
+      </button>
+      <button type="button" aria-pressed={activeTab === 'drafts'} onClick={() => setActiveTab('drafts')}>
+        <FileEdit size={16} aria-hidden="true" />
+        <span>Drafts</span>
+      </button>
+    </nav>
+
+    <section className="ig-profile-grid-section" aria-label={activeTab}>
+      {currentItems.length > 0 ? (
+        <div className="ig-content-grid">
+          {currentItems.map((item) => {
+            const isSaved = saved.some((s) => s.id === item.id);
+            return (
+              <article key={item.id} className="ig-content-card">
+                <div className="ig-content-card-head">
+                  <Disc3 size={18} aria-hidden="true" />
+                  <time dateTime={item.createdAt}>{when.format(new Date(item.createdAt))}</time>
+                </div>
+                {item.track && <strong className="ig-content-track">{item.track}</strong>}
+                {item.text && <p className="ig-content-text">{item.text}</p>}
+                <div className="ig-content-actions">
+                  {activeTab === 'posts' && (
+                    <button type="button" onClick={() => toggleSavePost(item)}>
+                      <Bookmark size={13} aria-hidden="true" />
+                      {isSaved ? 'Saved' : 'Save'}
+                    </button>
+                  )}
+                  {activeTab === 'drafts' && (
+                    <button type="button" className="ig-mini-primary" onClick={() => publishDraft(item)}>
+                      Publish
+                    </button>
+                  )}
+                  <button type="button" aria-label="Delete item" onClick={() => removeItem(activeTab, item.id)}>
+                    <Trash2 size={13} aria-hidden="true" />
+                  </button>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      ) : (
+        <div className="ig-empty-state">
+          <span className="ig-empty-icon" aria-hidden="true">
+            {activeTab === 'posts' ? <Grid3X3 size={22} /> : activeTab === 'saved' ? <Bookmark size={22} /> : <FileEdit size={22} />}
+          </span>
+          <h2>
+            {activeTab === 'posts' ? 'No posts yet' : activeTab === 'saved' ? 'No saved posts' : 'No drafts yet'}
+          </h2>
+          <p>
+            {activeTab === 'posts'
+              ? 'Share a song or note with your profile. Everything you post appears here.'
+              : activeTab === 'saved'
+                ? 'Bookmark your favourite tracks and posts to keep them handy.'
+                : 'Start writing a post and save it as a draft to finish later.'}
+          </p>
+          {activeTab !== 'saved' && (
+            <button type="button" className="ig-btn-primary" onClick={() => setComposerOpen(true)}>
+              {activeTab === 'drafts' ? 'Write a draft' : 'Create your first post'}
+            </button>
+          )}
+        </div>
+      )}
     </section>
+
+    {!guest && (
+      <section className="social-empty social-profile-account">
+        <h2>{unavailable ? 'Create your Duet account' : 'Make a Community profile'}</h2>
+        <p>Keep your name, username, and uploaded photo across rooms, Karaoke, and chat.</p>
+        <div className="social-profile-actions">
+          <a className="studio-app-button" data-variant="primary" href="/sign-up">Create account</a>
+          <a className="studio-app-button" href="/sign-in">Log in</a>
+        </div>
+      </section>
+    )}
   </main>;
 }
 
@@ -179,7 +360,7 @@ export default function CommunityProfile({ handle, edit, onListen }) {
       <p className="social-muted">Preview what other listeners see in rooms and on your profile.</p></div></div>
       {available ? <section className="social-card social-edit">
         <ListenerProfile key={session.user.id} social saveOnDevice={false} canUpload={editable.canUpload}
-          initial={editable.profile || { name: session.user.user_metadata?.display_name || session.user.user_metadata?.full_name || '', color: 'green' }}
+          initial={editable.profile || { name: session.user.user_metadata?.display_name || session.user.user_metadata?.full_name || '', color: 'purple' }}
           onCancel={() => window.location.assign('/profile')}
           onSave={async (next, picture) => {
             const result = await saveAccountProfile(token, next, picture);

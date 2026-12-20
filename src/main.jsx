@@ -58,6 +58,8 @@ import './studio.css';
 import './atlantic.css';
 import './glass.css';
 import './account.css';
+import './editorial.css';
+import './glass-themes.css';
 
 // Native app: listen for the Google sign-in deep link
 // (in.sumitjaiswal.duet://auth-callback) and store the session it carries.

@@ -1,0 +1,4452 @@
+/* ==========================================================================
+   Duet — True Liquid Glass Engine (Light & Dark) + 12 Luminous Themes
+   Glass ONLY reads as glass when there is rich color/light BEHIND translucent
+   surfaces. Every top-level surface now sits over a luminous drifting mesh
+   backdrop, with frosted blur + crisp specular rims + high-contrast ink.
+   ========================================================================== */
+
+/* Fix header clipping at ALL viewport widths (never slice top of Duet/Studio) */
+#root .duet-studio-home .home-header {
+  position: sticky;
+  top: 0;
+  z-index: 45;
+  height: auto;
+  overflow: visible;
+  padding-block: 0.15rem;
+}
+
+#root .duet-studio-home .home-header-inner {
+  min-height: 68px;
+  height: auto;
+  padding-block: 0.5rem;
+  align-items: center;
+  overflow: visible;
+}
+
+#root .duet-studio-home .home-brand {
+  flex: none;
+  white-space: nowrap;
+  line-height: 1;
+}
+
+/* Swatch tiles for the 6 new mesh-only themes */
+#root .backdrop-picker .room-theme-swatch-gradient {
+  display: block;
+  width: 100%;
+  height: 2.65rem;
+  border-radius: 0.45rem;
+  border: 1px solid rgb(255 255 255 / 22%);
+}
+
+#root .backdrop-picker .room-theme-options:not([hidden]) {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  width: min(26rem, calc(100vw - 1.5rem));
+  max-height: 62dvh;
+  gap: 0.45rem;
+  padding: 0.75rem;
+}
+
+@media (max-width: 480px) {
+  #root .backdrop-picker .room-theme-options:not([hidden]) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: min(20rem, calc(100vw - 1.5rem));
+  }
+}
+
+/* ==========================================================================
+   Living Mesh Canvas Behind Light Mode & Dark Mode (ALL PAGES)
+   ========================================================================== */
+
+#root .duet-studio-home[data-theme="dark"],
+#root .studio-application[data-theme="dark"],
+#root .studio-auth[data-theme="dark"] {
+  --liquid-ink: #fbf6ff;
+  --liquid-muted: #d2c1dc;
+  --liquid-panel: rgb(32 22 42 / 54%);
+  --liquid-panel-strong: rgb(26 18 35 / 72%);
+  --liquid-chrome: rgb(20 14 27 / 60%);
+  --liquid-rim: inset 0 1px 0 rgb(255 255 255 / 22%), inset 0 -1px 0 rgb(255 255 255 / 6%);
+  --liquid-border: rgb(236 205 245 / 22%);
+  --liquid-shadow: 0 22px 54px -20px rgb(6 2 12 / 68%), var(--liquid-rim);
+  --liquid-blur: blur(28px) saturate(180%);
+  --liquid-base: #130d19;
+  --liquid-mesh:
+    var(--studio-mesh-dark,
+      radial-gradient(ellipse 68% 60% at 12% 12%, rgb(139 92 246 / 38%), transparent 66%),
+      radial-gradient(ellipse 62% 56% at 88% 18%, rgb(217 70 159 / 30%), transparent 66%),
+      radial-gradient(ellipse 66% 58% at 50% 92%, rgb(99 102 241 / 28%), transparent 70%));
+  background-color: var(--liquid-base);
+  background-image: var(--liquid-mesh);
+  background-attachment: fixed;
+  color: var(--liquid-ink);
+  --studio-ink: var(--liquid-ink);
+  --studio-muted: var(--liquid-muted);
+  --studio-line: rgb(236 205 245 / 18%);
+  --home-ink: var(--liquid-ink);
+  --home-muted: var(--liquid-muted);
+  --home-edge: rgb(236 205 245 / 18%);
+  --home-surface: var(--liquid-panel);
+  color-scheme: dark;
+}
+
+#root .duet-studio-home[data-theme="light"],
+#root .studio-application[data-theme="light"],
+#root .studio-auth[data-theme="light"] {
+  --liquid-ink: #1e1326;
+  --liquid-muted: #503b5e;
+  --liquid-panel: rgb(255 252 255 / 58%);
+  --liquid-panel-strong: rgb(255 252 255 / 76%);
+  --liquid-chrome: rgb(255 252 255 / 62%);
+  --liquid-rim: inset 0 1px 0 rgb(255 255 255 / 88%), inset 0 -1px 0 rgb(121 80 143 / 10%);
+  --liquid-border: rgb(255 255 255 / 72%);
+  --liquid-shadow: 0 20px 46px -18px rgb(74 44 94 / 22%), 0 2px 10px -2px rgb(74 44 94 / 8%), var(--liquid-rim);
+  --liquid-blur: blur(28px) saturate(190%);
+  --liquid-base: #efe6f4;
+  --liquid-mesh:
+    var(--studio-mesh-light,
+      radial-gradient(ellipse 68% 62% at 10% 10%, rgb(196 146 250 / 56%), transparent 66%),
+      radial-gradient(ellipse 60% 56% at 90% 16%, rgb(249 175 212 / 52%), transparent 66%),
+      radial-gradient(ellipse 64% 58% at 48% 92%, rgb(165 180 252 / 46%), transparent 68%));
+  background-color: var(--liquid-base);
+  background-image: var(--liquid-mesh);
+  background-attachment: fixed;
+  color: var(--liquid-ink);
+  --studio-ink: var(--liquid-ink);
+  --studio-muted: var(--liquid-muted);
+  --studio-line: rgb(93 60 112 / 18%);
+  --home-ink: var(--liquid-ink);
+  --home-muted: var(--liquid-muted);
+  --home-edge: rgb(93 60 112 / 18%);
+  --home-surface: var(--liquid-panel);
+  --studio-panel: var(--liquid-panel);
+  --studio-raised: rgb(255 255 255 / 72%);
+  color-scheme: light;
+}
+
+/* Override Studio fixed ::before layer so it carries the selected theme mesh cleanly */
+#root .studio-application[data-glass="on"]::before {
+  background:
+    linear-gradient(125deg,
+      color-mix(in srgb, var(--liquid-base) 42%, transparent),
+      color-mix(in srgb, var(--liquid-base) 26%, transparent)),
+    var(--liquid-mesh),
+    var(--studio-backdrop, none) center / cover;
+  filter: blur(18px) saturate(140%);
+  opacity: 1;
+}
+
+/* ==========================================================================
+   Apply Real Translucent Frosted Glass to Chrome, Cards, Inputs & Popovers
+   ========================================================================== */
+
+@media not all and (prefers-reduced-transparency: reduce) {
+  @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+    /* Navigation Chrome */
+    #root .duet-studio-home .home-header,
+    #root .studio-application[data-glass="on"] :is(.studio-app-toolbar, .studio-app-rail, .studio-mobile-dock),
+    #root .studio-room[data-glass="on"] :is(.room-header, .room-mobile-nav) {
+      background: var(--liquid-chrome);
+      border-color: var(--liquid-border);
+      box-shadow: var(--liquid-rim), 0 8px 28px -16px rgb(30 14 44 / 32%);
+      backdrop-filter: var(--liquid-blur);
+      -webkit-backdrop-filter: var(--liquid-blur);
+    }
+
+    /* Light-mode cards turn TRUE luminous frosted crystal glass (NOT solid dark!) */
+    #root :is(.duet-studio-home, .studio-application[data-glass="on"], .studio-auth[data-glass="on"])[data-theme="light"] :is(
+      .home-sync-preview,
+      .home-steps > div,
+      .home-story-sources,
+      .studio-feature-grid article,
+      .studio-auth-content,
+      .studio-lobby-discover a,
+      .social-card,
+      .social-empty,
+      .social-inbox-pane,
+      .social-inbox-row,
+      .community-quick-spin,
+      .community-tabs,
+      .studio-library-panel,
+      .home-live,
+      .party-card,
+      .duet-library article
+    ) {
+      background: var(--liquid-panel);
+      border: 1px solid var(--liquid-border);
+      color: var(--liquid-ink);
+      box-shadow: var(--liquid-shadow);
+      backdrop-filter: var(--liquid-blur);
+      -webkit-backdrop-filter: var(--liquid-blur);
+      color-scheme: light;
+    }
+
+    /* Ensure ink inside Light-mode frosted glass cards is ALWAYS sharp & readable */
+    #root :is(.duet-studio-home, .studio-application[data-glass="on"])[data-theme="light"] :is(
+      .social-card, .social-empty, .studio-library-panel, .party-card, .duet-library article, .social-inbox-pane
+    ) :is(h1, h2, h3, strong, p, span, small, time, label, dt, dd, li) {
+      color: var(--liquid-ink);
+    }
+    #root :is(.duet-studio-home, .studio-application[data-glass="on"])[data-theme="light"] :is(
+      .social-card, .social-empty, .studio-library-panel, .party-card, .duet-library article
+    ) :is(.social-muted, small, time, .text-zinc-600) {
+      color: var(--liquid-muted);
+    }
+    #root .studio-application[data-glass="on"][data-theme="light"] .studio-lobby-discover a::before {
+      background: linear-gradient(0deg, rgb(255 252 255 / 92%) 0%, rgb(255 252 255 / 72%) 58%, rgb(255 252 255 / 32%)), var(--destination-art) center / cover;
+    }
+    #root .studio-application[data-glass="on"][data-theme="light"] .studio-lobby-discover a :is(strong, span, svg) {
+      color: var(--liquid-ink);
+    }
+
+    /* Keep photographic hero, lobby welcome banner & finish callout moody translucent glass */
+    #root .duet-studio-home .studio-hero {
+      background:
+        radial-gradient(ellipse 68% 60% at 50% 42%, rgb(139 92 246 / 32%), transparent 72%),
+        linear-gradient(155deg, rgb(24 16 32 / 86%) 0%, rgb(34 22 44 / 82%) 52%, rgb(18 12 24 / 90%));
+      backdrop-filter: blur(18px) saturate(145%);
+      -webkit-backdrop-filter: blur(18px) saturate(145%);
+    }
+
+    /* Dark-mode cards turn TRUE smoked velvet glass */
+    #root :is(.duet-studio-home, .studio-application[data-glass="on"], .studio-auth[data-glass="on"])[data-theme="dark"] :is(
+      .home-sync-preview,
+      .home-steps > div,
+      .home-story-sources,
+      .studio-feature-grid article,
+      .studio-auth-content,
+      .social-card,
+      .social-empty,
+      .social-inbox-pane,
+      .social-inbox-row,
+      .community-quick-spin,
+      .community-tabs,
+      .studio-library-panel,
+      .home-live,
+      .party-card,
+      .duet-library article
+    ) {
+      background: var(--liquid-panel);
+      border: 1px solid var(--liquid-border);
+      color: var(--liquid-ink);
+      box-shadow: var(--liquid-shadow);
+      backdrop-filter: var(--liquid-blur);
+      -webkit-backdrop-filter: var(--liquid-blur);
+    }
+
+    /* Sync Playground deck & Room cards — Dark smoked velvet glass */
+    #root .duet-studio-home[data-theme="dark"] .home-demo,
+    #root .studio-room[data-glass="on"] :is(.room-player, .room-activity-surface, .room-partner, .room-lyrics-panel) {
+      background:
+        linear-gradient(145deg, rgb(255 255 255 / 9%) 0%, transparent 45%, rgb(255 255 255 / 2%) 100%),
+        rgb(24 16 34 / 82%);
+      border: 1px solid rgb(236 205 245 / 28%);
+      box-shadow: inset 0 1px 0 rgb(255 255 255 / 24%), 0 24px 60px -22px rgb(6 2 12 / 76%);
+      backdrop-filter: blur(30px) saturate(185%);
+      -webkit-backdrop-filter: blur(30px) saturate(185%);
+    }
+
+    /* Sync Playground deck — Light Mode crisp luminous crystal glass */
+    #root .duet-studio-home[data-theme="light"] .home-demo {
+      background:
+        linear-gradient(145deg, rgb(255 253 255 / 90%) 0%, rgb(246 236 253 / 78%) 100%);
+      border: 1px solid rgb(255 255 255 / 90%);
+      box-shadow:
+        inset 0 1px 0 rgb(255 255 255 / 96%),
+        0 20px 44px -18px rgb(74 44 94 / 24%),
+        0 2px 10px -2px rgb(74 44 94 / 10%);
+      backdrop-filter: blur(30px) saturate(190%);
+      -webkit-backdrop-filter: blur(30px) saturate(190%);
+      color: #1c1024;
+      --home-ink: #1c1024;
+      --home-muted: #503b5e;
+      --home-edge: rgb(93 60 112 / 18%);
+      --home-track: rgb(93 60 112 / 16%);
+      --home-fill: #e9daf2;
+      --button-surface: rgb(255 255 255 / 80%);
+      --button-ink: #1c1024;
+      --button-edge: rgb(93 60 112 / 22%);
+      color-scheme: light;
+    }
+
+    /* Glassy Room in Light Mode: crystal translucent frosted decks over bright pastel ambient */
+    #root .studio-room[data-glass="on"][data-appearance="light"] :is(.room-player, .room-activity-surface, .room-partner, .room-lyrics-panel) {
+      background:
+        linear-gradient(140deg, rgb(255 255 255 / 72%) 0%, rgb(255 250 255 / 50%) 100%);
+      border: 1px solid rgb(255 255 255 / 78%);
+      box-shadow: inset 0 1px 0 rgb(255 255 255 / 92%), 0 20px 48px -18px rgb(66 36 86 / 26%);
+      color: #1e1326;
+      --room-ink: #1e1326;
+      --room-muted: #4f3a5c;
+      color-scheme: light;
+    }
+    #root .studio-room[data-glass="on"][data-appearance="light"] :is(.room-player, .room-activity-surface, .room-partner, .room-lyrics-panel) :is(h1, h2, h3, strong, p, .room-track-title) {
+      color: #1e1326;
+    }
+    #root .studio-room[data-glass="on"][data-appearance="light"] .room-lyrics-status {
+      background: rgb(255 255 255 / 56%);
+      color: #4f3a5c;
+      border-color: rgb(93 60 112 / 18%);
+    }
+    #root .studio-room[data-glass="on"][data-appearance="light"] .room-queue-track:not([aria-current="true"]) {
+      background: rgb(255 255 255 / 44%);
+      border-color: rgb(93 60 112 / 16%);
+      color: #1e1326;
+    }
+    #root .studio-room[data-glass="on"][data-appearance="light"] :is(.room-player, .room-activity-surface, .room-partner, .room-lyrics-panel) .text-rose-200,
+    #root .studio-room[data-glass="on"][data-appearance="light"] :is(.room-player, .room-activity-surface, .room-partner, .room-lyrics-panel) .text-rose-300,
+    #root .studio-room[data-glass="on"][data-appearance="light"] :is(.room-player, .room-activity-surface, .room-partner, .room-lyrics-panel) .text-rose-400 {
+      color: #9f1239;
+    }
+    #root .studio-room[data-glass="on"][data-appearance="light"] :is(.room-player, .room-activity-surface, .room-partner, .room-lyrics-panel) .text-zinc-300,
+    #root .studio-room[data-glass="on"][data-appearance="light"] :is(.room-player, .room-activity-surface, .room-partner, .room-lyrics-panel) .text-zinc-400 {
+      color: #4f3a5c;
+    }
+
+    /* Popovers, theme pickers & dialogs get strong frosted backing so text is crisp */
+    #root :is(.studio-notification-popover, .studio-profile-popover, .backdrop-picker .room-theme-options, .room-voice-popover, .room-settings, .room-metrics, .room-share-dialog, .room-dialog-surface, .room-sleep-dialog) {
+      backdrop-filter: blur(32px) saturate(190%);
+      -webkit-backdrop-filter: blur(32px) saturate(190%);
+    }
+    #root [data-theme="light"] .backdrop-picker .room-theme-options:not([hidden]),
+    #root [data-appearance="light"] .backdrop-picker .room-theme-options:not([hidden]) {
+      background: rgb(255 252 255 / 84%);
+      border: 1px solid rgb(255 255 255 / 82%);
+      color: #1e1326;
+      --studio-ink: #1e1326;
+      --studio-muted: #503b5e;
+      --button-surface: rgb(255 255 255 / 66%);
+      --button-ink: #1e1326;
+      --button-edge: rgb(93 60 112 / 22%);
+      color-scheme: light;
+    }
+    #root [data-theme="dark"] .backdrop-picker .room-theme-options:not([hidden]),
+    #root [data-appearance="dark"] .backdrop-picker .room-theme-options:not([hidden]) {
+      background: rgb(26 18 35 / 84%);
+      border: 1px solid rgb(236 205 245 / 26%);
+      color: #fbf6ff;
+      color-scheme: dark;
+    }
+
+    /* Glassy buttons & chips */
+    #root .duet-studio-home[data-theme="light"] :is(.home-account-link, .home-theme-toggle, .community-mood-chip:not([aria-pressed="true"])) {
+      background: rgb(255 255 255 / 62%);
+      border-color: rgb(255 255 255 / 82%);
+      backdrop-filter: blur(18px) saturate(180%);
+      -webkit-backdrop-filter: blur(18px) saturate(180%);
+      box-shadow: inset 0 1px 0 rgb(255 255 255 / 88%), 0 6px 18px -10px rgb(74 44 94 / 20%);
+    }
+  }
+}
+
+/* Remove faint concentric rings from hero::before so silk ribbon waves shine cleanly */
+#root .duet-studio-home .studio-hero::before {
+  content: none;
+  background: none;
+}
+
+/* ==========================================================================
+   Image 0 Fix: Turntable Listening Film — Seamless Glass Stage (Light & Dark)
+   ========================================================================== */
+#root .duet-studio-home .home-listening-film {
+  position: relative;
+  display: grid;
+  align-items: end;
+  border-radius: 24px;
+  overflow: hidden;
+  padding: 0;
+  isolation: isolate;
+}
+#root .duet-studio-home[data-theme="light"] .home-listening-film {
+  background:
+    radial-gradient(ellipse 84% 72% at 50% 68%, rgb(255 253 255 / 96%) 0%, rgb(243 231 251 / 86%) 54%, rgb(224 202 240 / 78%) 100%);
+  border: 1px solid rgb(255 255 255 / 88%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 96%), 0 22px 48px -20px rgb(74 44 94 / 24%);
+}
+#root .duet-studio-home[data-theme="dark"] .home-listening-film {
+  background:
+    radial-gradient(ellipse 76% 68% at 50% 72%, rgb(246 238 250 / 94%) 0%, rgb(214 196 228 / 78%) 48%, rgb(38 25 50 / 94%) 100%);
+  border: 1px solid rgb(236 205 245 / 26%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 20%), 0 24px 58px -20px rgb(6 2 12 / 76%);
+}
+#root .duet-studio-home .home-listening-film video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  aspect-ratio: 576 / 354;
+  object-fit: contain;
+  object-position: 50% 82%;
+  mix-blend-mode: multiply;
+  filter: contrast(1.06) saturate(1.1);
+  border-radius: 0;
+  transform-origin: center bottom;
+}
+#root .duet-studio-home .home-film-title {
+  top: 0.9rem;
+  left: 0.9rem;
+  right: auto;
+  inset: 0.9rem auto auto 0.9rem;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  padding: 0.42rem 0.9rem;
+  border-radius: 999px;
+  font: italic 1rem/1.15 Georgia, 'Times New Roman', serif;
+  letter-spacing: -0.02em;
+  backdrop-filter: blur(18px) saturate(170%);
+  -webkit-backdrop-filter: blur(18px) saturate(170%);
+}
+#root .duet-studio-home[data-theme="light"] .home-film-title {
+  background: rgb(255 253 255 / 78%);
+  border: 1px solid rgb(255 255 255 / 88%);
+  color: #1e1326;
+  box-shadow: 0 8px 20px -10px rgb(74 44 94 / 26%);
+}
+#root .duet-studio-home[data-theme="dark"] .home-film-title {
+  background: rgb(26 18 35 / 72%);
+  border: 1px solid rgb(236 205 245 / 26%);
+  color: #fbf6ff;
+  box-shadow: 0 10px 24px -10px rgb(6 2 12 / 60%);
+}
+#root .duet-studio-home .home-film-title small {
+  margin-top: 0;
+  font: 600 0.72rem/1 var(--font-sans, sans-serif);
+  font-style: normal;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  opacity: 0.76;
+}
+#root .duet-studio-home .home-listening-film button {
+  position: absolute;
+  right: 0.9rem;
+  bottom: 0.9rem;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  padding: 0;
+  backdrop-filter: blur(18px) saturate(175%);
+  -webkit-backdrop-filter: blur(18px) saturate(175%);
+}
+#root .duet-studio-home[data-theme="light"] .home-listening-film button {
+  background: rgb(255 253 255 / 86%);
+  border: 1px solid rgb(93 60 112 / 22%);
+  color: #1e1326;
+  box-shadow: 0 8px 22px -8px rgb(74 44 94 / 32%), inset 0 1px 0 #fff;
+}
+#root .duet-studio-home[data-theme="dark"] .home-listening-film button {
+  background: rgb(26 18 35 / 78%);
+  border: 1px solid rgb(236 205 245 / 32%);
+  color: #fbf6ff;
+  box-shadow: 0 10px 26px -8px rgb(6 2 12 / 68%), inset 0 1px 0 rgb(255 255 255 / 18%);
+}
+
+/* ==========================================================================
+   Image 1 Fix: Sync Playground Crystal Contrast & Crisp Equalizer Meter
+   ========================================================================== */
+#root .duet-meter {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 14px;
+  margin-inline-start: 0.4rem;
+  vertical-align: -1px;
+}
+#root .duet-meter i {
+  width: 2.5px;
+  height: 100%;
+  border-radius: 999px;
+  background: currentColor;
+  transform-origin: bottom;
+}
+#root .duet-meter i:nth-child(1) { transform: scaleY(0.42); }
+#root .duet-meter i:nth-child(2) { transform: scaleY(0.95); }
+#root .duet-meter i:nth-child(3) { transform: scaleY(0.62); }
+
+#root .duet-studio-home[data-theme="light"] .home-demo :is(h3, label, .home-demo-time, .home-demo-time span) {
+  color: #1c1024;
+}
+#root .duet-studio-home[data-theme="light"] .home-demo .home-demo-track p,
+#root .duet-studio-home[data-theme="light"] .home-demo .home-demo-time > span:last-child {
+  color: #503b5e;
+}
+#root .duet-studio-home[data-theme="light"] .home-demo .duet-meter i {
+  background: #79508f;
+}
+#root .duet-studio-home[data-theme="dark"] .home-demo .duet-meter i {
+  background: #dcb2e8;
+}
+#root .duet-studio-home[data-theme="light"] .home-demo-timelines input[type="range"]::-webkit-slider-runnable-track {
+  background: linear-gradient(to right, #8b5ca8 0%, #d8709e var(--demo-progress, 0%), rgb(93 60 112 / 18%) var(--demo-progress, 0%));
+}
+#root .duet-studio-home[data-theme="light"] .home-demo-timelines input[type="range"]::-moz-range-track {
+  background: rgb(93 60 112 / 18%);
+}
+#root .duet-studio-home[data-theme="light"] .home-demo-timelines input[type="range"]::-moz-range-progress {
+  background: linear-gradient(to right, #8b5ca8, #d8709e);
+}
+#root .duet-studio-home[data-theme="light"] .home-demo-follow {
+  background: rgb(93 60 112 / 16%);
+}
+#root .duet-studio-home[data-theme="light"] .home-demo .duet-scope-frame {
+  background: linear-gradient(180deg, #1d1327 0%, #261834 100%);
+  border: 1px solid rgb(93 60 112 / 24%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 8%);
+}
+#root .duet-studio-home[data-theme="light"] .home-demo .duet-sync-badge {
+  background: rgb(255 255 255 / 78%);
+  border: 1px solid rgb(93 60 112 / 20%);
+  color: #2b1838;
+}
+#root .duet-studio-home[data-theme="light"] .home-demo .duet-sync-badge i {
+  background: #8b5ca8;
+}
+#root .duet-studio-home[data-theme="light"] .home-demo .duet-sync-bridge[data-playing="true"] .duet-sync-badge i {
+  background: #d85a93;
+  box-shadow: 0 0 8px rgb(216 90 147 / 60%);
+}
+#root .duet-studio-home[data-theme="light"] .home-demo .duet-scope-legend {
+  color: #4b355c;
+}
+#root .duet-studio-home[data-theme="light"] .home-demo .duet-scope-legend .dot-host {
+  background: #79508f;
+}
+#root .duet-studio-home[data-theme="light"] .home-demo .duet-scope-legend .dot-guest {
+  background: #d85a93;
+}
+#root .duet-studio-home[data-theme="light"] .home-demo-options button:not([aria-pressed="true"]) {
+  background: rgb(255 255 255 / 76%);
+  border: 1px solid rgb(93 60 112 / 22%);
+  color: #2b1838;
+}
+#root .duet-studio-home[data-theme="light"] .home-demo-options button[aria-pressed="true"] {
+  background: linear-gradient(135deg, #8b5ca8 0%, #6d4384 100%);
+  border-color: transparent;
+  color: #fff;
+}
+
+/* Ensure crisp dark-text contrast on light frosted room mobile nav */
+#root .studio-room[data-appearance="light"] .room-mobile-nav button:not([aria-current]) {
+  color: #3f2b4d;
+}
+#root .studio-room[data-appearance="light"] .room-header :is(button, a, .room-code) {
+  color: #1e1326;
+}
+#root .studio-room[data-appearance="light"] .room-header .room-code {
+  background: rgb(255 255 255 / 62%);
+  border: 1px solid rgb(93 60 112 / 18%);
+}
+
+/* ==========================================================================
+   Razor-Sharp Contrast Fixes for Light Mode Liquid Glass (/demo, /community, Picker)
+   ========================================================================== */
+
+/* Strong frosted theme picker so underlying rings never distract */
+#root [data-theme="light"] .backdrop-picker .room-theme-options:not([hidden]),
+#root [data-appearance="light"] .backdrop-picker .room-theme-options:not([hidden]) {
+  background: rgb(255 252 255 / 93%);
+}
+#root [data-theme="dark"] .backdrop-picker .room-theme-options:not([hidden]),
+#root [data-appearance="dark"] .backdrop-picker .room-theme-options:not([hidden]) {
+  background: rgb(24 16 33 / 93%);
+}
+
+/* Light Mode /demo Room — crisp dark ink across ALL frosted crystal decks */
+#root .studio-room[data-glass="on"][data-appearance="light"] :is(.room-player, .room-activity-surface, .room-partner, .room-lyrics-panel) {
+  --room-ink: #1c1024;
+  --room-muted: #4b355c;
+  --button-ink: #1c1024;
+  --button-surface: rgb(255 255 255 / 66%);
+  --button-edge: rgb(93 60 112 / 26%);
+  --studio-ink: #1c1024;
+  --studio-muted: #4b355c;
+  color: #1c1024;
+}
+
+#root .studio-room[data-glass="on"][data-appearance="light"] :is(.room-player, .room-activity-surface, .room-partner, .room-lyrics-panel) :is(
+  h1, h2, h3, strong, p, span, small, time, label,
+  .room-track-title, .room-queue-title, .room-queue-artist, .room-time, .room-sync-status,
+  .text-white, .text-zinc-100, .text-zinc-200
+) {
+  color: #1c1024;
+}
+
+#root .studio-room[data-glass="on"][data-appearance="light"] :is(.room-player, .room-activity-surface, .room-partner, .room-lyrics-panel) :is(
+  .text-zinc-300, .text-zinc-400, .text-zinc-500, .text-zinc-600, .room-queue-artist
+) {
+  color: #4b355c;
+}
+
+#root .studio-room[data-glass="on"][data-appearance="light"] :is(.room-player, .room-activity-surface, .room-partner, .room-lyrics-panel) :is(
+  .text-violet-200, .text-violet-300, .text-violet-400
+) {
+  color: #5b2d7a;
+}
+
+#root .studio-room[data-glass="on"][data-appearance="light"] :is(.room-player, .room-activity-surface, .room-partner, .room-lyrics-panel) :is(
+  .text-emerald-200, .text-emerald-300, .text-emerald-400
+) {
+  color: #5b2d7a;
+}
+
+#root .studio-room[data-glass="on"][data-appearance="light"] :is(.room-player, .room-activity-surface, .room-partner, .room-lyrics-panel) :is(
+  .text-rose-200, .text-rose-300, .text-rose-400, .text-red-300, .text-red-400
+) {
+  color: #9f1239;
+  background-color: rgb(225 29 72 / 10%);
+}
+
+#root .studio-room[data-glass="on"][data-appearance="light"] .room-queue-track[aria-current="true"],
+#root .studio-room[data-glass="on"][data-appearance="light"] .room-queue-track[aria-current="true"] :is(strong, span, small) {
+  color: #fff;
+  background: linear-gradient(135deg, #79508f 0%, #5b3370 100%);
+  border-color: transparent;
+}
+#root .studio-room[data-glass="on"][data-appearance="light"] .room-queue-track[aria-current="true"] :is(strong, span, small) {
+  background: none;
+}
+
+#root .studio-room[data-glass="on"][data-appearance="light"] :is(.room-player, .room-activity-surface, .room-partner) button:not([data-tone="primary"], .room-play, [aria-pressed="true"], [aria-selected="true"], [aria-current="true"]) {
+  background: rgb(255 255 255 / 66%);
+  border-color: rgb(93 60 112 / 24%);
+  color: #1c1024;
+}
+
+#root .studio-room[data-glass="on"][data-appearance="light"] .room-demo-roles {
+  background: rgb(255 255 255 / 62%);
+  border: 1px solid rgb(93 60 112 / 20%);
+  border-radius: 12px;
+  padding: 2px;
+}
+
+/* Light Mode /community pills, tabs & cards — 100% crisp readable ink */
+#root .studio-application[data-theme="light"] .community-mood-chip:not([aria-pressed="true"]) {
+  background: rgb(255 255 255 / 72%) !important;
+  border-color: rgb(93 60 112 / 22%) !important;
+  color: #2b1838 !important;
+}
+#root .studio-application[data-theme="light"] .community-tabs button[aria-pressed="false"] {
+  background: transparent !important;
+  color: #2b1838 !important;
+  border-color: transparent !important;
+}
+#root .studio-application[data-theme="light"] .community-quick-head a {
+  background: transparent !important;
+  color: #693e82 !important;
+  font-weight: 700;
+}
+#root .studio-application[data-theme="light"] .social-composer a.studio-app-button {
+  background: linear-gradient(135deg, #8b5ca8 0%, #6d4384 100%) !important;
+  border-color: transparent !important;
+  color: #fff !important;
+}
+#root .studio-application[data-theme="light"] .feed-room-entry a.studio-app-button:not([data-variant="primary"]) {
+  background: rgb(255 255 255 / 16%) !important;
+  border-color: rgb(255 255 255 / 42%) !important;
+  color: #fff !important;
+}
+#root .studio-application[data-theme="light"] .community-promo-links a {
+  color: #fff !important;
+}
+#root .studio-application[data-theme="light"] .community-promo-links a span {
+  color: #fff !important;
+}
+
+/* Restore hero sleeve subtle levitation motion */
+@media (prefers-reduced-motion: no-preference) {
+  .duet-studio-home[data-page="home"] .sleeve-pair .sleeve-crowd {
+    animation: hero-sleeve-float-left 9s ease-in-out infinite;
+  }
+  .duet-studio-home[data-page="home"] .sleeve-pair[data-paused="true"] .sleeve-crowd {
+    animation-play-state: paused;
+  }
+}
+
+@keyframes hero-sleeve-float-left {
+  0%, 100% { transform: rotate(-11deg) translateY(0px); }
+  50% { transform: rotate(-9.5deg) translateY(-10px); }
+}
+
+/* ==========================================================================
+   Image 2 Fix: /studio Lobby Bento Redesign & Blended Glass Room Code Input
+   ========================================================================== */
+#root .studio-application .studio-lobby {
+  display: grid;
+  gap: clamp(1.1rem, 2.4vw, 1.75rem);
+}
+
+@media (min-width: 960px) {
+  #root .studio-application .studio-lobby-welcome {
+    display: grid;
+    grid-template-columns: minmax(0, 1.55fr) minmax(16.5rem, 0.72fr);
+    align-items: end;
+    gap: 1.5rem 2rem;
+  }
+}
+
+#root .studio-application .studio-lobby-welcome .lobby-room-launcher {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.75rem;
+}
+
+/* Sleek smoked-glass Room code input in BOTH Light & Dark mode over the photo banner */
+#root .studio-application .lobby-room-launcher .home-join > label {
+  color: #f0e3f6;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  margin-bottom: 0.35rem;
+  display: block;
+}
+#root .studio-application[data-theme="dark"] .lobby-room-launcher .home-join > div,
+#root .studio-application[data-theme="light"] .lobby-room-launcher .home-join > div {
+  background: rgb(22 14 32 / 72%);
+  border: 1px solid rgb(236 205 245 / 34%);
+  border-radius: 14px;
+  padding: 0.2rem 0.2rem 0.2rem 0.25rem;
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 16%), 0 12px 26px -14px rgb(6 2 12 / 65%);
+}
+#root .studio-application[data-theme="dark"] .lobby-room-launcher .home-join input,
+#root .studio-application[data-theme="light"] .lobby-room-launcher .home-join input {
+  background: transparent;
+  border: 0;
+  color: #fbf6ff;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+#root .studio-application[data-theme="dark"] .lobby-room-launcher .home-join input::placeholder,
+#root .studio-application[data-theme="light"] .lobby-room-launcher .home-join input::placeholder {
+  color: rgb(224 202 238 / 76%);
+  letter-spacing: 0;
+  font-weight: 500;
+}
+#root .studio-application .lobby-room-launcher .home-join button[type="submit"] {
+  border-radius: 10px;
+  min-height: 40px;
+  padding-inline: 1rem;
+}
+
+/* Polished frosted glass Dispatch / Community card in /studio */
+#root .studio-application .lobby-dispatch {
+  padding: clamp(1rem, 2.2vw, 1.45rem);
+  border-radius: 22px;
+  background: var(--liquid-panel);
+  border: 1px solid var(--liquid-border);
+  box-shadow: var(--liquid-shadow);
+  backdrop-filter: var(--liquid-blur);
+  -webkit-backdrop-filter: var(--liquid-blur);
+}
+#root .studio-application .lobby-dispatch header {
+  margin-bottom: 0.75rem;
+}
+#root .studio-application .lobby-dispatch header h2 {
+  margin: 0;
+  font-size: clamp(1.35rem, 2.4vw, 1.8rem);
+}
+#root .studio-application .lobby-dispatch > p {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
+  color: var(--liquid-muted);
+  font-size: 0.92rem;
+  padding: 0.65rem 0.9rem;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--liquid-ink) 5%, transparent);
+  border: 1px dashed color-mix(in srgb, var(--liquid-ink) 18%, transparent);
+}
+#root .studio-application .lobby-dispatch > p button {
+  min-height: 36px;
+  padding: 0.35rem 0.85rem;
+  border-radius: 999px;
+  font-size: 0.84rem;
+  font-weight: 700;
+  border: 1px solid var(--liquid-border);
+  background: var(--liquid-panel-strong);
+  color: var(--liquid-ink);
+}
+
+/* Live Pulse Badge (Shared between /studio Bento & /tracks) */
+.trending-live-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  width: fit-content;
+  padding: 0.28rem 0.75rem;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  background: color-mix(in srgb, var(--plum-500) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--plum-500) 28%, transparent);
+  color: var(--liquid-ink);
+}
+.trending-live-pill i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--plum-450);
+}
+.trending-live-pill[data-live="true"] {
+  background: rgb(216 90 147 / 14%);
+  border-color: rgb(216 90 147 / 36%);
+}
+.trending-live-pill[data-live="true"] i {
+  background: #d85a93;
+  box-shadow: 0 0 0 0 rgb(216 90 147 / 60%);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .trending-live-pill[data-live="true"] i {
+    animation: trending-live-pulse 2s ease-out infinite;
+  }
+}
+@keyframes trending-live-pulse {
+  0% { box-shadow: 0 0 0 0 rgb(216 90 147 / 60%); }
+  75%, 100% { box-shadow: 0 0 0 8px rgb(216 90 147 / 0%); }
+}
+
+/* ==========================================================================
+   /studio — Live Trending Bento Grid
+   ========================================================================== */
+#root .lobby-trending-bento {
+  display: grid;
+  gap: 1rem;
+  padding: clamp(1rem, 2.4vw, 1.5rem);
+  border-radius: 24px;
+  background: var(--liquid-panel);
+  border: 1px solid var(--liquid-border);
+  box-shadow: var(--liquid-shadow);
+  backdrop-filter: var(--liquid-blur);
+  -webkit-backdrop-filter: var(--liquid-blur);
+}
+#root .lobby-trending-bento header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+#root .lobby-trending-bento header > div {
+  display: grid;
+  gap: 0.4rem;
+}
+#root .lobby-trending-bento header h2 {
+  margin: 0;
+  font-family: var(--studio-display);
+  font-weight: 400;
+  font-size: clamp(1.5rem, 2.8vw, 2.05rem);
+  letter-spacing: -0.035em;
+  color: var(--liquid-ink);
+}
+#root .lobby-trending-bento header a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 40px;
+  padding: 0 0.85rem;
+  border-radius: 999px;
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--liquid-ink);
+  border: 1px solid var(--liquid-border);
+  background: color-mix(in srgb, var(--liquid-ink) 5%, transparent);
+  text-decoration: none;
+}
+
+.lobby-trending-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+@media (max-width: 1080px) {
+  .lobby-trending-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 620px) {
+  .lobby-trending-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+#root .lobby-trending-tile {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  width: 100%;
+  min-width: 0;
+  padding: 0.65rem;
+  border-radius: 16px;
+  text-align: left;
+  border: 1px solid var(--liquid-border);
+  background: color-mix(in srgb, var(--liquid-panel-strong) 82%, transparent);
+  color: var(--liquid-ink);
+  transition: transform 200ms var(--ease-out), border-color 180ms ease, box-shadow 200ms var(--ease-out);
+}
+@media (hover: hover) and (pointer: fine) {
+  #root .lobby-trending-tile:hover {
+    transform: translateY(-2px);
+    border-color: color-mix(in srgb, var(--plum-450) 58%, transparent);
+    box-shadow: 0 12px 24px -14px rgb(74 44 94 / 38%);
+  }
+}
+.lobby-trending-tile img {
+  width: 56px;
+  height: 56px;
+  flex: none;
+  border-radius: 10px;
+  object-fit: cover;
+  box-shadow: 0 6px 14px -6px rgb(16 8 24 / 35%);
+}
+.lobby-trending-meta {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 0.08rem;
+}
+.lobby-trending-meta small {
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: var(--plum-500);
+  font-variant-numeric: tabular-nums;
+}
+[data-theme="dark"] .lobby-trending-meta small {
+  color: var(--lavender-300);
+}
+.lobby-trending-meta strong,
+.lobby-trending-meta span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lobby-trending-meta strong {
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--liquid-ink);
+}
+.lobby-trending-meta span {
+  font-size: 0.78rem;
+  color: var(--liquid-muted);
+}
+.lobby-trending-play {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #8b5ca8 0%, #6d4384 100%);
+  color: #fff;
+  box-shadow: 0 6px 16px -6px rgb(121 80 143 / 62%);
+}
+
+/* ==========================================================================
+   /tracks — Live Apple Music / iTunes Charts Shelf & Launch Bar
+   ========================================================================== */
+#root .trending-live-section {
+  display: grid;
+  gap: 1.15rem;
+}
+#root .trending-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.85rem 1rem;
+  padding: 0.85rem 1rem;
+  border-radius: 18px;
+  background: var(--liquid-panel);
+  border: 1px solid var(--liquid-border);
+  box-shadow: var(--liquid-shadow);
+  backdrop-filter: var(--liquid-blur);
+  -webkit-backdrop-filter: var(--liquid-blur);
+}
+.trending-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.7rem;
+}
+.trending-regions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.25rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--liquid-ink) 6%, transparent);
+  border: 1px solid var(--liquid-border);
+}
+#root .trending-region-pill {
+  min-height: 34px;
+  padding: 0.3rem 0.85rem;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--liquid-muted);
+  font-size: 0.8rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+#root .trending-region-pill[aria-pressed="true"] {
+  background: linear-gradient(135deg, #8b5ca8 0%, #6d4384 100%);
+  color: #fff;
+  box-shadow: 0 6px 14px -6px rgb(121 80 143 / 58%);
+}
+
+#root .trending-grid-shelf[data-list="false"] {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: clamp(11.5rem, 19vw, 14.75rem);
+  gap: 1rem;
+  overflow-x: auto;
+  padding-block: 0.35rem 0.85rem;
+  scroll-snap-type: x proximity;
+  scrollbar-width: thin;
+}
+#root .trending-grid-shelf[data-list="true"] {
+  display: grid;
+  grid-auto-flow: row;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+@media (max-width: 720px) {
+  #root .trending-grid-shelf[data-list="true"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.trending-card-wrap {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: 0.5rem;
+  padding: 0.65rem;
+  border-radius: 18px;
+  background: var(--liquid-panel);
+  border: 1px solid var(--liquid-border);
+  box-shadow: var(--liquid-shadow);
+  backdrop-filter: var(--liquid-blur);
+  -webkit-backdrop-filter: var(--liquid-blur);
+  scroll-snap-align: start;
+  transition: transform 220ms var(--ease-out), border-color 180ms ease;
+}
+.trending-card-wrap[data-selected="true"] {
+  border-color: var(--plum-450);
+  box-shadow: 0 0 0 2px rgb(139 92 168 / 38%), var(--liquid-shadow);
+}
+#root .trending-grid-shelf[data-list="true"] .trending-card-wrap {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+#root .trending-card-wrap .home-shelf-track {
+  display: grid;
+  gap: 0.3rem;
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  color: var(--liquid-ink);
+}
+#root .trending-grid-shelf[data-list="true"] .trending-card-wrap .home-shelf-track {
+  flex: 1;
+  min-width: 0;
+  grid-template-columns: 56px minmax(0, 1fr);
+  grid-template-areas:
+    "cover title"
+    "cover artist"
+    "cover genre";
+  column-gap: 0.85rem;
+  align-items: center;
+}
+#root .trending-grid-shelf[data-list="true"] .home-shelf-cover {
+  grid-area: cover;
+  width: 56px;
+  height: 56px;
+}
+#root .trending-grid-shelf[data-list="true"] .trending-rank,
+#root .trending-grid-shelf[data-list="true"] .trending-play-overlay {
+  display: none;
+}
+#root .trending-card-wrap .home-shelf-cover {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  border-radius: 12px;
+  overflow: hidden;
+}
+#root .trending-card-wrap .home-shelf-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.trending-rank {
+  position: absolute;
+  top: 0.45rem;
+  left: 0.45rem;
+  z-index: 2;
+  padding: 0.16rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  background: rgb(20 12 28 / 76%);
+  border: 1px solid rgb(255 255 255 / 22%);
+  color: #fff;
+  backdrop-filter: blur(10px);
+}
+.trending-play-overlay {
+  position: absolute;
+  right: 0.5rem;
+  bottom: 0.5rem;
+  z-index: 2;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #8b5ca8 0%, #6d4384 100%);
+  color: #fff;
+  box-shadow: 0 8px 18px -6px rgb(10 4 16 / 60%);
+  opacity: 0.92;
+  transition: transform 200ms var(--ease-out);
+}
+@media (hover: hover) and (pointer: fine) {
+  .trending-card-wrap:hover .trending-play-overlay {
+    transform: scale(1.08);
+  }
+}
+#root .trending-card-wrap .home-shelf-track > strong {
+  font-family: var(--font-display, inherit);
+  font-size: 0.95rem;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--liquid-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#root .trending-card-wrap .home-shelf-track > span:not(.home-shelf-cover) {
+  font-size: 0.8rem;
+  color: var(--liquid-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.trending-genre {
+  display: inline-block;
+  width: fit-content;
+  margin-top: 0.1rem;
+  padding: 0.14rem 0.48rem;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  background: color-mix(in srgb, var(--plum-500) 14%, transparent);
+  color: var(--liquid-muted);
+}
+#root .trending-preview-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  min-height: 34px;
+  padding: 0.25rem 0.7rem;
+  border-radius: 999px;
+  border: 1px solid var(--liquid-border);
+  background: color-mix(in srgb, var(--liquid-panel-strong) 84%, transparent);
+  color: var(--liquid-ink);
+  font-size: 0.75rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+#root .trending-preview-btn[aria-pressed="true"] {
+  background: linear-gradient(135deg, #8b5ca8 0%, #6d4384 100%);
+  border-color: transparent;
+  color: #fff;
+}
+
+.trending-launch-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.85rem;
+  padding: 0.8rem 1rem;
+  border-radius: 18px;
+  background: var(--liquid-panel-strong);
+  border: 1px solid color-mix(in srgb, var(--plum-450) 45%, transparent);
+  box-shadow: var(--liquid-shadow);
+  backdrop-filter: var(--liquid-blur);
+  -webkit-backdrop-filter: var(--liquid-blur);
+}
+.trending-launch-bar img {
+  width: 46px;
+  height: 46px;
+  border-radius: 10px;
+  object-fit: cover;
+  flex: none;
+}
+.trending-launch-bar > div {
+  flex: 1;
+  min-width: 12rem;
+}
+.trending-launch-bar strong {
+  display: block;
+  font-size: 0.94rem;
+  color: var(--liquid-ink);
+}
+.trending-launch-bar p {
+  margin: 0.1rem 0 0;
+  font-size: 0.82rem;
+  color: var(--liquid-muted);
+}
+.trending-launch-bar button {
+  min-height: 38px;
+  padding: 0.4rem 1rem;
+  border-radius: 999px;
+  font-weight: 700;
+  font-size: 0.84rem;
+}
+
+/* ==========================================================================
+   Liquid Glass Toolbar Icon Hover & Custom Tooltips (Replaces Native Boxes)
+   ========================================================================== */
+#root .studio-app-toolbar {
+  overflow: visible;
+  z-index: 45;
+}
+
+#root .studio-app-icon {
+  position: relative;
+  border-radius: 12px;
+  border: 1px solid var(--liquid-border);
+  background: color-mix(in srgb, var(--liquid-panel-strong) 72%, transparent);
+  transition:
+    transform 160ms var(--ease-out),
+    background-color 160ms ease,
+    border-color 160ms ease,
+    box-shadow 180ms var(--ease-out),
+    color 160ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  #root .studio-application[data-theme="dark"] .studio-app-icon:hover,
+  #root .studio-application[data-theme="dark"] .studio-app-icon[aria-expanded="true"] {
+    background: rgb(139 92 168 / 28%);
+    border-color: rgb(230 199 234 / 46%);
+    color: #fff;
+    box-shadow: 0 8px 20px -8px rgb(139 92 168 / 55%), inset 0 1px 0 rgb(255 255 255 / 24%);
+    transform: translateY(-1px);
+  }
+  #root .studio-application[data-theme="light"] .studio-app-icon:hover,
+  #root .studio-application[data-theme="light"] .studio-app-icon[aria-expanded="true"] {
+    background: rgb(255 253 255 / 92%);
+    border-color: rgb(121 80 143 / 36%);
+    color: #4b2466;
+    box-shadow: 0 8px 18px -8px rgb(74 44 94 / 26%), inset 0 1px 0 #fff;
+    transform: translateY(-1px);
+  }
+}
+
+#root .studio-app-icon:focus-visible {
+  outline: 2px solid var(--plum-450);
+  outline-offset: 2px;
+}
+
+/* Custom Frosted Glass Tooltip */
+#root [data-tooltip] {
+  position: relative;
+}
+
+#root [data-tooltip]::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  top: calc(100% + 9px);
+  left: 50%;
+  transform: translateX(-50%) translateY(-4px) scale(0.96);
+  z-index: 90;
+  padding: 0.36rem 0.68rem;
+  border-radius: 999px;
+  font-family: var(--font-sans, system-ui, sans-serif);
+  font-size: 0.74rem;
+  font-weight: 650;
+  line-height: 1.2;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  backdrop-filter: blur(22px) saturate(185%);
+  -webkit-backdrop-filter: blur(22px) saturate(185%);
+  transition: opacity 140ms ease, transform 160ms var(--ease-out);
+}
+
+#root [data-theme="dark"] [data-tooltip]::after,
+#root [data-appearance="dark"] [data-tooltip]::after {
+  background: rgb(22 15 30 / 88%);
+  border: 1px solid rgb(236 205 245 / 26%);
+  color: #fbf6ff;
+  box-shadow: 0 12px 28px -10px rgb(6 2 12 / 78%), inset 0 1px 0 rgb(255 255 255 / 16%);
+}
+
+#root [data-theme="light"] [data-tooltip]::after,
+#root [data-appearance="light"] [data-tooltip]::after {
+  background: rgb(255 253 255 / 92%);
+  border: 1px solid rgb(93 60 112 / 20%);
+  color: #1e1326;
+  box-shadow: 0 12px 24px -10px rgb(74 44 94 / 28%), inset 0 1px 0 #fff;
+}
+
+/* Edge alignment so tooltips never clip off left/right screen edges */
+#root [data-tooltip-edge="end"]::after {
+  left: auto;
+  right: 0;
+  transform: translateY(-4px) scale(0.96);
+}
+#root [data-tooltip-edge="start"]::after {
+  left: 0;
+  transform: translateY(-4px) scale(0.96);
+}
+
+/* Right-side tooltips for collapsed sidebar rail icons */
+#root [data-tooltip-pos="right"]::after {
+  top: 50%;
+  left: calc(100% + 10px);
+  transform: translateY(-50%) translateX(-4px) scale(0.96);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  #root [data-tooltip]:hover:not([aria-expanded="true"])::after {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0) scale(1);
+  }
+  #root [data-tooltip-edge="end"]:hover:not([aria-expanded="true"])::after,
+  #root [data-tooltip-edge="start"]:hover:not([aria-expanded="true"])::after {
+    transform: translateY(0) scale(1);
+  }
+  #root [data-tooltip-pos="right"]:hover::after {
+    transform: translateY(-50%) translateX(0) scale(1);
+  }
+}
+
+#root [data-tooltip]:focus-visible:not([aria-expanded="true"])::after {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0) scale(1);
+}
+#root [data-tooltip-edge="end"]:focus-visible:not([aria-expanded="true"])::after,
+#root [data-tooltip-edge="start"]:focus-visible:not([aria-expanded="true"])::after {
+  transform: translateY(0) scale(1);
+}
+#root [data-tooltip-pos="right"]:focus-visible::after {
+  transform: translateY(-50%) translateX(0) scale(1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #root [data-tooltip]::after {
+    transition: opacity 100ms ease;
+    transform: translateX(-50%);
+  }
+  #root [data-tooltip-edge="end"]::after,
+  #root [data-tooltip-edge="start"]::after {
+    transform: none;
+  }
+  #root [data-tooltip-pos="right"]::after {
+    transform: translateY(-50%);
+  }
+}
+
+/* Synchronized instant Dark ↔ Light theme snap (no sidebar/topbar lag) */
+html[data-theme-switching="true"] *,
+html[data-theme-switching="true"] *::before,
+html[data-theme-switching="true"] *::after {
+  transition-duration: 0ms !important;
+  animation-duration: 0ms !important;
+}
+
+.trending-launch-dismiss {
+  background: transparent;
+  border: 1px solid var(--liquid-border);
+  color: var(--liquid-muted);
+  min-height: 38px;
+  padding: 0.4rem 0.9rem;
+  border-radius: 999px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* ==========================================================================
+   Redesigned Liquid Glass Auth & Account Pages (/sign-in, /sign-up, Sign out)
+   ========================================================================== */
+#root .studio-auth-redesigned {
+  min-height: 100svh;
+  display: grid;
+  grid-template-columns: minmax(0, 1.08fr) minmax(24rem, 0.92fr);
+  align-items: stretch;
+  gap: clamp(1rem, 2.5vw, 2rem);
+  padding: clamp(0.85rem, 2vw, 1.5rem);
+  box-sizing: border-box;
+}
+
+#root .studio-auth-redesigned .studio-auth-art {
+  position: relative;
+  overflow: hidden;
+  margin: 0;
+  height: auto;
+  min-height: calc(100svh - 3rem);
+  border-radius: 28px;
+  border: 1px solid rgb(236 205 245 / 22%);
+  box-shadow: 0 28px 72px -24px rgb(8 3 14 / 68%);
+  display: grid;
+  align-items: end;
+  background: #180f22;
+}
+
+#root .studio-auth-redesigned .studio-auth-art img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 28%;
+}
+
+.studio-auth-art-veil {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 70% 55% at 22% 85%, rgb(139 92 168 / 46%), transparent 70%),
+    linear-gradient(180deg, rgb(18 11 26 / 24%) 0%, rgb(18 11 26 / 54%) 48%, rgb(16 9 24 / 94%) 100%);
+  pointer-events: none;
+}
+
+#root .studio-auth-redesigned .studio-auth-art-copy {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  gap: 1rem;
+  padding: clamp(1.75rem, 4vw, 3.25rem);
+}
+
+#root .studio-auth-redesigned .studio-auth-art-copy p {
+  margin: 0;
+  font-family: var(--studio-display, Georgia, serif);
+  font-size: clamp(2.85rem, 5.2vw, 4.9rem);
+  font-weight: 400;
+  line-height: 0.94;
+  letter-spacing: -0.04em;
+  color: #fff;
+}
+
+#root .studio-auth-redesigned .studio-auth-art-copy em {
+  font-style: italic;
+  background: linear-gradient(95deg, #f5e2fa 0%, #dcaef0 52%, #f9a8d4 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.studio-auth-art-sub {
+  max-width: 40ch;
+  font-size: 0.98rem;
+  line-height: 1.55;
+  color: rgb(242 232 248 / 86%);
+}
+
+.studio-auth-perks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  list-style: none;
+  margin: 0.25rem 0 0;
+  padding: 0;
+}
+
+.studio-auth-perks li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.38rem 0.8rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #fbf6ff;
+  background: rgb(255 255 255 / 12%);
+  border: 1px solid rgb(236 205 245 / 24%);
+  backdrop-filter: blur(14px);
+}
+
+/* Right Glass Panel — compact rhythm so /sign-up fits cleanly above the fold at 1440x900 */
+#root .studio-auth-redesigned .studio-auth-content {
+  width: 100%;
+  max-width: 33rem;
+  margin: auto;
+  padding: clamp(1.1rem, 2.2vw, 1.65rem);
+  border-radius: 26px;
+  display: grid;
+  gap: 0.78rem;
+  align-content: start;
+  background: var(--liquid-panel);
+  border: 1px solid var(--liquid-border);
+  box-shadow: var(--liquid-shadow);
+  backdrop-filter: var(--liquid-blur);
+  -webkit-backdrop-filter: var(--liquid-blur);
+}
+
+.studio-auth-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+#root .studio-auth-redesigned .studio-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin: 0 !important;
+  font-family: var(--font-display, system-ui, sans-serif);
+  font-size: 1.25rem;
+  font-weight: 800;
+  color: var(--liquid-ink);
+  text-decoration: none;
+}
+
+#root .studio-auth-redesigned .studio-auth-theme-btn {
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  min-height: 40px;
+  padding: 0;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--liquid-panel-strong) 80%, transparent);
+  border: 1px solid var(--liquid-border);
+  color: var(--liquid-ink);
+  box-shadow: none;
+  cursor: pointer;
+}
+
+/* Segmented Mode Switcher Pill */
+.studio-auth-switcher {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.3rem;
+  padding: 0.28rem;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--liquid-ink) 6%, transparent);
+  border: 1px solid var(--liquid-border);
+}
+
+.studio-auth-switcher a {
+  display: grid;
+  place-items: center;
+  min-height: 40px;
+  border-radius: 10px;
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--liquid-muted);
+  text-decoration: none;
+  transition: background-color 160ms ease, color 160ms ease;
+}
+
+.studio-auth-switcher a[aria-current="page"] {
+  background: linear-gradient(135deg, #8b5ca8 0%, #6d4384 100%);
+  color: #fff;
+  box-shadow: 0 6px 16px -6px rgb(121 80 143 / 58%);
+}
+
+.studio-auth-heading h1 {
+  margin: 0;
+  font-family: var(--studio-display, Georgia, serif) !important;
+  font-size: clamp(1.65rem, 2.8vw, 2.15rem) !important;
+  font-weight: 400 !important;
+  letter-spacing: -0.035em !important;
+  line-height: 1.06 !important;
+  color: var(--liquid-ink);
+}
+
+.studio-auth-heading p {
+  margin: 0.25rem 0 0;
+  font-size: 0.88rem;
+  line-height: 1.42;
+  color: var(--liquid-muted);
+}
+
+/* Inner Account Card & Local Profile Editor */
+#root .studio-auth-redesigned .duet-account-card {
+  padding: 0.95rem 1.05rem;
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--liquid-panel-strong) 82%, transparent);
+  border: 1px solid var(--liquid-border);
+  color: var(--liquid-ink);
+  display: grid;
+  gap: 0.72rem;
+}
+
+#root .studio-auth-redesigned .listener-profile[data-editor] {
+  gap: 0.7rem;
+}
+
+#root .studio-auth-redesigned .listener-preview {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  padding: 0.65rem 0.8rem;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--plum-500) 10%, transparent);
+  border: 1px solid var(--liquid-border);
+}
+
+#root .studio-auth-redesigned .listener-preview-picture {
+  width: 48px;
+  height: 48px;
+  flex: none;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border: 2px solid rgb(220 178 232 / 55%);
+  background: linear-gradient(135deg, #8b5ca8, #6d4384);
+  color: #fff;
+  font-size: 1.2rem;
+  font-weight: 800;
+}
+
+#root .studio-auth-redesigned .listener-preview strong {
+  font-size: 1rem;
+  color: var(--liquid-ink);
+}
+
+#root .studio-auth-redesigned .listener-avatar-options {
+  display: grid;
+  grid-template-columns: repeat(9, minmax(0, 1fr));
+  gap: 0.35rem;
+}
+
+#root .studio-auth-redesigned .listener-avatar-options button {
+  min-width: 0;
+  min-height: 40px;
+  height: 40px;
+  padding: 0.18rem;
+  border-radius: 999px;
+  border: 1px solid var(--liquid-border);
+  background: color-mix(in srgb, var(--liquid-ink) 4%, transparent);
+  display: grid;
+  place-items: center;
+  font-size: 0.66rem;
+  font-weight: 700;
+  color: var(--liquid-ink);
+}
+
+#root .studio-auth-redesigned .listener-avatar-options .listener-avatar {
+  width: 28px;
+  height: 28px;
+}
+
+#root .studio-auth-redesigned .listener-avatar-options button[aria-pressed="true"] {
+  border-color: var(--plum-450);
+  background: color-mix(in srgb, var(--plum-500) 18%, transparent);
+  box-shadow: 0 0 0 2px rgb(139 92 168 / 42%);
+}
+
+#root .studio-auth-redesigned .listener-name {
+  min-height: 44px;
+  border-radius: 12px;
+  padding-inline: 0.85rem;
+  border: 1px solid color-mix(in srgb, var(--liquid-ink) 20%, transparent);
+  background: color-mix(in srgb, var(--liquid-ink) 5%, transparent);
+  color: var(--liquid-ink);
+}
+
+#root .studio-auth-redesigned .listener-editor-actions button[data-tone="primary"],
+#root .studio-auth-redesigned .local-account-actions a[data-variant="primary"] {
+  width: 100%;
+  min-height: 46px;
+  border-radius: 14px;
+  font-weight: 700;
+  font-size: 0.95rem;
+  justify-content: center;
+}
+
+/* Signed-in / Welcome-back & Sign-out card */
+#root .studio-auth-redesigned .local-welcome-card .duet-account-identity,
+#root .studio-auth-redesigned .duet-account-identity {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+}
+
+.local-account-avatar {
+  width: 54px;
+  height: 54px;
+  flex: none;
+  border-radius: 50%;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(135deg, #8b5ca8, #6d4384);
+  color: #fff;
+  font-size: 1.35rem;
+  font-weight: 800;
+  border: 2px solid rgb(220 178 232 / 55%);
+}
+
+.local-account-badge {
+  display: inline-block;
+  margin-top: 0.15rem;
+  padding: 0.16rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  background: rgb(16 185 129 / 14%);
+  color: #065f46;
+}
+[data-theme="dark"] .local-account-badge {
+  color: #6ee7b7;
+}
+
+.local-account-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.55rem;
+}
+.local-account-actions > a:first-child {
+  grid-column: 1 / -1;
+}
+#root .studio-auth-redesigned .local-account-actions button {
+  min-height: 42px;
+  border-radius: 12px;
+  font-size: 0.86rem;
+  font-weight: 700;
+}
+#root .studio-auth-redesigned button[data-tone="danger"] {
+  background: rgb(225 29 72 / 12%);
+  border-color: rgb(225 29 72 / 34%);
+  color: #be123c;
+}
+[data-theme="dark"] #root .studio-auth-redesigned button[data-tone="danger"] {
+  color: #fda4af;
+}
+
+.auth-cloud-details {
+  border-top: 1px solid var(--liquid-border);
+  padding-top: 0.65rem;
+  font-size: 0.78rem;
+  color: var(--liquid-muted);
+}
+.auth-cloud-details summary {
+  cursor: pointer;
+  font-weight: 650;
+  color: var(--liquid-ink);
+}
+.auth-cloud-details p {
+  margin: 0.45rem 0 0;
+  line-height: 1.5;
+}
+
+#root .studio-auth-redesigned .studio-auth-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  padding-top: 0.25rem;
+  border-top: 1px solid var(--liquid-border);
+}
+#root .studio-auth-redesigned .studio-auth-links a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 36px;
+  font-size: 0.85rem;
+  font-weight: 650;
+  color: var(--liquid-muted);
+  text-decoration: none;
+}
+
+@media (max-width: 920px) {
+  #root .studio-auth-redesigned {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 0.85rem;
+  }
+  #root .studio-auth-redesigned .studio-auth-art {
+    display: none;
+  }
+  #root .studio-auth-redesigned .studio-auth-content {
+    margin-block: auto;
+    border-radius: 24px;
+    padding: 1.25rem;
+  }
+  #root .studio-auth-redesigned .listener-avatar-options {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  #root .studio-auth-redesigned .listener-avatar-options button {
+    border-radius: 12px;
+  }
+}
+
+/* ==========================================================================
+   Instagram-Style Auth Flow (Log in, Sign up, Photo Upload, Welcome Back)
+   ========================================================================== */
+#root .studio-auth-redesigned .ig-auth-heading {
+  text-align: center;
+}
+#root .studio-auth-redesigned .ig-card {
+  gap: 0.82rem;
+  padding: 1.25rem;
+}
+#root .studio-auth-redesigned .ig-google-btn {
+  width: 100%;
+  min-height: 46px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.65rem;
+  border-radius: 13px;
+  border: 1px solid color-mix(in srgb, var(--liquid-ink) 18%, transparent);
+  background: color-mix(in srgb, var(--liquid-panel-strong) 92%, transparent);
+  color: var(--liquid-ink);
+  font-size: 0.92rem;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 4px 14px -8px rgb(24 12 36 / 28%);
+}
+#root .studio-auth-redesigned .ig-google-help {
+  padding: 0.72rem 0.85rem;
+  border-radius: 13px;
+  background: color-mix(in srgb, var(--plum-500) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--plum-450) 32%, transparent);
+  font-size: 0.78rem;
+  line-height: 1.48;
+  color: var(--liquid-ink);
+}
+#root .studio-auth-redesigned .ig-google-help p {
+  margin: 0.3rem 0 0;
+  color: var(--liquid-muted);
+}
+#root .studio-auth-redesigned .ig-form {
+  display: grid;
+  gap: 0.62rem;
+}
+#root .studio-auth-redesigned .ig-form input {
+  width: 100%;
+  min-width: 0;
+  min-height: 46px;
+  padding: 0 0.9rem;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--liquid-ink) 18%, transparent);
+  background: color-mix(in srgb, var(--liquid-ink) 4%, transparent);
+  color: var(--liquid-ink);
+  font-size: 0.94rem;
+}
+#root .studio-auth-redesigned .ig-form input::placeholder {
+  color: var(--liquid-muted);
+}
+#root .studio-auth-redesigned .ig-form input:focus {
+  outline: 2px solid var(--plum-450);
+  outline-offset: 1px;
+  border-color: transparent;
+}
+.ig-password-wrap {
+  position: relative;
+}
+#root .studio-auth-redesigned .ig-password-wrap input {
+  padding-right: 3rem;
+}
+#root .studio-auth-redesigned .ig-eye-btn {
+  position: absolute;
+  top: 50%;
+  right: 0.35rem;
+  transform: translateY(-50%);
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  min-height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--liquid-muted);
+  box-shadow: none;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+#root .studio-auth-redesigned .ig-primary-btn {
+  width: 100%;
+  min-height: 46px;
+  border-radius: 13px;
+  font-size: 0.94rem;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}
+#root .studio-auth-redesigned .ig-secondary-btn,
+#root .studio-auth-redesigned .ig-upload-btn,
+#root .studio-auth-redesigned .ig-danger-btn {
+  min-height: 42px;
+  border-radius: 12px;
+  font-size: 0.86rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  cursor: pointer;
+}
+#root .studio-auth-redesigned .ig-upload-btn {
+  width: 100%;
+  border: 1px dashed color-mix(in srgb, var(--plum-450) 58%, transparent);
+  background: color-mix(in srgb, var(--plum-500) 9%, transparent);
+  color: var(--liquid-ink);
+  box-shadow: none;
+}
+#root .studio-auth-redesigned .ig-text-btn {
+  border: 0;
+  background: transparent;
+  color: var(--liquid-muted);
+  box-shadow: none;
+  font-size: 0.84rem;
+  font-weight: 650;
+  min-height: 34px;
+  cursor: pointer;
+}
+.ig-photo-step,
+.ig-welcome-card {
+  justify-items: center;
+  text-align: center;
+}
+.ig-photo-step h2,
+.ig-welcome-card h2 {
+  margin: 0;
+  font-family: var(--studio-display, Georgia, serif);
+  font-size: 1.5rem;
+  font-weight: 400;
+  color: var(--liquid-ink);
+}
+.ig-photo-step > p,
+.ig-welcome-card .ig-handle {
+  margin: -0.35rem 0 0;
+  font-size: 0.86rem;
+  color: var(--liquid-muted);
+}
+.ig-photo-ring {
+  width: 88px;
+  height: 88px;
+  border-radius: 50%;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  border: 3px solid rgb(220 178 232 / 65%);
+  background: linear-gradient(135deg, #8b5ca8 0%, #6d4384 100%);
+  color: #fff;
+  font-size: 2rem;
+  font-weight: 800;
+  box-shadow: 0 12px 28px -10px rgb(121 80 143 / 55%);
+}
+.ig-photo-ring img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.ig-welcome-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.55rem;
+  width: 100%;
+}
+.ig-error {
+  margin: 0;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: #e11d48;
+}
+[data-theme="dark"] .ig-error {
+  color: #fda4af;
+}
+.ig-notice {
+  margin: 0;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: #059669;
+}
+[data-theme="dark"] .ig-notice {
+  color: #6ee7b7;
+}
+.ig-switch-card {
+  padding: 0.9rem 1rem;
+  border-radius: 16px;
+  text-align: center;
+  font-size: 0.9rem;
+  color: var(--liquid-muted);
+  background: color-mix(in srgb, var(--liquid-panel-strong) 78%, transparent);
+  border: 1px solid var(--liquid-border);
+}
+.ig-switch-card a {
+  color: var(--plum-500);
+  font-weight: 700;
+  text-decoration: none;
+  margin-left: 0.25rem;
+}
+[data-theme="dark"] .ig-switch-card a {
+  color: var(--lavender-200);
+}
+
+/* Single centered Log out button on /sign-in Welcome back card */
+.ig-welcome-actions.ig-welcome-single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* ==========================================================================
+   Restyled Floating Liquid Glass Sidebar Rail + Profile Mini-Chip
+   ========================================================================== */
+@media (min-width: 761px) {
+  #root .studio-application[data-sidebar-open="true"] {
+    grid-template-columns: 14.5rem minmax(0, 1fr);
+  }
+  #root .studio-application[data-sidebar-open="true"] .studio-app-rail {
+    width: 14.5rem;
+    min-width: 14.5rem;
+  }
+}
+
+#root .studio-application .studio-app-rail {
+  display: flex;
+  flex-direction: column;
+  gap: 0.42rem;
+  padding: 0.7rem 0.6rem 0.65rem;
+  border-right: 1px solid var(--liquid-border);
+  overflow-y: auto;
+}
+
+#root .studio-application .studio-app-rail nav {
+  display: grid;
+  gap: 0.14rem;
+}
+
+#root .studio-application .studio-app-rail h2 {
+  font-size: 0.64rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 0.25rem 0.65rem 0.15rem;
+  color: var(--liquid-muted);
+  opacity: 0.78;
+}
+
+#root .studio-application .studio-app-rail nav a {
+  display: flex;
+  align-items: center;
+  gap: 0.64rem;
+  min-height: 34px;
+  padding: 0.28rem 0.68rem;
+  border-radius: 11px;
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--liquid-muted);
+  border: 1px solid transparent;
+  white-space: nowrap;
+  transition: background-color 150ms ease, color 150ms ease, transform 150ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  #root .studio-application .studio-app-rail nav a:hover {
+    color: var(--liquid-ink);
+    background: color-mix(in srgb, var(--plum-500) 11%, transparent);
+    border-color: color-mix(in srgb, var(--plum-450) 18%, transparent);
+  }
+}
+
+#root .studio-application .studio-app-rail nav a[aria-current="page"] {
+  background: linear-gradient(135deg, #8b5ca8 0%, #6d4384 100%) !important;
+  color: #fff !important;
+  font-weight: 700;
+  border-color: rgb(255 255 255 / 22%);
+  box-shadow: 0 8px 20px -8px rgb(121 80 143 / 62%), inset 0 1px 0 rgb(255 255 255 / 24%);
+}
+
+#root .studio-application .studio-app-rail nav a[aria-current="page"] svg {
+  color: #fff !important;
+}
+
+.studio-rail-footer {
+  margin-top: auto;
+  display: grid;
+  gap: 0.38rem;
+  padding-top: 0.55rem;
+  border-top: 1px solid var(--liquid-border);
+}
+
+#root .studio-application .studio-app-rail .studio-app-site-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  min-height: 34px;
+  padding: 0.3rem 0.65rem;
+  border-radius: 10px;
+  font-size: 0.78rem;
+  font-weight: 650;
+  white-space: nowrap;
+  color: var(--liquid-muted);
+}
+
+/* Explicit high-contrast secondary button ink on BOTH Light & Dark modes */
+#root .studio-application[data-theme="light"] .studio-app-button:not([data-variant="primary"], [data-tone="danger"]),
+#root .studio-application[data-theme="light"] a.studio-app-button:not([data-variant="primary"]) {
+  background: rgb(255 253 255 / 88%) !important;
+  border: 1px solid rgb(93 60 112 / 26%) !important;
+  color: #241433 !important;
+  box-shadow: 0 4px 12px -6px rgb(74 44 94 / 22%);
+}
+#root .studio-application[data-theme="dark"] .studio-app-button:not([data-variant="primary"], [data-tone="danger"]),
+#root .studio-application[data-theme="dark"] a.studio-app-button:not([data-variant="primary"]) {
+  background: rgb(255 255 255 / 10%) !important;
+  border: 1px solid rgb(236 205 245 / 26%) !important;
+  color: #fbf6ff !important;
+}
+
+.studio-rail-profile-chip {
+  display: flex;
+  align-items: center;
+  gap: 0.62rem;
+  padding: 0.48rem 0.55rem;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--liquid-panel-strong) 84%, transparent);
+  border: 1px solid var(--liquid-border);
+  color: var(--liquid-ink);
+  text-decoration: none;
+  min-width: 0;
+}
+
+.studio-rail-avatar {
+  width: 34px;
+  height: 34px;
+  flex: none;
+  border-radius: 50%;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(135deg, #8b5ca8, #6d4384);
+  color: #fff;
+  font-size: 0.85rem;
+  font-weight: 800;
+  border: 1.5px solid rgb(220 178 232 / 55%);
+}
+.studio-rail-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.studio-rail-profile-meta {
+  min-width: 0;
+  display: grid;
+  line-height: 1.2;
+}
+.studio-rail-profile-meta strong,
+.studio-rail-profile-meta small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.studio-rail-profile-meta strong {
+  font-size: 0.82rem;
+  color: var(--liquid-ink);
+}
+.studio-rail-profile-meta small {
+  font-size: 0.7rem;
+  color: var(--liquid-muted);
+}
+
+/* ==========================================================================
+   Redesigned /profile Page (Pinterest / Instagram Liquid Glass Card)
+   ========================================================================== */
+#root .profile-redesigned {
+  width: min(100%, 54rem);
+  display: grid;
+  gap: 1.15rem;
+}
+
+#root .profile-hero-card {
+  padding: clamp(1.25rem, 3.2vw, 2.2rem);
+  border-radius: 26px;
+  display: grid;
+  gap: 1.25rem;
+  background: var(--liquid-panel);
+  border: 1px solid var(--liquid-border);
+  box-shadow: var(--liquid-shadow);
+  backdrop-filter: var(--liquid-blur);
+  -webkit-backdrop-filter: var(--liquid-blur);
+}
+
+.profile-hero-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1.15rem;
+}
+
+.profile-hero-avatar {
+  width: 88px;
+  height: 88px;
+  flex: none;
+  border-radius: 50%;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(135deg, #8b5ca8, #6d4384);
+  color: #fff;
+  font-family: var(--studio-display, Georgia, serif);
+  font-size: 2.3rem;
+  border: 3px solid rgb(220 178 232 / 62%);
+  box-shadow: 0 12px 28px -10px rgb(121 80 143 / 52%);
+}
+.profile-hero-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.profile-hero-identity {
+  flex: 1;
+  min-width: 12rem;
+  display: grid;
+  gap: 0.28rem;
+}
+
+.profile-hero-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.profile-hero-title-row h1 {
+  margin: 0;
+  font-family: var(--studio-display, Georgia, serif);
+  font-size: clamp(1.85rem, 3.6vw, 2.5rem);
+  font-weight: 400;
+  line-height: 1.05;
+  color: var(--liquid-ink);
+}
+
+.profile-gear-btn {
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  border: 1px solid var(--liquid-border);
+  background: color-mix(in srgb, var(--liquid-panel-strong) 80%, transparent);
+  color: var(--liquid-ink);
+  flex: none;
+}
+
+.profile-hero-handle {
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--liquid-muted);
+}
+
+.profile-hero-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.2rem;
+}
+.profile-hero-pills span {
+  padding: 0.22rem 0.65rem;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  background: color-mix(in srgb, var(--plum-500) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--plum-450) 24%, transparent);
+  color: var(--liquid-ink);
+}
+
+.profile-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+.profile-hero-actions > :is(a, button) {
+  min-height: 42px;
+  border-radius: 12px;
+  font-size: 0.88rem;
+  font-weight: 700;
+}
+
+.profile-quick-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.85rem;
+}
+@media (max-width: 620px) {
+  .profile-quick-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.profile-quick-tile {
+  display: grid;
+  gap: 0.2rem;
+  padding: 1.1rem 1.2rem;
+  border-radius: 20px;
+  background: var(--liquid-panel);
+  border: 1px solid var(--liquid-border);
+  box-shadow: var(--liquid-shadow);
+  backdrop-filter: var(--liquid-blur);
+  -webkit-backdrop-filter: var(--liquid-blur);
+  text-decoration: none;
+  color: var(--liquid-ink);
+  transition: transform 180ms ease, border-color 180ms ease;
+}
+@media (hover: hover) and (pointer: fine) {
+  .profile-quick-tile:hover {
+    transform: translateY(-2px);
+    border-color: var(--plum-450);
+  }
+}
+.profile-quick-tile strong {
+  font-size: 0.96rem;
+  color: var(--liquid-ink);
+}
+.profile-quick-tile span {
+  font-size: 0.82rem;
+  color: var(--liquid-muted);
+}
+
+/* ==========================================================================
+   Redesigned /settings Page (Categorized Liquid Glass Cards)
+   ========================================================================== */
+#root .studio-settings-layout {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  width: min(100%, 58rem);
+}
+@media (max-width: 820px) {
+  #root .studio-settings-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+#root .studio-settings-layout .studio-library-panel {
+  border-radius: 22px;
+  padding: clamp(1.1rem, 2.4vw, 1.5rem);
+  display: grid;
+  align-content: start;
+  gap: 0.75rem;
+}
+#root .studio-settings-layout .studio-library-panel h2 {
+  margin: 0;
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--liquid-muted);
+}
+#root .studio-settings-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  min-height: 46px;
+  padding: 0.55rem 0.85rem;
+  border-radius: 13px;
+  background: color-mix(in srgb, var(--liquid-ink) 4%, transparent);
+  border: 1px solid var(--liquid-border);
+  color: var(--liquid-ink);
+  font-size: 0.9rem;
+  font-weight: 650;
+  text-decoration: none;
+}
+
+/* ==========================================================================
+   Redesigned /live Page (Bento Room Cards & Inviting Empty State)
+   ========================================================================== */
+#root .live-rooms-redesigned {
+  display: grid;
+  gap: 1.15rem;
+  padding: clamp(1.15rem, 2.6vw, 1.65rem);
+  border-radius: 26px;
+  background: var(--liquid-panel);
+  border: 1px solid var(--liquid-border);
+  box-shadow: var(--liquid-shadow);
+  backdrop-filter: var(--liquid-blur);
+  -webkit-backdrop-filter: var(--liquid-blur);
+}
+.live-rooms-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.live-rooms-head > div {
+  display: grid;
+  gap: 0.4rem;
+}
+.live-rooms-head h2 {
+  margin: 0 !important;
+  font-family: var(--studio-display, Georgia, serif);
+  font-weight: 400;
+  font-size: clamp(1.6rem, 3vw, 2.15rem);
+  color: var(--liquid-ink);
+}
+.live-rooms-head a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 42px;
+  border-radius: 999px;
+  padding-inline: 1.1rem;
+}
+
+#root .live-rooms-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.85rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+@media (max-width: 720px) {
+  #root .live-rooms-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+#root .live-room-card {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) !important;
+  gap: 0.75rem !important;
+  padding: 1rem 1.1rem !important;
+  border-radius: 18px;
+  border: 1px solid var(--liquid-border) !important;
+  background: color-mix(in srgb, var(--liquid-panel-strong) 84%, transparent);
+}
+.live-room-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.live-room-card-top .live-access,
+.live-room-card-top .live-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+  padding: 0.22rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  background: color-mix(in srgb, var(--plum-500) 14%, transparent);
+  color: var(--liquid-ink);
+}
+.live-room-card-body strong {
+  display: block;
+  font-size: 1.05rem;
+  color: var(--liquid-ink);
+}
+.live-room-card-body p {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0.25rem 0 0;
+  font-size: 0.84rem;
+  color: var(--liquid-muted);
+}
+.live-join-btn {
+  width: 100%;
+  min-height: 42px;
+  border-radius: 12px;
+  justify-content: center;
+}
+
+#root .studio-live-empty {
+  width: 100%;
+  justify-self: stretch;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  text-align: center !important;
+  gap: 0.65rem;
+  padding: clamp(2.25rem, 5vw, 3.5rem) 1.5rem;
+  border-radius: 20px;
+  border: 1px dashed color-mix(in srgb, var(--liquid-ink) 20%, transparent);
+  background: color-mix(in srgb, var(--liquid-ink) 3%, transparent);
+}
+.live-empty-icon {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(135deg, rgb(139 92 168 / 28%), rgb(219 39 119 / 20%));
+  border: 1px solid rgb(220 178 232 / 35%);
+  color: var(--plum-500);
+}
+[data-theme="dark"] .live-empty-icon {
+  color: var(--lavender-200);
+}
+#root .studio-live-empty h3 {
+  margin: 0;
+  font-family: var(--studio-display, Georgia, serif);
+  font-size: 1.45rem;
+  font-weight: 400;
+  color: var(--liquid-ink);
+}
+#root .studio-live-empty p {
+  margin: 0;
+  max-width: 36ch;
+  font-size: 0.9rem;
+  color: var(--liquid-muted);
+}
+
+/* ==========================================================================
+   Refined /messages (Inbox) & Mobile Consistency Polish
+   ========================================================================== */
+#root .social-chat-page .chat-signed-out {
+  border-radius: 24px;
+  background: var(--liquid-panel);
+  border: 1px solid var(--liquid-border);
+  box-shadow: var(--liquid-shadow);
+  backdrop-filter: var(--liquid-blur);
+  -webkit-backdrop-filter: var(--liquid-blur);
+}
+@media (max-width: 760px) {
+  #root .studio-application .studio-app-content {
+    padding-bottom: calc(5.2rem + env(safe-area-inset-bottom));
+  }
+  #root .profile-hero-top {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  #root .profile-hero-actions > :is(a, button) {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+}
+
+/* ==========================================================================
+   Instagram-Style Edit Profile, Profile Tabs, Settings & WhatsApp-iOS Dock
+   ========================================================================== */
+
+/* Shared Instagram-style buttons with razor-sharp contrast in Light & Dark */
+#root .ig-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.42rem;
+  min-height: 42px;
+  padding: 0 1.2rem;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  background: linear-gradient(135deg, #8b5ca8 0%, #6d4384 100%);
+  color: #ffffff;
+  font-size: 0.88rem;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+  box-shadow: 0 8px 20px -10px rgb(109 67 132 / 65%);
+  transition: transform 150ms ease, filter 150ms ease;
+}
+#root .ig-btn-primary:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+#root .ig-btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  min-height: 42px;
+  padding: 0 1.1rem;
+  border-radius: 12px;
+  border: 1px solid rgb(93 60 112 / 26%);
+  background: rgb(255 253 255 / 88%);
+  color: #241433;
+  font-size: 0.88rem;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+#root [data-theme="dark"] .ig-btn-secondary {
+  border-color: rgb(236 205 245 / 24%);
+  background: rgb(42 29 56 / 84%);
+  color: #fbf6ff;
+}
+
+#root .ig-btn-ghost-danger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 42px;
+  padding: 0 1rem;
+  border-radius: 12px;
+  border: 1px solid rgb(225 29 72 / 30%);
+  background: rgb(225 29 72 / 9%);
+  color: #9f1239;
+  font-size: 0.86rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+#root [data-theme="dark"] .ig-btn-ghost-danger {
+  border-color: rgb(251 113 133 / 36%);
+  background: rgb(244 63 94 / 14%);
+  color: #fecdd3;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  #root .ig-btn-primary:hover:not(:disabled) {
+    filter: brightness(1.06);
+    transform: translateY(-1px);
+  }
+  #root .ig-btn-secondary:hover:not(:disabled) {
+    border-color: var(--plum-450);
+  }
+}
+
+/* ---- Instagram Edit Profile (/settings/profile) ---- */
+#root .profile-editor-page .social-edit {
+  max-width: 40rem;
+  margin-inline: auto;
+  padding: clamp(1.2rem, 3vw, 2rem);
+  border-radius: 26px;
+  background: var(--liquid-panel);
+  border: 1px solid var(--liquid-border);
+  box-shadow: var(--liquid-shadow);
+  backdrop-filter: var(--liquid-blur);
+  -webkit-backdrop-filter: var(--liquid-blur);
+}
+#root .profile-editor-page > h1,
+#root .profile-editor-page > .social-page-header {
+  max-width: 40rem;
+  margin-inline: auto;
+}
+#root .ig-edit-form {
+  display: grid;
+  gap: 1.25rem;
+}
+#root .ig-edit-photo-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem;
+  padding: 1rem 1.15rem;
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--liquid-panel-strong) 82%, transparent);
+  border: 1px solid var(--liquid-border);
+}
+.ig-edit-avatar-wrap {
+  flex: none;
+}
+.ig-edit-avatar {
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  object-fit: cover;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border: 2px solid rgb(139 92 168 / 45%);
+  box-shadow: 0 10px 24px -10px rgb(74 44 94 / 42%);
+}
+.ig-edit-avatar .listener-avatar {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+}
+.ig-edit-avatar-fallback {
+  background: linear-gradient(135deg, #8b5ca8 0%, #5b3370 100%);
+  color: #ffffff;
+  font-family: var(--studio-display, Georgia, serif);
+  font-size: 1.85rem;
+}
+.ig-edit-photo-meta {
+  flex: 1;
+  min-width: 8rem;
+  display: grid;
+  gap: 0.14rem;
+}
+.ig-edit-photo-meta strong {
+  font-size: 1.05rem;
+  color: var(--liquid-ink);
+}
+.ig-edit-photo-meta span {
+  font-size: 0.84rem;
+  color: var(--liquid-muted);
+}
+.ig-edit-photo-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+#root .ig-photo-upload-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.42rem;
+  min-height: 38px;
+  padding: 0 0.95rem;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #8b5ca8 0%, #6d4384 100%);
+  color: #ffffff !important;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+  overflow: hidden;
+  box-shadow: 0 6px 16px -8px rgb(109 67 132 / 60%);
+}
+#root .ig-photo-upload-btn :is(span, svg) {
+  color: #ffffff !important;
+}
+.ig-photo-upload-btn input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.ig-photo-upload-btn:focus-within {
+  outline: 2px solid var(--plum-450);
+  outline-offset: 2px;
+}
+#root .ig-photo-remove-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 38px;
+  padding: 0 0.85rem;
+  border-radius: 10px;
+  border: 1px solid rgb(225 29 72 / 26%);
+  background: rgb(225 29 72 / 8%);
+  color: #9f1239;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+#root [data-theme="dark"] .ig-photo-remove-btn {
+  border-color: rgb(251 113 133 / 34%);
+  background: rgb(244 63 94 / 14%);
+  color: #fecdd3;
+}
+
+.ig-edit-fields {
+  display: grid;
+  gap: 1rem;
+}
+.ig-field {
+  display: grid;
+  gap: 0.35rem;
+}
+.ig-field > span {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--liquid-ink);
+}
+.ig-field > small {
+  font-size: 0.76rem;
+  color: var(--liquid-muted);
+}
+#root .ig-field input,
+#root .ig-field textarea {
+  width: 100%;
+  padding: 0.68rem 0.85rem;
+  border-radius: 12px;
+  border: 1px solid rgb(93 60 112 / 24%);
+  background: rgb(255 253 255 / 92%);
+  color: #1c1024;
+  font-size: 0.94rem;
+  line-height: 1.4;
+}
+#root [data-theme="dark"] .ig-field input,
+#root [data-theme="dark"] .ig-field textarea {
+  border-color: rgb(236 205 245 / 22%);
+  background: rgb(22 14 32 / 78%);
+  color: #fbf6ff;
+}
+#root .ig-field input:focus,
+#root .ig-field textarea:focus {
+  outline: 2px solid var(--plum-450);
+  outline-offset: 1px;
+  border-color: var(--plum-450);
+}
+.ig-handle-input {
+  display: flex;
+  align-items: center;
+  border-radius: 12px;
+  border: 1px solid rgb(93 60 112 / 24%);
+  background: rgb(255 253 255 / 92%);
+  padding-left: 0.85rem;
+}
+[data-theme="dark"] .ig-handle-input {
+  border-color: rgb(236 205 245 / 22%);
+  background: rgb(22 14 32 / 78%);
+}
+.ig-handle-input > span {
+  font-weight: 700;
+  color: var(--liquid-muted);
+}
+#root .ig-handle-input > input {
+  border: 0 !important;
+  background: transparent !important;
+  padding-left: 0.25rem;
+}
+.ig-edit-feedback,
+.ig-edit-reason {
+  margin: 0;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--plum-500);
+}
+[data-theme="dark"] .ig-edit-feedback,
+[data-theme="dark"] .ig-edit-reason {
+  color: var(--lavender-200);
+}
+.ig-edit-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.65rem;
+  padding-top: 0.35rem;
+  border-top: 1px solid var(--liquid-border);
+}
+
+/* ---- Instagram Profile Page (/profile) ---- */
+#root .ig-profile-page {
+  max-width: 52rem;
+  margin-inline: auto;
+  display: grid;
+  gap: 1.15rem;
+}
+#root .ig-profile-header {
+  display: grid;
+  gap: 1.15rem;
+  padding: clamp(1.25rem, 3vw, 2rem);
+  border-radius: 26px;
+  background: var(--liquid-panel);
+  border: 1px solid var(--liquid-border);
+  box-shadow: var(--liquid-shadow);
+  backdrop-filter: var(--liquid-blur);
+  -webkit-backdrop-filter: var(--liquid-blur);
+}
+.ig-profile-top {
+  display: flex;
+  align-items: center;
+  gap: clamp(1rem, 3vw, 1.75rem);
+}
+.ig-profile-avatar {
+  width: clamp(76px, 12vw, 96px);
+  height: clamp(76px, 12vw, 96px);
+  flex: none;
+  border-radius: 50%;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(135deg, #8b5ca8 0%, #5b3370 100%);
+  color: #fff;
+  font-family: var(--studio-display, Georgia, serif);
+  font-size: 2.3rem;
+  border: 3px solid rgb(220 178 232 / 55%);
+  box-shadow: 0 12px 28px -10px rgb(109 67 132 / 50%);
+}
+.ig-profile-avatar img,
+.ig-profile-avatar .listener-avatar {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.ig-profile-meta {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 0.35rem;
+}
+.ig-profile-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+}
+.ig-profile-title-row h1 {
+  margin: 0;
+  font-family: var(--studio-display, Georgia, serif);
+  font-size: clamp(1.6rem, 3.2vw, 2.25rem);
+  font-weight: 400;
+  line-height: 1.08;
+  color: var(--liquid-ink);
+}
+.ig-profile-handle {
+  margin: 0;
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--liquid-muted);
+}
+.ig-profile-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
+  margin-top: 0.25rem;
+}
+#root .ig-profile-stats button {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.32rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--liquid-muted);
+  font-size: 0.88rem;
+  cursor: pointer;
+}
+.ig-profile-stats strong {
+  color: var(--liquid-ink);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.ig-profile-bio {
+  margin: 0;
+  max-width: 54ch;
+  font-size: 0.94rem;
+  line-height: 1.45;
+  color: var(--liquid-ink);
+  white-space: pre-line;
+}
+.ig-profile-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+}
+.ig-composer-card {
+  display: grid;
+  gap: 0.65rem;
+  padding: 1rem;
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--liquid-panel-strong) 84%, transparent);
+  border: 1px solid var(--liquid-border);
+}
+#root .ig-composer-card input,
+#root .ig-composer-card textarea {
+  width: 100%;
+  padding: 0.6rem 0.8rem;
+  border-radius: 10px;
+  border: 1px solid rgb(93 60 112 / 22%);
+  background: rgb(255 253 255 / 92%);
+  color: #1c1024;
+  font-size: 0.9rem;
+}
+#root [data-theme="dark"] .ig-composer-card input,
+#root [data-theme="dark"] .ig-composer-card textarea {
+  border-color: rgb(236 205 245 / 22%);
+  background: rgb(22 14 32 / 78%);
+  color: #fbf6ff;
+}
+.ig-composer-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+/* Instagram-style tab bar (Posts / Saved / Drafts) */
+.ig-profile-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.35rem;
+  padding: 0.3rem;
+  border-radius: 18px;
+  background: var(--liquid-panel);
+  border: 1px solid var(--liquid-border);
+  box-shadow: var(--liquid-shadow);
+  backdrop-filter: var(--liquid-blur);
+  -webkit-backdrop-filter: var(--liquid-blur);
+}
+#root .ig-profile-tabs button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  min-height: 44px;
+  border-radius: 13px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--liquid-muted);
+  font-size: 0.86rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 160ms ease, color 160ms ease;
+}
+#root .ig-profile-tabs button[aria-pressed="true"] {
+  background: linear-gradient(135deg, rgb(139 92 168 / 18%), rgb(216 90 147 / 14%));
+  border-color: color-mix(in srgb, var(--plum-450) 35%, transparent);
+  color: var(--liquid-ink);
+}
+
+.ig-content-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.85rem;
+}
+@media (max-width: 720px) {
+  .ig-content-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 480px) {
+  .ig-content-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.ig-content-card {
+  display: grid;
+  align-content: start;
+  gap: 0.5rem;
+  padding: 1rem;
+  border-radius: 18px;
+  background: var(--liquid-panel);
+  border: 1px solid var(--liquid-border);
+  box-shadow: var(--liquid-shadow);
+  backdrop-filter: var(--liquid-blur);
+  -webkit-backdrop-filter: var(--liquid-blur);
+}
+.ig-content-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.75rem;
+  color: var(--liquid-muted);
+}
+.ig-content-track {
+  font-size: 0.94rem;
+  color: var(--liquid-ink);
+}
+.ig-content-text {
+  margin: 0;
+  font-size: 0.86rem;
+  line-height: 1.42;
+  color: var(--liquid-muted);
+}
+.ig-content-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  padding-top: 0.4rem;
+  border-top: 1px solid var(--liquid-border);
+}
+#root .ig-content-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-height: 32px;
+  padding: 0 0.65rem;
+  border-radius: 8px;
+  border: 1px solid var(--liquid-border);
+  background: color-mix(in srgb, var(--liquid-panel-strong) 80%, transparent);
+  color: var(--liquid-ink);
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+#root .ig-content-actions .ig-mini-primary {
+  background: linear-gradient(135deg, #8b5ca8 0%, #6d4384 100%);
+  border-color: transparent;
+  color: #fff;
+}
+
+.ig-empty-state {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 0.65rem;
+  padding: clamp(2.2rem, 5vw, 3.6rem) 1.5rem;
+  border-radius: 24px;
+  background: var(--liquid-panel);
+  border: 1px dashed color-mix(in srgb, var(--liquid-ink) 20%, transparent);
+  backdrop-filter: var(--liquid-blur);
+  -webkit-backdrop-filter: var(--liquid-blur);
+}
+.ig-empty-icon {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  border: 1px solid color-mix(in srgb, var(--plum-450) 35%, transparent);
+  background: color-mix(in srgb, var(--plum-500) 12%, transparent);
+  color: var(--plum-500);
+}
+[data-theme="dark"] .ig-empty-icon {
+  color: var(--lavender-200);
+}
+.ig-empty-state h2 {
+  margin: 0;
+  font-family: var(--studio-display, Georgia, serif);
+  font-weight: 400;
+  font-size: 1.45rem;
+  color: var(--liquid-ink);
+}
+.ig-empty-state p {
+  margin: 0;
+  max-width: 34ch;
+  font-size: 0.88rem;
+  color: var(--liquid-muted);
+}
+
+/* ---- Instagram-Style Single-Column Settings (/settings) ---- */
+#root .ig-settings-shell {
+  max-width: 44rem;
+  margin-inline: auto;
+  display: grid;
+  gap: 1.25rem;
+}
+.ig-settings-list {
+  display: grid;
+  gap: 1.35rem;
+}
+.ig-settings-search {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0 1rem;
+  min-height: 46px;
+  border-radius: 999px;
+  background: var(--liquid-panel);
+  border: 1px solid var(--liquid-border);
+  box-shadow: var(--liquid-shadow);
+  backdrop-filter: var(--liquid-blur);
+  -webkit-backdrop-filter: var(--liquid-blur);
+  color: var(--liquid-muted);
+}
+#root .ig-settings-search input {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--liquid-ink);
+  font-size: 0.92rem;
+  outline: none;
+}
+#root .ig-settings-search input::placeholder {
+  color: var(--liquid-muted);
+}
+.ig-settings-group {
+  display: grid;
+  gap: 0.5rem;
+}
+.ig-settings-group h2 {
+  margin: 0;
+  padding-inline: 0.4rem;
+  font-size: 0.74rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--liquid-muted);
+}
+.ig-settings-card {
+  display: grid;
+  border-radius: 22px;
+  overflow: hidden;
+  background: var(--liquid-panel);
+  border: 1px solid var(--liquid-border);
+  box-shadow: var(--liquid-shadow);
+  backdrop-filter: var(--liquid-blur);
+  -webkit-backdrop-filter: var(--liquid-blur);
+}
+.ig-settings-row {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  padding: 0.9rem 1.05rem;
+  text-decoration: none;
+  color: var(--liquid-ink);
+  border-bottom: 1px solid color-mix(in srgb, var(--liquid-ink) 8%, transparent);
+  transition: background-color 150ms ease;
+}
+.ig-settings-row:last-child {
+  border-bottom: 0;
+}
+@media (hover: hover) and (pointer: fine) {
+  a.ig-settings-row:hover {
+    background: color-mix(in srgb, var(--plum-500) 8%, transparent);
+  }
+}
+.ig-settings-row-icon {
+  width: 38px;
+  height: 38px;
+  flex: none;
+  border-radius: 11px;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--plum-500) 14%, transparent);
+  color: var(--plum-500);
+}
+[data-theme="dark"] .ig-settings-row-icon {
+  color: var(--lavender-200);
+}
+.ig-settings-row-danger .ig-settings-row-icon {
+  background: rgb(225 29 72 / 12%);
+  color: #be123c;
+}
+[data-theme="dark"] .ig-settings-row-danger .ig-settings-row-icon {
+  color: #fda4af;
+}
+.ig-settings-row-text {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 0.08rem;
+}
+.ig-settings-row-text strong {
+  font-size: 0.94rem;
+  font-weight: 650;
+  color: var(--liquid-ink);
+}
+.ig-settings-row-text small {
+  font-size: 0.78rem;
+  color: var(--liquid-muted);
+}
+.ig-settings-chevron {
+  flex: none;
+  color: var(--liquid-muted);
+}
+.ig-settings-inline-account {
+  padding: 0.85rem 1.05rem;
+  display: grid;
+  gap: 0.65rem;
+  border-top: 1px solid color-mix(in srgb, var(--liquid-ink) 8%, transparent);
+}
+.ig-settings-inline-account .studio-app-button {
+  width: fit-content;
+}
+.ig-settings-switch {
+  flex: none;
+  width: auto !important;
+  inline-size: auto !important;
+}
+.ig-settings-danger-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  flex: none;
+}
+.ig-settings-status,
+.ig-settings-empty {
+  margin: 0;
+  padding: 0.85rem 1rem;
+  font-size: 0.88rem;
+  color: var(--liquid-muted);
+}
+
+/* ---- WhatsApp-iOS Floating Liquid Glass Mobile Dock (Lobby / Live / Feed / Inbox) ---- */
+@media (max-width: 760px) {
+  #root .studio-application .studio-mobile-dock {
+    position: fixed;
+    left: 0.85rem;
+    right: 0.85rem;
+    bottom: max(0.7rem, env(safe-area-inset-bottom));
+    inset-inline: 0.85rem;
+    z-index: 40;
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    gap: 0.25rem;
+    padding: 0.36rem;
+    border-radius: 999px !important;
+    border: 1px solid rgb(255 255 255 / 76%) !important;
+    background: linear-gradient(180deg, rgb(255 253 255 / 72%) 0%, rgb(246 236 251 / 62%) 100%) !important;
+    backdrop-filter: blur(32px) saturate(210%) !important;
+    -webkit-backdrop-filter: blur(32px) saturate(210%) !important;
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 92%),
+      inset 0 -1px 0 rgb(139 92 168 / 12%),
+      0 18px 40px -12px rgb(42 20 58 / 30%),
+      0 4px 12px -4px rgb(42 20 58 / 12%) !important;
+  }
+  #root .studio-application[data-theme="dark"] .studio-mobile-dock {
+    border: 1px solid rgb(236 205 245 / 26%) !important;
+    background: linear-gradient(180deg, rgb(38 25 52 / 72%) 0%, rgb(22 14 32 / 68%) 100%) !important;
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 20%),
+      inset 0 -1px 0 rgb(0 0 0 / 28%),
+      0 22px 46px -14px rgb(0 0 0 / 68%),
+      0 6px 14px -4px rgb(0 0 0 / 40%) !important;
+  }
+  #root .studio-application .studio-mobile-dock a {
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    gap: 0.16rem;
+    min-height: 52px;
+    padding: 0.35rem 0.25rem;
+    border-radius: 999px;
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+    color: rgb(62 42 78 / 82%);
+    text-decoration: none;
+    transition: background-color 180ms ease, color 180ms ease, transform 150ms ease;
+  }
+  #root .studio-application[data-theme="dark"] .studio-mobile-dock a {
+    color: rgb(230 212 242 / 76%);
+  }
+  #root .studio-application .studio-mobile-dock a[aria-current="page"] {
+    background: rgb(139 92 168 / 16%);
+    color: #5b2d7a !important;
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 72%);
+  }
+  #root .studio-application[data-theme="dark"] .studio-mobile-dock a[aria-current="page"] {
+    background: rgb(230 199 234 / 18%);
+    color: #f4e6fa !important;
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 18%);
+  }
+  #root .studio-application .studio-mobile-dock a:active {
+    transform: scale(0.95);
+  }
+  #root .studio-application .studio-app-content {
+    padding-bottom: calc(6.1rem + env(safe-area-inset-bottom));
+  }
+  #root .ig-profile-top {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  #root .ig-profile-actions > :is(a, button) {
+    flex: 1 1 auto;
+  }
+}
+
+/* ==========================================================================
+   Dynamic Glass Intensity Engine + Unclipped Rail Tooltip + Complete
+   Spatial Liquid Glass Room Redesign (Desktop & Mobile WhatsApp-iOS Dock)
+   ========================================================================== */
+
+/* Dynamic Glass Variables driven live by the 0–100% Glass Intensity Slider */
+:root {
+  --glass-intensity: 0.68;
+  --glass-blur-px: 28px;
+  --glass-sat: 182%;
+}
+
+/* Override static panel/blur tokens so dragging the slider visibly transforms EVERY page */
+#root .duet-studio-home[data-theme="dark"],
+#root .studio-application[data-theme="dark"],
+#root .studio-auth[data-theme="dark"] {
+  --liquid-blur: blur(var(--glass-blur-px, 28px)) saturate(var(--glass-sat, 182%));
+  --liquid-panel: rgb(32 22 42 / calc(0.96 - (var(--glass-intensity, 0.68) * 0.54)));
+  --liquid-panel-strong: rgb(26 18 35 / calc(0.98 - (var(--glass-intensity, 0.68) * 0.36)));
+  --liquid-chrome: rgb(20 14 27 / calc(0.96 - (var(--glass-intensity, 0.68) * 0.46)));
+  --liquid-border: rgb(236 205 245 / calc(0.12 + (var(--glass-intensity, 0.68) * 0.22)));
+}
+#root .duet-studio-home[data-theme="light"],
+#root .studio-application[data-theme="light"],
+#root .studio-auth[data-theme="light"] {
+  --liquid-blur: blur(var(--glass-blur-px, 28px)) saturate(var(--glass-sat, 190%));
+  --liquid-panel: rgb(255 252 255 / calc(0.98 - (var(--glass-intensity, 0.68) * 0.52)));
+  --liquid-panel-strong: rgb(255 252 255 / calc(0.99 - (var(--glass-intensity, 0.68) * 0.34)));
+  --liquid-chrome: rgb(255 252 255 / calc(0.98 - (var(--glass-intensity, 0.68) * 0.46)));
+  --liquid-border: rgb(255 255 255 / calc(0.42 + (var(--glass-intensity, 0.68) * 0.46)));
+}
+
+/* Fix clipped "Mess..." tooltip on collapsed sidebar rail (now rendered fixed outside rail!) */
+#root [data-tooltip-pos="right"]::after {
+  display: none !important;
+}
+.studio-rail-floating-tooltip {
+  position: fixed;
+  transform: translateY(-50%);
+  z-index: 9999;
+  pointer-events: none;
+  padding: 0.42rem 0.78rem;
+  border-radius: 999px;
+  font-family: var(--font-sans, system-ui, sans-serif);
+  font-size: 0.76rem;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+  backdrop-filter: blur(24px) saturate(190%);
+  -webkit-backdrop-filter: blur(24px) saturate(190%);
+  background: rgb(255 253 255 / 92%);
+  border: 1px solid rgb(93 60 112 / 22%);
+  color: #1e1326;
+  box-shadow: 0 12px 28px -10px rgb(74 44 94 / 32%), inset 0 1px 0 #fff;
+}
+[data-theme="dark"] .studio-rail-floating-tooltip {
+  background: rgb(24 16 34 / 92%);
+  border-color: rgb(236 205 245 / 26%);
+  color: #fbf6ff;
+  box-shadow: 0 14px 32px -10px rgb(6 2 12 / 80%), inset 0 1px 0 rgb(255 255 255 / 16%);
+}
+
+/* Clean iOS-style RoomSwitch (removes ugly boxy outer pill border around Settings toggle) */
+#root .ig-settings-switch,
+#root .room-switch {
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  padding: 0.15rem 0 !important;
+  min-height: 36px !important;
+}
+#root .room-switch-track {
+  width: 2.85rem !important;
+  height: 1.65rem !important;
+  padding: 0.18rem !important;
+  border-radius: 999px !important;
+  background: rgb(93 60 112 / 24%) !important;
+  transition: background-color 180ms ease;
+}
+#root [data-theme="dark"] .room-switch-track,
+#root [data-appearance="dark"] .room-switch-track {
+  background: rgb(236 205 245 / 22%) !important;
+}
+#root .room-switch[aria-checked="true"] .room-switch-track {
+  background: linear-gradient(135deg, #8b5ca8 0%, #c05894 100%) !important;
+}
+#root .room-switch-track::after {
+  width: 1.28rem !important;
+  height: 1.28rem !important;
+  box-shadow: 0 2px 6px rgb(16 8 24 / 28%);
+}
+
+/* ---- Glass Intensity Slider Control (Settings, Theme Picker & Room Settings) ---- */
+.ig-settings-row-slider {
+  display: block !important;
+  padding: 0.95rem 1.05rem !important;
+}
+.backdrop-glass-slider {
+  grid-column: 1 / -1;
+  padding: 0.7rem 0.65rem 0.35rem;
+  margin-top: 0.3rem;
+  border-top: 1px solid color-mix(in srgb, var(--liquid-ink, #fff) 12%, transparent);
+}
+.room-glass-slider-row {
+  width: 100%;
+  min-width: min(100%, 17rem);
+  padding: 0.65rem 0.8rem;
+  border-radius: 16px;
+  border: 1px solid var(--room-glass-edge);
+  background: color-mix(in srgb, var(--room-ink) 5%, transparent);
+}
+.glass-slider-control {
+  display: grid;
+  gap: 0.62rem;
+  width: 100%;
+}
+.glass-slider-control.is-compact {
+  gap: 0.45rem;
+}
+.glass-slider-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+}
+.glass-slider-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.48rem;
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--liquid-ink, var(--room-ink));
+}
+.glass-slider-label svg {
+  color: #8b5ca8;
+}
+[data-theme="dark"] .glass-slider-label svg,
+[data-appearance="dark"] .glass-slider-label svg {
+  color: #dcb2e8;
+}
+.glass-slider-value {
+  padding: 0.16rem 0.56rem;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  background: color-mix(in srgb, #8b5ca8 16%, transparent);
+  color: var(--liquid-ink, var(--room-ink));
+}
+.glass-slider-track-wrap {
+  display: flex;
+  align-items: center;
+}
+#root .glass-slider-input {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  outline: none;
+  cursor: pointer;
+  background: linear-gradient(
+    to right,
+    #8b5ca8 0%,
+    #d8709e var(--slider-pct, 68%),
+    rgb(139 92 168 / 20%) var(--slider-pct, 68%)
+  );
+  border: 0 !important;
+  padding: 0 !important;
+}
+#root .glass-slider-input::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 2px solid #8b5ca8;
+  box-shadow: 0 4px 12px rgb(74 44 94 / 36%), inset 0 1px 0 #fff;
+  cursor: grab;
+  transition: transform 140ms ease;
+}
+#root .glass-slider-input::-webkit-slider-thumb:active {
+  transform: scale(1.12);
+  cursor: grabbing;
+}
+#root .glass-slider-input::-moz-range-thumb {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 2px solid #8b5ca8;
+  box-shadow: 0 4px 12px rgb(74 44 94 / 36%);
+  cursor: grab;
+}
+.glass-slider-presets {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.35rem;
+}
+#root .glass-slider-presets button {
+  min-height: 32px;
+  padding: 0 0.4rem;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--liquid-ink, var(--room-ink)) 16%, transparent);
+  background: color-mix(in srgb, var(--liquid-ink, var(--room-ink)) 4%, transparent);
+  color: var(--liquid-muted, var(--room-muted));
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
+}
+#root .glass-slider-presets button[aria-pressed="true"] {
+  background: linear-gradient(135deg, #8b5ca8 0%, #6d4384 100%);
+  border-color: transparent;
+  color: #ffffff;
+  box-shadow: 0 6px 14px -6px rgb(109 67 132 / 60%);
+}
+
+/* ==========================================================================
+   Complete Listening Room Redesign (/room/:code & /demo) — Spatial Glass
+   ========================================================================== */
+
+/* Dynamic room glass tokens driven by the same 0–100% slider */
+#root .studio-room[data-appearance="dark"] {
+  --room-glass-panel: rgb(28 19 38 / calc(0.95 - (var(--glass-intensity, 0.68) * 0.50)));
+  --room-glass-bar: rgb(20 13 28 / calc(0.96 - (var(--glass-intensity, 0.68) * 0.44)));
+  --room-glass-edge: rgb(236 205 245 / calc(0.12 + (var(--glass-intensity, 0.68) * 0.22)));
+  --room-rim: inset 0 1px 0 rgb(255 255 255 / calc(0.08 + var(--glass-intensity, 0.68) * 0.16));
+  --room-blur: blur(var(--glass-blur-px, 28px)) saturate(var(--glass-sat, 185%));
+  --room-shadow: 0 24px 56px -22px rgb(4 1 10 / 74%), var(--room-rim);
+  --room-ink: #fbf6ff;
+  --room-muted: #d2c1dc;
+  --room-action: #c084fc;
+  --room-on-action: #1a0f26;
+  --room-field: rgb(255 255 255 / 7%);
+}
+#root .studio-room[data-appearance="light"] {
+  --room-glass-panel: rgb(255 252 255 / calc(0.97 - (var(--glass-intensity, 0.68) * 0.48)));
+  --room-glass-bar: rgb(255 252 255 / calc(0.97 - (var(--glass-intensity, 0.68) * 0.42)));
+  --room-glass-edge: rgb(255 255 255 / calc(0.45 + (var(--glass-intensity, 0.68) * 0.44)));
+  --room-rim: inset 0 1px 0 rgb(255 255 255 / 92%), inset 0 -1px 0 rgb(139 92 168 / 10%);
+  --room-blur: blur(var(--glass-blur-px, 28px)) saturate(var(--glass-sat, 195%));
+  --room-shadow: 0 22px 48px -20px rgb(74 44 94 / 26%), var(--room-rim);
+  --room-ink: #1e1326;
+  --room-muted: #503b5e;
+  --room-action: #794994;
+  --room-on-action: #ffffff;
+  --room-field: rgb(139 92 168 / 8%);
+}
+
+/* Remove old flat-grey ambient desaturation so theme colors glow richly behind glass */
+#root .studio-room .room-ambient {
+  opacity: 0.92 !important;
+  filter: none !important;
+}
+
+/* Floating Glass Header */
+#root .studio-room .room-header {
+  background: var(--room-glass-bar) !important;
+  border-bottom: 1px solid var(--room-glass-edge) !important;
+  backdrop-filter: var(--room-blur) !important;
+  -webkit-backdrop-filter: var(--room-blur) !important;
+  box-shadow: var(--room-rim), 0 10px 28px -18px rgb(16 8 24 / 36%);
+}
+#root .studio-room :is(.room-header-action, .room-invite, .room-code, .room-theme-trigger, .room-header-appearance > .room-button) {
+  border-radius: 999px !important;
+  border: 1px solid var(--room-glass-edge) !important;
+  background: color-mix(in srgb, var(--room-ink) 7%, transparent) !important;
+  color: var(--room-ink) !important;
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  transition: transform 140ms ease, background-color 150ms ease, border-color 150ms ease;
+}
+#root .studio-room .room-code {
+  padding-inline: 0.78rem !important;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  letter-spacing: 0.1em !important;
+  font-size: 0.74rem !important;
+}
+#root .studio-room .room-demo-roles {
+  border-radius: 999px !important;
+  padding: 3px !important;
+  gap: 2px;
+  border: 1px solid var(--room-glass-edge) !important;
+  background: color-mix(in srgb, var(--room-ink) 6%, transparent) !important;
+}
+#root .studio-room .room-demo-roles button {
+  border-radius: 999px !important;
+  min-height: 34px !important;
+  padding-inline: 0.85rem !important;
+  border: 0 !important;
+}
+#root .studio-room .room-demo-roles button[aria-pressed="true"] {
+  background: linear-gradient(135deg, #8b5ca8 0%, #6d4384 100%) !important;
+  color: #fff !important;
+}
+
+/* Main Floating Glass Decks (Player, Activity Console, Lyrics, Partner, Settings) */
+#root .studio-room :is(.room-player, .room-activity-surface, .room-partner, .room-lyrics-panel, .room-settings) {
+  border-radius: 26px !important;
+  border: 1px solid var(--room-glass-edge) !important;
+  background: var(--room-glass-panel) !important;
+  backdrop-filter: var(--room-blur) !important;
+  -webkit-backdrop-filter: var(--room-blur) !important;
+  box-shadow: var(--room-shadow) !important;
+  color: var(--room-ink) !important;
+}
+#root .studio-room .room-player {
+  border-top-color: var(--room-glass-edge) !important;
+  padding: clamp(1rem, 2.5vw, 1.65rem) !important;
+}
+#root .studio-room .room-activity-surface {
+  padding: clamp(0.95rem, 2.2vw, 1.35rem) !important;
+}
+#root .studio-room .room-lyrics-panel {
+  padding: clamp(1rem, 2.4vw, 1.45rem) !important;
+}
+#root .studio-room .room-settings {
+  margin: 0.65rem clamp(0.75rem, 3vw, 2rem) 0.25rem;
+  padding: clamp(1rem, 2.2vw, 1.4rem);
+}
+
+/* Crisp Rounded Video & Album Artwork Stage */
+#root .studio-room .room-video {
+  border-radius: 20px !important;
+  border: 1px solid var(--room-glass-edge) !important;
+  box-shadow: 0 22px 48px -20px rgb(0 0 0 / 55%);
+}
+#root .studio-room .room-artwork {
+  border-radius: 22px !important;
+  border: 1px solid var(--room-glass-edge) !important;
+  box-shadow: 0 24px 52px -18px rgb(109 67 132 / 52%);
+}
+#root .studio-room .room-video-details img {
+  border-radius: 12px;
+  box-shadow: 0 8px 20px -8px rgb(16 8 24 / 45%);
+}
+#root .studio-room .room-track-title {
+  font-family: var(--studio-display, Georgia, serif) !important;
+  font-weight: 400 !important;
+  letter-spacing: -0.03em !important;
+}
+#root .studio-room .room-sync-status {
+  border-radius: 999px !important;
+  padding: 0.34rem 0.78rem !important;
+  border: 1px solid var(--room-glass-edge) !important;
+  background: color-mix(in srgb, var(--room-ink) 6%, transparent) !important;
+  font-size: 0.74rem !important;
+  font-weight: 700;
+}
+#root .studio-room .room-status-dot[data-status="in-sync"] {
+  background: #d85a93 !important;
+  box-shadow: 0 0 10px rgb(216 90 147 / 70%);
+}
+
+/* Liquid Glass Scrubber & Tactile Hero Transport Controls */
+#root .studio-room .room-range {
+  height: 7px !important;
+  border-radius: 999px !important;
+  background: linear-gradient(
+    to right,
+    #8b5ca8 0%,
+    #d8709e var(--room-range-fill, 0%),
+    color-mix(in srgb, var(--room-ink) 16%, transparent) var(--room-range-fill, 0%)
+  ) !important;
+}
+#root .studio-room .room-transport-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.65rem;
+}
+#root .studio-room .room-transport-buttons .room-button {
+  border-radius: 999px !important;
+  min-height: 46px !important;
+  padding-inline: 1.05rem !important;
+  border: 1px solid var(--room-glass-edge) !important;
+  background: color-mix(in srgb, var(--room-ink) 7%, transparent) !important;
+  color: var(--room-ink) !important;
+}
+#root .studio-room .room-transport-buttons .room-play {
+  min-height: 54px !important;
+  padding-inline: 1.65rem !important;
+  border: 0 !important;
+  background: linear-gradient(135deg, #8b5ca8 0%, #c05894 100%) !important;
+  color: #ffffff !important;
+  box-shadow: 0 14px 30px -10px rgb(139 92 168 / 68%), inset 0 1px 0 rgb(255 255 255 / 32%) !important;
+}
+#root .studio-room .room-icon-toolbar :is(button, .room-button),
+#root .studio-room .room-transport-support .room-button,
+#root .studio-room .room-volume-toggle {
+  border-radius: 999px !important;
+  border: 1px solid var(--room-glass-edge) !important;
+  background: color-mix(in srgb, var(--room-ink) 6%, transparent) !important;
+}
+#root .studio-room .room-source-options {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 999px;
+  border: 1px solid var(--room-glass-edge);
+  background: color-mix(in srgb, var(--room-ink) 5%, transparent);
+}
+#root .studio-room .room-source-options button {
+  border-radius: 999px !important;
+  border: 0 !important;
+  min-height: 36px !important;
+  padding-inline: 0.85rem !important;
+}
+#root .studio-room .room-source-options button[aria-pressed="true"] {
+  background: linear-gradient(135deg, #8b5ca8 0%, #6d4384 100%) !important;
+  color: #fff !important;
+}
+
+/* Segmented Glass Desktop Activity Tabs (Queue / Add / Chat / Lobby) */
+#root .studio-room .room-desktop-tabs {
+  padding: 0.28rem !important;
+  gap: 0.28rem !important;
+  border-radius: 999px !important;
+  border: 1px solid var(--room-glass-edge) !important;
+  background: color-mix(in srgb, var(--room-ink) 6%, transparent) !important;
+  margin-bottom: 0.9rem;
+}
+#root .studio-room .room-desktop-tabs .room-button {
+  border-radius: 999px !important;
+  border: 0 !important;
+  background: transparent !important;
+  color: var(--room-muted) !important;
+  min-height: 38px !important;
+  font-size: 0.78rem !important;
+}
+#root .studio-room .room-desktop-tabs .room-button[aria-current="location"] {
+  background: linear-gradient(135deg, #8b5ca8 0%, #6d4384 100%) !important;
+  color: #ffffff !important;
+  box-shadow: 0 8px 18px -8px rgb(109 67 132 / 65%) !important;
+}
+#root .studio-room .room-desktop-badge {
+  background: #d85a93;
+  color: #fff;
+  border-radius: 999px;
+  padding: 0.08rem 0.4rem;
+  font-size: 0.68rem;
+}
+
+/* Queue Cards, Lyrics, iOS Chat Bubbles & Search Bar */
+#root .studio-room .room-queue > li {
+  border-radius: 16px !important;
+  border: 1px solid var(--room-glass-edge) !important;
+  background: color-mix(in srgb, var(--room-ink) 5%, transparent) !important;
+  transition: transform 150ms ease, border-color 150ms ease;
+}
+#root .studio-room .room-queue-track[aria-current="true"] {
+  border-radius: 16px !important;
+  background: linear-gradient(135deg, rgb(139 92 168 / 26%), rgb(216 90 147 / 18%)) !important;
+  border-color: rgb(220 178 232 / 48%) !important;
+}
+#root .studio-room .room-queue-tool {
+  border-radius: 999px !important;
+  min-width: 40px;
+  min-height: 40px;
+}
+#root .studio-room .room-message {
+  border-radius: 18px !important;
+  border: 1px solid var(--room-glass-edge) !important;
+  background: color-mix(in srgb, var(--room-ink) 6%, transparent) !important;
+  padding: 0.68rem 0.9rem !important;
+}
+#root .studio-room .room-composer input,
+#root .studio-room .room-activity input[type="text"],
+#root .studio-room .room-activity input[type="search"] {
+  border-radius: 999px !important;
+  border: 1px solid var(--room-glass-edge) !important;
+  background: var(--room-field) !important;
+  padding-inline: 1rem !important;
+  min-height: 44px;
+}
+#root .studio-room .room-composer button[type="submit"] {
+  border-radius: 999px !important;
+  border: 0 !important;
+  background: linear-gradient(135deg, #8b5ca8 0%, #c05894 100%) !important;
+  color: #fff !important;
+}
+#root .studio-room .room-lobby-person,
+#root .studio-room .room-search-result {
+  border-radius: 16px !important;
+  border: 1px solid var(--room-glass-edge) !important;
+  background: color-mix(in srgb, var(--room-ink) 5%, transparent) !important;
+}
+
+/* Desktop Spatial Layout Polish */
+@media (min-width: 1024px) {
+  #root .studio-room[data-compact="false"] .room-layout {
+    gap: 1.35rem !important;
+  }
+}
+
+/* ---- Smartphone / Mobile WhatsApp-iOS Floating Liquid Glass Room Dock ---- */
+@media (max-width: 767px), (max-width: 1023px) and (max-height: 500px) and (pointer: coarse) {
+  #root .studio-room .room-mobile-nav {
+    position: fixed !important;
+    left: 0.65rem !important;
+    right: 0.65rem !important;
+    bottom: max(0.65rem, env(safe-area-inset-bottom)) !important;
+    inset-inline: 0.65rem !important;
+    z-index: 45 !important;
+    display: grid !important;
+    grid-auto-flow: column !important;
+    grid-auto-columns: minmax(0, 1fr) !important;
+    gap: 0.16rem !important;
+    padding: 0.34rem !important;
+    border-radius: 999px !important;
+    border: 1px solid rgb(255 255 255 / 76%) !important;
+    background: linear-gradient(180deg, rgb(255 253 255 / 72%) 0%, rgb(246 236 251 / 62%) 100%) !important;
+    backdrop-filter: blur(32px) saturate(210%) !important;
+    -webkit-backdrop-filter: blur(32px) saturate(210%) !important;
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 92%),
+      inset 0 -1px 0 rgb(139 92 168 / 12%),
+      0 18px 40px -12px rgb(42 20 58 / 30%),
+      0 4px 12px -4px rgb(42 20 58 / 12%) !important;
+  }
+  #root .studio-room[data-appearance="dark"] .room-mobile-nav {
+    border: 1px solid rgb(236 205 245 / 26%) !important;
+    background: linear-gradient(180deg, rgb(38 25 52 / 74%) 0%, rgb(22 14 32 / 70%) 100%) !important;
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 20%),
+      inset 0 -1px 0 rgb(0 0 0 / 28%),
+      0 22px 46px -14px rgb(0 0 0 / 68%),
+      0 6px 14px -4px rgb(0 0 0 / 40%) !important;
+  }
+  #root .studio-room .room-mobile-nav button {
+    display: grid !important;
+    justify-items: center !important;
+    align-content: center !important;
+    gap: 0.14rem !important;
+    min-height: 50px !important;
+    min-width: 0 !important;
+    padding: 0.3rem 0.1rem !important;
+    border-radius: 999px !important;
+    border: 0 !important;
+    background: transparent !important;
+    color: rgb(62 42 78 / 80%) !important;
+    font-size: 0.62rem !important;
+    font-weight: 700 !important;
+    letter-spacing: 0.01em;
+    transition: background-color 160ms ease, color 160ms ease, transform 140ms ease;
+  }
+  #root .studio-room[data-appearance="dark"] .room-mobile-nav button {
+    color: rgb(230 212 242 / 76%) !important;
+  }
+  #root .studio-room .room-mobile-nav button[aria-current="location"] {
+    background: rgb(139 92 168 / 18%) !important;
+    color: #5b2d7a !important;
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 72%) !important;
+  }
+  #root .studio-room[data-appearance="dark"] .room-mobile-nav button[aria-current="location"] {
+    background: rgb(230 199 234 / 18%) !important;
+    color: #f4e6fa !important;
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 18%) !important;
+  }
+  #root .studio-room .room-mobile-nav button:active {
+    transform: scale(0.94);
+  }
+  #root .studio-room .room-unread {
+    background: #d85a93 !important;
+    color: #fff !important;
+  }
+  #root .studio-room main {
+    padding-bottom: calc(6.4rem + env(safe-area-inset-bottom)) !important;
+  }
+  #root .studio-room :is(.room-player, .room-activity-surface, .room-lyrics-panel, .room-partner) {
+    border-radius: 22px !important;
+  }
+}
+
+/* ==========================================================================
+   Surgical Room Polish: Chat Viewport Fit, Badge Contrast & Mobile Header
+   ========================================================================== */
+
+/* Keep desktop Chat log + composer comfortably inside 1280x800 viewport */
+#root .studio-room .room-messages {
+  height: auto !important;
+  min-height: 12rem;
+  max-height: clamp(15rem, 40dvh, 22rem) !important;
+}
+
+/* Crisp readable DEMO PLAYBACK / source badge in Light & Dark modes */
+#root .studio-room[data-appearance="light"] .room-source-badge {
+  background: rgb(139 92 168 / 14%) !important;
+  border-color: rgb(139 92 168 / 32%) !important;
+  color: #5b2d7a !important;
+}
+#root .studio-room[data-appearance="dark"] .room-source-badge {
+  background: rgb(192 132 252 / 16%) !important;
+  border-color: rgb(192 132 252 / 36%) !important;
+  color: #f0dffc !important;
+}
+
+/* Crisp active vs inactive Queue / Add / Chat / Lobby tab contrast in Light mode */
+#root .studio-room[data-appearance="light"] .room-desktop-tabs .room-button:not([aria-current="location"]) {
+  color: #3d284d !important;
+}
+#root .studio-room[data-appearance="light"] .room-queue > li,
+#root .studio-room[data-appearance="light"] .room-lobby-person,
+#root .studio-room[data-appearance="light"] .room-search-result {
+  border-color: rgb(93 60 112 / 18%) !important;
+  background: rgb(255 255 255 / 66%) !important;
+}
+#root .studio-room[data-appearance="light"] .room-queue-track[aria-current="true"] {
+  border-color: rgb(139 92 168 / 48%) !important;
+  background: linear-gradient(135deg, rgb(139 92 168 / 20%), rgb(216 90 147 / 14%)) !important;
+}
+
+/* Center Resync & lock indicator cleanly beneath transport on mobile & compact screens */
+#root .studio-room .room-transport-support {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+}
+
+/* Clean mobile room header layout (no lonely gear icon floating in gap) */
+@media (max-width: 767px) {
+  #root .studio-room .room-header-row {
+    gap: 0.45rem 0.5rem !important;
+    padding: 0.55rem 0.75rem !important;
+  }
+  #root .studio-room :is(.room-header-action, .room-theme-trigger, .room-header-appearance > .room-button) {
+    width: 38px !important;
+    height: 38px !important;
+    min-width: 38px !important;
+    min-height: 38px !important;
+  }
+  #root .studio-room .room-header-actions {
+    gap: 0.35rem !important;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+  #root .studio-room .room-settings {
+    margin: 0.4rem 0.65rem 0.5rem !important;
+    max-height: 70dvh;
+    overflow-y: auto;
+  }
+  #root .studio-room .room-queue-track > div {
+    min-width: 0;
+  }
+  #root .studio-room .room-queue-track p {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+/* Fix Light Mode Room Settings & Chat Composer contrast (overrides atlantic.css --paper!) */
+#root .studio-room[data-appearance="light"] .room-settings {
+  --room-ink: #1e1326;
+  --room-muted: #503b5e;
+  color: #1e1326 !important;
+  color-scheme: light !important;
+}
+#root .studio-room[data-appearance="light"] .room-settings :is(h2, h3, strong, span, p, a, label, .glass-slider-label, .glass-slider-value, .room-panel-close) {
+  color: #1e1326 !important;
+}
+#root .studio-room[data-appearance="light"] .room-settings .glass-slider-presets button[aria-pressed="true"] {
+  color: #ffffff !important;
+}
+#root .studio-room[data-appearance="light"] .room-settings .glass-slider-presets button:not([aria-pressed="true"]) {
+  color: #3a264a !important;
+  border-color: rgb(93 60 112 / 22%) !important;
+  background: rgb(255 255 255 / 72%) !important;
+}
+#root .studio-room[data-appearance="light"] .room-settings .room-color-mode button[aria-pressed="true"] {
+  background: linear-gradient(135deg, #8b5ca8 0%, #6d4384 100%) !important;
+  color: #ffffff !important;
+  border-color: transparent !important;
+}
+#root .studio-room[data-appearance="light"] .room-settings .room-color-mode button[aria-pressed="false"] {
+  background: rgb(255 255 255 / 78%) !important;
+  color: #241433 !important;
+  border-color: rgb(93 60 112 / 22%) !important;
+}
+#root .studio-room[data-appearance="light"] .room-settings .room-glass-slider-row {
+  background: rgb(255 255 255 / 66%) !important;
+  border-color: rgb(93 60 112 / 18%) !important;
+}
+
+/* Crisp readable Light Mode Chat composer input & placeholder */
+#root .studio-room[data-appearance="light"] .room-composer input,
+#root .studio-room[data-appearance="light"] .room-activity input[type="text"],
+#root .studio-room[data-appearance="light"] .room-activity input[type="search"] {
+  background: rgb(255 253 255 / 92%) !important;
+  border-color: rgb(93 60 112 / 26%) !important;
+  color: #1e1326 !important;
+}
+#root .studio-room[data-appearance="light"] .room-composer input::placeholder,
+#root .studio-room[data-appearance="light"] .room-activity input::placeholder {
+  color: #6b537d !important;
+}
+#root .studio-room[data-appearance="dark"] .room-composer input,
+#root .studio-room[data-appearance="dark"] .room-activity input[type="text"],
+#root .studio-room[data-appearance="dark"] .room-activity input[type="search"] {
+  background: rgb(22 14 32 / 78%) !important;
+  border-color: rgb(236 205 245 / 24%) !important;
+  color: #fbf6ff !important;
+}
+#root .studio-room[data-appearance="dark"] .room-composer input::placeholder,
+#root .studio-room[data-appearance="dark"] .room-activity input::placeholder {
+  color: #cdb8dc !important;
+}
+
+/* Keep collapsed left rail profile avatar crisp & centered (never blank white) */
+#root .studio-application[data-sidebar-open="false"] .studio-rail-profile-chip {
+  justify-content: center;
+  padding: 0.25rem;
+  background: transparent;
+  border-color: transparent;
+}
+#root .studio-application[data-sidebar-open="false"] .studio-rail-avatar {
+  background: linear-gradient(135deg, #8b5ca8 0%, #6d4384 100%);
+  color: #ffffff;
+}
+
+/* Always show avatar circle in collapsed sidebar (overrides studio.css a span display:none) */
+#root .studio-application[data-sidebar-open="false"] .studio-app-rail a .studio-rail-avatar {
+  display: grid !important;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #8b5ca8 0%, #6d4384 100%);
+  color: #ffffff;
+  font-weight: 800;
+  font-size: 0.85rem;
+}
+
+/* Crisp deep-plum active preset pill contrast in Light mode Room Settings */
+#root .studio-room[data-appearance="light"] .room-settings .glass-slider-presets button[aria-pressed="true"],
+#root .glass-slider-presets button[aria-pressed="true"] {
+  background: linear-gradient(135deg, #794994 0%, #5b3370 100%) !important;
+  border-color: transparent !important;
+  color: #ffffff !important;
+}
+
+/* ==========================================================================
+   Fix YouTube Full-Bleed IFrame, Mobile Room Layout, Karaoke Bar &
+   DRAMATIC Light Mode Glass Intensity (0% Solid -> 100% Ultra Crystal Glass)
+   ========================================================================== */
+
+/* 1. Fix tiny shrunken YouTube iframe inside black box (desktop & mobile) */
+#root .studio-room .room-video {
+  position: relative !important;
+  width: 100% !important;
+  aspect-ratio: 16 / 9 !important;
+  min-height: 188px;
+  overflow: hidden !important;
+  background: #0d0814 !important;
+}
+#root .studio-room .room-video-frame {
+  position: relative !important;
+  width: 100% !important;
+  height: 100% !important;
+  min-height: 0 !important;
+  aspect-ratio: 16 / 9 !important;
+}
+#root .studio-room .room-video-frame iframe,
+#root .studio-room .room-video iframe {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  max-width: none !important;
+  max-height: none !important;
+  border: 0 !important;
+  display: block !important;
+}
+
+/* 2. Mobile Room Player layout polish (centered Resync, circular Voice button) */
+#root .studio-room .room-voice-menu > button,
+#root .studio-room .room-header-actions > button,
+#root .studio-room .room-header-actions .room-voice-trigger {
+  border-radius: 999px !important;
+}
+#root .studio-room .room-transport {
+  display: grid;
+  justify-items: center;
+  gap: 0.65rem;
+}
+#root .studio-room .room-transport-support {
+  width: 100%;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  margin-inline: auto !important;
+}
+#root .studio-room .room-icon-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+}
+@media (max-width: 767px) {
+  #root .studio-room .room-player {
+    gap: 0.75rem;
+    padding: 0.9rem !important;
+  }
+  #root .studio-room .room-stage {
+    margin-top: 0.75rem !important;
+  }
+  #root .studio-room .room-progress {
+    margin-top: 0.65rem !important;
+  }
+  #root .studio-room .room-volume {
+    margin-top: 0.45rem !important;
+  }
+  #root .studio-room .room-playback-options {
+    margin-top: 0.5rem;
+  }
+}
+
+/* 3. Karaoke active instrumental control bar inside dock */
+#root .karaoke-stage .karaoke-active-inst-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  padding: 0.42rem 0.75rem;
+  margin-bottom: 0.35rem;
+  border-radius: 999px;
+  background: linear-gradient(135deg, rgb(139 92 168 / 28%), rgb(216 90 147 / 22%));
+  border: 1px solid rgb(236 205 245 / 32%);
+  font-size: 0.76rem;
+  color: #fbf6ff;
+}
+#root .karaoke-stage .karaoke-active-inst-bar > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#root .karaoke-stage .karaoke-active-inst-bar button {
+  flex: none;
+  padding: 0.24rem 0.68rem;
+  border-radius: 999px;
+  border: 1px solid rgb(255 255 255 / 35%);
+  background: rgb(255 255 255 / 16%);
+  color: #fff;
+  font-size: 0.72rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+/* 4. Unmistakable, vivid Light Mode Glass Intensity Engine (0% Solid -> 100% Ultra) */
+#root .duet-studio-home[data-theme="light"],
+#root .studio-application[data-theme="light"],
+#root .studio-auth[data-theme="light"] {
+  --liquid-blur: blur(var(--glass-blur-px, 28px)) saturate(var(--glass-sat, 190%));
+  --liquid-panel: rgb(255 252 255 / calc(0.99 - (var(--glass-intensity, 0.68) * 0.79)));
+  --liquid-panel-strong: rgb(255 252 255 / calc(0.99 - (var(--glass-intensity, 0.68) * 0.60)));
+  --liquid-chrome: rgb(255 252 255 / calc(0.99 - (var(--glass-intensity, 0.68) * 0.66)));
+  --liquid-border: rgb(255 255 255 / calc(0.32 + (var(--glass-intensity, 0.68) * 0.62)));
+  --liquid-shadow:
+    0 20px 46px -18px rgb(74 44 94 / calc(0.14 + (var(--glass-intensity, 0.68) * 0.20))),
+    inset 0 1px 0 rgb(255 255 255 / calc(0.45 + (var(--glass-intensity, 0.68) * 0.52)));
+  --liquid-base: #e7d9f2;
+  --liquid-mesh:
+    var(--studio-mesh-light,
+      radial-gradient(ellipse 68% 62% at 8% 8%, rgb(168 98 245 / 58%), transparent 62%),
+      radial-gradient(ellipse 60% 56% at 92% 14%, rgb(244 128 186 / 54%), transparent 62%),
+      radial-gradient(ellipse 64% 58% at 50% 90%, rgb(129 140 248 / 50%), transparent 65%),
+      radial-gradient(ellipse 46% 42% at 62% 38%, rgb(236 172 255 / 44%), transparent 64%));
+}
+
+/* Guarantee Light Mode Settings / Cards / Sidebar / Toolbar / Dock respond live to slider */
+#root .studio-application[data-theme="light"] :is(
+  .ig-settings-card,
+  .ig-settings-search,
+  .ig-profile-header,
+  .ig-profile-tabs,
+  .ig-content-card,
+  .ig-empty-state,
+  .social-card,
+  .social-empty,
+  .studio-library-panel,
+  .lobby-dispatch,
+  .lobby-trending-bento,
+  .live-rooms-redesigned,
+  .trending-toolbar,
+  .trending-card-wrap,
+  .studio-app-toolbar,
+  .studio-app-rail
+) {
+  background: var(--liquid-panel) !important;
+  border-color: var(--liquid-border) !important;
+  backdrop-filter: var(--liquid-blur) !important;
+  -webkit-backdrop-filter: var(--liquid-blur) !important;
+  box-shadow: var(--liquid-shadow) !important;
+}
+#root .studio-application[data-theme="light"] .studio-app-toolbar,
+#root .studio-application[data-theme="light"] .studio-app-rail {
+  background: var(--liquid-chrome) !important;
+}
+#root .studio-application[data-theme="light"] .studio-mobile-dock {
+  background: rgb(255 253 255 / calc(0.99 - (var(--glass-intensity, 0.68) * 0.62))) !important;
+  backdrop-filter: var(--liquid-blur) !important;
+  -webkit-backdrop-filter: var(--liquid-blur) !important;
+}
+#root .studio-room[data-appearance="light"] {
+  --room-glass-panel: rgb(255 252 255 / calc(0.99 - (var(--glass-intensity, 0.68) * 0.76)));
+  --room-glass-bar: rgb(255 252 255 / calc(0.99 - (var(--glass-intensity, 0.68) * 0.64)));
+  --room-glass-edge: rgb(255 255 255 / calc(0.32 + (var(--glass-intensity, 0.68) * 0.60)));
+  --room-blur: blur(var(--glass-blur-px, 28px)) saturate(var(--glass-sat, 195%));
+}
+html[data-glass-level="off"] #root :is(.studio-application, .studio-room) :is(
+  .ig-settings-card, .social-card, .studio-library-panel, .studio-app-toolbar, .studio-app-rail, .studio-mobile-dock,
+  .room-player, .room-activity-surface, .room-partner, .room-lyrics-panel, .room-settings, .room-header, .room-mobile-nav
+) {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+html[data-glass-level="off"] #root .studio-application[data-theme="light"] :is(
+  .ig-settings-card, .social-card, .studio-library-panel, .studio-app-toolbar, .studio-app-rail
+) {
+  background: #ffffff !important;
+  border-color: rgb(93 60 112 / 22%) !important;
+}
+
+/* Center Resync cleanly under Previous / Pause / Next (overrides margin-inline-start: auto) */
+#root .studio-room .room-transport-support .room-resync {
+  margin-inline-start: 0 !important;
+  margin-inline: 0 !important;
+}
+
+/* ==========================================================================
+   Mobile Profile Layout Fixes + Crisp White Avatar + Unwrapped Tabs + Toolbar
+   ========================================================================== */
+
+/* Crisp white initial letter inside purple avatar circle (never dark-on-purple!) */
+#root .ig-profile-avatar,
+#root .ig-profile-avatar > span,
+#root .ig-edit-avatar-fallback,
+#root .studio-rail-avatar {
+  color: #ffffff !important;
+}
+
+/* Balanced Edit profile (top) + 2-column New post / Create room row */
+#root .ig-profile-actions {
+  display: grid !important;
+  gap: 0.55rem !important;
+}
+#root .ig-profile-edit-btn {
+  width: 100%;
+}
+#root .ig-profile-secondary-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.55rem;
+}
+#root .ig-profile-secondary-row > :is(a, button) {
+  width: 100%;
+  white-space: nowrap;
+}
+
+/* Fix wrapped Pos/ts, Sav/ed, Dra/fts tabs on mobile */
+#root .ig-profile-tabs button {
+  white-space: nowrap !important;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+  padding-inline: 0.35rem !important;
+}
+@media (max-width: 460px) {
+  #root .ig-profile-tabs button {
+    flex-direction: column !important;
+    gap: 0.2rem !important;
+    font-size: 0.72rem !important;
+    min-height: 52px !important;
+    padding-block: 0.38rem !important;
+  }
+}
+
+/* Fit all 6 mobile top toolbar icons cleanly with zero right-edge clipping */
+@media (max-width: 440px) {
+  #root .studio-application .studio-app-toolbar {
+    padding-inline: 0.45rem !important;
+    gap: 0.25rem !important;
+  }
+  #root .studio-application .studio-app-toolbar-start,
+  #root .studio-application .studio-app-toolbar-actions {
+    gap: 0.22rem !important;
+  }
+  #root .studio-application .studio-app-icon {
+    width: 35px !important;
+    height: 35px !important;
+    min-width: 35px !important;
+    min-height: 35px !important;
+    padding: 0 !important;
+  }
+  #root .studio-application .studio-app-brand img {
+    width: 28px !important;
+    height: 28px !important;
+  }
+}
+
+/* Clean Settings Log out button */
+#root .ig-settings-logout-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.42rem;
+  width: fit-content;
+}
+
+/* Smart Format Switcher (YouTube Video <-> Free JioSaavn/Audius Audio) */
+.room-smart-switch-row {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+.room-source-pill-active {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 0.8rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  background: color-mix(in srgb, #8b5ca8 18%, transparent);
+  border: 1px solid color-mix(in srgb, #8b5ca8 34%, transparent);
+  color: var(--room-ink);
+}
+#root .studio-room .room-smart-switch-btn {
+  border-radius: 999px !important;
+  min-height: 36px !important;
+  padding-inline: 0.9rem !important;
+  background: linear-gradient(135deg, #8b5ca8 0%, #6d4384 100%) !important;
+  border-color: transparent !important;
+  color: #ffffff !important;
+  font-size: 0.78rem !important;
+}
+
+/* Crisp readable Light Mode fallback screens (404 / Expired room) */
+#root .duet-system-screen {
+  background: var(--liquid-base, #efe6f4);
+  color: #1e1326;
+}
+#root .duet-system-screen input {
+  background: #ffffff;
+  border: 1px solid rgb(93 60 112 / 28%);
+  color: #1e1326;
+}
+#root .duet-system-screen input::placeholder {
+  color: #6b537d;
+}
+
+/* QR-Code Instant Room Join Card & Karaoke Tempo/Key Controls */
+.room-qr-card {
+  display: grid;
+  justify-items: center;
+  gap: 0.45rem;
+  margin: 0.75rem auto 0.25rem;
+  padding: 0.85rem;
+  width: fit-content;
+  border-radius: 18px;
+  background: rgb(255 255 255 / 92%);
+  border: 1px solid rgb(93 60 112 / 18%);
+  box-shadow: 0 12px 28px -12px rgb(30 14 44 / 35%);
+}
+.room-qr-card img {
+  display: block;
+  width: 148px;
+  height: 148px;
+  border-radius: 10px;
+}
+.room-qr-card figcaption {
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: #3a264a;
+  letter-spacing: 0.01em;
+}
+
+#root .karaoke-stage .karaoke-active-inst-bar {
+  flex-wrap: wrap;
+}
+#root .karaoke-stage .karaoke-inst-tune {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+#root .karaoke-stage .karaoke-inst-tune button {
+  min-height: 28px;
+  padding: 0.18rem 0.5rem;
+  border-radius: 999px;
+  border: 1px solid rgb(255 255 255 / 26%);
+  background: rgb(255 255 255 / 10%);
+  color: #fbf6ff;
+  font-size: 0.7rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+#root .karaoke-stage .karaoke-inst-tune button[aria-pressed="true"] {
+  background: linear-gradient(135deg, #8b5ca8 0%, #d85a93 100%);
+  border-color: transparent;
+}
+#root .karaoke-stage .karaoke-inst-tune button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* Prevent hardware-composited YouTube iframe from painting over native open modal dialogs */
+.duet-room dialog[open] {
+  z-index: 9999;
+}
+.duet-room:has(dialog[open]) .room-video-frame,
+.duet-room:has(dialog[open]) .room-video iframe {
+  visibility: hidden;
+}

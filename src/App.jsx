@@ -7,7 +7,7 @@ import { availableListenerColours } from './utils/listenerProfile';
 import { accountSessionToken, requestAccount } from './services/accountClient';
 import { getHomeTheme } from './utils/appearance';
 import { canUseSpotify, handleSpotifyCallback } from './utils/spotifyAuth';
-import { resolveYouTubeTrack } from './utils/artworkApi';
+import { resolvePlayableTrack, resolveYouTubeTrack } from './utils/artworkApi';
 
 const ScheduledParties = lazy(() => import('./components/ScheduledParties'));
 const MonthlyRecap = lazy(() => import('./components/MonthlyRecap'));
@@ -394,10 +394,15 @@ function DuetAppShell() {
     setRoomLoading(true);
     setRoomNotFound(null);
     try {
+      let initialTrack = track;
+      if (track) {
+        const resolved = await resolvePlayableTrack(track, { prefer: source === 'youtube' ? 'youtube' : 'auto' });
+        if (resolved?.track) initialTrack = resolved.track;
+      }
       await createRoom({
-        name: 'Host', source, ...(track ? { initialTracks: [track] } : {}), ...options,
+        name: 'Host', source, ...(initialTrack ? { initialTracks: [initialTrack] } : {}), ...options,
       });
-      if (track) await sendCommand('player:play', { positionMs: 0 });
+      if (initialTrack) await sendCommand('player:play', { positionMs: 0 });
     } catch (error) {
       if (track && options.isPublic) throw error;
     } finally {
@@ -410,9 +415,11 @@ function DuetAppShell() {
     let prefersYouTube = false;
     try { prefersYouTube = localStorage.getItem('duet_studio_source') === 'youtube'; } catch { /* Use available playback. */ }
     if (song.spotifyUri && canUseSpotify() && !prefersYouTube) return handleCreateRoom('spotify', song, { isPublic: true });
-    const resolved = song.youtubeId ? song : (await resolveYouTubeTrack(song.title, song.artist))?.item;
-    if (!resolved?.youtubeId) throw new Error('No playable YouTube match was found for this song.');
-    return handleCreateRoom('youtube', resolved, { isPublic: true });
+    const playable = await resolvePlayableTrack(song);
+    if (playable?.track) {
+      return handleCreateRoom(playable.source === 'youtube' ? 'youtube' : 'youtube', playable.track, { isPublic: true });
+    }
+    throw new Error('Could not find a playable stream for this song right now.');
   };
 
   const handleJoinRoom = async (code, source = 'youtube') => {
@@ -565,9 +572,8 @@ function DuetAppShell() {
   }
   if (page === '/friends') {
     async function start(tracks, seconds, recipient, token) {
-      const queue = await Promise.all(tracks.map(async track => track.youtubeId ? track :
-        (await resolveYouTubeTrack(track.title, track.artist))?.item));
-      if (queue.some(track => !track?.youtubeId)) throw new Error('No YouTube match found for this song.');
+      const queue = await Promise.all(tracks.map(async (track) => (await resolvePlayableTrack(track))?.track));
+      if (queue.some((track) => !track)) throw new Error('No playable match found for this song.');
       publicReturnPath.current = '/studio';
       const created = await createRoom({ name: 'Host', roomName: recipient ? 'Listening together' : 'My mix',
         source: 'youtube', initialTracks: queue, isPublic: false });
@@ -599,11 +605,12 @@ function DuetAppShell() {
   }
   if (page === '/history' || page === '/settings') {
     return (
-      <StudioShell path={page}>{(theme, { glass, chooseGlass }) => <Suspense fallback={<LoadingFallback appearance={theme} />}>
+      <StudioShell path={page}>{(theme, { glass, chooseGlass, toggleTheme }) => <Suspense fallback={<LoadingFallback appearance={theme} />}>
         <ListeningHistory
           appearance={theme}
           glass={glass}
           onGlassChange={chooseGlass}
+          onToggleTheme={toggleTheme}
           view={page.slice(1)}
           onBack={() => window.location.assign('/studio')}
           onReplay={async (tracks, replaySessionId) => {

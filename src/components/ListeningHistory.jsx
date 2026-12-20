@@ -3,7 +3,23 @@ import { ListenerDot } from './ListenerProfile';
 import OfflineEmailSetting from './OfflineEmailSetting';
 import AccountProfile from './AccountProfile';
 import RoomSwitch from './RoomSwitch';
-import { ArrowLeft, ArrowRight, BarChart3, History } from 'lucide-react';
+import GlassSlider from './GlassSlider';
+import {
+  ArrowLeft,
+  BarChart3,
+  Bell,
+  Bookmark,
+  ChevronRight,
+  History,
+  KeyRound,
+  LogOut,
+  Moon,
+  Search,
+  Shield,
+  Sun,
+  Trash2,
+  UserRound,
+} from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 import { searchMusicBackend } from '../services/apiClient';
 import { groupHistory, requestHistory } from '../services/historyClient';
@@ -11,13 +27,22 @@ import { getHomeTheme } from '../utils/appearance';
 
 const REPLAY_TRACK_LIMIT = 50;
 
-export default function ListeningHistory({ onBack, onReplay, view = 'history', appearance = getHomeTheme(), glass, onGlassChange }) {
+export default function ListeningHistory({
+  onBack,
+  onReplay,
+  view = 'history',
+  appearance = getHomeTheme(),
+  glass,
+  onGlassChange,
+  onToggleTheme,
+}) {
   const enabled = useDestinationEnabled();
   const [sessions, setSessions] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
   const [songQuery, setSongQuery] = useState('');
+  const [settingsQuery, setSettingsQuery] = useState('');
   const [matches, setMatches] = useState(null);
 
   useEffect(() => {
@@ -61,21 +86,41 @@ export default function ListeningHistory({ onBack, onReplay, view = 'history', a
     }
   }
 
+  const normalizedQuery = settingsQuery.trim().toLowerCase();
+  const matchesFilter = (label, subtitle = '') => !normalizedQuery || `${label} ${subtitle}`.toLowerCase().includes(normalizedQuery);
+
+  const accountRows = [
+    { href: '/settings/profile', icon: UserRound, label: 'Edit profile & photo', subtitle: 'Name, @username, bio, and profile photo' },
+    { href: '/sign-in', icon: KeyRound, label: 'Account & login', subtitle: 'Password, email, and session access' },
+    { href: '/messages', icon: Bell, label: 'Notifications', subtitle: 'Replies, messages, and room alerts' },
+  ].filter((item) => matchesFilter(item.label, item.subtitle));
+
+  const usageRows = [
+    enabled('/history') && { href: '/history', icon: History, label: 'Listening history', subtitle: 'Browse and replay past sessions' },
+    enabled('/recap') && { href: '/recap', icon: BarChart3, label: 'Monthly recap', subtitle: 'Top tracks, artists, and hours listened' },
+    { href: '/profile?tab=saved', icon: Bookmark, label: 'Saved posts & drafts', subtitle: 'Quick access to bookmarks and drafts' },
+  ].filter(Boolean).filter((item) => matchesFilter(item.label, item.subtitle));
+
+  const showGlassRow = matchesFilter('Glass mode', 'Frosted Liquid Glass translucency');
+  const showThemeRow = matchesFilter('Dark Light mode theme appearance', appearance === 'dark' ? 'Switch to light mode' : 'Switch to dark mode');
+  const showPrivacyRow = matchesFilter('Privacy storage', 'Guest profile and local device data');
+  const showClearRow = matchesFilter('Clear listening history delete data', 'Remove saved sessions on this device');
+
   return (
     <main className="duet-library" data-theme={appearance} data-view={view}>
-      <div className="duet-library-inner space-y-6">
+      <div className={view === 'settings' ? 'duet-library-inner ig-settings-shell' : 'duet-library-inner space-y-6'}>
         <button className="studio-back studio-library-back" onClick={onBack}><ArrowLeft size={16} aria-hidden="true" /> Back to lobby</button>
         <h1 className="text-3xl font-bold">{{ profile: 'Profile', settings: 'Settings', history: 'Listening history' }[view]}</h1>
         {view === 'history' && <p className="text-zinc-600">Your guest history is available on this device.</p>}
         {error && <p role="alert">{error}</p>}
         {view === 'profile' ? <AccountProfile /> : songQuery ? (
           <section className="space-y-3">
-            <button className="min-h-12 text-green-800" onClick={() => setSongQuery('')}>Back to sessions</button>
+            <button className="min-h-12" onClick={() => setSongQuery('')}>Back to sessions</button>
             <h2 className="font-bold">Search results for {songQuery}</h2>
             {matches === null ? !error && <p role="status">Searching…</p> : matches.length ? (
               <ul>{matches.map((match) => (
                 <li key={match.id}>
-                  <button className="min-h-12 text-left text-green-800" disabled={busy} onClick={() => replay([match])}>
+                  <button className="min-h-12 text-left" disabled={busy} onClick={() => replay([match])}>
                     Add {match.title} · {match.artist}
                   </button>
                 </li>
@@ -83,31 +128,142 @@ export default function ListeningHistory({ onBack, onReplay, view = 'history', a
             ) : <p>No playable matches found.</p>}
           </section>
         ) : view === 'settings' ? (
-          <div className="studio-settings-layout">
-            <section className="studio-library-panel" aria-labelledby="studio-settings-account">
-              <h2 id="studio-settings-account">Account</h2>
-              <a className="studio-settings-link" href="/settings/profile">Edit profile <ArrowRight size={16} aria-hidden="true" /></a>
-              <AccountProfile settings />
-              <OfflineEmailSetting />
-            </section>
-            <section className="studio-library-panel" aria-labelledby="studio-settings-appearance">
-              <h2 id="studio-settings-appearance">Appearance</h2>
-              <RoomSwitch className="studio-settings-switch" checked={glass} onChange={onGlassChange}>Glass mode</RoomSwitch>
-            </section>
-            <section className="studio-library-panel" aria-labelledby="studio-settings-data">
-              <h2 id="studio-settings-data">Listening data</h2>
-              {enabled('/history') && <a href="/history" className="studio-settings-link"><History size={17} aria-hidden="true" /> Listening history <ArrowRight size={16} aria-hidden="true" /></a>}
-              {enabled('/recap') && <a href="/recap" className="studio-settings-link"><BarChart3 size={17} aria-hidden="true" /> Monthly recap <ArrowRight size={16} aria-hidden="true" /></a>}
-              {confirmClear && <p>Clear listening history for this device?</p>}
-              <div className="studio-settings-actions">
-                {confirmClear && <button type="button" onClick={() => setConfirmClear(false)}>Cancel</button>}
-                <button type="button" data-tone="danger" disabled={busy} aria-busy={busy}
-                  onClick={confirmClear ? clear : () => setConfirmClear(true)}>
-                  {busy ? 'Clearing…' : confirmClear ? 'Clear now' : 'Clear History'}
-                </button>
-              </div>
-              {sessions?.length === 0 && <p role="status">History cleared.</p>}
-            </section>
+          <div className="ig-settings-list">
+            <div className="ig-settings-search" role="search">
+              <Search size={16} aria-hidden="true" />
+              <input
+                type="search"
+                aria-label="Search settings"
+                placeholder="Search settings"
+                value={settingsQuery}
+                onChange={(event) => setSettingsQuery(event.target.value)}
+              />
+            </div>
+
+            {accountRows.length > 0 && (
+              <section className="ig-settings-group" aria-labelledby="studio-settings-account">
+                <h2 id="studio-settings-account">Your account</h2>
+                <div className="ig-settings-card">
+                  {accountRows.map(({ href, icon: Icon, label, subtitle }) => (
+                    <a key={href} href={href} className="ig-settings-row">
+                      <span className="ig-settings-row-icon" aria-hidden="true"><Icon size={18} /></span>
+                      <span className="ig-settings-row-text">
+                        <strong>{label}</strong>
+                        <small>{subtitle}</small>
+                      </span>
+                      <ChevronRight size={16} className="ig-settings-chevron" aria-hidden="true" />
+                    </a>
+                  ))}
+                  {!normalizedQuery && (
+                    <div className="ig-settings-inline-account">
+                      <AccountProfile settings />
+                      <OfflineEmailSetting />
+                      {typeof window !== 'undefined' && (localStorage.getItem('duet_listener_profile') || localStorage.getItem('duet_local_auth_token')) && (
+                        <button
+                          type="button"
+                          className="ig-btn-ghost-danger ig-settings-logout-btn"
+                          onClick={() => {
+                            try {
+                              localStorage.removeItem('duet_listener_profile');
+                              localStorage.removeItem('duet_local_auth_token');
+                            } catch { /* ignore */ }
+                            window.location.assign('/');
+                          }}
+                        >
+                          <LogOut size={15} aria-hidden="true" />
+                          Log out
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </section>
+            )}
+
+            {usageRows.length > 0 && (
+              <section className="ig-settings-group" aria-labelledby="studio-settings-usage">
+                <h2 id="studio-settings-usage">How you use Duet</h2>
+                <div className="ig-settings-card">
+                  {usageRows.map(({ href, icon: Icon, label, subtitle }) => (
+                    <a key={href} href={href} className="ig-settings-row">
+                      <span className="ig-settings-row-icon" aria-hidden="true"><Icon size={18} /></span>
+                      <span className="ig-settings-row-text">
+                        <strong>{label}</strong>
+                        <small>{subtitle}</small>
+                      </span>
+                      <ChevronRight size={16} className="ig-settings-chevron" aria-hidden="true" />
+                    </a>
+                  ))}
+                </div>
+              </section>
+            )}
+
+            {(showGlassRow || showThemeRow) && (
+              <section className="ig-settings-group" aria-labelledby="studio-settings-appearance">
+                <h2 id="studio-settings-appearance">App &amp; appearance</h2>
+                <div className="ig-settings-card">
+                  {showGlassRow && (
+                    <div className="ig-settings-row ig-settings-row-slider">
+                      <GlassSlider onChange={(val) => onGlassChange?.(val > 0)} />
+                    </div>
+                  )}
+                  {showThemeRow && onToggleTheme && (
+                    <div className="ig-settings-row ig-settings-row-toggle">
+                      <span className="ig-settings-row-icon" aria-hidden="true">
+                        {appearance === 'dark' ? <Moon size={18} /> : <Sun size={18} />}
+                      </span>
+                      <span className="ig-settings-row-text">
+                        <strong>Dark mode</strong>
+                        <small>{appearance === 'dark' ? 'Currently using dark velvet glass' : 'Currently using frosted light glass'}</small>
+                      </span>
+                      <RoomSwitch className="ig-settings-switch" checked={appearance === 'dark'} onChange={() => onToggleTheme()}>
+                        <span className="sr-only">Dark mode</span>
+                      </RoomSwitch>
+                    </div>
+                  )}
+                </div>
+              </section>
+            )}
+
+            {(showPrivacyRow || showClearRow) && (
+              <section className="ig-settings-group" aria-labelledby="studio-settings-data">
+                <h2 id="studio-settings-data">Data &amp; privacy</h2>
+                <div className="ig-settings-card">
+                  {showPrivacyRow && (
+                    <div className="ig-settings-row">
+                      <span className="ig-settings-row-icon" aria-hidden="true"><Shield size={18} /></span>
+                      <span className="ig-settings-row-text">
+                        <strong>Privacy &amp; storage</strong>
+                        <small>Your guest photo, drafts, and history stay on this device.</small>
+                      </span>
+                    </div>
+                  )}
+                  {showClearRow && (
+                    <div className="ig-settings-row ig-settings-row-danger">
+                      <span className="ig-settings-row-icon" aria-hidden="true"><Trash2 size={18} /></span>
+                      <span className="ig-settings-row-text">
+                        <strong>Clear listening history</strong>
+                        <small>{confirmClear ? 'Are you sure? This removes history on this device.' : 'Delete locally stored listening sessions'}</small>
+                      </span>
+                      <div className="ig-settings-danger-actions">
+                        {confirmClear && (
+                          <button type="button" className="ig-btn-secondary" onClick={() => setConfirmClear(false)}>Cancel</button>
+                        )}
+                        <button type="button" data-tone="danger" disabled={busy} aria-busy={busy}
+                          onClick={confirmClear ? clear : () => setConfirmClear(true)}>
+                          {busy ? 'Clearing…' : confirmClear ? 'Clear now' : 'Clear'}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                  {sessions?.length === 0 && <p className="ig-settings-status" role="status">History cleared.</p>}
+                </div>
+              </section>
+            )}
+
+            {normalizedQuery && !accountRows.length && !usageRows.length && !showGlassRow && !showThemeRow && !showPrivacyRow && !showClearRow && (
+              <p className="ig-settings-empty" role="status">No settings match “{settingsQuery}”.</p>
+            )}
           </div>
         ) : sessions ? (
           sessions.length ? Object.entries(groupHistory(sessions)).map(([label, entries]) => entries.length > 0 && (
@@ -121,7 +277,7 @@ export default function ListeningHistory({ onBack, onReplay, view = 'history', a
                   ))}</p>
                   <ul>{session.plays.map((play) => (
                     <li key={play.id}>
-                      <button className="min-h-12 text-left text-green-800" onClick={() => {
+                      <button className="min-h-12 text-left" onClick={() => {
                         setMatches(null);
                         setError('');
                         setSongQuery(`${play.title} ${play.artist}`);
@@ -130,7 +286,7 @@ export default function ListeningHistory({ onBack, onReplay, view = 'history', a
                       </button>
                     </li>
                   ))}</ul>
-                  <button className="min-h-12 rounded-xl bg-green-700 px-4 text-white" disabled={busy}
+                  <button className="ig-btn-primary" disabled={busy}
                     onClick={() => replay(session.plays.slice(0, REPLAY_TRACK_LIMIT).map((play) => play.track), session.id)}>
                     {session.plays.length > REPLAY_TRACK_LIMIT
                       ? `Replay first ${REPLAY_TRACK_LIMIT} of ${session.plays.length} songs`

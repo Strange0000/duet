@@ -6,13 +6,14 @@ import AccountProfile, { consumeAdminReturn } from '../src/components/AccountPro
 import { loadListenerProfile, saveListenerProfile } from '../src/utils/listenerProfile';
 
 const services = vi.hoisted(() => ({
-  resend: vi.fn(), signInWithPassword: vi.fn(), signInWithOAuth: vi.fn(), signUp: vi.fn(), signOut: vi.fn(),
+  resetPasswordForEmail: vi.fn(), resend: vi.fn(), signInWithPassword: vi.fn(), signInWithOAuth: vi.fn(), signUp: vi.fn(), signOut: vi.fn(),
   initialize: vi.fn(), request: vi.fn(), save: vi.fn(), change: null, initialSession: null,
 }));
 vi.mock('../src/services/accountClient', () => ({
   accountsAvailable: true,
   accountClient: async () => ({ auth: {
     initialize: services.initialize,
+    resetPasswordForEmail: services.resetPasswordForEmail,
     resend: services.resend,
     signInWithPassword: services.signInWithPassword,
     signInWithOAuth: services.signInWithOAuth,
@@ -280,6 +281,29 @@ it('returns to email entry when navigating back from password reset', async () =
   } finally {
     act(() => root.unmount());
     history.replaceState(null, '', '/');
+    vi.unstubAllGlobals();
+  }
+});
+
+it('requests a reset from the first sign-in screen without disclosing account existence', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  services.initialSession = null;
+  services.resetPasswordForEmail.mockResolvedValueOnce({ error: null });
+  window.history.replaceState(null, '', '/sign-in');
+  const el = document.createElement('div');
+  document.body.append(el);
+  const root = createRoot(el);
+  try {
+    await act(async () => root.render(<AccountProfile startMode="login" page />));
+    await act(async () => [...el.querySelectorAll('button')].find(b => b.textContent === 'Forgot password?').click());
+    el.querySelector('[name=email]').value = 'test@example.test';
+    await act(async () => el.querySelector('button[type=submit]').click());
+    expect(services.resetPasswordForEmail).toHaveBeenCalledWith('test@example.test', {redirectTo: location.origin + '/profile'});
+    expect(el.textContent).toContain('If an account exists');
+  } finally {
+    act(() => root.unmount());
+    el.remove();
+    window.history.replaceState(null, '', '/');
     vi.unstubAllGlobals();
   }
 });

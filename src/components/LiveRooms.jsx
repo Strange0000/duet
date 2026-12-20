@@ -1,7 +1,7 @@
 import { pollSignal, visiblePoll } from '../services/visiblePoll';
 import { useFeature } from '../services/features';
 import React, { useEffect, useState } from 'react';
-import { LockKeyhole, LockKeyholeOpen } from 'lucide-react';
+import { Headphones, LockKeyhole, LockKeyholeOpen, Plus, Radio, Users } from 'lucide-react';
 import { getLiveRooms } from '../services/apiClient';
 
 export default function LiveRooms({ onJoin, roomLoading }) {
@@ -30,27 +30,45 @@ export default function LiveRooms({ onJoin, roomLoading }) {
   if (!directoryEnabled) return <section className="home-shell"><p>The live room directory is currently disabled.</p></section>;
 
   return (
-    <section className="home-shell home-live" id="live-rooms" aria-labelledby="live-rooms-title">
-      <h2 id="live-rooms-title">Live now</h2>
+    <section className="home-shell home-live live-rooms-redesigned" id="live-rooms" aria-labelledby="live-rooms-title">
+      <header className="live-rooms-head">
+        <div>
+          <span className="trending-live-pill" data-live={Boolean(rooms?.length)}>
+            <i aria-hidden="true" />
+            {rooms?.length ? `${rooms.length} live now` : 'Live directory'}
+          </span>
+          <h2 id="live-rooms-title">Live now</h2>
+        </div>
+        <a className="studio-app-button" data-variant="primary" href="/studio/create">
+          <Plus size={16} aria-hidden="true" /> Start a room
+        </a>
+      </header>
       {unavailable ? (
         <div className="home-live-status"><p role="status">Couldn’t load live rooms.</p><button type="button" className="home-link" onClick={() => setRetry((version) => version + 1)}>Try again</button></div>
       ) : rooms?.length ? (
-        <ul>
+        <ul className="live-rooms-grid">
           {rooms.map((room) => (
-            <li key={room.roomCode}>
-              <div><strong>{room.roomName || room.roomCode}</strong><p>{room.track ? `${room.track.title} · ${room.track.artist}` : 'No track selected'}</p></div>
-              <span className="live-access">{room.requireApproval ? <LockKeyhole size={16} aria-hidden="true" /> : <LockKeyholeOpen size={16} aria-hidden="true" />}{room.requireApproval ? 'Host approval' : 'Open'}</span>
-              <span>{room.listenerCount} listening</span>
-              <button type="button" className="home-primary" disabled={roomLoading || room.full} onClick={() => onJoin(room.roomCode)}>
-                {room.full ? 'Full' : room.requireApproval ? 'Request to join' : 'Join'}
+            <li key={room.roomCode} className="live-room-card">
+              <div className="live-room-card-top">
+                <span className="live-access">{room.requireApproval ? <LockKeyhole size={14} aria-hidden="true" /> : <LockKeyholeOpen size={14} aria-hidden="true" />}{room.requireApproval ? 'Host approval' : 'Open'}</span>
+                <span className="live-count"><Users size={14} aria-hidden="true" />{room.listenerCount} listening</span>
+              </div>
+              <div className="live-room-card-body">
+                <strong>{room.roomName || room.roomCode}</strong>
+                <p><Headphones size={13} aria-hidden="true" />{room.track ? `${room.track.title} · ${room.track.artist}` : 'Waiting for first track'}</p>
+              </div>
+              <button type="button" className="home-primary live-join-btn" disabled={roomLoading || room.full} onClick={() => onJoin(room.roomCode)}>
+                {room.full ? 'Room full' : room.requireApproval ? 'Request to join' : 'Join room'}
               </button>
             </li>
           ))}
         </ul>
       ) : rooms ? (
         <div className="studio-live-empty">
-          <p role="status">No rooms are live right now.</p>
-          <a className="studio-app-button" href="/studio/create">Create a room</a>
+          <span className="live-empty-icon" aria-hidden="true"><Radio size={26} /></span>
+          <h3>No rooms are live right now.</h3>
+          <p role="status">Be the first to open a listening session and invite friends to join in sync.</p>
+          <a className="studio-app-button" data-variant="primary" href="/studio/create">Create a room</a>
         </div>
       ) : <p role="status">Looking for live rooms…</p>}
     </section>

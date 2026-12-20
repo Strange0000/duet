@@ -2,6 +2,8 @@ import { useDestinationEnabled, useFeature } from '../services/features';
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { Bell, Bookmark, Camera, ChevronDown, Disc3, Headphones, Heart, MessageCircle, Music2, Search, Share2, Video, X } from 'lucide-react';
 import { INITIAL_TRACKS } from '../data/mockTracks';
+import { TRENDING_TRACKS } from '../data/trendingTracks';
+import { coverArt } from '../utils/coverArt';
 import { searchMusicBackend } from '../services/apiClient';
 import { communityPhoto, communityRequest, shareCommunityPath, useCommunityData, useCommunitySession } from '../services/communityClient';
 import { ListenerAvatar } from './ListenerProfile';
@@ -332,6 +334,7 @@ export function Posts({ resource, token, viewer, onListen, empty, onFollow, show
 }
 
 const tabs = [['for-you', 'For you'], ['following', 'Following'], ['events', 'Events']];
+const MOOD_FILTERS = ['All vibes', 'Late night', 'Vinyl spins', 'Indie', 'Synthwave', 'Acoustic'];
 
 export default function CommunityPage({ onListen }) {
   const enabled = useDestinationEnabled();
@@ -340,6 +343,7 @@ export default function CommunityPage({ onListen }) {
   const token = session?.access_token;
   const viewer = useCommunityData(token ? '/me' : null, token);
   const [tab, setTab] = useState('for-you');
+  const [activeMood, setActiveMood] = useState('All vibes');
   const postingEnabled = useFeature('posting');
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -349,67 +353,123 @@ export default function CommunityPage({ onListen }) {
   const shared = new URLSearchParams(window.location.search).get('post');
   const path = searchOpen ? null : shared ? postPath(shared) : tab === 'events' ? null : '/posts?feed=' + tab;
   const posts = useCommunityData(path, token);
+  const quickTracks = (TRENDING_TRACKS?.length ? TRENDING_TRACKS : INITIAL_TRACKS).slice(0, 4);
 
-  return <main className="social-page community-layout"><div className="community-stream">
-    <header className="social-page-header"><h1>{shared ? 'Community post' : 'Community'}</h1>
-      {shared ? <a className="studio-app-button" href="/community">Back to feed</a>
-        : <div className="social-profile-actions">
-          <button type="button" className="studio-app-button" aria-label="Search Community" aria-expanded={searchOpen}
-            onClick={() => setSearchOpen(!searchOpen)}><Search size={18} aria-hidden="true" /> Search</button>
-          {messages && <a className="studio-app-button" href="/messages" aria-label="Messages" title="Messages"><MessageCircle size={18} aria-hidden="true" /></a>}
-          <a className="studio-app-button" href="/notifications" aria-label="Notifications" title="Notifications"><Bell size={18} aria-hidden="true" /></a>
-        </div>}
-    </header>
-    {searchOpen ? <>
-      <form className="social-search" role="search" onSubmit={event => {
-        event.preventDefault();
-        setQuery(String(new FormData(event.currentTarget).get('query')).trim());
-      }}>
-        <label>Find people or posts<input name="query" type="search" placeholder="Name, username or post text" maxLength={80} autoFocus /></label>
-        <button type="submit" data-tone="primary">Search</button>
-      </form>
-      {query && <>
-        {matches.data && <section aria-labelledby="people-results">
-          <h2 id="people-results">People</h2>
-          {matches.data.people.length ? <ul className="social-inbox-list">{matches.data.people.map(person => <li key={person.handle}>
-            <a className="social-inbox-row" href={profilePath(person.handle)}>
-              <CommunityAvatar profile={person} /><span><strong>{person.name}</strong>{person.username && <span>@{person.username}</span>}</span>
-            </a></li>)}</ul> : <p>No matching people.</p>}
-        </section>}
-        <section aria-labelledby="post-results">
-          <h2 id="post-results">Posts</h2>
-          <Posts resource={matches} viewer={viewer.data?.profile} token={token} onListen={onListen} empty={<p>No matching posts.</p>} />
-        </section>
+  return <main className="social-page community-layout community-redesigned">
+    <div className="community-stream">
+      <header className="social-page-header community-header">
+        <div>
+          <h1>{shared ? 'Community post' : 'Feed'}</h1>
+          {!shared && <p className="social-header-sub">Songs, vinyl spins, and rooms spinning right now.</p>}
+        </div>
+        {shared ? <a className="studio-app-button" href="/community">Back to feed</a>
+          : <div className="social-profile-actions">
+            <button type="button" className="studio-app-button" aria-label="Search Community" aria-expanded={searchOpen}
+              onClick={() => setSearchOpen(!searchOpen)}><Search size={17} aria-hidden="true" /> Search</button>
+            {messages && <a className="studio-app-button" href="/messages" aria-label="Messages" title="Messages"><MessageCircle size={17} aria-hidden="true" /></a>}
+          </div>}
+      </header>
+
+      {!shared && !searchOpen && (
+        <div className="community-mood-strip" role="group" aria-label="Filter vibe">
+          {MOOD_FILTERS.map((mood) => (
+            <button
+              key={mood}
+              type="button"
+              className="community-mood-chip"
+              aria-pressed={activeMood === mood}
+              onClick={() => setActiveMood(mood)}
+            >
+              {mood}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {searchOpen ? <>
+        <form className="social-search" role="search" onSubmit={event => {
+          event.preventDefault();
+          setQuery(String(new FormData(event.currentTarget).get('query')).trim());
+        }}>
+          <label>Find people or posts<input name="query" type="search" placeholder="Name, username or post text" maxLength={80} autoFocus /></label>
+          <button type="submit" data-tone="primary">Search</button>
+        </form>
+        {query && <>
+          {matches.data && <section aria-labelledby="people-results">
+            <h2 id="people-results">People</h2>
+            {matches.data.people.length ? <ul className="social-inbox-list">{matches.data.people.map(person => <li key={person.handle}>
+              <a className="social-inbox-row" href={profilePath(person.handle)}>
+                <CommunityAvatar profile={person} /><span><strong>{person.name}</strong>{person.username && <span>@{person.username}</span>}</span>
+              </a></li>)}</ul> : <p>No matching people.</p>}
+          </section>}
+          <section aria-labelledby="post-results">
+            <h2 id="post-results">Posts</h2>
+            <Posts resource={matches} viewer={viewer.data?.profile} token={token} onListen={onListen} empty={<p>No matching posts.</p>} />
+          </section>
+        </>}
+      </> : <>
+      {!shared && <>
+        {viewer.error && <p role="alert">{viewer.error} <button type="button" onClick={viewer.refresh}>Retry</button></p>}
+        {session === undefined || (token && !viewer.data && !viewer.error) ? <p role="status">Loading your profile…</p>
+          : <Composer viewer={viewer.data?.profile} token={token} draftRef={draftRef} onPost={() => {
+            setTab('for-you'); posts.refresh(); setPosted(true);
+          }} />}
+        <nav aria-label="Community feed" className="social-tabs community-tabs">
+          {tabs.map(([value, label]) => <button type="button" key={value} aria-pressed={tab === value} onClick={() => { setTab(value); setPosted(false); }}>{label}</button>)}
+        </nav>
       </>}
-    </> : <>
-    {!shared && <>
-      {viewer.error && <p role="alert">{viewer.error} <button type="button" onClick={viewer.refresh}>Retry</button></p>}
-      {session === undefined || (token && !viewer.data && !viewer.error) ? <p role="status">Loading your profile…</p>
-        : <Composer viewer={viewer.data?.profile} token={token} draftRef={draftRef} onPost={() => {
-          setTab('for-you'); posts.refresh(); setPosted(true);
-        }} />}
-      <nav aria-label="Community feed" className="social-tabs">
-        {tabs.map(([value, label]) => <button type="button" key={value} aria-pressed={tab === value} onClick={() => { setTab(value); setPosted(false); }}>{label}</button>)}
-      </nav>
+      {posted && <p className="social-notice" role="status">Post published.</p>}
+      {!shared && tab === 'events' ? <p className="social-empty">Find upcoming listening parties in <a className="home-link" href="/scheduled">Scheduled rooms</a>.</p>
+        : <Posts resource={posts} token={token} viewer={viewer.data?.profile} onListen={onListen}
+          onFollow={(_handle, state) => { if (state.muted || tab === 'following') posts.refresh(); }}
+          empty={<div className="social-empty community-empty-cta">
+            <Disc3 size={28} aria-hidden="true" />
+            <div>
+              <strong>{tab === 'following' ? 'No posts from people you follow yet' : 'Start the listening thread'}</strong>
+              <p>{tab === 'following' ? 'Follow a few listeners to fill this feed with their latest spins.' : 'Drop a track, photo, or room invite — your friends can jump straight into sync.'}</p>
+            </div>
+            {postingEnabled && (viewer.data?.profile ? <button type="button" data-tone="primary" onClick={() => draftRef.current?.focus()}>Create your first post</button>
+              : <a className="studio-app-button" data-variant="primary" href={token ? '/settings/profile' : '/sign-in'}>Sign in to post</a>)}
+          </div>} />}
     </>}
-    {posted && <p className="social-notice" role="status">Post published.</p>}
-    {!shared && tab === 'events' ? <p className="social-empty">Find upcoming listening parties in <a className="home-link" href="/scheduled">Scheduled rooms</a>.</p>
-      : <Posts resource={posts} token={token} viewer={viewer.data?.profile} onListen={onListen}
-        onFollow={(_handle, state) => { if (state.muted || tab === 'following') posts.refresh(); }}
-        empty={<div className="social-empty">
-          <p>{tab === 'following' ? 'No posts from the people you follow yet.' : 'No posts yet — follow people or be the first to post'}</p>
-          {postingEnabled && (viewer.data?.profile ? <button type="button" data-tone="primary" onClick={() => draftRef.current?.focus()}>Create your first post</button>
-            : <a className="studio-app-button" href={token ? '/settings/profile' : '/sign-in'}>Create your first post</a>)}
-        </div>} />}
-  </>}</div>
+    </div>
+
     <aside className="community-discovery" aria-label="Music discovery">
       <section className="feed-room-entry">
-        <Headphones size={26} aria-hidden="true" /><h2>Listen together</h2>
+        <div className="feed-room-entry-head">
+          <Headphones size={22} aria-hidden="true" />
+          <h2>Listen together</h2>
+        </div>
+        <p>Spin a track in real time with up to six friends.</p>
         <a className="studio-app-button" data-variant="primary" href="/studio/create">Create a room</a>
         <a className="studio-app-button" href="/studio/join">Join by code</a>
       </section>
-      {enabled('/tracks') && <a href="/tracks"><img src="/home/studio/queue.webp" alt="" /><span><Music2 size={19} />Trending tracks</span></a>}
-      {enabled('/live') && <a href="/live"><img src="/home/listening-together-small.webp" alt="" /><span><Headphones size={19} />Live listening rooms</span></a>}
+
+      <section className="community-quick-spin" aria-label="Quick spin tracks">
+        <div className="community-quick-head">
+          <h3>Spin right now</h3>
+          {enabled('/tracks') && <a href="/tracks">All tracks</a>}
+        </div>
+        <ul>
+          {quickTracks.map((track) => (
+            <li key={track.id}>
+              <button
+                type="button"
+                className="community-quick-row"
+                onClick={() => onListen?.(track)}
+                title={`Start a room with ${track.title}`}
+              >
+                <img src={coverArt(track.coverImage)} alt="" width="40" height="40" loading="lazy" />
+                <span>
+                  <strong>{track.title}</strong>
+                  <small>{track.artist}</small>
+                </span>
+                <Headphones size={15} aria-hidden="true" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      </section>
     </aside>
   </main>;
 }

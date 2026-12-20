@@ -8,12 +8,15 @@ import {
 } from 'lucide-react';
 import { INITIAL_TRACKS, formatTime } from '../data/mockTracks';
 import { TRENDING_CHART, TRENDING_TRACKS } from '../data/trendingTracks';
+import { curatedTrendingFallback, fetchLiveTrendingSongs, TRENDING_REGIONS } from '../services/trendingApi';
+import { cleanTrackTitle } from '../utils/trackTitle';
 import { fetchSongArtwork } from '../utils/artworkApi';
 import { canUseSpotify, getStoredSpotifyAuth } from '../utils/spotifyAuth';
 import { getGlassAppearance } from '../utils/appearance';
 import LiveRooms from './LiveRooms';
 import GuestAccountReminder from './GuestAccountReminder';
 import StudioShell, { useStudioAppearance } from './StudioShell';
+import { FeatureMarquee, ScrollProgressBar, SyncScopeCanvas, VinylSyncCanvas } from './DuetMotion';
 import { previousMonth, requestHistory, requestRecap } from '../services/historyClient';
 import { communityPhoto, useCommunityData, useCommunitySession } from '../services/communityClient';
 import { loadListenerProfile } from '../utils/listenerProfile';
@@ -327,7 +330,7 @@ function SyncPlayground({ onOpenDemo }) {
       </div>
 
       <div className="home-demo">
-        <div className="home-demo-record">
+        <div className="home-demo-record" data-playing={playing}>
           <img src={coverArt(track.coverImage, 480)} alt="" loading="lazy" width="200" height="200" />
           <div className="home-demo-track">
             <h3>{track.title}</h3>
@@ -361,6 +364,7 @@ function SyncPlayground({ onOpenDemo }) {
             <span>{formatTime(elapsed)} / {formatTime(track.durationSec)}</span>
           </div>
           <div className="home-demo-follow" aria-hidden="true"><span /></div>
+          <SyncScopeCanvas playing={playing} />
           <div className="home-demo-options" aria-label="Demo tracks" role="group">
             {DEMO_TRACKS.map((index) => (
               <button
@@ -383,10 +387,62 @@ function SyncPlayground({ onOpenDemo }) {
 }
 
 function RoomTrackShelf({ onPlayTrack, roomLoading, roomError }) {
-  const [songs, setSongs] = useState(TRENDING_TRACKS);
+  const [region, setRegion] = useState('global');
+  const [songs, setSongs] = useState(() => curatedTrendingFallback());
+  const [isLive, setIsLive] = useState(false);
   const [selectedTrack, setSelectedTrack] = useState(null);
+  const [previewId, setPreviewId] = useState(null);
+  const audioRef = useRef(null);
   const shelfRef = useRef(null);
   const [listView, setListView] = useState(false);
+
+  useEffect(() => () => {
+    audioRef.current?.pause?.();
+    audioRef.current = null;
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    const controller = new AbortController();
+    fetchLiveTrendingSongs(region, controller.signal)
+      .then((res) => {
+        if (!cancelled && res.items?.length) {
+          setSongs(res.items);
+          setIsLive(true);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setSongs(curatedTrendingFallback());
+          setIsLive(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [region]);
+
+  function togglePreview(event, song) {
+    event.stopPropagation();
+    if (!song.previewUrl) return;
+    if (previewId === song.id) {
+      audioRef.current?.pause?.();
+      setPreviewId(null);
+      return;
+    }
+    try {
+      audioRef.current?.pause?.();
+      const audio = new Audio(song.previewUrl);
+      audio.volume = 0.7;
+      audio.onended = () => setPreviewId(null);
+      audioRef.current = audio;
+      setPreviewId(song.id);
+      audio.play()?.catch(() => setPreviewId(null));
+    } catch {
+      setPreviewId(null);
+    }
+  }
 
   useEffect(() => {
     const shelf = shelfRef.current;
@@ -398,8 +454,8 @@ function RoomTrackShelf({ onPlayTrack, roomLoading, roomError }) {
       for (const card of shelf.children) {
         const distance = (card.offsetLeft + card.offsetWidth / 2 - center) / shelf.clientWidth;
         const tilt = Math.max(-1, Math.min(1, distance * 2));
-        card.style.setProperty('--cover-angle', (-tilt * 24) + 'deg');
-        card.style.setProperty('--cover-scale', String(1 - Math.abs(tilt) * .065));
+        card.style.setProperty('--cover-angle', (-tilt * 14) + 'deg');
+        card.style.setProperty('--cover-scale', String(1 - Math.abs(tilt) * .04));
       }
     };
     const schedule = () => { if (!frame) frame = requestAnimationFrame(paint); };
@@ -412,22 +468,37 @@ function RoomTrackShelf({ onPlayTrack, roomLoading, roomError }) {
       shelf.removeEventListener('scroll', schedule);
       cancelAnimationFrame(frame);
     };
-  }, [listView]);
-
-  useEffect(() => {
-    let cancelled = false;
-    TRENDING_TRACKS.forEach(async (track, index) => {
-      const coverImage = await fetchSongArtwork(track.title, track.artist);
-      if (cancelled || !coverImage || coverImage === track.coverImage) return;
-      setSongs(current => current.map((song, i) => i === index ? { ...song, coverImage } : song));
-    });
-    return () => { cancelled = true; };
-  }, []);
+  }, [listView, songs]);
 
   return (
-    <section className="home-section home-shell" aria-labelledby="home-room-tracks">
-      <div className="home-section-intro studio-shelf-heading">
-        <a className="studio-chart-link" href={TRENDING_CHART.url}>{TRENDING_CHART.label}</a>
+    <section className="home-section home-shell trending-live-section" aria-labelledby="home-room-tracks">
+      <div className="home-section-intro studio-shelf-heading trending-toolbar">
+        <div className="trending-meta">
+          <span className="trending-live-pill" data-live={isLive}>
+            <i aria-hidden="true" />
+            {isLive ? 'Live Free Charts' : 'Curated Duet Picks'}
+          </span>
+          {isLive ? (
+            <span className="studio-chart-link">
+              Full-length playback · {TRENDING_REGIONS.find((r) => r.id === region)?.label || 'Global Hits'}
+            </span>
+          ) : (
+            <a className="studio-chart-link" href={TRENDING_CHART.url}>{TRENDING_CHART.label}</a>
+          )}
+        </div>
+        <div className="trending-regions" role="group" aria-label="Chart region">
+          {TRENDING_REGIONS.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              className="trending-region-pill"
+              aria-pressed={region === item.id}
+              onClick={() => setRegion(item.id)}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
         <div className="home-shelf-controls">
           <button type="button" className="home-view-toggle" onClick={() => setListView(!listView)} aria-pressed={listView}>List view</button>
           {!listView && [-1, 1].map((direction) => (
@@ -446,56 +517,151 @@ function RoomTrackShelf({ onPlayTrack, roomLoading, roomError }) {
           ))}
         </div>
       </div>
-      <div className="home-shelf" data-list={listView} ref={shelfRef}>
-        {songs.map((song, index) => (
-          <button
-            type="button"
-            className="home-shelf-track"
-            key={song.id}
-            aria-label={`Play ${song.title} by ${song.artist} in a room`}
-            disabled={roomLoading}
-            onClick={() => {
-              setSelectedTrack(song);
-              onPlayTrack(song);
-            }}
-          >
-            <span className="home-shelf-cover">
-              <img
-                src={coverArt(song.coverImage)}
-                alt=""
-                width="220"
-                height="220"
-                loading={index < 4 ? 'eager' : 'lazy'}
-                fetchPriority={index === 0 ? 'high' : 'auto'}
-                onError={(event) => {
-                  const image = event.currentTarget;
-                  if (!image.src.endsWith('/optimized/cover-soul-144.webp')) image.src = '/optimized/cover-soul-144.webp';
+
+      <div className="home-shelf trending-grid-shelf" data-list={listView} ref={shelfRef}>
+        {songs.map((song, index) => {
+          const isPreviewing = previewId === song.id;
+          return (
+            <div className="trending-card-wrap" key={song.id} data-selected={selectedTrack?.id === song.id}>
+              <button
+                type="button"
+                className="home-shelf-track"
+                aria-label={`Play ${song.title} by ${song.artist} in a room`}
+                disabled={roomLoading}
+                onClick={() => {
+                  setSelectedTrack(song);
+                  onPlayTrack(song);
                 }}
-              />
-              <span aria-hidden="true"><Play size={16} fill="currentColor" /></span>
+              >
+                <span className="home-shelf-cover">
+                  <span className="trending-rank" aria-hidden="true">#{song.rank || index + 1}</span>
+                  <img
+                    src={coverArt(song.coverImage)}
+                    alt=""
+                    width="240"
+                    height="240"
+                    loading={index < 6 ? 'eager' : 'lazy'}
+                    fetchPriority={index === 0 ? 'high' : 'auto'}
+                    onError={(event) => {
+                      const image = event.currentTarget;
+                      const fallback = song.fallbackCover || '/optimized/cover-soul-480.webp';
+                      if (!image.src.endsWith(fallback)) image.src = fallback;
+                    }}
+                  />
+                  <span className="trending-play-overlay" aria-hidden="true"><Play size={16} fill="currentColor" /></span>
+                </span>
+                <strong title={song.title}>{cleanTrackTitle(song.title)}</strong>
+                <span>{song.artist}</span>
+                {song.genre && <small className="trending-genre">{song.genre}</small>}
+              </button>
+              {song.previewUrl && (
+                <button
+                  type="button"
+                  className="trending-preview-btn"
+                  aria-label={isPreviewing ? `Stop preview of ${song.title}` : `Preview ${song.title}`}
+                  aria-pressed={isPreviewing}
+                  onClick={(event) => togglePreview(event, song)}
+                >
+                  {isPreviewing ? <Pause size={13} fill="currentColor" /> : <Play size={13} fill="currentColor" />}
+                  <span>{isPreviewing ? 'Playing' : 'Preview'}</span>
+                </button>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      {selectedTrack && (
+        <div className="trending-launch-bar" role={roomError ? 'alert' : 'status'}>
+          <img src={coverArt(selectedTrack.coverImage)} alt="" width="44" height="44" />
+          <div>
+            <strong>{roomLoading ? `Opening a room for ${cleanTrackTitle(selectedTrack.title)}…` : cleanTrackTitle(selectedTrack.title)}</strong>
+            <p>{roomLoading ? 'Connecting to the room server and preparing your invite link.' : friendlyRoomError(roomError) || selectedTrack.artist}</p>
+          </div>
+          {!roomLoading && roomError && (
+            <button type="button" data-tone="primary" onClick={() => onPlayTrack(selectedTrack)}>Retry</button>
+          )}
+          <button type="button" className="trending-launch-dismiss" onClick={() => setSelectedTrack(null)}>
+            {roomLoading ? 'Cancel' : 'Dismiss'}
+          </button>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function LobbyTrendingBento({ onPlayTrack }) {
+  const [songs, setSongs] = useState(() => curatedTrendingFallback().slice(0, 6));
+  const [isLive, setIsLive] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    const controller = new AbortController();
+    fetchLiveTrendingSongs('global', controller.signal)
+      .then((res) => {
+        if (!cancelled && res.items?.length) {
+          setSongs(res.items.slice(0, 6));
+          setIsLive(true);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, []);
+
+  return (
+    <section className="lobby-trending-bento" aria-labelledby="lobby-trending-title">
+      <header>
+        <div>
+          <span className="trending-live-pill" data-live={isLive}><i aria-hidden="true" />{isLive ? 'Live charts' : 'Top picks'}</span>
+          <h2 id="lobby-trending-title">Trending right now</h2>
+        </div>
+        <a href="/tracks">View all <ArrowRight size={16} aria-hidden="true" /></a>
+      </header>
+      <div className="lobby-trending-grid">
+        {songs.map((song, idx) => (
+          <button
+            key={song.id}
+            type="button"
+            className="lobby-trending-tile"
+            onClick={() => onPlayTrack(song)}
+          >
+            <img
+              src={coverArt(song.coverImage)}
+              alt=""
+              width="56"
+              height="56"
+              loading="lazy"
+              onError={(e) => {
+                const fb = song.fallbackCover || '/optimized/cover-midnight-480.webp';
+                if (!e.currentTarget.src.endsWith(fb)) e.currentTarget.src = fb;
+              }}
+            />
+            <span className="lobby-trending-meta">
+              <small>#{song.rank || idx + 1}</small>
+              <strong title={song.title}>{cleanTrackTitle(song.title)}</strong>
+              <span>{song.artist}</span>
             </span>
-            <strong>{song.title}</strong>
-            <span>{song.artist}</span>
+            <span className="lobby-trending-play" aria-hidden="true"><Play size={14} fill="currentColor" /></span>
           </button>
         ))}
       </div>
-      {selectedTrack && roomLoading && <p className="home-room-status" role="status">Opening a room for {selectedTrack.title}…</p>}
-      {selectedTrack && !roomLoading && roomError && <p className="home-form-error" role="alert">{friendlyRoomError(roomError)}</p>}
     </section>
   );
 }
 
 function TapeDeckArt() {
-  return <svg className="tape-deck-art" viewBox="0 0 1536 1024" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-    <defs><image id="deck-photograph" href="/home/plum/tape-deck.webp" width="1536" height="1024" /></defs>
-    <use href="#deck-photograph" />
-    {[[888, 417, 136, 153], [1187, 422, 119, 148]].map(([x, y, rx, ry]) =>
-      <svg key={x} x={x-rx} y={y-ry} width={2*rx} height={2*ry} viewBox="-1 -1 2 2" preserveAspectRatio="none">
-        <g className="tape-spool"><g transform={`scale(${1/rx} ${1/ry}) translate(${-x} ${-y})`}>
-          <use href="#deck-photograph" />
-        </g></g>
-      </svg>)}
-  </svg>;
+  return (
+    <img
+      className="tape-deck-art lobby-banner-photo"
+      src="/home/twilight/lobby-friends.webp"
+      alt=""
+      aria-hidden="true"
+      loading="eager"
+    />
+  );
 }
 
 function LobbyWelcome({ children }) {
@@ -529,7 +695,7 @@ function LobbyWelcome({ children }) {
     </div>
     {historyEnabled && <section className="studio-lobby-stat" aria-label="Listening statistics">
       <span className="studio-stat-ring"><strong>{hours === null || hours === false ? '—' : new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 }).format(hours)}<small>{typeof hours === 'number' ? 'h' : ''}</small></strong></span>
-      <div><h2>Total hours listened</h2><p>{hours === false ? 'History unavailable' : hours === null ? 'Loading history…' : 'On this device'}</p></div>
+      <div><h2>Total hours listened</h2><p>{hours === false ? 'Start a room to track hours' : hours === null ? 'Loading history…' : 'On this device'}</p></div>
     </section>}
   </header>;
 }
@@ -540,7 +706,7 @@ function LobbyCommunity() {
   const posts = feed.data?.posts?.slice(0, 3) || [];
   return <section className="lobby-dispatch" aria-labelledby="dispatch-title">
     <header><h2 id="dispatch-title">From the community</h2><a href="/community">Open feed <ArrowRight size={16} aria-hidden="true" /></a></header>
-    {feed.error ? <p role="status">The feed is unavailable. <button type="button" onClick={feed.refresh}>Retry</button></p>
+    {feed.error ? <p role="status">Community feed is offline right now. <button type="button" onClick={feed.refresh}>Retry</button></p>
       : !feed.data ? <p role="status">Loading posts…</p>
       : posts.length ? <ul>{posts.map(post => <li key={post.id}>
         <a href={'/community?post=' + encodeURIComponent(post.id)}>
@@ -688,16 +854,17 @@ export default function LandingPage({
           <p>{pageDetails[1]}</p>
         </header>}
         {landing && <section className="studio-hero home-shell" aria-labelledby="home-headline">
+          <VinylSyncCanvas paused={sleevePaused} />
           <div className="sleeve-pair" aria-hidden="true" data-paused={sleevePaused}>
-            <img className="sleeve-crowd" src="/home/plum/record-fair.webp" alt="" />
-            <div className="record-sleeve"><span className="sleeve-vinyl" /><img className="studio-hero-photo" src="/home/plum/portrait.webp" width="800" height="800" fetchPriority="high" alt="" /></div>
+            <img className="sleeve-crowd" src="/home/twilight/hero-vinyl.webp" alt="" />
+            <div className="record-sleeve"><span className="sleeve-vinyl" /><img className="studio-hero-photo" src="/home/twilight/hero-listener.webp" width="800" height="800" fetchPriority="high" alt="" /></div>
           </div>
           <button type="button" className="sleeve-motion" aria-label={sleevePaused ? 'Play record animation' : 'Pause record animation'} onClick={() => setSleevePaused(!sleevePaused)}>
             {sleevePaused ? <Play size={15} /> : <Pause size={15} />}
           </button>
           <div className="home-hero-copy">
             <div className="studio-intro">
-              <h1 id="home-headline">Welcome to Duet</h1>
+              <h1 id="home-headline"><span className="hero-live-dot" aria-hidden="true" />Welcome to Duet</h1>
               <p className="studio-slogan">One song. <em>Same second.</em></p>
               <p className="home-hero-lead">Start a listening room, invite a friend, and play the same song together.</p>
             </div>
@@ -708,6 +875,7 @@ export default function LandingPage({
             <a className="studio-guest-link" href="/studio">Continue as a guest <ArrowRight size={18} aria-hidden="true" /></a>
           </div>
         </section>}
+        {landing && <FeatureMarquee />}
 
         {studio && <section className="studio-lobby" aria-labelledby="studio-lobby-title">
           <LobbyWelcome>
@@ -717,6 +885,7 @@ export default function LandingPage({
             </div>
             {(joinErr || roomError) && <p role="alert">{joinErr || friendlyRoomError(roomError)}</p>}
           </LobbyWelcome>
+          {enabled('/tracks') && <LobbyTrendingBento onPlayTrack={(track) => onCreateRoom(connectedSource, track)} />}
           {communityEnabled && <LobbyCommunity />}
           <div className="studio-lobby-links">
             {lastRoomCode && <a className="studio-lobby-recent" href="/studio/join">
@@ -758,7 +927,7 @@ export default function LandingPage({
             </>}
             {(joinErr || roomError) && <p className="home-form-error" role="alert">{joinErr || friendlyRoomError(roomError)}</p>}
           </div>
-          <img src={`/home/studio/${page}.webp`} alt="" />
+          <img src={page === 'create' ? '/home/twilight/feature-desk.webp' : '/home/twilight/lobby-friends.webp'} alt="" />
           </section>
         </>}
 
@@ -776,7 +945,7 @@ export default function LandingPage({
         </div>}
 
         {(landing || page === 'features') && <section className="home-section home-shell home-story" id="story">
-          <img className="story-listeners" src="/home/plum/listeners.webp" width="1200" height="800" alt="" loading="lazy" />
+          <img className="story-listeners" src="/home/twilight/listening-bar.webp" width="1200" height="800" alt="" loading="lazy" />
           <div className="home-story-copy">
             <h2>Hear the drop together.</h2>
             <p>Queue up the tracks you keep coming back to and chat while you listen. When a friend joins, Duet catches them up to the host’s spot in the song.</p>
@@ -804,20 +973,20 @@ export default function LandingPage({
           <h2>Make the room yours</h2>
           <div className="studio-feature-grid">
             {[
-              ['sync', 'Playback in sync', 'Play, pause, seek, or resync together. Follow synced lyrics when available.'],
-              ['queue', 'A queue you share', 'Add a track, import a playlist, request a song, vote on what’s next, or take a turn as DJ.'],
-              ['chat', 'Talk while you listen', 'Use chat, reactions, and voice when it’s available.'],
-              ['privacy', 'Open or private sessions', 'List a room live, schedule one for later, or use an invite with host approval.'],
-              ['sleep', 'Settle in for the night', 'Set a sleep timer, change the room backdrop, or switch between YouTube and Spotify Audio Only.'],
+              ['/home/twilight/sleeves-still-life.webp', 'Playback in sync', 'Play, pause, seek, or resync together. Follow synced lyrics when available.'],
+              ['/home/twilight/hero-vinyl.webp', 'A queue you share', 'Add a track, import a playlist, request a song, vote on what’s next, or take a turn as DJ.'],
+              ['/home/twilight/feature-karaoke.webp', 'Sing karaoke together', 'Live synced lyrics, mic echo, duet turns, and free in-app instrumental backing tracks.'],
+              ['/home/twilight/listening-bar.webp', 'Open or private sessions', 'List a room live, schedule one for later, or use an invite with host approval.'],
+              ['/home/twilight/feature-night.webp', 'Settle in for the night', 'Set a sleep timer, change the room backdrop, or switch between YouTube and Spotify Audio Only.'],
               ...(!landing && communityEnabled ? [
-                ['create', 'A feed for your music', 'Share songs, photos, and videos. Save a post to your profile, or open a room from a track.'],
-                ['join', 'Keep in touch', 'Follow a listener, send a private message, and see replies and reactions in Notifications.'],
+                ['/home/twilight/hero-listener.webp', 'A feed for your music', 'Share songs, photos, and videos. Save a post to your profile, or open a room from a track.'],
+                ['/home/twilight/lobby-friends.webp', 'Keep in touch', 'Follow a listener, send a private message, and see replies and reactions in Notifications.'],
               ] : []),
-              ['lobby', 'Find your next listen', 'Browse trending tracks, explore live rooms, or make plans in Scheduled rooms.'],
-              ['personal', 'Make it yours', 'Give your listener a name, picture, and colour. Revisit your listening history and monthly recap.'],
+              ['/home/twilight/hero-listener.webp', 'Find your next listen', 'Browse trending tracks, explore live rooms, or make plans in Scheduled rooms.'],
+              ['/home/twilight/feature-desk.webp', 'Make it yours', 'Upload your photo, set your username and bio, and track your posts, saved songs, and drafts.'],
             ].map(([image, title, description]) => (
-              <article key={image}>
-                <img src={`/home/plum/${image}.webp`} alt="" loading="lazy" decoding="async" />
+              <article key={title}>
+                <img src={image} alt="" loading="lazy" decoding="async" />
                 <h3>{title}</h3>
                 <p>{description}</p>
               </article>
@@ -868,6 +1037,7 @@ export default function LandingPage({
         <StudioShell path={STUDIO_PATHS[page]} theme={homeTheme} onThemeChange={toggleHomeTheme} toolbar={playbackPicker}>{main}</StudioShell>
       </> : <>
       <header className="home-header">
+        {landing && <ScrollProgressBar />}
         <div className="home-shell home-header-inner">
           <a href="/" className="home-brand" aria-label="Duet home"><img src="/duet-icon.svg" alt="" width="32" height="32" />Duet</a>
           <nav className="home-nav" aria-label="Main navigation">

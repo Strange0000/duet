@@ -1,0 +1,1360 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AlignCenter,
+  ClipboardPaste,
+  Download,
+  ExternalLink,
+  ListMusic,
+  Mic,
+  MicOff,
+  MicVocal,
+  Minus,
+  Pause,
+  Play,
+  Plus,
+  RotateCcw,
+  Share2,
+  SkipForward,
+  Sparkles,
+  Square,
+  Trophy,
+  Users,
+  Volume2,
+  X,
+  Youtube,
+} from 'lucide-react';
+import { formatTime } from '../data/mockTracks';
+import { coverArt } from '../utils/coverArt';
+import { renderLyricPoster } from '../utils/lyricPoster';
+import { fetchInstrumentalVersions, INSTRUMENTAL_TYPES } from '../services/instrumentalApi';
+import { getSyncedLyrics } from '../services/apiClient';
+import { parseLrc } from './RoomLyrics';
+import './KaraokeStage.css';
+
+const STAGE_REACTIONS = [
+  { label: 'Confetti', emoji: '🎉' },
+  { label: 'Fire', emoji: '🔥' },
+  { label: 'Heart', emoji: '💜' },
+  { label: 'Sparkles', emoji: '✨' },
+  { label: 'Clap', emoji: '👏' },
+];
+
+function findActiveLine(lines, positionMs) {
+  let low = 0;
+  let high = lines.length;
+  while (low < high) {
+    const mid = Math.floor((low + high) / 2);
+    if (lines[mid].timeMs <= positionMs) low = mid + 1;
+    else high = mid;
+  }
+  return low - 1;
+}
+
+function assignDuetPart(index) {
+  const mod = index % 6;
+  if (mod < 2) return 'host';
+  if (mod < 4) return 'guest';
+  return 'both';
+}
+
+const PART_LABEL = {
+  host: 'Host',
+  guest: 'Guest',
+  both: 'Both',
+};
+
+function createReverbImpulse(ctx, seconds = 1.6, decay = 2.6) {
+  const rate = ctx.sampleRate;
+  const length = Math.floor(rate * seconds);
+  const impulse = ctx.createBuffer(2, length, rate);
+  for (let ch = 0; ch < 2; ch += 1) {
+    const data = impulse.getChannelData(ch);
+    for (let i = 0; i < length; i += 1) {
+      data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / length, decay);
+    }
+  }
+  return impulse;
+}
+
+async function fetchPublicLrclib({ title, artist, duration }, signal) {
+  const params = new URLSearchParams({
+    track_name: title,
+    artist_name: artist,
+  });
+  if (duration >= 1 && duration <= 3600) params.set('duration', String(Math.round(duration)));
+
+  const res = await fetch(`https://lrclib.net/api/get?${params.toString()}`, { signal });
+  if (res.ok) {
+    const data = await res.json();
+    if (data?.syncedLyrics) return data.syncedLyrics;
+  }
+  const searchParams = new URLSearchParams({ q: `${title} ${artist}` });
+  const searchRes = await fetch(`https://lrclib.net/api/search?${searchParams.toString()}`, { signal });
+  if (!searchRes.ok) return null;
+  const list = await searchRes.json();
+  if (!Array.isArray(list)) return null;
+  const match = list.find((item) => item?.syncedLyrics);
+  return match?.syncedLyrics || null;
+}
+
+function buildFallbackDemoLines(durationSec) {
+  const totalMs = Math.max(40, durationSec || 180) * 1000;
+  const cues = [
+    'Press play and sing together',
+    'Same song, same second, across the screen',
+    'Tap any line to jump straight to that moment',
+    'Use Duet Split to take turns with your friend',
+    'Nudge timing with minus or plus half a second',
+    'Paste any LRC lyrics below to sing offline',
+    'Instrumental break · feel the rhythm',
+    'Turn up the room and catch the chorus',
+  ];
+  const step = Math.min(7500, Math.floor((totalMs * 0.72) / cues.length));
+  return cues.map((text, idx) => ({
+    timeMs: idx * step,
+    text,
+    demo: true,
+  }));
+}
+
+function normalizeSingers(participants) {
+  if (Array.isArray(participants) && participants.length) {
+    return participants.map((p, idx) => ({
+      id: p.id || `singer-${idx}`,
+      name: p.name || p.label || (idx === 0 ? 'Host' : `Guest ${idx}`),
+      color: p.color || (idx % 2 === 0 ? '#d8b4fe' : '#f9a8d4'),
+    }));
+  }
+  return [
+    { id: 'host', name: 'Host', color: '#d8b4fe' },
+    { id: 'guest', name: 'Guest', color: '#f9a8d4' },
+  ];
+}
+
+export default function KaraokeStage({
+  open,
+  onClose,
+  track,
+  duration = 0,
+  playback,
+  getSyncedPositionMs,
+  canControl = false,
+  onTogglePlay,
+  onSeek,
+  onReaction,
+  participants,
+  isDemo = false,
+}) {
+  const closeRef = useRef(null);
+  const returnFocusRef = useRef(null);
+  const viewportRef = useRef(null);
+  const activeLineRef = useRef(null);
+  const swipeStartYRef = useRef(null);
+  const micRef = useRef({ stream: null, ctx: null, raf: 0, wetGain: null, dryGain: null });
+  const burstSeqRef = useRef(0);
+
+  const [lyricsState, setLyricsState] = useState({ sig: null, lines: [], source: 'loading' });
+  const [customLrc, setCustomLrc] = useState('');
+  const [pasteOpen, setPasteOpen] = useState(false);
+  const [stageOpen, setStageOpen] = useState(false);
+  const [duetMode, setDuetMode] = useState(false);
+  const [offsetMs, setOffsetMs] = useState(0);
+  const [fontScale, setFontScale] = useState(1);
+  const [framePos, setFramePos] = useState(0);
+
+  // Phase 2: Live Mic-Energy Analyzer & Optional Reverb Echo
+  const [micOn, setMicOn] = useState(false);
+  const [micEnergy, setMicEnergy] = useState(0);
+  const [echoOn, setEchoOn] = useState(false);
+  const [micError, setMicError] = useState('');
+
+  // Phase 3: Chorus Reactions & Confetti + Pass-the-Mic Spotlight Queue
+  const [bursts, setBursts] = useState([]);
+  const [singerIndex, setSingerIndex] = useState(0);
+  const [claimedOrder, setClaimedOrder] = useState([]);
+  const [partOverrides, setPartOverrides] = useState({});
+  const [cheerCount, setCheerCount] = useState(0);
+  const [peakMic, setPeakMic] = useState(0);
+  const [encoreOpen, setEncoreOpen] = useState(false);
+  const [posterUrl, setPosterUrl] = useState(null);
+  const [posterBusy, setPosterBusy] = useState(false);
+  const [posterOpen, setPosterOpen] = useState(false);
+
+  // In-app Instrumental Finder & Preview Player
+  const [instOpen, setInstOpen] = useState(false);
+  const [instLoading, setInstLoading] = useState(false);
+  const [instList, setInstList] = useState([]);
+  const [instFilter, setInstFilter] = useState('all');
+  const [previewInstId, setPreviewInstId] = useState(null);
+  const [activeInst, setActiveInst] = useState(null);
+  const [instPlaying, setInstPlaying] = useState(false);
+  const [instProgress, setInstProgress] = useState(0);
+  const [instCurrentSec, setInstCurrentSec] = useState(0);
+  const [instDurationSec, setInstDurationSec] = useState(0);
+  const [instRate, setInstRate] = useState(1);
+  const [instPreservePitch, setInstPreservePitch] = useState(true);
+  const instAudioRef = useRef(null);
+  const instSigRef = useRef('');
+  const pausedRoomForInstRef = useRef(false);
+
+  const baseSingers = useMemo(() => normalizeSingers(participants), [participants]);
+  const singerQueue = claimedOrder.length ? claimedOrder : baseSingers;
+  const currentSinger = singerQueue[singerIndex % singerQueue.length] || baseSingers[0];
+
+  const title = track?.title || '';
+  const artist = track?.artist || '';
+  const seconds = Math.round(duration || 0);
+  const signature = title && artist ? JSON.stringify([title, artist, seconds]) : null;
+  const playing = playback?.playbackState === 'playing';
+
+  function stopMic() {
+    const state = micRef.current;
+    if (state.raf) window.cancelAnimationFrame(state.raf);
+    state.stream?.getTracks?.().forEach((t) => t.stop());
+    if (state.ctx && state.ctx.state !== 'closed') {
+      state.ctx.close().catch(() => {});
+    }
+    micRef.current = { stream: null, ctx: null, raf: 0, wetGain: null, dryGain: null };
+    setMicOn(false);
+    setEchoOn(false);
+    setMicEnergy(0);
+  }
+
+  async function toggleMic() {
+    if (micOn) {
+      stopMic();
+      return;
+    }
+    setMicError('');
+    if (!navigator?.mediaDevices?.getUserMedia) {
+      setMicError('Microphone not available in this browser.');
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      });
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) {
+        stream.getTracks().forEach((t) => t.stop());
+        setMicError('Audio meter not supported here.');
+        return;
+      }
+      const ctx = new AudioCtx();
+      const source = ctx.createMediaStreamSource(stream);
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 256;
+      analyser.smoothingTimeConstant = 0.72;
+      source.connect(analyser);
+
+      // Prepare optional synthesized reverb echo path (muted until echoOn === true)
+      const convolver = ctx.createConvolver();
+      convolver.buffer = createReverbImpulse(ctx);
+      const wetGain = ctx.createGain();
+      const dryGain = ctx.createGain();
+      wetGain.gain.value = 0;
+      dryGain.gain.value = 0;
+      source.connect(dryGain);
+      source.connect(convolver);
+      convolver.connect(wetGain);
+      dryGain.connect(ctx.destination);
+      wetGain.connect(ctx.destination);
+
+      const data = new Uint8Array(analyser.frequencyBinCount);
+      let lastUpdate = 0;
+      const sample = (now) => {
+        if (now - lastUpdate >= 48) {
+          lastUpdate = now;
+          analyser.getByteFrequencyData(data);
+          let sum = 0;
+          for (let i = 0; i < data.length; i += 1) sum += data[i];
+          const avg = sum / data.length / 255;
+          const level = Math.min(1, avg * 2.6);
+          setMicEnergy(level);
+          setPeakMic((prev) => (level > prev ? level : prev));
+        }
+        micRef.current.raf = window.requestAnimationFrame(sample);
+      };
+
+      micRef.current = {
+        stream,
+        ctx,
+        raf: window.requestAnimationFrame(sample),
+        wetGain,
+        dryGain,
+      };
+      setMicOn(true);
+    } catch {
+      setMicError('Mic access blocked — allow microphone to pulse the ring.');
+    }
+  }
+
+  function toggleEcho() {
+    if (!micOn) return;
+    const next = !echoOn;
+    const { ctx, wetGain, dryGain } = micRef.current;
+    if (ctx && wetGain && dryGain) {
+      if (next && ctx.state === 'suspended') ctx.resume().catch(() => {});
+      wetGain.gain.setTargetAtTime(next ? 0.34 : 0, ctx.currentTime, 0.04);
+      dryGain.gain.setTargetAtTime(next ? 0.22 : 0, ctx.currentTime, 0.04);
+    }
+    setEchoOn(next);
+  }
+
+  function triggerBurst(emoji) {
+    const isConfetti = emoji === '🎉' || emoji === '✨';
+    const count = isConfetti ? 6 : 2;
+    const added = Array.from({ length: count }, (_, i) => {
+      const id = ++burstSeqRef.current;
+      return {
+        id,
+        emoji: isConfetti && i % 3 === 1 ? '✨' : emoji,
+        left: 14 + Math.random() * 72,
+        drift: (Math.random() - 0.5) * 90,
+        delay: i * 45,
+        duration: 1300 + Math.random() * 550,
+      };
+    });
+    setBursts((prev) => [...prev.slice(-20), ...added]);
+    setCheerCount((c) => c + 1);
+    window.setTimeout(() => {
+      const ids = new Set(added.map((b) => b.id));
+      setBursts((prev) => prev.filter((item) => !ids.has(item.id)));
+    }, 2100);
+    onReaction?.(emoji);
+  }
+
+  function passMicNext() {
+    setSingerIndex((idx) => (idx + 1) % singerQueue.length);
+  }
+
+  function claimMicFor(singer) {
+    setClaimedOrder((prev) => {
+      const list = prev.length ? [...prev] : [...baseSingers];
+      const existing = list.findIndex((s) => s.id === singer.id);
+      if (existing >= 0) {
+        const [item] = list.splice(existing, 1);
+        return [item, ...list];
+      }
+      return [singer, ...list];
+    });
+    setSingerIndex(0);
+    triggerBurst('🎉');
+  }
+
+  function cycleLinePart(idx, currentPart) {
+    const order = ['host', 'guest', 'both'];
+    const next = order[(order.indexOf(currentPart) + 1) % order.length];
+    setPartOverrides((prev) => ({ ...prev, [idx]: next }));
+  }
+
+  async function openSharePoster() {
+    setPosterOpen(true);
+    setStageOpen(false);
+    setPasteOpen(false);
+    setPosterBusy(true);
+    const startIdx = Math.max(0, currentIdx);
+    const snippet = lines.slice(startIdx, startIdx + 3).map((l) => l.text);
+    const chosen = snippet.length ? snippet : ['One song. Same second.'];
+    try {
+      const url = await renderLyricPoster({
+        title: title || 'Duet Session',
+        artist: artist || 'Listening together',
+        coverUrl: track?.coverImage ? coverArt(track.coverImage, 480) : null,
+        lyricLines: chosen,
+        singerName: currentSinger?.name,
+      });
+      setPosterUrl(url);
+    } catch {
+      setPosterUrl(null);
+    } finally {
+      setPosterBusy(false);
+    }
+  }
+
+  function stopInstAudio({ resumeRoom = false } = {}) {
+    if (instAudioRef.current) {
+      instAudioRef.current.pause();
+      instAudioRef.current.src = '';
+      instAudioRef.current = null;
+    }
+    setPreviewInstId(null);
+    setInstPlaying(false);
+    setInstProgress(0);
+    setInstCurrentSec(0);
+    setInstDurationSec(0);
+    if (resumeRoom && pausedRoomForInstRef.current) {
+      pausedRoomForInstRef.current = false;
+      if (!playing && canControl && onTogglePlay) onTogglePlay();
+    }
+  }
+
+  function exitStageInstrumental() {
+    setActiveInst(null);
+    stopInstAudio({ resumeRoom: true });
+  }
+
+  function toggleInstPlayback() {
+    const audio = instAudioRef.current;
+    if (!audio) return;
+    if (audio.paused) {
+      if (playing && canControl && onTogglePlay) {
+        pausedRoomForInstRef.current = true;
+        onTogglePlay();
+      }
+      audio.play()?.then(() => setInstPlaying(true)).catch(() => setInstPlaying(false));
+    } else {
+      audio.pause();
+      setInstPlaying(false);
+    }
+  }
+
+  function seekInstAudio(targetSec) {
+    const audio = instAudioRef.current;
+    if (!audio || !Number.isFinite(targetSec)) return;
+    const dur = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : instDurationSec;
+    const clamped = Math.max(0, Math.min(dur || targetSec, targetSec));
+    audio.currentTime = clamped;
+    setInstCurrentSec(clamped);
+    if (dur > 0) setInstProgress((clamped / dur) * 100);
+  }
+
+  function playInstAudio(item, mode = 'preview') {
+    if (!item?.previewUrl) return;
+    if (mode === 'preview' && previewInstId === item.id && instPlaying) {
+      stopInstAudio({ resumeRoom: false });
+      return;
+    }
+    if (mode === 'stage' && activeInst?.id === item.id && instPlaying) {
+      toggleInstPlayback();
+      return;
+    }
+    // Immediately pause the main room track so two songs NEVER overlap
+    if (playing && canControl && onTogglePlay) {
+      pausedRoomForInstRef.current = true;
+      onTogglePlay();
+    }
+    stopInstAudio({ resumeRoom: false });
+    try {
+      const audio = new Audio(item.previewUrl);
+      audio.volume = mode === 'stage' ? 0.85 : 0.72;
+      audio.loop = mode === 'stage';
+      audio.playbackRate = instRate;
+      if ('preservesPitch' in audio) audio.preservesPitch = instPreservePitch;
+      if ('webkitPreservesPitch' in audio) audio.webkitPreservesPitch = instPreservePitch;
+      audio.onloadedmetadata = () => {
+        if (Number.isFinite(audio.duration) && audio.duration > 0) {
+          setInstDurationSec(audio.duration);
+        } else if (item.durationSec > 0) {
+          setInstDurationSec(item.durationSec);
+        }
+      };
+      audio.ontimeupdate = () => {
+        setInstCurrentSec(audio.currentTime || 0);
+        const dur = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : (item.durationSec || 0);
+        if (dur > 0) {
+          setInstDurationSec(dur);
+          setInstProgress((audio.currentTime / dur) * 100);
+        }
+      };
+      audio.onended = () => {
+        if (mode === 'preview') {
+          setPreviewInstId(null);
+          setInstPlaying(false);
+          setInstProgress(0);
+          setInstCurrentSec(0);
+        }
+      };
+      instAudioRef.current = audio;
+      if (item.durationSec > 0) setInstDurationSec(item.durationSec);
+      if (mode === 'stage') {
+        setActiveInst(item);
+        setPreviewInstId(null);
+        setInstOpen(false);
+      } else {
+        setPreviewInstId(item.id);
+        setActiveInst(null);
+      }
+      setInstPlaying(true);
+      audio.play()?.catch(() => {
+        setInstPlaying(false);
+        setPreviewInstId(null);
+      });
+    } catch {
+      stopInstAudio({ resumeRoom: false });
+    }
+  }
+
+  useEffect(() => {
+    const audio = instAudioRef.current;
+    if (!audio) return;
+    audio.playbackRate = instRate;
+    if ('preservesPitch' in audio) audio.preservesPitch = instPreservePitch;
+    if ('webkitPreservesPitch' in audio) audio.webkitPreservesPitch = instPreservePitch;
+  }, [instRate, instPreservePitch]);
+
+  // Stop mic & instrumental audio cleanly when overlay closes or unmounts
+  useEffect(() => {
+    if (!open) {
+      stopMic();
+      stopInstAudio({ resumeRoom: true });
+      setActiveInst(null);
+      setInstOpen(false);
+    }
+    return () => {
+      stopMic();
+      stopInstAudio({ resumeRoom: false });
+    };
+  }, [open]);
+
+  // Automatically fetch instrumental versions for the current track when Karaoke opens
+  useEffect(() => {
+    if (!open || !title) return;
+    const sig = `${title.toLowerCase()}::${artist.toLowerCase()}`;
+    if (instSigRef.current === sig) return;
+    instSigRef.current = sig;
+    let cancelled = false;
+    const controller = new AbortController();
+    setInstLoading(true);
+    setInstFilter('all');
+    fetchInstrumentalVersions({ title, artist }, controller.signal)
+      .then((items) => {
+        if (!cancelled) {
+          setInstList(items);
+          setInstLoading(false);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setInstList([]);
+          setInstLoading(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+      controller.abort();
+      if (instSigRef.current === sig) instSigRef.current = '';
+    };
+  }, [open, title, artist]);
+
+  // Restore focus cleanly when Karaoke Stage opens/closes
+  useEffect(() => {
+    if (open) {
+      returnFocusRef.current = document.activeElement;
+      const timer = setTimeout(() => closeRef.current?.focus(), 40);
+      return () => clearTimeout(timer);
+    }
+    if (returnFocusRef.current && typeof returnFocusRef.current.focus === 'function') {
+      returnFocusRef.current.focus();
+      returnFocusRef.current = null;
+    }
+  }, [open]);
+
+  // Lock background scroll & hide composited video boxes visually (keeps audio playing!)
+  useEffect(() => {
+    if (!open) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    document.documentElement.setAttribute('data-karaoke', 'true');
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      document.documentElement.removeAttribute('data-karaoke');
+    };
+  }, [open]);
+
+  // Race Duet backend and public LRCLIB so lyrics arrive immediately even offline
+  useEffect(() => {
+    if (!open || !signature) return;
+    let cancelled = false;
+    const controller = new AbortController();
+    setLyricsState({ sig: signature, lines: [], source: 'loading' });
+    setOffsetMs(0);
+
+    async function load() {
+      const backendPromise = getSyncedLyrics({ title, artist, duration: seconds }, controller.signal)
+        .then((lrc) => {
+          const parsed = lrc ? parseLrc(lrc).filter((l) => l.text) : [];
+          if (!parsed.length) throw new Error('empty');
+          return { lines: parsed, source: 'live' };
+        });
+
+      const publicPromise = fetchPublicLrclib({ title, artist, duration: seconds }, controller.signal)
+        .then((lrc) => {
+          const parsed = lrc ? parseLrc(lrc).filter((l) => l.text) : [];
+          if (!parsed.length) throw new Error('empty');
+          return { lines: parsed, source: 'lrclib' };
+        });
+
+      try {
+        const winner = await Promise.any([backendPromise, publicPromise]);
+        if (!cancelled) setLyricsState({ sig: signature, ...winner });
+      } catch {
+        if (!cancelled) {
+          setLyricsState({
+            sig: signature,
+            lines: isDemo ? buildFallbackDemoLines(seconds) : [],
+            source: isDemo ? 'guide' : 'empty',
+          });
+        }
+      }
+    }
+
+    load();
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [open, signature, title, artist, seconds, isDemo]);
+
+  // Keyboard controls on desktop
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        if (posterOpen) setPosterOpen(false);
+        else if (encoreOpen) setEncoreOpen(false);
+        else if (instOpen) setInstOpen(false);
+        else if (pasteOpen) setPasteOpen(false);
+        else if (stageOpen) setStageOpen(false);
+        else onClose?.();
+        return;
+      }
+      const tag = event.target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (event.key === ' ') {
+        if (activeInst || previewInstId) {
+          event.preventDefault();
+          toggleInstPlayback();
+        } else if (canControl && onTogglePlay) {
+          event.preventDefault();
+          onTogglePlay();
+        }
+      } else if (event.key === '[') {
+        setOffsetMs((v) => Math.max(-10000, v - 500));
+      } else if (event.key === ']') {
+        setOffsetMs((v) => Math.min(10000, v + 500));
+      } else if (event.key.toLowerCase() === 'm') {
+        void toggleMic();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  });
+
+  // Smooth position tracking for line sweep progress & countdown dots
+  useEffect(() => {
+    if (!open) return;
+    let raf = 0;
+    let lastPaint = 0;
+
+    const readPos = () => {
+      if (playback && getSyncedPositionMs) return Number(getSyncedPositionMs(playback)) || 0;
+      return 0;
+    };
+
+    setFramePos(readPos());
+    if (!playing) return;
+
+    const tick = (now) => {
+      if (now - lastPaint >= 32) {
+        lastPaint = now;
+        setFramePos(readPos());
+      }
+      raf = window.requestAnimationFrame(tick);
+    };
+    raf = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(raf);
+  }, [open, playing, playback, getSyncedPositionMs]);
+
+  const parsedCustom = useMemo(() => {
+    if (!customLrc.trim()) return null;
+    const parsed = parseLrc(customLrc).filter((l) => l.text);
+    return parsed.length ? parsed : null;
+  }, [customLrc]);
+
+  const lines = parsedCustom || (lyricsState.sig === signature ? lyricsState.lines : []);
+  const source = parsedCustom ? 'custom' : lyricsState.source;
+
+  const adjustedPosMs = Math.max(0, framePos + offsetMs);
+  const currentIdx = lines.length ? findActiveLine(lines, adjustedPosMs) : -1;
+  const activeStart = currentIdx >= 0 ? lines[currentIdx].timeMs : 0;
+  const nextStart = currentIdx + 1 < lines.length
+    ? lines[currentIdx + 1].timeMs
+    : Math.max(activeStart + 4000, (seconds || 180) * 1000);
+  const lineDuration = Math.max(300, nextStart - activeStart);
+  const sweepPct = currentIdx >= 0
+    ? Math.max(0, Math.min(100, ((adjustedPosMs - activeStart) / lineDuration) * 100))
+    : 0;
+
+  const msUntilNext = currentIdx + 1 < lines.length ? lines[currentIdx + 1].timeMs - adjustedPosMs : Infinity;
+  const isIntro = currentIdx < 0 && lines.length > 0 && lines[0].timeMs > 2500;
+  const showCountdown =
+    playing &&
+    ((isIntro && msUntilNext <= 3800 && msUntilNext > 0) ||
+      (!isIntro && lineDuration >= 5000 && msUntilNext <= 3400 && msUntilNext > 0));
+  const countdownStep = showCountdown ? Math.max(1, Math.min(3, Math.ceil(msUntilNext / 1000))) : 0;
+
+  useEffect(() => {
+    if (!open || !activeLineRef.current || !viewportRef.current) return;
+    const node = activeLineRef.current;
+    const container = viewportRef.current;
+    const targetTop = node.offsetTop - Math.max(0, (container.clientHeight - node.offsetHeight) / 2);
+    container.scrollTo({
+      top: Math.max(0, targetTop),
+      behavior: 'smooth',
+    });
+  }, [open, currentIdx, fontScale, lines.length]);
+
+  const filteredInstrumentals = useMemo(() => {
+    if (instFilter === 'all') return instList;
+    return instList.filter((item) => item.type === instFilter);
+  }, [instList, instFilter]);
+
+  const instTypeCounts = useMemo(() => {
+    const counts = { all: instList.length };
+    for (const item of instList) {
+      counts[item.type] = (counts[item.type] || 0) + 1;
+    }
+    return counts;
+  }, [instList]);
+
+  if (!open) return null;
+
+  const usingInstControls = Boolean((activeInst || previewInstId) && instAudioRef.current);
+  const controlPlaying = usingInstControls ? instPlaying : playing;
+  const controlPosSec = usingInstControls ? Math.floor(instCurrentSec) : Math.floor(framePos / 1000);
+  const controlDurSec = usingInstControls ? Math.max(1, Math.round(instDurationSec || seconds || 1)) : Math.max(1, seconds);
+  const controlProgressPct = usingInstControls
+    ? Math.max(0, Math.min(100, instProgress))
+    : (seconds > 0 ? Math.max(0, Math.min(100, (framePos / (seconds * 1000)) * 100)) : 0);
+  const canControlDock = usingInstControls || (canControl && Boolean(onTogglePlay));
+  const canSeekDock = usingInstControls || (canControl && Boolean(onSeek));
+  const progressPct = controlProgressPct;
+  const instrumentalQuery = encodeURIComponent(`${title} ${artist} karaoke instrumental`.trim());
+  const sourceBadge =
+    source === 'custom' ? 'Custom LRC'
+      : source === 'live' ? 'Synced lyrics'
+      : source === 'lrclib' ? 'Live LRCLIB'
+      : source === 'guide' ? 'Demo mode'
+      : source === 'loading' ? 'Loading…'
+      : 'No synced lyrics';
+
+  return (
+    <div
+      className="karaoke-stage"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="karaoke-stage-title"
+      data-playing={playing}
+      data-mic={micOn}
+      style={{ '--mic-energy': micOn ? micEnergy.toFixed(3) : '0' }}
+    >
+      {/* Living blurred album art backdrop */}
+      {track?.coverImage && (
+        <img className="karaoke-backdrop-art" src={coverArt(track.coverImage, 480)} alt="" aria-hidden="true" />
+      )}
+      <div className="karaoke-backdrop-veil" aria-hidden="true" />
+
+      {/* Floating chorus confetti & emoji reactions layer */}
+      <div className="karaoke-burst-layer" aria-hidden="true">
+        {bursts.map((b) => (
+          <span
+            key={b.id}
+            className="karaoke-burst-item"
+            style={{
+              left: `${b.left}%`,
+              '--burst-drift': `${b.drift}px`,
+              animationDelay: `${b.delay}ms`,
+              animationDuration: `${b.duration}ms`,
+            }}
+          >
+            {b.emoji}
+          </span>
+        ))}
+      </div>
+
+      {/* Header bar (supports mobile swipe-down to close) */}
+      <header
+        className="karaoke-topbar"
+        onTouchStart={(e) => { swipeStartYRef.current = e.touches?.[0]?.clientY ?? null; }}
+        onTouchEnd={(e) => {
+          const startY = swipeStartYRef.current;
+          const endY = e.changedTouches?.[0]?.clientY;
+          swipeStartYRef.current = null;
+          if (startY != null && endY != null && endY - startY > 70) {
+            if (instOpen) setInstOpen(false);
+            else if (stageOpen) setStageOpen(false);
+            else if (pasteOpen) setPasteOpen(false);
+            else onClose?.();
+          }
+        }}
+      >
+        <div className="karaoke-track-chip">
+          {track?.coverImage ? (
+            <img src={coverArt(track.coverImage, 480)} alt="" width="44" height="44" />
+          ) : (
+            <span className="karaoke-cover-fallback" aria-hidden="true"><MicVocal size={18} /></span>
+          )}
+          <div className="karaoke-track-meta">
+            <h2 id="karaoke-stage-title">{title || 'Karaoke Stage'}</h2>
+            <p>{artist || 'Duet room'}</p>
+          </div>
+        </div>
+
+        <div className="karaoke-topbar-actions">
+          <span className="karaoke-source-pill" data-source={source}>
+            <i aria-hidden="true" />
+            {sourceBadge}
+          </span>
+          <button
+            type="button"
+            className="karaoke-action-chip"
+            aria-label="Share lyric poster card"
+            onClick={() => void openSharePoster()}
+          >
+            <Share2 size={15} aria-hidden="true" />
+            <span>Share</span>
+          </button>
+          <button
+            type="button"
+            className="karaoke-action-chip"
+            aria-label="Open Pass the Mic stage queue"
+            aria-expanded={stageOpen}
+            onClick={() => { setStageOpen((v) => !v); setPasteOpen(false); setPosterOpen(false); }}
+          >
+            <Users size={15} aria-hidden="true" />
+            <span>Stage</span>
+          </button>
+          <button
+            type="button"
+            className="karaoke-action-chip"
+            aria-label="Open instrumental versions"
+            aria-expanded={instOpen}
+            onClick={() => { setInstOpen((v) => !v); setStageOpen(false); setPasteOpen(false); setPosterOpen(false); }}
+          >
+            <ListMusic size={16} aria-hidden="true" />
+            <span>Instrumental</span>
+            {instList.length > 0 && <b className="karaoke-inst-badge">{instList.length}</b>}
+          </button>
+          <button
+            ref={closeRef}
+            type="button"
+            className="karaoke-close-btn"
+            aria-label="Close Karaoke mode"
+            onClick={onClose}
+          >
+            <X size={20} aria-hidden="true" />
+          </button>
+        </div>
+      </header>
+
+      {/* Slim On-Stage Spotlight & Live Mic Meter strip */}
+      <div className="karaoke-stage-strip">
+        <div className="karaoke-spotlight-pill">
+          <span
+            className="karaoke-singer-dot"
+            style={{ '--singer-color': currentSinger.color }}
+            aria-hidden="true"
+          />
+          <span className="karaoke-spotlight-copy">
+            <small>On stage</small>
+            <strong>{currentSinger.name}</strong>
+          </span>
+          {micOn && (
+            <span className="karaoke-mic-bars" aria-hidden="true">
+              {[0.55, 0.92, 1.0, 0.78, 0.48].map((mult, i) => (
+                <i key={i} style={{ transform: `scaleY(${Math.max(0.18, Math.min(1, micEnergy * mult + 0.14)).toFixed(2)})` }} />
+              ))}
+            </span>
+          )}
+          <button
+            type="button"
+            className="karaoke-mini-btn"
+            aria-label="Pass the mic to next singer"
+            onClick={passMicNext}
+          >
+            <SkipForward size={13} aria-hidden="true" />
+            <span>Pass</span>
+          </button>
+        </div>
+
+        <div className="karaoke-mic-cluster">
+          {activeInst && instPlaying && (
+            <button
+              type="button"
+              className="karaoke-mini-pill karaoke-active-inst-pill"
+              aria-label={`Stop instrumental ${activeInst.title}`}
+              onClick={() => { stopInstAudio(); setActiveInst(null); }}
+            >
+              <Volume2 size={13} aria-hidden="true" />
+              <span>{activeInst.typeLabel}</span>
+              <Square size={10} fill="currentColor" aria-hidden="true" />
+            </button>
+          )}
+          <button
+            type="button"
+            className="karaoke-mini-pill"
+            aria-pressed={micOn}
+            aria-label={micOn ? 'Turn off live microphone pulse' : 'Turn on live microphone pulse'}
+            onClick={() => void toggleMic()}
+          >
+            {micOn ? <Mic size={14} aria-hidden="true" /> : <MicOff size={14} aria-hidden="true" />}
+            <span>{micOn ? 'Mic live' : 'Mic meter'}</span>
+          </button>
+          {micOn && (
+            <button
+              type="button"
+              className="karaoke-mini-pill"
+              aria-pressed={echoOn}
+              aria-label={echoOn ? 'Turn off vocal echo reverb' : 'Turn on vocal echo reverb (use headphones)'}
+              onClick={toggleEcho}
+            >
+              <Sparkles size={13} aria-hidden="true" />
+              <span>{echoOn ? 'Echo on' : 'Echo'}</span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      {activeInst && instPlaying && (
+        <p className="karaoke-mic-notice" role="status">
+          Playing {activeInst.typeLabel.toLowerCase()} backing track on your device
+        </p>
+      )}
+      {micError && (
+        <p className="karaoke-mic-notice" role="status">{micError}</p>
+      )}
+      {echoOn && (
+        <p className="karaoke-mic-notice" role="status">Echo enabled — wear headphones to avoid feedback.</p>
+      )}
+
+      {/* Main full-screen lyric stage */}
+      <div
+        ref={viewportRef}
+        className="karaoke-viewport"
+        style={{ '--karaoke-scale': fontScale }}
+      >
+        {source === 'loading' && !lines.length ? (
+          <div className="karaoke-empty">
+            <div className="karaoke-spinner" aria-hidden="true" />
+            <p>Tuning synced lyrics…</p>
+          </div>
+        ) : !lines.length ? (
+          <div className="karaoke-empty">
+            <MicVocal size={38} aria-hidden="true" />
+            <h3>No synced lyrics yet</h3>
+            <p>Search for an instrumental track on YouTube or paste your own LRC timestamps to sing along.</p>
+            <button type="button" className="karaoke-pill-cta" onClick={() => setPasteOpen(true)}>
+              <ClipboardPaste size={16} aria-hidden="true" /> Paste LRC lyrics
+            </button>
+          </div>
+        ) : (
+          <ol className="karaoke-lines" aria-live="polite">
+            {showCountdown && (
+              <li className="karaoke-countdown" aria-hidden="true">
+                {[3, 2, 1].map((n) => (
+                  <span key={n} data-lit={countdownStep >= n} />
+                ))}
+              </li>
+            )}
+            {lines.map((line, idx) => {
+              const isCurrent = idx === currentIdx;
+              const isPast = idx < currentIdx;
+              const part = duetMode ? (partOverrides[idx] || assignDuetPart(idx)) : null;
+              return (
+                <li
+                  key={`${line.timeMs}:${idx}`}
+                  ref={isCurrent ? activeLineRef : null}
+                  className="karaoke-line"
+                  data-current={isCurrent || undefined}
+                  data-past={isPast || undefined}
+                  data-part={part || undefined}
+                  style={isCurrent ? { '--karaoke-fill': `${sweepPct}%` } : undefined}
+                >
+                  {part && (isCurrent || idx === currentIdx + 1) && (
+                    <button
+                      type="button"
+                      className="karaoke-part-tag"
+                      data-part={part}
+                      aria-label={`Part: ${PART_LABEL[part]}. Tap to change singer.`}
+                      onClick={() => cycleLinePart(idx, part)}
+                    >
+                      {PART_LABEL[part]}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="karaoke-line-btn"
+                    disabled={!canControl || !onSeek}
+                    aria-current={isCurrent ? 'true' : undefined}
+                    onClick={() => onSeek?.(Math.max(0, (line.timeMs - offsetMs) / 1000))}
+                  >
+                    <span className="karaoke-line-text">{line.text}</span>
+                  </button>
+                </li>
+              );
+            })}
+          </ol>
+        )}
+      </div>
+
+      {/* Pass-the-Mic Stage Queue Drawer */}
+      {stageOpen && (
+        <div className="karaoke-stage-drawer" role="region" aria-label="Pass the Mic queue">
+          <div className="karaoke-paste-head">
+            <strong>Pass the Mic queue</strong>
+            <button type="button" aria-label="Close stage queue" onClick={() => setStageOpen(false)}><X size={16} /></button>
+          </div>
+          <ul className="karaoke-singer-list">
+            {singerQueue.map((singer, idx) => {
+              const active = singer.id === currentSinger.id;
+              return (
+                <li key={singer.id} data-active={active || undefined}>
+                  <span className="karaoke-singer-swatch" style={{ background: singer.color }} aria-hidden="true" />
+                  <span className="karaoke-singer-name">
+                    <strong>{singer.name}</strong>
+                    <small>{active ? 'Singing now' : idx === (singerIndex + 1) % singerQueue.length ? 'Up next' : 'Waiting'}</small>
+                  </span>
+                  {!active && (
+                    <button type="button" className="karaoke-claim-btn" onClick={() => claimMicFor(singer)}>
+                      Spotlight
+                    </button>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+          <div className="karaoke-paste-actions">
+            <button type="button" onClick={() => { setStageOpen(false); setEncoreOpen(true); triggerBurst('🎉'); }}>
+              <Trophy size={14} aria-hidden="true" /> Encore card
+            </button>
+            <button type="button" data-primary="true" onClick={passMicNext}>
+              <SkipForward size={14} aria-hidden="true" /> Next singer
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* In-App Instrumental Versions Drawer */}
+      {instOpen && (
+        <div className="karaoke-inst-drawer" role="dialog" aria-label="Instrumental versions">
+          <div className="karaoke-paste-head">
+            <div>
+              <strong>Instrumental versions</strong>
+              <small className="karaoke-inst-sub">Free full-length streams · no subscription needed</small>
+            </div>
+            <button type="button" aria-label="Close instrumental list" onClick={() => setInstOpen(false)}><X size={16} /></button>
+          </div>
+
+          <div className="karaoke-inst-filters" role="group" aria-label="Filter by instrumental type">
+            {INSTRUMENTAL_TYPES.map((t) => {
+              const count = instTypeCounts[t.id] || 0;
+              if (t.id !== 'all' && count === 0) return null;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  className="karaoke-inst-chip"
+                  aria-pressed={instFilter === t.id}
+                  onClick={() => setInstFilter(t.id)}
+                >
+                  {t.label} <span>{count}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="karaoke-inst-list">
+            {instLoading ? (
+              <div className="karaoke-inst-empty">
+                <div className="karaoke-spinner" aria-hidden="true" />
+                <p>Finding karaoke, piano &amp; acoustic versions…</p>
+              </div>
+            ) : !filteredInstrumentals.length ? (
+              <div className="karaoke-inst-empty">
+                <p>No playable instrumental previews found for this filter yet.</p>
+              </div>
+            ) : (
+              filteredInstrumentals.map((item) => {
+                const isPreviewing = previewInstId === item.id && instPlaying;
+                const isStageActive = activeInst?.id === item.id && instPlaying;
+                return (
+                  <article className="karaoke-inst-row" key={item.id} data-playing={isPreviewing || isStageActive || undefined}>
+                    {item.coverImage ? (
+                      <img src={item.coverImage} alt="" width="46" height="46" loading="lazy" />
+                    ) : (
+                      <span className="karaoke-inst-thumb-fallback" aria-hidden="true"><ListMusic size={18} /></span>
+                    )}
+                    <div className="karaoke-inst-meta">
+                      <strong>{item.title}</strong>
+                      <small>{item.artist}{item.durationSec ? ` · ${formatTime(item.durationSec)}` : ''}</small>
+                      <span className="karaoke-inst-type" data-type={item.type}>{item.typeLabel}</span>
+                    </div>
+                    <div className="karaoke-inst-actions">
+                      <button
+                        type="button"
+                        className="karaoke-inst-btn"
+                        aria-label={isPreviewing ? `Stop preview of ${item.title}` : `Preview ${item.title}`}
+                        aria-pressed={isPreviewing}
+                        onClick={() => playInstAudio(item, 'preview')}
+                      >
+                        {isPreviewing ? <Pause size={13} fill="currentColor" /> : <Play size={13} fill="currentColor" />}
+                        <span>{isPreviewing ? 'Stop' : 'Preview'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="karaoke-inst-btn karaoke-inst-use"
+                        aria-label={isStageActive ? `Stop backing track ${item.title}` : `Play ${item.title} on stage`}
+                        onClick={() => playInstAudio(item, 'stage')}
+                      >
+                        <span>{isStageActive ? 'On stage' : 'Play'}</span>
+                      </button>
+                    </div>
+                    {(isPreviewing || isStageActive) && (
+                      <span className="karaoke-inst-progress" aria-hidden="true">
+                        <i style={{ width: `${instProgress}%` }} />
+                      </span>
+                    )}
+                  </article>
+                );
+              })
+            )}
+          </div>
+
+          <a
+            className="karaoke-inst-yt-link"
+            href={`https://www.youtube.com/results?search_query=${instrumentalQuery}`}
+            target="_blank"
+            rel="noreferrer"
+          >
+            <Youtube size={15} aria-hidden="true" />
+            <span>Find full-length tracks on YouTube</span>
+            <ExternalLink size={13} aria-hidden="true" />
+          </a>
+        </div>
+      )}
+
+      {/* Shareable Lyric Poster Modal */}
+      {posterOpen && (
+        <div className="karaoke-poster-modal" role="dialog" aria-label="Share lyric poster">
+          <div className="karaoke-paste-head">
+            <strong>Lyric poster card</strong>
+            <button type="button" aria-label="Close lyric poster" onClick={() => setPosterOpen(false)}><X size={16} /></button>
+          </div>
+          <div className="karaoke-poster-preview">
+            {posterBusy ? (
+              <div className="karaoke-spinner" aria-label="Generating poster" />
+            ) : posterUrl ? (
+              <img src={posterUrl} alt={`Lyric poster for ${title}`} />
+            ) : (
+              <p>Could not render poster image on this browser.</p>
+            )}
+          </div>
+          <div className="karaoke-paste-actions">
+            <button type="button" onClick={() => setPosterOpen(false)}>Close</button>
+            {posterUrl && (
+              <a className="karaoke-download-btn" href={posterUrl} download={`${(title || 'duet-lyrics').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-poster.png`}>
+                <Download size={14} aria-hidden="true" /> Save PNG
+              </a>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Encore / Applause Session Card */}
+      {encoreOpen && (
+        <div className="karaoke-encore-card" role="dialog" aria-label="Encore summary">
+          <button type="button" className="karaoke-encore-close" aria-label="Close encore card" onClick={() => setEncoreOpen(false)}><X size={16} /></button>
+          <span className="karaoke-encore-icon" aria-hidden="true"><Trophy size={26} /></span>
+          <h3>Bravo, {currentSinger.name}!</h3>
+          <p>{title} · {artist}</p>
+          <div className="karaoke-encore-stats">
+            <div><strong>{cheerCount}</strong><small>Cheers</small></div>
+            <div><strong>{Math.round(peakMic * 100)}%</strong><small>Peak mic</small></div>
+            <div><strong>{Math.max(1, currentIdx + 1)}</strong><small>Lines</small></div>
+          </div>
+          <div className="karaoke-encore-actions">
+            <button type="button" onClick={() => { setEncoreOpen(false); onSeek?.(0); }}>
+              <RotateCcw size={14} aria-hidden="true" /> Sing again
+            </button>
+            <button type="button" data-primary="true" onClick={() => { setEncoreOpen(false); void openSharePoster(); }}>
+              <Share2 size={14} aria-hidden="true" /> Share poster
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Optional Paste LRC Drawer */}
+      {pasteOpen && (
+        <div className="karaoke-paste-drawer" role="region" aria-label="Paste custom LRC lyrics">
+          <div className="karaoke-paste-head">
+            <strong>Paste synced LRC lyrics</strong>
+            <button type="button" aria-label="Close LRC editor" onClick={() => setPasteOpen(false)}><X size={16} /></button>
+          </div>
+          <textarea
+            rows={5}
+            placeholder={'[00:00.00] First line\n[00:04.50] Second line'}
+            value={customLrc}
+            onChange={(e) => setCustomLrc(e.target.value)}
+            aria-label="LRC lyrics text"
+          />
+          <div className="karaoke-paste-actions">
+            {customLrc && (
+              <button type="button" onClick={() => setCustomLrc('')}>Clear</button>
+            )}
+            <button type="button" data-primary="true" onClick={() => setPasteOpen(false)}>Done</button>
+          </div>
+        </div>
+      )}
+
+      {/* Floating Bottom Footer: Chorus Reactions + Control Dock */}
+      <footer className="karaoke-footer-stack">
+        <div className="karaoke-reactions-strip" role="group" aria-label="Chorus reactions">
+          {STAGE_REACTIONS.map(({ label, emoji }) => (
+            <button
+              key={label}
+              type="button"
+              className="karaoke-react-btn"
+              aria-label={`Send ${label} reaction`}
+              onClick={() => triggerBurst(emoji)}
+            >
+              <span aria-hidden="true">{emoji}</span>
+            </button>
+          ))}
+        </div>
+
+        <div className="karaoke-dock">
+          {usingInstControls && (
+            <div className="karaoke-active-inst-bar">
+              <span><strong>Instrumental:</strong> {activeInst?.title || instList.find((i) => i.id === previewInstId)?.title || 'Backing track'}</span>
+              <div className="karaoke-inst-tune" role="group" aria-label="Instrumental tempo and key">
+                <button
+                  type="button"
+                  aria-label="Slow down instrumental"
+                  disabled={instRate <= 0.75}
+                  onClick={() => setInstRate((r) => Math.max(0.75, Number((r - 0.1).toFixed(2))))}
+                >
+                  −
+                </button>
+                <button
+                  type="button"
+                  aria-label="Reset instrumental speed"
+                  onClick={() => setInstRate(1)}
+                >
+                  {instRate.toFixed(2)}×
+                </button>
+                <button
+                  type="button"
+                  aria-label="Speed up instrumental"
+                  disabled={instRate >= 1.25}
+                  onClick={() => setInstRate((r) => Math.min(1.25, Number((r + 0.1).toFixed(2))))}
+                >
+                  +
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={!instPreservePitch}
+                  aria-label={instPreservePitch ? 'Lock key enabled. Click to shift pitch with speed.' : 'Pitch shift enabled. Click to lock key.'}
+                  onClick={() => setInstPreservePitch((v) => !v)}
+                >
+                  {instPreservePitch ? 'Key lock' : 'Key shift'}
+                </button>
+              </div>
+              <button type="button" onClick={exitStageInstrumental}>Back to song</button>
+            </div>
+          )}
+          <div className="karaoke-progress-row">
+            <span className="karaoke-time">{formatTime(controlPosSec)}</span>
+            <input
+              type="range"
+              className="karaoke-scrubber"
+              min="0"
+              max={controlDurSec}
+              step="1"
+              value={Math.min(Math.max(0, controlPosSec), controlDurSec)}
+              disabled={!canSeekDock}
+              aria-label={usingInstControls ? 'Seek instrumental position' : 'Seek song position'}
+              style={{ '--seek-pct': `${progressPct}%` }}
+              onChange={(e) => {
+                const next = Number(e.target.value);
+                if (usingInstControls) seekInstAudio(next);
+                else onSeek?.(next);
+              }}
+            />
+            <span className="karaoke-time">{formatTime(controlDurSec)}</span>
+          </div>
+
+          <div className="karaoke-controls-row">
+            {/* Offset timing control */}
+            <div className="karaoke-group" role="group" aria-label="Lyric timing offset">
+              <button type="button" className="karaoke-ctrl" aria-label="Delay lyrics by 0.5 seconds" onClick={() => setOffsetMs((v) => Math.max(-10000, v - 500))}>
+                <Minus size={15} aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                className="karaoke-offset-readout"
+                aria-label="Reset lyric timing offset"
+                onClick={() => setOffsetMs(0)}
+                disabled={offsetMs === 0}
+              >
+                {offsetMs === 0 ? '0.0s' : `${offsetMs > 0 ? '+' : ''}${(offsetMs / 1000).toFixed(1)}s`}
+                {offsetMs !== 0 && <RotateCcw size={11} aria-hidden="true" />}
+              </button>
+              <button type="button" className="karaoke-ctrl" aria-label="Advance lyrics by 0.5 seconds" onClick={() => setOffsetMs((v) => Math.min(10000, v + 500))}>
+                <Plus size={15} aria-hidden="true" />
+              </button>
+            </div>
+
+            {/* Center play/pause with live mic-energy pulse halo */}
+            <button
+              type="button"
+              className="karaoke-play-btn"
+              aria-label={controlPlaying ? 'Pause playback' : 'Play playback'}
+              disabled={!canControlDock}
+              onClick={() => {
+                if (usingInstControls) toggleInstPlayback();
+                else {
+                  pausedRoomForInstRef.current = false;
+                  onTogglePlay?.();
+                }
+              }}
+            >
+              {controlPlaying ? <Pause size={22} fill="currentColor" /> : <Play size={22} fill="currentColor" />}
+            </button>
+
+            {/* Right tools: Duet Split, Font size, Paste LRC */}
+            <div className="karaoke-group">
+              <button
+                type="button"
+                className="karaoke-ctrl-pill"
+                aria-label={duetMode ? 'Switch to Solo mode' : 'Switch to Duet split mode'}
+                aria-pressed={duetMode}
+                onClick={() => setDuetMode((v) => !v)}
+              >
+                {duetMode ? <Users size={15} aria-hidden="true" /> : <AlignCenter size={15} aria-hidden="true" />}
+                <span>{duetMode ? 'Duet' : 'Solo'}</span>
+              </button>
+              <button
+                type="button"
+                className="karaoke-ctrl karaoke-font-btn"
+                aria-label={`Lyric size ${Math.round(fontScale * 100)} percent. Tap to cycle.`}
+                onClick={() => setFontScale((v) => (v >= 1.28 ? 0.88 : Number((v + 0.14).toFixed(2))))}
+              >
+                <span>Aa</span>
+              </button>
+              <button
+                type="button"
+                className="karaoke-ctrl"
+                aria-label="Paste custom LRC lyrics"
+                aria-pressed={pasteOpen}
+                onClick={() => { setPasteOpen((v) => !v); setStageOpen(false); }}
+              >
+                <ClipboardPaste size={15} aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+        </div>
+      </footer>
+    </div>
+  );
+}

@@ -40,8 +40,15 @@ export function useStudioAppearance() {
   const [theme, setTheme] = useState(getHomeTheme);
   function toggleTheme() {
     const next = theme === 'light' ? 'dark' : 'light';
+    const root = document.documentElement;
+    root.setAttribute('data-theme-switching', 'true');
     setTheme(next);
     try { localStorage.setItem(LANDING_THEME_KEY, next); } catch { /* Use the selected theme for this visit. */ }
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        root.removeAttribute('data-theme-switching');
+      });
+    });
   }
   return [theme, toggleTheme];
 }
@@ -103,7 +110,7 @@ function StudioPopover({ label, icon: Icon, children, count = 0 }) {
     };
   }, [open]);
   return <div className="studio-notifications" ref={menu}>
-    <button ref={trigger} type="button" className="studio-app-icon" aria-label={count ? label + `, ${count} unread` : label} title={label}
+    <button ref={trigger} type="button" className="studio-app-icon" aria-label={count ? label + `, ${count} unread` : label} data-tooltip={label}
       aria-expanded={open} aria-controls={panelId} onClick={() => setOpen(!open)}>
       <Icon size={18} aria-hidden="true" />
       {count > 0 && <span className="studio-alert-count" aria-hidden="true">{count}</span>}
@@ -188,7 +195,7 @@ function StudioProfileMenu() {
   const profile = loading ? null : account || guest;
   return <div className="studio-profile-menu" ref={menu}>
     <button type="button" ref={trigger} className="studio-app-icon studio-profile-trigger" aria-label="Your profile"
-      title="Your profile" aria-controls={panelId} aria-expanded={open} onClick={() => {
+      data-tooltip="Your profile" data-tooltip-edge="end" aria-controls={panelId} aria-expanded={open} onClick={() => {
         if (!open && !account) setGuest(loadListenerProfile());
         setOpen(!open);
       }}>
@@ -264,16 +271,31 @@ export default function StudioShell({ path, theme, onThemeChange, toolbar, child
     saveGlassAppearance(enabled);
   }
 
-  const backdropConfig = THEME_CONFIG[backdrop];
+  const [guestProfile] = useState(loadListenerProfile);
+  const [railTooltip, setRailTooltip] = useState(null);
+  function showRailTooltip(event, label) {
+    if (navigationOpen || compact) return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    setRailTooltip({ label, top: rect.top + rect.height / 2, left: rect.right + 12 });
+  }
+  function hideRailTooltip() {
+    setRailTooltip(null);
+  }
+  const backdropConfig = THEME_CONFIG[backdrop] || THEME_CONFIG.velvet;
+  const backdropStyle = backdropConfig ? {
+    '--studio-backdrop': backdropConfig.image ? `url(${backdropConfig.image})` : 'none',
+    '--studio-mesh-dark': backdropConfig.mesh,
+    '--studio-mesh-light': backdropConfig.lightMesh,
+  } : undefined;
   return <StudioActivity><div className="studio-application" data-theme={appearance} data-sidebar-open={navigationOpen}
     data-backdrop={backdrop} data-glass={glass ? 'on' : 'off'}
-    style={backdropConfig ? { '--studio-backdrop': `url(${backdropConfig.image})` } : undefined}>
+    style={backdropStyle}>
     <header className="studio-app-toolbar">
       <div className="studio-app-toolbar-start">
         <a className="studio-app-brand" href="/studio" aria-label="Duet lobby">
           <img src="/duet-icon.svg" alt="" width="30" height="30" />{navigationOpen && <span>Duet</span>}
         </a>
-        <button type="button" className="studio-app-icon studio-app-menu" aria-label={navigationLabel} title={navigationLabel}
+        <button type="button" className="studio-app-icon studio-app-menu" aria-label={navigationLabel} data-tooltip={navigationLabel} data-tooltip-edge="start"
           aria-expanded={navigationOpen} aria-controls="studio-navigation" onClick={toggleNavigation}>
           <NavigationIcon size={19} aria-hidden="true" />
         </button>
@@ -284,7 +306,7 @@ export default function StudioShell({ path, theme, onThemeChange, toolbar, child
           <NotificationBell />
         <BackdropPicker lobby theme={backdrop} onChange={chooseBackdrop} glass={glass} onGlassChange={chooseGlass} />
         <button type="button" className="studio-app-icon studio-app-theme" aria-label={`Switch to ${nextTheme} mode`}
-          title={`Switch to ${nextTheme} mode`} onClick={onThemeChange || toggleUncontrolledTheme}>
+          data-tooltip={`${nextTheme === 'light' ? 'Light' : 'Dark'} mode`} data-tooltip-edge="end" onClick={onThemeChange || toggleUncontrolledTheme}>
           {nextTheme === 'light' ? <Sun size={18} aria-hidden="true" /> : <Moon size={18} aria-hidden="true" />}
         </button>
         <StudioProfileMenu />
@@ -295,13 +317,44 @@ export default function StudioShell({ path, theme, onThemeChange, toolbar, child
         heading === 'Community' && !communityEnabled ? 'Social' : heading, links.filter(([href]) => enabled(href)),
       ]).filter(([, links]) => links.length).map(([heading, items]) => <nav key={heading} aria-label={heading}>
         <h2>{heading}</h2>
-        {items.map(([href, label, Icon]) => <a key={href} href={href} aria-label={label} title={label} aria-current={path === href ? 'page' : undefined}>
+        {items.map(([href, label, Icon]) => <a key={href} href={href} aria-label={label}
+          onMouseEnter={(event) => showRailTooltip(event, label)}
+          onMouseLeave={hideRailTooltip}
+          onFocus={(event) => showRailTooltip(event, label)}
+          onBlur={hideRailTooltip}
+          aria-current={path === href ? 'page' : undefined}>
           <Icon size={17} aria-hidden="true" /><span>{label}</span>
         </a>)}
       </nav>)}
-      <a className="studio-app-site-link" href="/" aria-label="Visit Duet website" title="Visit Duet website"><span>Visit Duet website</span><ArrowUpRight size={15} aria-hidden="true" /></a>
+      <div className="studio-rail-footer">
+        <a className="studio-rail-profile-chip" href="/profile" aria-label="Open your profile"
+          onMouseEnter={(event) => showRailTooltip(event, guestProfile?.name || 'Profile')}
+          onMouseLeave={hideRailTooltip}
+          onFocus={(event) => showRailTooltip(event, guestProfile?.name || 'Profile')}
+          onBlur={hideRailTooltip}>
+          <span className="studio-rail-avatar" aria-hidden="true">
+            {guestProfile?.avatar ? <ListenerAvatar avatar={guestProfile.avatar} /> : (guestProfile?.name?.[0]?.toUpperCase() || <UserRound size={15} />)}
+          </span>
+          {navigationOpen && (
+            <span className="studio-rail-profile-meta">
+              <strong>{guestProfile?.name || 'Guest listener'}</strong>
+              <small>{guestProfile?.username ? `@${guestProfile.username}` : 'View profile'}</small>
+            </span>
+          )}
+        </a>
+        <a className="studio-app-site-link" href="/" aria-label="Visit Duet website"
+          onMouseEnter={(event) => showRailTooltip(event, 'Visit Duet website')}
+          onMouseLeave={hideRailTooltip}
+          onFocus={(event) => showRailTooltip(event, 'Visit Duet website')}
+          onBlur={hideRailTooltip}><span>Visit Duet website</span><ArrowUpRight size={15} aria-hidden="true" /></a>
+      </div>
     </aside>
-    <div className="studio-app-content">{typeof children === 'function' ? children(appearance, { glass, chooseGlass }) : children}</div>
+    {railTooltip && !navigationOpen && !compact && (
+      <div className="studio-rail-floating-tooltip" role="tooltip" style={{ top: railTooltip.top, left: railTooltip.left }}>
+        {railTooltip.label}
+      </div>
+    )}
+    <div className="studio-app-content">{typeof children === 'function' ? children(appearance, { glass, chooseGlass, toggleTheme: onThemeChange || toggleUncontrolledTheme }) : children}</div>
     <nav className="studio-mobile-dock" aria-label="Quick navigation">
       {[[House, 'Lobby', '/studio'], [Radio, 'Live', '/live'], [UsersRound, 'Feed', '/community'], [MessageCircle, 'Inbox', '/messages']].filter(([, , href]) => enabled(href)).map(([Icon, label, href]) =>
         <a key={href} href={href} aria-current={path === href ? 'page' : undefined}><Icon size={19} aria-hidden="true" />{label}</a>)}

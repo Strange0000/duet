@@ -2,7 +2,7 @@ import RoomDialogHeading from './RoomDialogHeading';
 import React, { useEffect, useRef, useState } from 'react';
 import { ListPlus } from 'lucide-react';
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001';
+import { API_URL } from '../services/apiClient';
 
 export async function previewPlaylist(link, onProgress, signal) {
   const response = await fetch(`${API_URL}/api/playlists/preview`, {

@@ -1,7 +1,29 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="#faf4f7">
-  <rect width="64" height="64" rx="14" fill="#79508f"/>
-  <path d="M13 10h4v44h-4zm17 0h4v44h-4zm17 0h4v44h-4z"/>
-  <rect x="8" y="19" width="14" height="9" rx="2"/>
-  <rect x="25" y="35" width="14" height="9" rx="2"/>
-  <rect x="42" y="23" width="14" height="9" rx="2"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="duet-bg" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#3a2548"/>
+      <stop offset="52%" stop-color="#79508f"/>
+      <stop offset="100%" stop-color="#533166"/>
+    </linearGradient>
+    <linearGradient id="duet-shine" x1="0" y1="0" x2="0" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.28"/>
+      <stop offset="48%" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="duet-bar" x1="32" y1="12" x2="32" y2="52" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#fffaff"/>
+      <stop offset="100%" stop-color="#e6c7ea"/>
+    </linearGradient>
+  </defs>
+  <!-- Squircle plum tile -->
+  <rect width="64" height="64" rx="16" fill="url(#duet-bg)"/>
+  <rect width="64" height="64" rx="16" fill="url(#duet-shine)"/>
+  <rect x="1" y="1" width="62" height="62" rx="15" stroke="#f0d9f5" stroke-opacity="0.32" stroke-width="1.5"/>
+  <!-- Stylized synchronized equalizer / twin-channel fader "D" motif -->
+  <rect x="14" y="21" width="6.5" height="22" rx="3.25" fill="url(#duet-bar)"/>
+  <rect x="24" y="13.5" width="6.5" height="37" rx="3.25" fill="#fffaff"/>
+  <rect x="34" y="24" width="6.5" height="25" rx="3.25" fill="#e6c7ea"/>
+  <rect x="44" y="17" width="6.5" height="30" rx="3.25" fill="url(#duet-bar)"/>
+  <!-- Subtle sync pulse dots linking the twin channels -->
+  <circle cx="17.25" cy="14.5" r="2.25" fill="#e6c7ea" fill-opacity="0.85"/>
+  <circle cx="47.25" cy="52" r="2.25" fill="#fffaff" fill-opacity="0.85"/>
 </svg>

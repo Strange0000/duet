@@ -1,0 +1,2199 @@
+/* ==========================================================================
+   Duet — Plum Velvet & Lavender Kinetic Edition
+   Restores the beloved Plum / Lavender / Soft Paper palette while completely
+   reimagining every layout with bento grids, frosted glass depth, and rich
+   GPU-composited motion graphics.
+   ========================================================================== */
+
+:root {
+  /* Core Plum Velvet & Lavender Palette */
+  --plum-950: #151018;
+  --plum-900: #1d1622;
+  --plum-850: #211b25;
+  --plum-800: #2b2231;
+  --plum-750: #302735;
+  --plum-700: #3d3045;
+  --plum-600: #5d3c70;
+  --plum-500: #79508f;
+  --plum-450: #8f5fa9;
+  --plum-400: #a874c4;
+  --lavender-300: #dcb2e8;
+  --lavender-200: #e6c7ea;
+  --lavender-150: #f0dff3;
+  --mist: #cdbfd0;
+  --paper-50: #fffcff;
+  --paper-100: #faf4f7;
+  --paper-200: #f5eff5;
+  --paper-300: #eae0ec;
+  --rose-glow: #d8709e;
+  --danger-dark: #ff9f99;
+  --mint-ok: #7ee2b8;
+
+  /* Typography */
+  --studio-display: Georgia, 'Iowan Old Style', 'Palatino Linotype', 'Times New Roman', serif;
+  --font-display: 'Bricolage Grotesque', system-ui, sans-serif;
+  --font-sans: 'Manrope', system-ui, -apple-system, sans-serif;
+
+  /* Motion tokens */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --duet-ease: var(--ease-out);
+  --duet-enter-duration: 320ms;
+  --duet-control-duration: 160ms;
+
+  /* Shadows & Glows */
+  --shadow-sm: 0 2px 12px -4px rgb(21 16 24 / 18%), 0 1px 2px rgb(21 16 24 / 10%);
+  --shadow-md: 0 16px 40px -16px rgb(21 16 24 / 36%), 0 4px 14px -6px rgb(21 16 24 / 16%);
+  --shadow-lg: 0 28px 72px -24px rgb(10 6 14 / 62%), 0 10px 26px -10px rgb(10 6 14 / 32%);
+  --glow-plum: 0 10px 30px -8px rgb(121 80 143 / 58%);
+  --glow-lavender: 0 0 28px rgb(220 178 232 / 26%);
+}
+
+html {
+  background-color: var(--plum-950);
+  color: var(--paper-100);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  font-family: var(--font-sans);
+  overflow-x: clip;
+}
+
+::selection {
+  background: var(--plum-500);
+  color: #fff;
+}
+
+/* Global Root Tokens (Plum / Lavender) */
+#root {
+  --canvas: var(--paper-200);
+  --deep: var(--plum-850);
+  --raised: var(--plum-750);
+  --action: var(--plum-500);
+  --action-hover: var(--plum-450);
+  --pm-danger: var(--danger-dark);
+  --paper: var(--paper-50);
+  --hairline: rgb(230 199 234 / 16%);
+  --pm-disabled: #d4cbd5;
+  --pm-disabled-text: #57495b;
+
+  --brand-paper: var(--paper-200);
+  --brand-deep: var(--plum-850);
+  --brand-panel: var(--plum-750);
+  --brand-mist: var(--mist);
+  --duet-action: var(--plum-500);
+  --duet-action-hover: var(--plum-450);
+  --duet-on-dark: var(--paper-100);
+
+  --duet-canvas: var(--paper-200);
+  --duet-paper: var(--paper-100);
+  --duet-ink: var(--plum-850);
+  --duet-muted: #5f4f66;
+  --duet-rule: color-mix(in srgb, var(--plum-850) 14%, transparent);
+  --duet-primary: var(--plum-500);
+
+  --button-size: 44px;
+  --button-radius: 12px;
+  --button-padding: 0.625rem 0.9rem;
+}
+
+/* Dark Appearance — Deep Plum Velvet */
+#root :is(.duet-studio-home, .studio-auth, .studio-application, .duet-library, .duet-system-screen)[data-theme="dark"],
+#root .studio-room[data-appearance="dark"] {
+  --canvas: var(--plum-950);
+  --studio-ground: var(--plum-950);
+  --studio-panel: var(--plum-850);
+  --studio-raised: var(--plum-750);
+  --studio-line: rgb(220 178 232 / 15%);
+  --studio-ink: var(--paper-100);
+  --studio-muted: var(--mist);
+  --studio-accent: var(--lavender-200);
+  --studio-accent-ink: var(--plum-950);
+
+  --home-bg: var(--plum-950);
+  --home-header: color-mix(in srgb, var(--plum-950) 80%, transparent);
+  --home-surface: var(--plum-850);
+  --home-ink: var(--paper-100);
+  --home-muted: var(--mist);
+  --home-edge: rgb(220 178 232 / 16%);
+  --home-action: var(--plum-450);
+  --home-action-hover: var(--plum-400);
+  --home-on-action: #fff;
+  --home-accent: var(--lavender-200);
+  --home-soft: var(--plum-800);
+  --home-fill: var(--plum-700);
+  --home-track: rgb(220 178 232 / 22%);
+  --home-closing: var(--plum-850);
+
+  --button-surface: var(--plum-800);
+  --button-ink: var(--paper-100);
+  --button-edge: rgb(220 178 232 / 24%);
+  --button-focus: var(--lavender-200);
+  --button-primary: var(--plum-500);
+  --button-primary-ink: #fff;
+
+  color: var(--paper-100);
+  color-scheme: dark;
+}
+
+/* Light Appearance — Soft Lavender Paper */
+#root :is(.duet-studio-home, .studio-auth, .studio-application, .duet-library, .duet-system-screen)[data-theme="light"],
+#root .studio-room[data-appearance="light"] {
+  --canvas: var(--paper-200);
+  --studio-ground: var(--paper-200);
+  --studio-panel: var(--paper-50);
+  --studio-raised: var(--paper-300);
+  --studio-line: color-mix(in srgb, var(--plum-850) 14%, transparent);
+  --studio-ink: var(--plum-850);
+  --studio-muted: #5c4b63;
+  --studio-accent: var(--plum-500);
+  --studio-accent-ink: #fff;
+
+  --home-bg: var(--paper-200);
+  --home-header: color-mix(in srgb, var(--paper-200) 82%, transparent);
+  --home-surface: var(--paper-50);
+  --home-ink: var(--plum-850);
+  --home-muted: #5c4b63;
+  --home-edge: color-mix(in srgb, var(--plum-850) 14%, transparent);
+  --home-action: var(--plum-500);
+  --home-action-hover: var(--plum-600);
+  --home-on-action: #fff;
+  --home-accent: var(--plum-500);
+  --home-soft: var(--paper-100);
+  --home-fill: var(--paper-300);
+  --home-track: color-mix(in srgb, var(--plum-850) 18%, transparent);
+  --home-closing: var(--plum-850);
+
+  --button-surface: var(--paper-50);
+  --button-ink: var(--plum-850);
+  --button-edge: color-mix(in srgb, var(--plum-850) 22%, transparent);
+  --button-focus: var(--plum-500);
+  --button-primary: var(--plum-500);
+  --button-primary-ink: #fff;
+
+  color: var(--plum-850);
+  color-scheme: light;
+}
+
+/* ==========================================================================
+   Typography & Micro-Interaction Craft
+   ========================================================================== */
+
+#root :is(h1, h2, h3, .font-display) {
+  text-wrap: balance;
+}
+
+#root :is(p, li) {
+  text-wrap: pretty;
+}
+
+#root :is(time, .room-code, .studio-alert-count, .studio-stat-ring, .home-demo-time, .social-stats strong, .admin-metrics dd) {
+  font-variant-numeric: tabular-nums;
+}
+
+#root :is(.studio-app-brand, .home-brand, .studio-brand) {
+  font-family: var(--font-display);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+
+#root :is(.studio-app-brand, .home-brand, .studio-brand) img {
+  background: transparent;
+  border-radius: 10px;
+  box-shadow: 0 4px 12px rgb(121 80 143 / 34%);
+  transition: transform 220ms var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  #root :is(.studio-app-brand, .home-brand, .studio-brand):hover img {
+    transform: rotate(-6deg) scale(1.06);
+  }
+}
+
+#root :is(button, [role="button"], .studio-app-button, .studio-account-entry a, .studio-finish a) {
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    transform 150ms var(--ease-out),
+    background-color 160ms ease,
+    border-color 160ms ease,
+    color 160ms ease,
+    box-shadow 200ms var(--ease-out);
+}
+
+#root :is(button, [role="button"], .studio-app-button, .studio-account-entry a, .studio-finish a):active:not(:disabled, [aria-disabled="true"]) {
+  transform: scale(0.96);
+}
+
+/* Primary Buttons with Plum Gradient & Gloss Glint */
+#root :is(button, [role="button"]):is([data-tone="primary"], .home-primary, .home-demo-play, .room-play):not(:disabled),
+#root :is(.studio-app-button[data-variant="primary"], .studio-primary-link, .studio-account-signup) {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(135deg, #8b5ca8 0%, #6f4686 100%);
+  border-color: rgb(230 199 234 / 32%);
+  color: #fff;
+  box-shadow: var(--glow-plum), inset 0 1px 0 rgb(255 255 255 / 24%);
+  text-shadow: none;
+}
+
+#root :is(.studio-account-signup, .home-primary, .studio-app-button[data-variant="primary"])::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 25%, rgb(255 255 255 / 24%) 50%, transparent 75%);
+  transform: translateX(-120%);
+  pointer-events: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  #root :is(button, [role="button"]):is([data-tone="primary"], .home-primary, .home-demo-play, .room-play):hover:not(:disabled),
+  #root :is(.studio-app-button[data-variant="primary"], .studio-primary-link, .studio-account-signup):hover {
+    background: linear-gradient(135deg, #9b6ab8 0%, #7d5096 100%);
+    box-shadow: 0 14px 34px -8px rgb(139 92 168 / 72%), inset 0 1px 0 rgb(255 255 255 / 32%);
+    transform: translateY(-1px);
+  }
+  #root :is(.studio-account-signup, .home-primary, .studio-app-button[data-variant="primary"]):hover::after {
+    transform: translateX(120%);
+    transition: transform 640ms var(--ease-out);
+  }
+}
+
+/* ==========================================================================
+   Global Scrollbar (Plum Velvet & Lavender)
+   ========================================================================== */
+
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--plum-500) 45%, transparent);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--lavender-300) 65%, transparent);
+}
+* { scrollbar-width: thin; scrollbar-color: rgb(121 80 143 / 45%) transparent; }
+
+/* Sticky Glass Header & Scroll Progress Bar */
+
+#root .duet-studio-home .home-header {
+  border-bottom: 1px solid var(--home-edge);
+  background: var(--home-header);
+  backdrop-filter: blur(20px) saturate(150%);
+  -webkit-backdrop-filter: blur(20px) saturate(150%);
+}
+
+#root .duet-studio-home .home-header-inner {
+  width: min(100% - 2rem, 84rem);
+  min-height: 74px;
+  gap: 0.85rem;
+}
+
+.duet-scroll-progress {
+  position: absolute;
+  inset: auto 0 -1px;
+  height: 2.5px;
+  transform-origin: left center;
+  background: linear-gradient(90deg, var(--plum-500), var(--lavender-200), var(--rose-glow));
+  pointer-events: none;
+}
+
+#root .duet-studio-home .home-nav a {
+  position: relative;
+  font-size: 0.875rem;
+  font-weight: 650;
+  color: var(--home-muted);
+  text-decoration: none;
+  padding: 0.35rem 0.65rem;
+  border-radius: 999px;
+  transition: color 150ms ease, background-color 150ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  #root .duet-studio-home .home-nav a:hover {
+    color: var(--home-ink);
+    background: color-mix(in srgb, var(--plum-500) 12%, transparent);
+  }
+}
+
+#root .duet-studio-home .home-nav a[aria-current] {
+  color: var(--home-ink);
+  background: color-mix(in srgb, var(--plum-500) 16%, transparent);
+  text-decoration: none;
+}
+
+#root .duet-studio-home .home-account-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 1.05rem;
+  border-radius: 12px;
+  border: 1px solid var(--home-edge);
+  background: var(--home-surface);
+  color: var(--home-ink);
+  font-size: 0.875rem;
+  font-weight: 700;
+  flex: none;
+}
+
+/* ==========================================================================
+   Ambient Drifting Glow Orbs (Hero + Auth)
+   ========================================================================== */
+
+.duet-ambient-orbs {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.duet-orb {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(64px);
+  opacity: 0.55;
+  will-change: transform;
+}
+
+.duet-orb-a {
+  width: 28rem;
+  height: 28rem;
+  top: -10%;
+  left: 18%;
+  background: radial-gradient(circle, #8e59b0 0%, transparent 70%);
+}
+
+.duet-orb-b {
+  width: 24rem;
+  height: 24rem;
+  bottom: -12%;
+  right: 16%;
+  background: radial-gradient(circle, #d676a6 0%, transparent 70%);
+  opacity: 0.36;
+}
+
+.duet-orb-c {
+  width: 18rem;
+  height: 18rem;
+  top: 42%;
+  left: 50%;
+  background: radial-gradient(circle, #e6c7ea 0%, transparent 70%);
+  opacity: 0.24;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .duet-orb-a { animation: orb-drift-a 14s ease-in-out infinite alternate; }
+  .duet-orb-b { animation: orb-drift-b 16s ease-in-out infinite alternate; }
+  .duet-orb-c { animation: orb-drift-c 12s ease-in-out infinite alternate; }
+  .duet-ambient-orbs[data-paused="true"] .duet-orb { animation-play-state: paused; }
+}
+
+@keyframes orb-drift-a {
+  from { transform: translate(-4%, -3%) scale(1); }
+  to { transform: translate(10%, 9%) scale(1.16); }
+}
+
+@keyframes orb-drift-b {
+  from { transform: translate(4%, 6%) scale(1.08); }
+  to { transform: translate(-12%, -8%) scale(0.92); }
+}
+
+@keyframes orb-drift-c {
+  from { transform: translate(-50%, -45%) scale(0.9); }
+  to { transform: translate(-46%, -60%) scale(1.18); }
+}
+
+/* ==========================================================================
+   Hero — Kinetic Plum Vinyl Showcase
+   ========================================================================== */
+
+#root .duet-studio-home .studio-hero {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+  min-height: clamp(36rem, 78svh, 48rem);
+  margin-block: clamp(0.85rem, 2.2vw, 1.4rem) 0;
+  padding: clamp(2.5rem, 5.5vw, 4.75rem) clamp(1.25rem, 4vw, 3rem);
+  overflow: hidden;
+  border: 1px solid rgb(230 199 234 / 22%);
+  border-radius: 26px;
+  background:
+    radial-gradient(ellipse 70% 60% at 50% 42%, rgb(121 80 143 / 36%), transparent 72%),
+    linear-gradient(155deg, #1b1420 0%, #241b2b 52%, #151018 100%);
+  box-shadow: var(--shadow-lg);
+}
+
+/* Vinyl concentric grooves backdrop */
+#root .duet-studio-home .studio-hero::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 50% 50%, transparent 0 36%, rgb(230 199 234 / 5%) 36.2%, transparent 36.8%),
+    radial-gradient(circle at 50% 50%, transparent 0 50%, rgb(230 199 234 / 4%) 50.2%, transparent 50.8%),
+    radial-gradient(circle at 50% 50%, transparent 0 64%, rgb(230 199 234 / 3%) 64.2%, transparent 64.8%);
+}
+
+#root .duet-studio-home .studio-hero .sleeve-pair {
+  z-index: 1;
+}
+
+#root .duet-studio-home .studio-hero .sleeve-pair::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse 46% 62% at 50% 50%, rgb(21 16 24 / 78%) 0%, rgb(21 16 24 / 42%) 58%, rgb(21 16 24 / 16%) 100%);
+}
+
+#root .sleeve-pair img {
+  border: 6px solid rgb(245 239 245 / 95%);
+  border-radius: 6px;
+  outline: 1px solid oklch(1 0 0 / 0.14);
+  outline-offset: -1px;
+  box-shadow: 0 30px 70px -18px rgb(8 4 12 / 78%);
+}
+
+#root .sleeve-pair .sleeve-crowd {
+  left: -10.5%;
+  top: 10%;
+  width: clamp(12.5rem, 26vw, 27rem);
+  aspect-ratio: 4 / 5;
+  transform: rotate(-11deg);
+  object-position: 62% center;
+}
+
+#root .record-sleeve {
+  right: -4.5%;
+  top: 20%;
+  width: clamp(11.5rem, 22vw, 22rem);
+  transform: rotate(8deg);
+}
+
+#root .sleeve-pair .record-sleeve img {
+  border: 5px solid rgb(245 239 245 / 96%);
+  border-radius: 6px;
+}
+
+#root .sleeve-vinyl {
+  background:
+    radial-gradient(circle, #140d16 0 7%, #8b5ca8 7.5% 22%, #f5eff5 22.4% 24%, transparent 24.5%),
+    repeating-radial-gradient(circle, transparent 0 2px, rgb(255 255 255 / 11%) 2.8px, transparent 3.8px),
+    conic-gradient(from 40deg, #130c17, #685075, #140f16, #32243b, #8d6d9e, #151216, #130c17);
+  box-shadow: 0 20px 44px rgb(0 0 0 / 55%);
+}
+
+#root .duet-studio-home .studio-hero .home-hero-copy {
+  position: relative;
+  z-index: 3;
+  max-width: 44rem;
+  gap: 1.2rem;
+}
+
+#root .duet-studio-home .studio-hero .studio-intro h1 {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.38rem 0.95rem;
+  border-radius: 999px;
+  border: 1px solid rgb(230 199 234 / 30%);
+  background: rgb(33 27 37 / 72%);
+  backdrop-filter: blur(12px);
+  color: var(--lavender-150);
+  font: 600 0.82rem/1.3 var(--font-sans);
+  letter-spacing: 0.02em;
+}
+
+.hero-live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--lavender-200);
+  box-shadow: 0 0 0 0 rgb(230 199 234 / 65%);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .hero-live-dot {
+    animation: duet-pulse-dot 2s ease-out infinite;
+  }
+}
+
+@keyframes duet-pulse-dot {
+  0% { box-shadow: 0 0 0 0 rgb(230 199 234 / 68%); }
+  75%, 100% { box-shadow: 0 0 0 9px rgb(230 199 234 / 0%); }
+}
+
+#root .duet-studio-home .studio-slogan {
+  margin: 0.75rem 0 0.95rem;
+  color: var(--paper-100);
+  font-family: var(--studio-display);
+  font-weight: 400;
+  font-size: clamp(3.3rem, 8vw, 7.35rem);
+  line-height: 0.9;
+  letter-spacing: -0.05em;
+  text-shadow: 0 12px 42px rgb(12 6 18 / 52%);
+}
+
+#root .duet-studio-home .studio-slogan em {
+  display: block;
+  font-style: italic;
+  background: linear-gradient(95deg, #f3dff7 0%, #dcb2e8 48%, #f0a8ca 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  padding-bottom: 0.04em;
+}
+
+#root .duet-studio-home .studio-hero .home-hero-lead {
+  max-width: 38ch;
+  margin-inline: auto;
+  color: rgb(245 239 245 / 92%);
+  font-size: clamp(1rem, 1.5vw, 1.14rem);
+  line-height: 1.55;
+}
+
+/* Live Hero Stereo Waveform */
+.duet-hero-waveform {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 36px;
+  width: min(100%, 24rem);
+  margin-inline: auto;
+  padding: 0 0.75rem;
+}
+
+.duet-hero-waveform span {
+  flex: 1;
+  max-width: 5px;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #f6e7fa 0%, #c68ed8 55%, #79508f 100%);
+  transform: scaleY(calc(var(--peak) * 0.45));
+  opacity: 0.75;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .duet-hero-waveform span {
+    animation: hero-eq var(--dur) ease-in-out var(--delay) infinite alternate;
+  }
+  .duet-hero-waveform[data-paused="true"] span {
+    animation-play-state: paused;
+  }
+}
+
+@keyframes hero-eq {
+  0% { transform: scaleY(0.16); opacity: 0.45; }
+  100% { transform: scaleY(var(--peak)); opacity: 1; }
+}
+
+#root .duet-studio-home .studio-account-entry {
+  width: min(100%, 25rem);
+  gap: 0.75rem;
+}
+
+#root .duet-studio-home .studio-account-entry a {
+  min-height: 52px;
+  border-radius: 14px;
+  font-size: 0.98rem;
+  font-weight: 700;
+}
+
+#root .duet-studio-home .studio-account-signin {
+  background: rgb(48 39 53 / 84%);
+  color: var(--paper-100);
+  border-color: rgb(230 199 234 / 38%);
+  backdrop-filter: blur(14px);
+}
+
+#root .duet-studio-home .studio-guest-link {
+  color: var(--lavender-150);
+  font-weight: 600;
+  font-size: 0.95rem;
+  text-decoration: underline;
+  text-decoration-color: rgb(230 199 234 / 45%);
+  text-underline-offset: 0.3em;
+}
+
+#root .sleeve-motion {
+  z-index: 4;
+  border-radius: 50%;
+  background: rgb(33 27 37 / 82%);
+  color: var(--paper-100);
+  border: 1px solid rgb(230 199 234 / 34%);
+  backdrop-filter: blur(12px);
+}
+
+/* Orchestrated Hero Load Choreography — crisp, bold from frame 0 */
+@media (prefers-reduced-motion: no-preference) {
+  .duet-studio-home[data-page="home"] .studio-slogan { animation: duet-lead-rise 480ms var(--ease-out) both; }
+  .duet-studio-home[data-page="home"] .studio-intro h1 { animation: duet-fade 360ms var(--ease-out) both; }
+  .duet-studio-home[data-page="home"] .home-hero-lead { animation: duet-support-rise 420ms var(--ease-out) 40ms both; }
+  .duet-studio-home[data-page="home"] .duet-hero-waveform { animation: duet-fade 420ms var(--ease-out) 70ms both; }
+  .duet-studio-home[data-page="home"] .studio-account-entry { animation: duet-support-rise 420ms var(--ease-out) 95ms both; }
+  .duet-studio-home[data-page="home"] .studio-guest-link { animation: duet-fade 360ms var(--ease-out) 130ms both; }
+}
+
+@keyframes duet-lead-rise {
+  from { opacity: 0.72; transform: translateY(12px) scale(0.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes duet-support-rise {
+  from { opacity: 0.65; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes duet-fade {
+  from { opacity: 0.6; }
+  to { opacity: 1; }
+}
+
+/* ==========================================================================
+   Infinite Feature Marquee Ribbon
+   ========================================================================== */
+
+.duet-marquee {
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  margin-block: 1.35rem 2.25rem;
+  padding-block: 0.9rem;
+  border-block: 1px solid var(--home-edge);
+  background: color-mix(in srgb, var(--plum-500) 7%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent);
+}
+
+.duet-marquee-track {
+  display: flex;
+  width: max-content;
+  gap: 2.5rem;
+}
+
+.duet-marquee-track ul {
+  display: flex;
+  align-items: center;
+  gap: 2.5rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.duet-marquee-track li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.7rem;
+  font-family: var(--font-display);
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--home-muted);
+  white-space: nowrap;
+}
+
+.duet-marquee-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--plum-450);
+  box-shadow: 0 0 8px rgb(168 116 196 / 65%);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .duet-marquee-track {
+    animation: duet-marquee-scroll 34s linear infinite;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .duet-marquee:hover .duet-marquee-track {
+      animation-play-state: paused;
+    }
+  }
+}
+
+@keyframes duet-marquee-scroll {
+  from { transform: translateX(0); }
+  to { transform: translateX(calc(-50% - 1.25rem)); }
+}
+
+/* ==========================================================================
+   Sync Playground — Hi-Fi Dual-Deck Turntable & Signal Bridge
+   ========================================================================== */
+
+#root .duet-studio-home .home-session-tools {
+  gap: clamp(1rem, 2.5vw, 1.75rem);
+  margin-block: 0 clamp(2rem, 4vw, 3.5rem);
+}
+
+#root .duet-studio-home .home-sync-preview {
+  background: var(--home-surface);
+  border: 1px solid var(--home-edge);
+  border-radius: 24px;
+  padding: clamp(1.25rem, 3vw, 2.25rem);
+  box-shadow: var(--shadow-sm);
+}
+
+#root .duet-studio-home .home-sync-preview h2,
+#root .duet-studio-home .home-section h2,
+#root .duet-studio-home .studio-finish h2 {
+  font-family: var(--studio-display);
+  font-weight: 400;
+  letter-spacing: -0.04em;
+  line-height: 1.02;
+}
+
+#root .duet-studio-home .home-demo {
+  background:
+    radial-gradient(ellipse 75% 80% at 88% 15%, rgb(121 80 143 / 28%), transparent 68%),
+    var(--plum-850);
+  color: var(--paper-100);
+  border-radius: 20px;
+  border: 1px solid rgb(230 199 234 / 18%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 8%), var(--shadow-md);
+  --home-muted: var(--mist);
+  --home-ink: var(--paper-100);
+  --home-edge: rgb(230 199 234 / 22%);
+  --home-track: rgb(230 199 234 / 20%);
+  --home-fill: var(--plum-700);
+  --home-action: var(--plum-450);
+  --home-on-action: #fff;
+  --button-surface: rgb(255 255 255 / 8%);
+  --button-ink: var(--paper-100);
+  --button-edge: rgb(230 199 234 / 24%);
+  color-scheme: dark;
+}
+
+#root .duet-studio-home .home-demo-options button {
+  background: rgb(255 255 255 / 7%);
+  color: var(--paper-100);
+  border-color: rgb(230 199 234 / 24%);
+  border-radius: 999px;
+}
+
+#root .duet-studio-home .home-demo-options button[aria-pressed="true"] {
+  background: linear-gradient(135deg, #8b5ca8 0%, #6f4686 100%);
+  border-color: rgb(230 199 234 / 38%);
+  color: #fff;
+  box-shadow: var(--glow-plum);
+}
+
+#root .duet-studio-home .home-demo-timelines input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+#root .duet-studio-home .home-demo-timelines input[type="range"]::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 999px;
+  background: linear-gradient(to right, var(--lavender-300) var(--demo-progress, 0%), rgb(230 199 234 / 22%) var(--demo-progress, 0%));
+}
+#root .duet-studio-home .home-demo-timelines input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  margin-top: -5px;
+  border-radius: 50%;
+  background: #fff;
+  border: 2px solid var(--plum-500);
+  box-shadow: 0 2px 10px rgb(0 0 0 / 40%);
+}
+#root .duet-studio-home .home-demo-timelines input[type="range"]::-moz-range-track {
+  height: 6px;
+  border-radius: 999px;
+  background: rgb(230 199 234 / 22%);
+}
+#root .duet-studio-home .home-demo-timelines input[type="range"]::-moz-range-progress {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--lavender-300);
+}
+#root .duet-studio-home .home-demo-timelines input[type="range"]::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #fff;
+  border: 2px solid var(--plum-500);
+}
+
+#root .duet-studio-home .home-demo-record > img {
+  border-radius: 12px;
+  outline: 1px solid oklch(1 0 0 / 0.14);
+  outline-offset: -1px;
+  transition: transform 280ms var(--ease-out), box-shadow 280ms var(--ease-out);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  #root .duet-studio-home .home-demo-record[data-playing="true"] > img {
+    animation: demo-sleeve-pulse 2.2s ease-in-out infinite;
+  }
+}
+
+@keyframes demo-sleeve-pulse {
+  0%, 100% { transform: scale(1); box-shadow: 0 12px 28px -8px rgb(121 80 143 / 46%), 0 0 0 2px rgb(230 199 234 / 26%); }
+  50% { transform: scale(1.035); box-shadow: 0 18px 36px -6px rgb(168 116 196 / 68%), 0 0 0 5px rgb(230 199 234 / 20%); }
+}
+
+#root .duet-studio-home .home-demo-play {
+  border-radius: 50%;
+  width: 54px;
+  height: 54px;
+}
+
+#root .duet-studio-home .home-demo-follow {
+  height: 6px;
+  border-radius: 999px;
+}
+
+#root .duet-studio-home .home-demo-follow > span {
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--plum-500), var(--lavender-200), var(--rose-glow));
+  transition: width 160ms linear;
+}
+
+/* Animated Dual-Device Signal Wave */
+.duet-sync-bridge {
+  display: grid;
+  gap: 0.4rem;
+  margin-block: 0.25rem 0.9rem;
+  color: rgb(230 199 234 / 32%);
+}
+
+.duet-sync-bridge svg {
+  width: 100%;
+  height: 30px;
+}
+
+.duet-sync-wave {
+  stroke-dasharray: 28 14;
+  opacity: 0.55;
+}
+
+.duet-sync-bridge[data-playing="true"] .duet-sync-wave {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .duet-sync-bridge[data-playing="true"] .duet-sync-wave-front {
+    animation: sync-dash-flow 1.4s linear infinite;
+  }
+  .duet-sync-bridge[data-playing="true"] .duet-sync-wave-back {
+    animation: sync-dash-flow-rev 2s linear infinite;
+  }
+}
+
+@keyframes sync-dash-flow {
+  from { stroke-dashoffset: 0; }
+  to { stroke-dashoffset: -42; }
+}
+@keyframes sync-dash-flow-rev {
+  from { stroke-dashoffset: 0; }
+  to { stroke-dashoffset: 42; }
+}
+
+.duet-sync-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  justify-self: start;
+  padding: 0.2rem 0.65rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  background: rgb(230 199 234 / 12%);
+  border: 1px solid rgb(230 199 234 / 20%);
+  color: var(--lavender-150);
+}
+
+.duet-sync-badge i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--mist);
+}
+
+.duet-sync-bridge[data-playing="true"] .duet-sync-badge i {
+  background: var(--mint-ok);
+  box-shadow: 0 0 8px var(--mint-ok);
+}
+
+#root .duet-studio-home .home-listening-film {
+  border-radius: 24px;
+  border: 1px solid var(--home-edge);
+  overflow: hidden;
+  box-shadow: var(--shadow-md);
+}
+
+/* ==========================================================================
+   Story, Connected Steps Timeline & Asymmetric Bento Features
+   ========================================================================== */
+
+#root .duet-studio-home .story-listeners {
+  border-radius: 22px;
+  outline: 1px solid oklch(0 0 0 / 0.08);
+  outline-offset: -1px;
+  box-shadow: var(--shadow-md);
+}
+
+#root .duet-studio-home .home-story-sources {
+  padding: 1.25rem 1.45rem;
+  border-radius: 18px;
+  border: 1px solid var(--home-edge);
+  background: var(--home-surface);
+  box-shadow: var(--shadow-sm);
+}
+
+/* Connected 3-Step Signal Flow */
+#root .duet-studio-home .home-steps {
+  position: relative;
+  gap: clamp(1rem, 2.5vw, 1.75rem);
+}
+
+#root .duet-studio-home .home-steps > div {
+  position: relative;
+  border-radius: 20px;
+  border: 1px solid var(--home-edge);
+  background: var(--home-surface);
+  box-shadow: var(--shadow-sm);
+  transition: transform 240ms var(--ease-out), border-color 180ms ease, box-shadow 240ms var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  #root .duet-studio-home .home-steps > div:hover {
+    transform: translateY(-4px);
+    border-color: color-mix(in srgb, var(--plum-500) 55%, var(--home-edge));
+    box-shadow: var(--shadow-md);
+  }
+}
+
+#root .home-steps .step-artwork {
+  background: linear-gradient(145deg, var(--plum-850), var(--plum-750));
+  color: var(--lavender-200);
+  border-radius: 12px;
+  border: 1px solid rgb(230 199 234 / 18%);
+}
+
+/* Bento Feature Grid — Redesigned Asymmetric Showcase */
+@media (min-width: 900px) {
+  #root .studio-feature-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1.15rem;
+  }
+  #root .studio-feature-grid article:first-child {
+    grid-column: span 2;
+    display: grid;
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    align-content: center;
+    column-gap: 1.4rem;
+    padding: 1rem;
+  }
+  #root .studio-feature-grid article:first-child img {
+    grid-row: span 2;
+    height: 100%;
+    aspect-ratio: 16 / 10;
+  }
+  #root .studio-feature-grid article:first-child h3 {
+    align-self: end;
+    font-family: var(--studio-display);
+    font-weight: 400;
+    font-size: 1.9rem;
+    letter-spacing: -0.03em;
+    margin-bottom: 0.45rem;
+  }
+  #root .studio-feature-grid article:first-child p {
+    align-self: start;
+    font-size: 1rem;
+  }
+  #root .studio-feature-grid article:last-child:nth-child(3n + 1) {
+    grid-column: span 2;
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    align-content: center;
+    column-gap: 1.4rem;
+    padding: 1rem;
+  }
+  #root .studio-feature-grid article:last-child:nth-child(3n + 1) img {
+    grid-row: span 2;
+    height: 100%;
+    aspect-ratio: 16 / 10;
+  }
+  #root .studio-feature-grid article:last-child:nth-child(3n + 1) h3 {
+    align-self: end;
+    font-family: var(--studio-display);
+    font-weight: 400;
+    font-size: 1.75rem;
+    letter-spacing: -0.03em;
+    margin-bottom: 0.45rem;
+  }
+  #root .studio-feature-grid article:last-child:nth-child(3n + 1) p {
+    align-self: start;
+  }
+}
+
+/* Fix footer link spacing so Privacy & Billing never touch */
+#root .duet-studio-home .home-footer > div {
+  display: grid;
+  align-content: start;
+  gap: 0.65rem;
+}
+#root .duet-studio-home .home-footer > div > a.home-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  gap: 0.4rem;
+  width: fit-content;
+}
+
+#root .studio-feature-grid article {
+  overflow: hidden;
+  padding: 0.85rem;
+  border-radius: 20px;
+  border: 1px solid var(--home-edge);
+  background: var(--home-surface);
+  box-shadow: var(--shadow-sm);
+  transition: transform 240ms var(--ease-out), border-color 180ms ease, box-shadow 240ms var(--ease-out);
+}
+
+#root .studio-feature-grid img {
+  border-radius: 12px;
+  outline: 1px solid oklch(0 0 0 / 0.08);
+  outline-offset: -1px;
+  transition: transform 420ms var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  #root .studio-feature-grid article:hover {
+    transform: translateY(-4px);
+    border-color: color-mix(in srgb, var(--plum-500) 58%, var(--home-edge));
+    box-shadow: var(--shadow-md);
+  }
+  #root .studio-feature-grid article:hover img {
+    transform: scale(1.03);
+  }
+}
+
+/* Closing Callout Banner */
+#root .duet-studio-home .studio-finish {
+  position: relative;
+  overflow: hidden;
+  margin-block: 1rem 3rem;
+  padding: clamp(2.25rem, 5vw, 4.25rem);
+  border-radius: 26px;
+  border: 1px solid rgb(230 199 234 / 22%);
+  background:
+    radial-gradient(ellipse 65% 80% at 88% 45%, rgb(139 92 168 / 42%), transparent 70%),
+    radial-gradient(ellipse 50% 60% at 15% 85%, rgb(216 112 158 / 22%), transparent 70%),
+    linear-gradient(135deg, var(--plum-850) 0%, #2c1e36 100%);
+  color: var(--paper-100);
+  box-shadow: var(--shadow-lg);
+}
+
+#root .duet-studio-home .studio-finish p {
+  color: var(--lavender-150);
+}
+
+#root .duet-studio-home .studio-finish a {
+  border-radius: 12px;
+  border-color: rgb(230 199 234 / 32%);
+  background: rgb(48 39 53 / 62%);
+  color: var(--paper-100);
+}
+
+/* ==========================================================================
+   Sign-in & Sign-up Split Showcase with Equalizer Motion
+   ========================================================================== */
+
+#root .studio-auth {
+  background: var(--studio-ground);
+  color: var(--studio-ink);
+}
+
+#root .studio-auth-art {
+  margin: 1rem;
+  border-radius: 24px;
+  height: calc(100svh - 2rem);
+  background: var(--plum-950);
+  border: 1px solid rgb(230 199 234 / 18%);
+  box-shadow: var(--shadow-lg);
+}
+
+#root .studio-auth-art::after {
+  background: linear-gradient(0deg, rgb(21 16 24 / 94%) 0%, rgb(33 27 37 / 42%) 45%, transparent 74%);
+}
+
+.studio-auth-art-copy {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  gap: 1rem;
+}
+
+.duet-auth-eq {
+  display: flex;
+  align-items: end;
+  gap: 5px;
+  height: 36px;
+  width: 6.5rem;
+}
+
+.duet-auth-eq span {
+  flex: 1;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #f8eafc 0%, #c68ed8 100%);
+  transform-origin: bottom;
+  transform: scaleY(calc(var(--peak) * 0.5));
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .duet-auth-eq span {
+    animation: hero-eq 1.2s ease-in-out var(--delay) infinite alternate;
+  }
+}
+
+#root .studio-auth-art p {
+  font-family: var(--studio-display);
+  font-weight: 400;
+  color: var(--paper-100);
+  letter-spacing: -0.045em;
+  line-height: 0.92;
+}
+
+#root .studio-auth-art em {
+  font-style: italic;
+  color: var(--lavender-200);
+}
+
+#root .studio-auth[data-glass="on"] .studio-auth-content {
+  border-radius: 24px;
+  border: 1px solid var(--studio-line);
+  box-shadow: var(--shadow-md);
+}
+
+/* ==========================================================================
+   Studio Shell & Bento Lobby
+   ========================================================================== */
+
+#root .studio-application {
+  background: var(--studio-ground);
+  color: var(--studio-ink);
+  transition: grid-template-columns 240ms var(--ease-drawer);
+}
+
+#root .studio-app-rail {
+  overscroll-behavior: contain;
+}
+
+#root .studio-app-rail a {
+  border-radius: 12px;
+  font-weight: 600;
+  color: var(--studio-muted);
+  transition: background-color 150ms ease, color 150ms ease, transform 160ms var(--ease-out);
+}
+
+#root .studio-app-rail a[aria-current="page"] {
+  background: linear-gradient(135deg, #8b5ca8 0%, #6d4384 100%);
+  color: #fff;
+  box-shadow: var(--glow-plum);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  #root .studio-app-rail a:hover:not([aria-current="page"]) {
+    background: var(--studio-raised);
+    color: var(--studio-ink);
+    transform: translateX(2px);
+  }
+}
+
+#root .studio-alert-count {
+  background: #e14d7c;
+  color: #fff;
+  box-shadow: 0 0 0 2px var(--studio-panel);
+}
+
+#root .studio-application .studio-lobby-welcome {
+  border-radius: 24px;
+  border: 1px solid rgb(230 199 234 / 22%);
+  background: var(--plum-850);
+  box-shadow: var(--shadow-lg);
+}
+
+#root .studio-lobby-welcome::before {
+  background: linear-gradient(95deg, rgb(21 16 24 / 95%) 6%, rgb(33 27 37 / 82%) 46%, rgb(33 27 37 / 24%) 100%);
+}
+
+#root .studio-lobby-welcome h1 {
+  font-family: var(--studio-display);
+  font-weight: 400;
+  letter-spacing: -0.04em;
+  color: var(--paper-100);
+}
+
+#root .studio-lobby-welcome p {
+  color: var(--lavender-150);
+}
+
+#root .studio-lobby-stat {
+  border-radius: 18px;
+  background: rgb(33 27 37 / 78%);
+  border: 1px solid rgb(230 199 234 / 26%);
+  backdrop-filter: blur(14px);
+}
+
+#root .studio-stat-ring {
+  position: relative;
+  border: 2.5px solid var(--lavender-200);
+  box-shadow: 0 0 22px rgb(220 178 232 / 32%);
+  font-family: var(--font-display);
+}
+
+/* Studio Lobby Room Code input adapts cleanly to Dark & Light mode */
+#root .studio-application[data-theme="dark"] .lobby-room-launcher .home-join > div {
+  background: rgb(21 16 24 / 78%);
+  border: 1px solid rgb(230 199 234 / 30%);
+  border-radius: 12px;
+}
+#root .studio-application[data-theme="dark"] .lobby-room-launcher .home-join input {
+  color: var(--paper-100);
+}
+#root .studio-application[data-theme="dark"] .lobby-room-launcher .home-join input::placeholder {
+  color: var(--mist);
+}
+#root .studio-application[data-theme="light"] .lobby-room-launcher .home-join > div {
+  background: rgb(255 252 255 / 94%);
+  border: 1px solid rgb(230 199 234 / 45%);
+  border-radius: 12px;
+}
+
+#root .studio-lobby-discover {
+  gap: 0.9rem;
+}
+
+#root .studio-lobby-discover a {
+  border-radius: 18px;
+  border: 1px solid rgb(230 199 234 / 20%);
+  box-shadow: var(--shadow-sm);
+  transition: transform 220ms var(--ease-out), border-color 180ms ease, box-shadow 220ms var(--ease-out);
+}
+
+#root .studio-lobby-discover a::before {
+  background: linear-gradient(0deg, rgb(21 16 24 / 94%) 0%, rgb(33 27 37 / 70%) 52%, rgb(33 27 37 / 20%)), var(--destination-art) center / cover;
+}
+
+#root .studio-lobby-discover a[href="/live"] { --destination-art: url('/home/plum/listeners.webp'); }
+#root .studio-lobby-discover a[href="/community"] { --destination-art: url('/home/plum/chat.webp'); }
+#root .studio-lobby-discover a[href="/tracks"] { --destination-art: url('/home/plum/queue.webp'); }
+#root .studio-lobby-discover a[href="/scheduled"] { --destination-art: url('/home/plum/sleep.webp'); }
+
+@media (hover: hover) and (pointer: fine) {
+  #root .studio-lobby-discover a:hover {
+    transform: translateY(-4px);
+    border-color: var(--lavender-200);
+    box-shadow: var(--shadow-md), var(--glow-lavender);
+  }
+}
+
+#root .lobby-dispatch li {
+  border-color: var(--studio-line);
+  transition: transform 180ms var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  #root .lobby-dispatch li:hover {
+    transform: translateX(3px);
+  }
+}
+
+/* Mobile Dock */
+@media (max-width: 760px) {
+  #root .studio-mobile-dock {
+    background: var(--studio-panel);
+    border-top: 1px solid var(--studio-line);
+  }
+  #root .studio-mobile-dock a[aria-current] {
+    color: var(--plum-500);
+  }
+  #root .studio-application[data-theme="dark"] .studio-mobile-dock a[aria-current] {
+    color: var(--lavender-200);
+  }
+}
+
+/* ==========================================================================
+   Listening Room — Plum Velvet Glass + All 6 Atmospheric Themes
+   ========================================================================== */
+
+#root .studio-room[data-appearance="dark"] .room-header {
+  background: color-mix(in srgb, var(--plum-950) 86%, transparent);
+  color: var(--paper-100);
+  border-color: rgb(230 199 234 / 16%);
+}
+
+#root .studio-room[data-appearance="light"] .room-header,
+#root .studio-room[data-appearance="light"] .room-mobile-nav {
+  background: color-mix(in srgb, var(--paper-200) 90%, transparent);
+  color: var(--plum-850);
+  border-color: color-mix(in srgb, var(--plum-850) 14%, transparent);
+}
+
+#root .studio-room :is(.room-player, .room-activity-surface, .room-partner, .room-lyrics-panel) {
+  --room-ink: var(--paper-100);
+  --room-muted: var(--mist);
+  border-radius: 22px;
+  border: 1px solid rgb(230 199 234 / 18%);
+  background: var(--plum-850);
+  color: var(--paper-100);
+  box-shadow: var(--shadow-md);
+}
+
+#root .studio-room :is(.room-dialog-surface, .room-share-dialog, .room-notifications, .room-settings, .room-metrics, .room-voice-popover, .room-sleep-dialog, .spotify-connect-panel, .room-theme-options) {
+  --room-ink: var(--paper-100);
+  --room-muted: var(--mist);
+  border-radius: 18px;
+  border: 1px solid rgb(230 199 234 / 22%);
+  background: var(--plum-850);
+  color: var(--paper-100);
+  box-shadow: var(--shadow-lg);
+  overscroll-behavior: contain;
+}
+
+/* Lyrics panel completely harmonized to Plum Velvet & Lavender */
+#root .studio-room .room-lyrics-panel {
+  border-top: 3px solid var(--room-theme-accent, var(--lavender-300));
+}
+#root .studio-room .room-lyrics-panel h2 {
+  border-color: rgb(230 199 234 / 16%);
+  color: var(--paper-100);
+}
+#root .studio-room .room-lyrics-panel h2 svg {
+  color: var(--room-theme-accent, var(--lavender-200));
+}
+#root .studio-room .room-lyrics-status {
+  background: rgb(255 255 255 / 7%);
+  color: var(--mist);
+  border: 1px solid rgb(230 199 234 / 14%);
+  border-radius: 12px;
+}
+#root .studio-room .room-lyrics-lines [aria-current] {
+  background: rgb(121 80 143 / 36%);
+  color: #fff;
+}
+#root .studio-room .room-lyrics-lines li::before {
+  background: var(--room-theme-accent, var(--lavender-300));
+}
+#root .studio-room .room-lyrics-lines [data-past] {
+  color: rgb(205 191 208 / 65%);
+}
+
+/* Keep status & source badges high-contrast inside dark plum cards in Light mode */
+#root .studio-room :is(.room-player, .room-activity-surface, .room-partner, .room-lyrics-panel) :is(.text-rose-200, .text-rose-300, .text-rose-400, .text-red-300, .text-red-400) {
+  color: #ffb3c4;
+}
+#root .studio-room :is(.room-player, .room-activity-surface, .room-partner, .room-lyrics-panel) :is(.text-emerald-300, .text-emerald-400) {
+  color: #86efac;
+}
+#root .studio-room :is(.room-player, .room-activity-surface, .room-partner, .room-lyrics-panel) :is(.text-amber-100, .text-amber-200\/90, .text-amber-300, .text-amber-400) {
+  color: #fde68a;
+}
+#root .studio-room :is(.room-player, .room-activity-surface, .room-partner, .room-lyrics-panel) :is(.text-violet-200, .text-violet-300, .text-violet-400) {
+  color: var(--lavender-200);
+}
+#root .studio-room :is(.room-player, .room-activity-surface, .room-partner, .room-lyrics-panel) :is(.text-zinc-300, .text-zinc-400, .text-zinc-500, .text-zinc-600) {
+  color: var(--mist);
+}
+#root .studio-room :is(.room-player, .room-activity-surface, .room-partner, .room-lyrics-panel) :is(.text-white, .text-zinc-200) {
+  color: var(--paper-100);
+}
+
+/* Atmospheric room themes preserved at full vibrance */
+#root .studio-room .room-ambient {
+  opacity: 0.44;
+  filter: none;
+  transition: opacity 380ms ease;
+}
+
+#root .studio-room[data-glass="on"] .room-ambient {
+  opacity: 0.9;
+}
+
+#root .studio-room[data-appearance="light"] .room-ambient {
+  opacity: 0.25;
+  mix-blend-mode: multiply;
+}
+
+#root .studio-room[data-glass="on"][data-appearance="light"] .room-ambient {
+  opacity: 0.54;
+}
+
+#root .studio-room:has(.room-ambient[data-theme="midnight"]) { --room-theme-tint: #1f1638; --room-theme-accent: #c084fc; }
+#root .studio-room:has(.room-ambient[data-theme="aurora"]) { --room-theme-tint: #063028; --room-theme-accent: #34d399; }
+#root .studio-room:has(.room-ambient[data-theme="sunset"]) { --room-theme-tint: #3b1721; --room-theme-accent: #fb923c; }
+#root .studio-room:has(.room-ambient[data-theme="rose"]) { --room-theme-tint: #38122f; --room-theme-accent: #f472b6; }
+#root .studio-room:has(.room-ambient[data-theme="ocean"]) { --room-theme-tint: #082a42; --room-theme-accent: #38bdf8; }
+#root .studio-room:has(.room-ambient[data-theme="minimal"]) { --room-theme-tint: #231e2b; --room-theme-accent: #e6c7ea; }
+
+#root .studio-room:has(.room-ambient[data-theme]) .room-status-dot[data-status="in-sync"] {
+  background: var(--room-theme-accent, var(--lavender-200));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--room-theme-accent, var(--lavender-200)) 30%, transparent);
+}
+
+#root .studio-room:has(.room-ambient[data-theme]) :is(.room-progress, .room-volume) .room-range {
+  --room-track-fill: linear-gradient(to right, var(--room-theme-accent, var(--lavender-200)) var(--room-range-fill, 0%), rgb(255 255 255 / 16%) var(--room-range-fill, 0%));
+}
+
+@media not all and (prefers-reduced-transparency: reduce) {
+  @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+    #root .studio-room[data-glass="on"] :is(.room-player, .room-activity-surface, .room-partner, .room-lyrics-panel) {
+      background:
+        linear-gradient(145deg, rgb(255 255 255 / 8%) 0%, transparent 48%, rgb(255 255 255 / 2%) 100%),
+        color-mix(in srgb, var(--room-theme-tint, var(--plum-850)) 74%, transparent);
+      border-color: rgb(255 255 255 / 18%);
+      box-shadow: inset 0 1px 0 rgb(255 255 255 / 22%), 0 24px 56px -22px rgb(10 6 14 / 68%);
+      backdrop-filter: blur(24px) saturate(150%);
+      -webkit-backdrop-filter: blur(24px) saturate(150%);
+    }
+    #root .studio-application[data-glass="on"] :is(.studio-room-actions, .studio-library-panel, .party-card, .social-card) {
+      background:
+        linear-gradient(140deg, rgb(255 255 255 / 8%), transparent 50%),
+        color-mix(in srgb, var(--plum-850) 84%, transparent);
+      border-color: rgb(230 199 234 / 18%);
+      box-shadow: inset 0 1px 0 rgb(255 255 255 / 16%), var(--shadow-md);
+      backdrop-filter: blur(20px) saturate(142%);
+      -webkit-backdrop-filter: blur(20px) saturate(142%);
+    }
+  }
+}
+
+#root .studio-room .room-queue-track[aria-current="true"] {
+  background: linear-gradient(135deg, rgb(121 80 143 / 38%), rgb(48 39 53 / 82%));
+  border-color: var(--lavender-200);
+  color: #fff;
+}
+
+#root .studio-room .room-artwork img,
+#root .studio-room .room-cover {
+  border-radius: 14px;
+  outline: 1px solid oklch(1 0 0 / 0.14);
+  outline-offset: -1px;
+  box-shadow: 0 20px 44px -14px rgb(0 0 0 / 60%);
+}
+
+/* ==========================================================================
+   Community, Profiles, Messages & Notifications
+   ========================================================================== */
+
+#root .social-card,
+#root .social-dialog {
+  border-radius: 20px;
+  border: 1px solid rgb(230 199 234 / 18%);
+  background: var(--plum-850);
+  box-shadow: var(--shadow-sm);
+}
+
+#root .social-card.social-profile {
+  border-top: 4px solid var(--lavender-300);
+}
+
+#root .social-tabs {
+  background: transparent;
+  border-block-end: 1px solid var(--studio-line);
+  padding-block: 0.5rem 0.65rem;
+}
+
+#root .social-tabs button[aria-pressed="true"] {
+  background: linear-gradient(135deg, #8b5ca8 0%, #6d4384 100%) !important;
+  border-color: rgb(230 199 234 / 38%) !important;
+  color: #fff !important;
+  box-shadow: var(--glow-plum);
+}
+
+#root .social-tabs button[aria-pressed="false"] {
+  background: var(--studio-panel);
+  color: var(--studio-ink);
+  border-color: var(--studio-line);
+}
+
+#root .social-empty {
+  border-radius: 18px;
+  border: 1px solid var(--studio-line);
+  background: var(--studio-panel);
+  color: var(--studio-ink);
+}
+
+#root .social-inbox-row {
+  border-radius: 16px;
+  border: 1px solid var(--studio-line);
+  background: var(--studio-panel);
+  color: var(--studio-ink);
+  transition: transform 160ms var(--ease-out), border-color 150ms ease;
+}
+
+#root .social-inbox-row[data-unread="true"] {
+  border-color: var(--lavender-300);
+  background: var(--plum-750);
+  color: var(--paper-100);
+  box-shadow: var(--glow-lavender);
+}
+
+#root .social-thread-messages li {
+  border-radius: 14px;
+  background: var(--plum-750);
+  color: var(--paper-100);
+}
+
+#root .social-thread-messages li[data-mine="true"] {
+  background: linear-gradient(135deg, #8b5ca8 0%, #6d4384 100%);
+  color: #fff;
+}
+
+#root .community-discovery a {
+  border-radius: 18px;
+  border: 1px solid rgb(230 199 234 / 18%);
+  background: var(--plum-850);
+  box-shadow: var(--shadow-sm);
+  transition: transform 200ms var(--ease-out), border-color 180ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  #root .community-discovery a:hover {
+    transform: translateY(-3px);
+    border-color: var(--lavender-200);
+  }
+}
+
+#root .social-profile-grid a {
+  border-radius: 12px;
+  transition: transform 200ms var(--ease-out), border-color 160ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  #root .social-profile-grid a:hover {
+    transform: scale(1.02);
+    border-color: var(--lavender-300);
+  }
+}
+
+/* ==========================================================================
+   Secondary Pages: Live Rooms, Tracks, History, Recap, Settings, Parties
+   Full Plum Velvet & Lavender Redesign (replaces legacy green utilities)
+   ========================================================================== */
+
+#root .home-live {
+  border-radius: 22px;
+  border: 1px solid var(--studio-line);
+  background: var(--studio-panel);
+  padding: clamp(1.25rem, 3vw, 2rem);
+  box-shadow: var(--shadow-sm);
+}
+#root .home-live h2 {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+  font-family: var(--studio-display);
+  font-weight: 400;
+  color: var(--studio-ink);
+}
+#root .home-live h2::before {
+  content: '';
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--lavender-300);
+  box-shadow: 0 0 0 4px rgb(220 178 232 / 24%);
+}
+#root .home-live li {
+  border-color: var(--studio-line);
+  padding-block: 1rem;
+  transition: background-color 150ms ease;
+}
+
+#root .home-shelf-cover {
+  border-radius: 14px;
+  background:
+    radial-gradient(circle at 30% 30%, rgb(139 92 168 / 45%), transparent 65%),
+    linear-gradient(145deg, var(--plum-800), var(--plum-950));
+  border: 1px solid var(--studio-line);
+  box-shadow: var(--shadow-sm);
+}
+
+#root .duet-library {
+  background: transparent;
+  color: var(--studio-ink);
+  padding-block: 0.5rem 3rem;
+}
+#root .duet-library h1 {
+  font-family: var(--studio-display);
+  font-weight: 400;
+  color: var(--studio-ink);
+  border-color: var(--studio-line);
+  opacity: 1 !important;
+  animation: none !important;
+}
+#root .duet-library :is(article, form, section) {
+  animation: duet-support-rise 300ms var(--ease-out) both;
+}
+#root .duet-library .studio-library-panel,
+#root .duet-library article,
+#root .duet-library .party-card {
+  border-radius: 20px;
+  border: 1px solid rgb(230 199 234 / 18%);
+  background: var(--plum-850);
+  color: var(--paper-100);
+  box-shadow: var(--shadow-sm);
+}
+#root .duet-library :is(.text-green-800, .text-green-900, .text-amber-700) {
+  color: var(--lavender-200);
+}
+#root .duet-library :is(.bg-green-700, .bg-green-800) {
+  background: linear-gradient(135deg, #8b5ca8 0%, #6d4384 100%);
+  color: #fff;
+  border-color: transparent;
+}
+#root .duet-library :is(.bg-white) {
+  background: var(--plum-850);
+  color: var(--paper-100);
+}
+#root .duet-library :is(.border-green-100, .border-green-200, .border-zinc-200, .divide-green-100 > *) {
+  border-color: rgb(230 199 234 / 18%);
+}
+#root .duet-library article :is(.text-zinc-900) { color: var(--paper-100); }
+#root .duet-library article :is(.text-zinc-600) { color: var(--mist); }
+
+/* Balanced wider layouts for Settings, Profile, Messages & Community on desktop */
+#root .social-page {
+  width: min(100%, 48rem);
+  margin-inline: auto;
+}
+#root .social-page.community-layout {
+  width: min(100%, 70rem);
+}
+#root .studio-settings-layout {
+  max-width: 66rem;
+  gap: 1.15rem;
+}
+@media (min-width: 960px) {
+  #root .studio-settings-layout {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  #root .studio-settings-layout > :first-child {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Mobile Responsive Polish (390px) */
+@media (max-width: 899px) {
+  #root .duet-studio-home .home-header-inner {
+    gap: 0.45rem 0.75rem;
+    padding-block: 0.5rem;
+  }
+  #root .duet-studio-home .home-nav {
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    gap: 0.35rem;
+    padding-bottom: 0.2rem;
+    width: 100%;
+    -webkit-overflow-scrolling: touch;
+  }
+  #root .duet-studio-home .home-nav::-webkit-scrollbar { display: none; }
+  #root .duet-studio-home .home-nav a {
+    white-space: nowrap;
+    flex: none;
+    font-size: 0.82rem;
+    padding: 0.3rem 0.65rem;
+    min-height: 36px;
+  }
+}
+
+@media (max-width: 680px) {
+  #root .duet-studio-home .studio-hero {
+    border-radius: 20px;
+    min-height: 39rem;
+    padding: 8.5rem 1.25rem 8rem;
+  }
+  #root .sleeve-pair .sleeve-crowd {
+    width: 8.2rem;
+    top: -3.2rem;
+    left: -1.9rem;
+    opacity: 0.78;
+    border-width: 4px;
+  }
+  #root .record-sleeve {
+    width: 8rem;
+    right: -1.9rem;
+    bottom: -3.5rem;
+    top: auto;
+    opacity: 0.8;
+  }
+  #root .sleeve-pair .record-sleeve img {
+    border-width: 4px;
+  }
+  #root .duet-studio-home .studio-slogan {
+    font-size: clamp(2.85rem, 13.5vw, 4.2rem);
+  }
+  #root .duet-studio-home .studio-account-entry {
+    flex-direction: column;
+    width: min(100%, 19rem);
+  }
+  #root .duet-studio-home .home-header-inner {
+    width: calc(100% - 1.25rem);
+  }
+  #root :is(input:not([type="checkbox"], [type="radio"], [type="range"]), textarea, select) {
+    font-size: 1rem;
+  }
+}
+
+/* Reduced Motion Respect */
+@media (prefers-reduced-motion: reduce) {
+  .duet-studio-home[data-page="home"] :is(.studio-slogan, .studio-intro h1, .home-hero-lead, .duet-hero-waveform, .studio-account-entry, .studio-guest-link) {
+    animation: duet-fade 220ms ease both;
+  }
+  #root :is(button, [role="button"], .studio-app-button, .studio-account-entry a, .studio-finish a):active {
+    transform: none;
+  }
+}
+
+/* ==========================================================================
+   V2 Upgrade: Precision Canvas Motion Graphics, Redesigned Feed & Split Chat
+   ========================================================================== */
+
+/* Hero DPR-aware Canvas Vinyl Micro-Groove Backdrop */
+.duet-hero-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+  pointer-events: none;
+  opacity: 0.92;
+}
+
+/* Sync Playground Live Dual-Channel Oscilloscope */
+.duet-scope-frame {
+  position: relative;
+  height: 62px;
+  border-radius: 12px;
+  border: 1px solid rgb(230 199 234 / 16%);
+  background: linear-gradient(180deg, rgb(21 16 24 / 64%) 0%, rgb(29 22 34 / 82%) 100%);
+  overflow: hidden;
+}
+
+.duet-scope-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.duet-scope-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
+}
+
+.duet-scope-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--mist);
+}
+
+.duet-scope-legend b {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  margin-inline-end: -0.35rem;
+}
+.duet-scope-legend .dot-host { background: #ebd0f5; }
+.duet-scope-legend .dot-guest { background: #f0a8ca; }
+
+/* Quieter, more editorial marquee separator */
+.duet-marquee-sep {
+  color: var(--plum-450);
+  opacity: 0.55;
+  font-weight: 400;
+}
+
+/* Refined Auth Vinyl Arc */
+.duet-auth-arc {
+  width: 4.5rem;
+  height: 4.5rem;
+  color: var(--lavender-200);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .duet-auth-arc svg {
+    animation: duet-slow-spin 22s linear infinite;
+  }
+}
+
+@keyframes duet-slow-spin {
+  to { transform: rotate(360deg); }
+}
+
+/* Lobby Banner Photo fit + Richer Discover Tiles */
+#root .lobby-banner-photo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 70% center;
+  z-index: -2;
+}
+#root .studio-lobby-discover a[href="/live"] { --destination-art: url('/home/listening-booth.webp'); }
+#root .studio-lobby-discover a[href="/community"] { --destination-art: url('/home/listening-together.webp'); }
+#root .studio-lobby-discover a[href="/tracks"] { --destination-art: url('/home/duet-night-studio.webp'); }
+#root .studio-lobby-discover a[href="/scheduled"] { --destination-art: url('/home/headphones.webp'); }
+
+/* ==========================================================================
+   Redesigned Community Feed Layout (Desktop 2-col Active Hub + Mobile Flow)
+   ========================================================================== */
+
+#root .community-redesigned {
+  width: min(100%, 72rem);
+  gap: clamp(1.25rem, 3vw, 2.5rem);
+}
+
+@media (min-width: 1024px) {
+  #root .community-redesigned {
+    grid-template-columns: minmax(0, 1.65fr) minmax(17.5rem, 22rem);
+  }
+}
+
+#root .community-header {
+  align-items: flex-end;
+  margin-bottom: 0.75rem;
+}
+
+#root .social-header-sub {
+  margin-top: 0.25rem;
+  font-size: 0.92rem;
+  color: var(--studio-muted);
+}
+
+.community-mood-strip {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 0.45rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-bottom: 0.5rem;
+  margin-bottom: 0.85rem;
+  -webkit-overflow-scrolling: touch;
+}
+.community-mood-strip::-webkit-scrollbar { display: none; }
+
+#root .community-mood-chip {
+  flex: none;
+  min-height: 38px;
+  padding: 0.35rem 0.9rem;
+  border-radius: 999px;
+  border: 1px solid var(--studio-line);
+  background: var(--studio-panel);
+  color: var(--studio-muted);
+  font-size: 0.82rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+#root .community-mood-chip[aria-pressed="true"] {
+  background: var(--plum-500);
+  border-color: var(--plum-500);
+  color: #fff;
+}
+
+#root .community-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.35rem;
+  padding: 0.3rem;
+  border-radius: 14px;
+  border: 1px solid var(--studio-line);
+  background: var(--studio-panel);
+  margin-block: 0.85rem 1rem;
+}
+#root .community-tabs button {
+  min-height: 40px;
+  border-radius: 10px;
+  border: 0;
+  background: transparent;
+  font-size: 0.86rem;
+  font-weight: 650;
+}
+
+#root .community-empty-cta {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 0.85rem;
+  padding: clamp(1.75rem, 4vw, 2.75rem) 1.5rem;
+  border-radius: 20px;
+  border: 1px dashed color-mix(in srgb, var(--studio-ink) 22%, transparent);
+  background: var(--studio-panel);
+}
+#root .community-empty-cta svg { color: var(--studio-accent); }
+#root .community-empty-cta strong { display: block; font-size: 1.15rem; margin-bottom: 0.25rem; }
+#root .community-empty-cta p { max-width: 38ch; color: var(--studio-muted); font-size: 0.9rem; }
+
+/* Right Rail: Quick Spin Deck & Room Launcher */
+#root .feed-room-entry {
+  border-radius: 20px;
+  border: 1px solid rgb(230 199 234 / 20%);
+  padding: 1.25rem;
+  background:
+    radial-gradient(ellipse at top right, rgb(139 92 168 / 32%), transparent 68%),
+    var(--plum-850);
+  color: var(--paper-100);
+}
+.feed-room-entry-head { display: flex; align-items: center; gap: 0.55rem; }
+.feed-room-entry-head h2 { margin: 0 !important; font-size: 1.4rem; }
+.feed-room-entry > p { font-size: 0.86rem; color: var(--mist); margin-bottom: 0.35rem; }
+
+.community-quick-spin {
+  border-radius: 20px;
+  border: 1px solid var(--studio-line);
+  background: var(--studio-panel);
+  padding: 1rem;
+  color: var(--studio-ink);
+}
+.community-quick-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.7rem;
+}
+.community-quick-head h3 { font-size: 0.95rem; font-weight: 700; }
+.community-quick-head a { font-size: 0.8rem; color: var(--studio-accent); font-weight: 600; }
+.community-quick-spin ul { display: grid; gap: 0.35rem; list-style: none; padding: 0; margin: 0; }
+#root .community-quick-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.45rem 0.55rem;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--studio-ink);
+  text-align: start;
+}
+@media (hover: hover) and (pointer: fine) {
+  #root .community-quick-row:hover {
+    background: var(--studio-raised);
+    border-color: var(--studio-line);
+  }
+}
+.community-quick-row img {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border-radius: 8px;
+  object-fit: cover;
+}
+.community-quick-row span { flex: 1; min-width: 0; display: grid; }
+.community-quick-row strong, .community-quick-row small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.community-quick-row strong { font-size: 0.85rem; }
+.community-quick-row small { font-size: 0.75rem; color: var(--studio-muted); }
+
+.community-promo-links { display: grid; gap: 0.75rem; }
+.community-promo-links a {
+  display: grid;
+  border-radius: 16px;
+  overflow: hidden;
+  border: 1px solid rgb(230 199 234 / 16%);
+  background: var(--plum-850);
+  color: var(--paper-100);
+}
+.community-promo-links img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; }
+.community-promo-links span {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.75rem 0.9rem;
+  font-size: 0.88rem;
+  font-weight: 700;
+}
+
+/* ==========================================================================
+   Redesigned Split-Pane Messages / Chat Screen (Desktop & Mobile)
+   ========================================================================== */
+
+#root .social-chat-page {
+  width: min(100%, 68rem);
+}
+
+.social-chat-shell {
+  display: grid;
+  gap: 1rem;
+  align-items: stretch;
+}
+
+@media (min-width: 900px) {
+  .social-chat-shell {
+    grid-template-columns: minmax(18rem, 23rem) minmax(0, 1fr);
+    min-height: min(68dvh, 38rem);
+  }
+}
+
+.social-inbox-pane {
+  display: grid;
+  align-content: start;
+  gap: 0.75rem;
+  padding: 0.9rem;
+  border-radius: 20px;
+  border: 1px solid var(--studio-line);
+  background: var(--studio-panel);
+}
+
+.social-inbox-filter {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.social-inbox-search {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding-inline: 0.75rem;
+  border-radius: 12px;
+  border: 1px solid var(--studio-line);
+  background: var(--studio-ground);
+  color: var(--studio-muted);
+}
+
+#root .social-inbox-search input {
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  border: 0;
+  background: transparent;
+  color: var(--studio-ink);
+  padding: 0.35rem 0;
+}
+#root .social-inbox-search input:focus { outline: none; }
+
+#root .social-chat-placeholder {
+  display: none;
+}
+
+@media (min-width: 900px) {
+  #root .social-chat-placeholder {
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    text-align: center;
+    gap: 0.75rem;
+    padding: 2.5rem;
+    border-radius: 22px;
+    border: 1px solid rgb(230 199 234 / 16%);
+    background:
+      radial-gradient(circle at 50% 30%, rgb(139 92 168 / 22%), transparent 62%),
+      var(--plum-850);
+    color: var(--paper-100);
+  }
+  #root .social-chat-placeholder svg { color: var(--lavender-200); }
+  #root .social-chat-placeholder h2 {
+    font-family: var(--studio-display);
+    font-weight: 400;
+    font-size: 1.85rem;
+  }
+  #root .social-chat-placeholder p { max-width: 34ch; color: var(--mist); font-size: 0.92rem; }
+}
+
+#root .chat-signed-out {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 0.85rem;
+  padding: clamp(2rem, 5vw, 3.5rem) 1.5rem;
+  border-radius: 22px;
+}
+#root .chat-signed-out svg { color: var(--studio-accent); }
+#root .chat-signed-out strong { display: block; font-size: 1.25rem; margin-bottom: 0.3rem; }
+#root .chat-signed-out p { max-width: 38ch; color: var(--studio-muted); }
+
+/* Docked Chat Thread & Floating Composer Pill */
+#root .social-thread {
+  display: flex;
+  flex-direction: column;
+  min-height: min(68dvh, 42rem);
+  border-radius: 22px;
+  overflow: hidden;
+}
+
+#root .social-thread-messages {
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 1.15rem;
+}
+
+#root .social-thread-messages li {
+  border-radius: 16px 16px 16px 4px;
+  padding: 0.7rem 0.95rem;
+}
+#root .social-thread-messages li[data-mine="true"] {
+  border-radius: 16px 16px 4px 16px;
+}
+
+#root .social-message-form {
+  margin: 0.75rem;
+  padding: 0.45rem 0.45rem 0.45rem 0.85rem;
+  border-radius: 999px;
+  border: 1px solid rgb(230 199 234 / 24%);
+  background: var(--plum-800);
+  align-items: center;
+}
+#root .social-message-form textarea {
+  border: 0;
+  background: transparent;
+  padding: 0.45rem 0;
+  min-height: 36px;
+  resize: none;
+}
+#root .social-message-form button[type="submit"] {
+  border-radius: 50%;
+  width: 42px;
+  height: 42px;
+  min-width: 42px;
+  min-height: 42px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+}
+
+/* Mobile polish for redesigned Feed & Chat */
+@media (max-width: 1023px) {
+  #root .community-redesigned .community-discovery {
+    position: static;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #root .community-redesigned .community-promo-links {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 680px) {
+  #root .community-redesigned { width: 100%; }
+  #root .community-redesigned .community-promo-links { grid-template-columns: minmax(0, 1fr); }
+  #root .social-thread { min-height: calc(100dvh - 13rem); }
+  #root .social-inbox-row { padding: 0.7rem; }
+}

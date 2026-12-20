@@ -77,7 +77,8 @@ it.each(['back', 'decline', 'approve'])('shows the join popup and handles %s', a
   }
 });
 
-vi.mock('../src/utils/artworkApi.js', () => ({
+vi.mock('../src/utils/artworkApi.js', async (original) => ({
+  ...await original(),
   fetchSongArtwork: async () => null,
 }));
 
@@ -149,7 +150,7 @@ it('starts a shareable room on the exact track selected on the Tracks page', asy
     await act(async () => vi.dynamicImportSettled());
 
     const cards = [...container.querySelectorAll('.home-shelf-track')];
-    expect(cards).toHaveLength(5);
+    expect(cards).toHaveLength(10);
     const selected = cards.find((button) => button.getAttribute('aria-label').startsWith('Play Boston'));
     await act(async () => selected.click());
     await act(async () => vi.dynamicImportSettled());
