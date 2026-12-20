@@ -69,12 +69,29 @@ async function deliveryContext(db, row, now) {
   return {};
 }
 
+// Share provider configuration and templates between queued alerts and owner tests.
+export function notificationSender(config, fetcher = fetch) {
+  const sendGmail = config.DUET_EMAIL_PROVIDER === 'gmail' && gmailSender(config, fetcher);
+  return async (to, kind, subject, id, context = {}) => {
+    const client = config.CLIENT_ORIGIN.split(',')[0].trim().replace(/\/$/, '');
+    const origin = ['https://duet-music.netlify.app', 'https://duet-music.pages.dev'].includes(client)
+      ? 'https://duet-music-app.pages.dev' : client;
+    const body = notificationEmail({ origin, kind, subject, ...context });
+    if (sendGmail) return sendGmail(to, subject, body, id);
+    const response = await fetcher('https://api.resend.com/emails', {
+      method: 'POST', signal: AbortSignal.timeout(8000),
+      headers: { Authorization: 'Bearer ' + config.RESEND_API_KEY, 'Content-Type': 'application/json', 'Idempotency-Key': 'duet-offline-' + id },
+      body: JSON.stringify({ from: config.DUET_EMAIL_FROM, to: [to], subject, ...body }),
+    });
+    if (!response.ok) throw new Error('Email provider rejected delivery');
+  };
+}
+
 export async function sendOfflineEmails(db, accounts, config, fetcher = fetch, now = new Date()) {
   // Expire stale alerts even while the sender is unconfigured.
   await db.offlineEmail.deleteMany({ where: { eventAt: { lt: new Date(+now - 23 * 3600000) } } });
-  const gmail = config.DUET_EMAIL_PROVIDER === 'gmail';
   if (!accounts || !emailConfigured(config)) return;
-  const sendGmail = gmail && gmailSender(config, fetcher);
+  const send = notificationSender(config, fetcher);
   const due = await db.offlineEmail.findMany({ where: { nextAttempt: { lte: now } }, orderBy: { id: 'asc' }, take: 40 });
   if (!due.length) return;
   const flags = await featureFlags(db).read();
@@ -96,23 +113,7 @@ export async function sendOfflineEmails(db, accounts, config, fetcher = fetch, n
         const to = await accounts.lookupEmail(row.recipientId, { verifiedOnly: true });
         const context = to && await deliveryContext(db, row, now);
         if (context) {
-          // The CORS list can still start with the previous deployment.
-          const client = config.CLIENT_ORIGIN.split(',')[0].trim().replace(/\/$/, '');
-          const origin = ['https://duet-music.netlify.app', 'https://duet-music.pages.dev'].includes(client)
-            ? 'https://duet-music-app.pages.dev' : client;
-          const body = notificationEmail({
-            origin, kind: row.kind, subject: text, roomCode: row.roomCode, approval: context.approval,
-          });
-          if (gmail) {
-            await sendGmail(to, text, body, row.id);
-          } else {
-            const response = await fetcher('https://api.resend.com/emails', {
-              method: 'POST', signal: AbortSignal.timeout(8000),
-              headers: { Authorization: 'Bearer ' + config.RESEND_API_KEY, 'Content-Type': 'application/json', 'Idempotency-Key': 'duet-offline-' + row.id },
-              body: JSON.stringify({ from: config.DUET_EMAIL_FROM, to: [to], subject: text, ...body }),
-            });
-            if (!response.ok) throw new Error('Email provider rejected delivery');
-          }
+          await send(to, row.kind, text, row.id, { roomCode: row.roomCode, approval: context.approval });
         }
       }
       await db.offlineEmail.deleteMany({ where: { id: row.id } });

@@ -1,11 +1,11 @@
-import { emailConfigured } from './offlineEmail.js';
+import { emailConfigured, notificationSender } from './offlineEmail.js';
 import { notificationEmail } from './notificationEmail.js';
 import { featureLabels } from './featureFlags.js';
 import { z } from 'zod';
 import express from 'express';
 import rateLimit from 'express-rate-limit';
 
-export function createAdmin({ db, accounts, store, io, flags, emailConfig = {}, ownerEmail, adminIds = '' }) {
+export function createAdmin({ db, accounts, store, io, flags, emailConfig = {}, emailFetch = fetch, ownerEmail, adminIds = '' }) {
   const router = express.Router();
   const allowed = new Set(adminIds.split(',').map(id => id.trim()).filter(Boolean));
 
@@ -23,6 +23,7 @@ export function createAdmin({ db, accounts, store, io, flags, emailConfig = {}, 
       if (!['Owner', 'Admin', 'Moderator', 'Analyst'].includes(req.role)) return res.status(403).json({ error: 'This account does not have admin access.' });
       if (!account.secondFactor) return res.status(403).json({ mfa: true, error: 'Verify your authenticator to continue.' });
       req.adminId = account.id;
+      req.verifiedEmail = account.verified ? account.email : null;
       next();
     } catch {
       res.status(503).json({ error: 'Account verification is currently unavailable.' });
@@ -120,6 +121,45 @@ export function createAdmin({ db, accounts, store, io, flags, emailConfig = {}, 
     grant: (tx, userId, role) => tx.adminRole.upsert({ where: { userId }, create: { userId, role }, update: { role } }),
     revoke: (tx, userId) => tx.adminRole.delete({ where: { userId } }),
   };
+  const testLimit = rateLimit({
+    windowMs: 60_000, limit: 1, keyGenerator: req => req.adminId,
+    standardHeaders: true, legacyHeaders: false,
+    message: { error: 'Please wait a minute before sending another test.' },
+  });
+  router.post('/emails/test', (req, res, next) => {
+    if (req.role !== 'Owner' || !z.string().email().safeParse(req.verifiedEmail).success) {
+      return res.status(403).json({ error: 'A verified owner email is required.' });
+    }
+    if (Object.keys(req.query).length || (req.body != null && !z.object({}).strict().safeParse(req.body).success)) {
+      return res.status(400).json({ error: 'The recipient and message are fixed.' });
+    }
+    next();
+  }, testLimit, async (req, res) => {
+    let audit;
+    try {
+      if (!emailConfigured(emailConfig)) return res.status(503).json({ error: 'Email configuration is incomplete.' });
+      if (!await flags.enabled('offlineEmails')) return res.status(409).json({ error: 'Email delivery is paused.' });
+      audit = await db.adminAudit.create({ data: {
+        actorId: req.adminId, action: 'Requested test email', target: 'Own verified inbox',
+      } });
+    } catch {
+      return res.status(503).json({ error: 'Could not start the delivery check.' });
+    }
+    let accepted = false;
+    try {
+      await notificationSender(emailConfig, emailFetch)(
+        req.verifiedEmail, 'test', 'Duet test notification', 'test-' + audit.id
+      );
+      accepted = true;
+    } catch { /* Never return provider errors or retry a possibly accepted request. */ }
+    try {
+      await db.adminAudit.update({ where: { id: audit.id },
+        data: { action: accepted ? 'Test email accepted by provider' : 'Test email acceptance unconfirmed' } });
+    } catch { console.warn('Could not update the test email audit entry.'); }
+    if (!accepted) return res.status(502).json({ error: 'Provider acceptance is unconfirmed. Check your inbox before trying again.' });
+    res.json({ accepted: true });
+  });
+
   router.post('/actions', async (req, res) => {
     const input = z.object({
       action: z.enum([...Object.keys(actions), 'close']),

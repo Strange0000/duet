@@ -113,6 +113,53 @@ function AdminAction({ action, label, target, token, onDone }) {
     </dialog></>;
 }
 
+function TestEmail({ token, enabled, configured }) {
+  const [pending, setPending] = useState(false);
+  const [feedback, setFeedback] = useState(null);
+  const [cooldown, setCooldown] = useState(false);
+  const sending = React.useRef(false);
+  useEffect(() => {
+    if (!cooldown) return;
+    const timer = setTimeout(() => setCooldown(false), 60000);
+    return () => clearTimeout(timer);
+  }, [cooldown]);
+  async function send() {
+    if (sending.current || cooldown || !enabled || !configured) return;
+    sending.current = true;
+    setPending(true);
+    setFeedback(null);
+    try {
+      const response = await fetch(API_URL + '/api/admin/emails/test', {
+        method: 'POST', headers: { Authorization: 'Bearer ' + token },
+        signal: AbortSignal.timeout(25000),
+      });
+      const result = await response.json().catch(() => null);
+      if (response.ok && result?.accepted === true) {
+        setFeedback({ text: 'Provider accepted the test. Check your inbox and spam folder for “Duet test notification”.' });
+      } else {
+        setFeedback({ error: true, text: result?.error || 'Could not confirm the send. Check your inbox before retrying.' });
+      }
+    } catch {
+      setFeedback({ error: true, text: 'Could not confirm the send. Check your inbox before retrying.' });
+    } finally {
+      setPending(false);
+      setCooldown(true);
+      sending.current = false;
+    }
+  }
+  return <section className="admin-state admin-mail-status admin-mail-test" aria-labelledby="test-email-title">
+    <div>
+      <h2 id="test-email-title">Test email delivery</h2>
+      <p>{!enabled ? 'Delivery is paused.' : !configured ? 'Complete email configuration to run a test.'
+        : 'Send one notification to your own verified owner email. You can send one test per minute.'}</p>
+      {feedback && <p role={feedback.error ? 'alert' : 'status'}>{feedback.text}</p>}
+    </div>
+    <button type="button" disabled={pending || cooldown || !enabled || !configured} onClick={send}>
+      {pending ? 'Sending…' : cooldown ? 'Wait a minute' : 'Send test email'}
+    </button>
+  </section>;
+}
+
 function OwnerControl({ token, path, label, enabled, onDone }) {
   const [email, setEmail] = useState(undefined);
   const [error, setError] = useState('');
@@ -235,6 +282,8 @@ export default function AdminPage({ path }) {
             {body.role === 'Owner' && <OwnerControl token={token} path="/features/offlineEmails"
               label={body.enabled ? 'Pause delivery' : 'Resume delivery'} enabled={!body.enabled} onDone={actionProps.onDone} />}
           </section>
+          {body.role === 'Owner' && <TestEmail token={token} enabled={body.enabled}
+            configured={body.metrics?.Configuration === 'Configured'} />}
           <section className="admin-mail-previews" aria-label="Invitation previews">
             {body.previews.map((html, i) => {
               const label = i ? 'Host approval required' : 'Open room';

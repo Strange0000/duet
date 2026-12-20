@@ -1,4 +1,5 @@
 const actions = {
+  test: ['Delivery check', 'Open email alerts', '/admin/emails'],
   welcome: ['Getting started', 'Open Studio', '/studio'],
   message: ['Messages', 'Read message', '/messages'],
   partySoon: ['Scheduled room', 'View schedule', '/scheduled'],
@@ -24,7 +25,9 @@ export function notificationEmail({ origin, kind, subject, roomCode, approval })
   const settings = origin + '/settings';
   const action = invite ? (approval ? 'Request to join' : 'Join room') : party ? 'View listening party' : defaultAction;
   const heading = invite ? 'You’re invited to listen together.' : subject;
-  const detail = kind === 'welcome'
+  const detail = kind === 'test'
+    ? 'You requested this test from Duet Admin. Receiving it confirms that notification email reached your mailbox. No settings have changed.'
+    : kind === 'welcome'
     ? 'Your listener profile is ready. Open Studio to create your first room, share the invite code with a friend, or join their room.'
     : invite
     ? (approval ? 'Send a request to the host. You’ll enter the room once they approve.'
