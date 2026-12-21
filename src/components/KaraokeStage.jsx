@@ -113,7 +113,7 @@ function normalizeSingers(participants) {
 export default function KaraokeStage({
   open,
   shared = false, host = false, onEnd, onSinger, onChoose, onBacking, onStep,
-  queue = [], selectedId, enableAudio, saavnAvailable,
+  queue = [], selectedId, enableAudio, saavnAvailable, onBrowse, notice, onRecover,
   onClose,
   track,
   duration = 0,
@@ -126,6 +126,7 @@ export default function KaraokeStage({
   participants,
   isDemo = false,
 }) {
+  const dialogRef = useRef(null);
   const closeRef = useRef(null);
   const returnFocusRef = useRef(null);
   const viewportRef = useRef(null);
@@ -618,6 +619,19 @@ export default function KaraokeStage({
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (event) => {
+      if (event.defaultPrevented) return;
+      if (event.key === 'Tab') {
+        const controls = Array.from(dialogRef.current?.querySelectorAll(
+          'button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled)'
+        ) || []).filter(el => !el.closest('[hidden]') && el.getClientRects().length);
+        const first = controls[0], last = controls.at(-1);
+        if (first && (!dialogRef.current.contains(document.activeElement) ||
+            document.activeElement === (event.shiftKey ? first : last))) {
+          event.preventDefault();
+          (event.shiftKey ? last : first).focus();
+        }
+        return;
+      }
       if (event.key === 'Escape') {
         if (posterOpen) setPosterOpen(false);
         else if (encoreOpen) setEncoreOpen(false);
@@ -748,6 +762,7 @@ export default function KaraokeStage({
 
   return (
     <div
+      ref={dialogRef}
       className="karaoke-stage"
       role="dialog"
       aria-modal="true"
@@ -859,6 +874,10 @@ export default function KaraokeStage({
       </header>
       {shared && (
         <div className="karaoke-room-controls">
+          {notice && <div role="status" className="karaoke-room-notice">
+            {notice}
+            {onRecover && <button type="button" onClick={onRecover}>Reload player</button>}
+          </div>}
           {enableAudio && <button type="button" onClick={enableAudio}>Enable sound</button>}
           {host ? <>
             <button type="button" disabled={!canControl || queue.length < 2} onClick={() => onStep(-1)} aria-label="Previous song">&lsaquo;</button>
@@ -868,6 +887,7 @@ export default function KaraokeStage({
               {queue.map(q => <option key={q.queueItemId} value={q.queueItemId}>{q.track.title} / {q.track.artist}</option>)}
             </select>
             <button type="button" disabled={!canControl || queue.length < 2} onClick={() => onStep(1)} aria-label="Next song">&rsaquo;</button>
+            {onBrowse && <button type="button" onClick={onBrowse} disabled={!canControl}>Add song</button>}
             <button type="button" onClick={onEnd} disabled={!canControl}>End for all</button>
           </> : <span>Following the host</span>}
         </div>
@@ -896,7 +916,7 @@ export default function KaraokeStage({
             type="button"
             className="karaoke-mini-btn"
             aria-label="Pass the mic to next singer"
-            disabled={shared && !host} onClick={passMicNext}
+            disabled={shared && (!host || !canControl || singerQueue.length < 2)} onClick={passMicNext}
           >
             <SkipForward size={13} aria-hidden="true" />
             <span>Pass</span>
@@ -1041,7 +1061,7 @@ export default function KaraokeStage({
                     <small>{active ? 'Singing now' : idx === (singerIndex + 1) % singerQueue.length ? 'Up next' : 'Waiting'}</small>
                   </span>
                   {!active && (
-                    <button type="button" className="karaoke-claim-btn" disabled={shared && !host} onClick={() => claimMicFor(singer)}>
+                    <button type="button" className="karaoke-claim-btn" disabled={shared && (!host || !canControl)} onClick={() => claimMicFor(singer)}>
                       Spotlight
                     </button>
                   )}
@@ -1053,7 +1073,7 @@ export default function KaraokeStage({
             <button type="button" onClick={() => { setStageOpen(false); setEncoreOpen(true); triggerBurst('🎉'); }}>
               <Trophy size={14} aria-hidden="true" /> Encore card
             </button>
-            <button type="button" data-primary="true" disabled={shared && !host} onClick={passMicNext}>
+            <button type="button" data-primary="true" disabled={shared && (!host || !canControl || singerQueue.length < 2)} onClick={passMicNext}>
               <SkipForward size={14} aria-hidden="true" /> Next singer
             </button>
           </div>
@@ -1130,6 +1150,7 @@ export default function KaraokeStage({
                       <button
                         type="button"
                         className="karaoke-inst-btn karaoke-inst-use"
+                        disabled={shared && !canControl}
                         aria-label={isStageActive ? `Stop backing track ${item.title}` : `Play ${item.title} on stage`}
                         onClick={async () => {
                           if (!shared) return playInstAudio(item, 'stage');

@@ -1329,20 +1329,18 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
   const [hiddenStage, setHiddenStage] = useState(null);
   const stageKey = stage ? JSON.stringify([roomState.roomCode, roomState.createdAtMs, stage.sessionId]) : null;
   const karaokeOpen = isDemo ? demoStage : Boolean(stage && hiddenStage !== stageKey);
-  const updateStage = (action, singerId) => sendCommand('karaoke:update', {
-    action, sessionId: stage?.sessionId, singerId,
+  const updateStage = (action, data = {}) => sendCommand('karaoke:update', {
+    action, sessionId: stage?.sessionId, ...data,
   });
-  const selectStageSong = queueItemId => sendCommand('queue:select', { queueItemId });
+  const selectStageSong = queueItemId => updateStage('select', { queueItemId });
   const playBacking = async item => {
     const [provider, id] = item.id.split(':');
     const track = {
       id: item.id, title: item.title, artist: item.artist, durationSec: item.durationSec || null,
       coverImage: item.coverImage, [provider === 'saavn' ? 'saavnId' : 'audiusId']: id,
     };
-    const result = await sendCommand('queue:add', { track });
-    const selected = result?.addedItem ?? result?.state?.queue.find(q => q.track.id === item.id);
-    if (!result?.ok || !selected) return false;
-    return Boolean((await selectStageSong(selected.queueItemId))?.ok);
+    const result = await updateStage('backing', { track });
+    return Boolean(result?.ok);
   };
   const karaokeButton = (
     <button
@@ -2498,7 +2496,7 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                   canManage={canControl}
                   djId={djId}
                   hostIsDj={!isDemo && !djId}
-                  onSelectDj={!isDemo && roomConnected && (isHost || isDj)
+                  onSelectDj={!stage && !isDemo && roomConnected && (isHost || isDj)
                     ? (targetId) => sendCommand('room:transfer-dj', { action: 'offer', targetId })
                     : undefined}
                   onTakeBackDj={!isDemo && roomConnected && isHost && djId
@@ -2915,13 +2913,16 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
         shared={Boolean(stage)}
         host={isHost}
         onEnd={() => updateStage('stop')}
-        onSinger={id => updateStage('singer', id)}
+        onSinger={singerId => updateStage('singer', { singerId })}
         onChoose={selectStageSong}
         onBacking={playBacking}
-        onStep={handleStep}
+        onStep={direction => updateStage(direction > 0 ? 'next' : 'previous')}
+        onBrowse={() => { setHiddenStage(stageKey); navigateRoom('search'); }}
+        notice={!roomConnected ? 'Reconnecting to the room...' : playerError?.message || roomError}
+        onRecover={playerError ? ctxReloadPlayer : null}
         queue={queue}
         selectedId={currentQueueItemId}
-        enableAudio={!audioUnlocked ? () => isDemo ? setDemoUnlocked(true) : unlockAudio() : null}
+        enableAudio={locallySleeping ? resumeLocalPlayback : !audioUnlocked ? () => isDemo ? setDemoUnlocked(true) : unlockAudio() : null}
         saavnAvailable={roomState?.saavnAvailable}
         track={currentTrack}
         duration={durationKnown ? durationSec : currentTrack?.durationSec || 0}

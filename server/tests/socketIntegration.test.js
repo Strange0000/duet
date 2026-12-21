@@ -91,17 +91,37 @@ describe('Duet Backend HTTP & Socket.IO Integration', () => {
       expect((await emitAck(guest, 'player:next')).ok).toBe(false);
       const changes = sockets.map(socket => until(socket, s => s.playback.trackId === 'second'));
       const queueItemId = arrived.state.queue[1].queueItemId;
-      expect((await emitAck(host, 'queue:select', { queueItemId })).ok).toBe(true);
+      expect((await stage(guest, 'select', { sessionId, queueItemId })).ok).toBe(false);
+      expect((await stage(host, 'select', { sessionId, queueItemId, expectedRoomVersion: 1 })).ok).toBe(true);
       const states = await Promise.all(changes);
       for (const state of states) {
         expect(state.playback).toEqual(states[0].playback);
         expect(state.currentQueueItemId).toBe(queueItemId);
         expect(state.karaoke.sessionId).toBe(sessionId);
       }
+      const backing = { id: 'audius:abc', audiusId: 'abc', title: 'Backing', artist: 'Test', durationSec: 90 };
+      const playing = sockets.map(socket => until(socket, s => s.playback.trackId === backing.id));
+      const add = await stage(host, 'backing', { sessionId, track: backing });
+      expect(add.ok).toBe(true);
+      const started = await Promise.all(playing);
+      for (const state of started) {
+        expect(state.queue).toHaveLength(3);
+        expect(state.playback).toEqual(add.state.playback);
+        expect(state.playback.playbackState).toBe('playing');
+      }
+      const previous = await stage(host, 'previous', { sessionId });
+      expect(previous.state.playback.trackId).toBe('second');
+      const again = await stage(host, 'backing', { sessionId, track: { ...backing, id: 'audius-abc' } });
+      expect(again.state.queue).toHaveLength(3);
+      expect(again.state.currentQueueItemId).toBe(add.state.currentQueueItemId);
       expect((await stage(guest, 'stop', { sessionId })).ok).toBe(false);
       const closed = until(guest, s => !s.karaoke);
       expect((await stage(host, 'stop', { sessionId })).ok).toBe(true);
       await closed;
+      const fresh = await stage(host, 'start');
+      expect(fresh.state.karaoke.sessionId).not.toBe(sessionId);
+      expect((await stage(host, 'next', { sessionId })).ok).toBe(false);
+      expect((await stage(host, 'next', { sessionId: fresh.state.karaoke.sessionId })).ok).toBe(true);
     } finally { sockets.forEach(socket => socket.disconnect()); }
   });
 

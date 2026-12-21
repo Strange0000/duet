@@ -32,6 +32,13 @@
   font-size: .85rem;
   min-width: 0;
 }
+.karaoke-room-notice {
+  flex: 1 0 100%;
+  text-align: center;
+  overflow-wrap: anywhere;
+  color: #ffd5dd;
+}
+.karaoke-room-notice button { margin-inline-start: 8px; }
 .karaoke-room-controls :is(button, select) {
   min-height: 40px;
   padding: 6px 12px;

@@ -683,9 +683,17 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
       if (!stageLimit()) return rateLimited(ack, 'karaoke updates');
       const v = validate(karaokeSchema, raw);
       if (!v.ok) return reply(ack, { ok: false, error: v.error });
+      const previousTrack = ctx.room.playback.trackVersion;
       const result = store.updateKaraoke(ctx.room, ctx.participant, v.data);
       if (result.error) return reply(ack, { ok: false, error: result.error });
-      if (!result.skipped) emitRoomState(ctx.room);
+      if (!result.skipped) {
+        if (previousTrack !== ctx.room.playback.trackVersion) {
+          const state = store.serializeRoom(ctx.room);
+          io.to(ctx.room.code).emit('playback:state', state.playback);
+          io.to(ctx.room.code).emit('queue:updated', { queue: state.queue, currentQueueItemId: state.currentQueueItemId });
+        }
+        emitRoomState(ctx.room);
+      }
       reply(ack, { ok: true, state: store.serializeRoom(ctx.room) });
     });
 

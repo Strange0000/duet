@@ -26,6 +26,28 @@ describe('RoomStore unit tests', () => {
     store = new RoomStore({ ttlMs: 60000, maxParticipants: 2, hostGraceMs: 5000 });
   });
 
+  it('keeps the current singer when a disconnected singer returns and restores DJ control after karaoke', () => {
+    const host = store.createRoom({ name: 'Host', initialTracks: [sampleTrack, secondTrack] });
+    const { room, participantId } = host;
+    const guest = store.joinRoom({ roomCode: room.code, name: 'Guest' });
+    store.attachSocket(room.code, participantId, 'host');
+    store.attachSocket(room.code, guest.participantId, 'guest');
+    const person = room.participants.get(participantId);
+    room.currentDjId = guest.participantId;
+    store.updateKaraoke(room, person, { action: 'start' });
+    const { sessionId } = room.karaoke;
+    expect(store.transferDj(room.code, participantId, { action: 'take-back' }).code).toBe('KARAOKE_ACTIVE');
+    expect(store.play(room.code, guest.participantId).code).toBe('UNAUTHORIZED');
+    store.updateKaraoke(room, person, { action: 'singer', singerId: guest.participantId, sessionId });
+    expect(store.karaokeState(room).order[0]).toBe(guest.participantId);
+    store.markDisconnected(room.code, guest.participantId);
+    store.attachSocket(room.code, guest.participantId, 'rejoined');
+    expect(store.karaokeState(room).order).toEqual([participantId, guest.participantId]);
+    store.updateKaraoke(room, person, { action: 'stop', sessionId });
+    expect(store.serializeRoom(room).currentDjId).toBe(guest.participantId);
+    expect(store.play(room.code, guest.participantId).error).toBeUndefined();
+  });
+
   it('generates 6-character unambiguous room codes', () => {
     const code = generateSecureRoomCode();
     expect(code).toMatch(/^[A-Z2-9]{6}$/);

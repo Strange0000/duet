@@ -99,6 +99,30 @@ function makeCtx(overrides = {}) {
 }
 
 describe('RoomView', () => {
+  it('scopes song changes to the active stage and surfaces playback failures', async () => {
+    const container = document.createElement('div');
+    document.body.append(container);
+    const root = createRoot(container);
+    const ctx = makeCtx({ roomError: 'Rejoin the room to continue.' });
+    ctx.roomState.karaoke = { sessionId: 8, order: ['host-1'] };
+    try {
+      await act(async () => root.render(<RoomContext.Provider value={ctx}>
+        <RoomView isDemo={false} onLeave={() => {}} />
+      </RoomContext.Provider>));
+      const bar = container.querySelector('.karaoke-room-controls');
+      expect(bar.querySelector('[role="status"]').textContent).toContain('Rejoin');
+      const select = bar.querySelector('select');
+      select.value = 'q-1';
+      await act(async () => select.dispatchEvent(new Event('change', { bubbles: true })));
+      expect(ctx.sendCommand).toHaveBeenCalledWith('karaoke:update', { action: 'select', sessionId: 8, queueItemId: 'q-1' });
+      await act(async () => bar.querySelector('[aria-label="Next song"]').click());
+      expect(ctx.sendCommand).toHaveBeenCalledWith('karaoke:update', { action: 'next', sessionId: 8 });
+    } finally {
+      act(() => root.unmount());
+      container.remove();
+    }
+  });
+
   it('opens for guests, follows the selected song, and remembers minimize only for that session', async () => {
     const container = document.createElement('div');
     document.body.append(container);

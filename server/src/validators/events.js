@@ -87,7 +87,9 @@ export const commandBaseSchema = z.object({
 // player:previous and queue:clear.
 export const commandSchema = commandBaseSchema;
 export const karaokeSchema = commandBaseSchema.extend({
-  action: z.enum(['start', 'stop', 'singer']),
+  action: z.enum(['start', 'stop', 'singer', 'select', 'next', 'previous', 'backing']),
+  queueItemId: z.string().min(1).max(80).optional(),
+  track: roomTrack.refine(t => Boolean(t.saavnId || t.audiusId), 'Select an audio version.').optional(),
   sessionId: z.number().int().positive().optional(),
   singerId: z.string().min(1).max(100).optional(),
 });

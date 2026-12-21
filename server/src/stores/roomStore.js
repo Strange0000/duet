@@ -112,6 +112,7 @@ export class RoomStore {
   }
 
   _removeParticipantState(room, participantId) {
+    if (room.karaoke) room.karaoke.order = this.karaokeState(room).order;
     if (room.currentDjId === participantId) room.currentDjId = null;
     if (room.djOffer?.fromId === participantId || room.djOffer?.targetId === participantId) room.djOffer = null;
     room.skipVotes.delete(participantId);
@@ -291,16 +292,33 @@ export class RoomStore {
     return { sessionId: room.karaoke.sessionId, order };
   }
 
-  updateKaraoke(room, person, { action, sessionId, singerId, commandId }) {
+  updateKaraoke(room, person, { action, sessionId, singerId, commandId, queueItemId, track }) {
     if (person.role !== 'host') return { error: 'Only the host controls karaoke.' };
     if (commandId && room.processedCommands.has(commandId)) return { skipped: true };
     if (action === 'start') {
       if (room.karaoke) return { skipped: true };
+      room.djOffer = null;
       room.karaoke = { sessionId: room.roomVersion + 1, order: [person.id] };
       room.skipVotes.clear();
     } else {
       const stage = this.karaokeState(room);
       if (!stage || sessionId !== stage.sessionId) return { error: 'Karaoke session has changed.' };
+      // Scope transport changes to this stage. An unrelated membership or
+      // queue change must not discard an explicit host selection.
+      if (action === 'select') {
+        if (!queueItemId) return { error: 'Choose a queued song.' };
+        return this.selectQueueItem(room.code, person.id, { queueItemId, commandId });
+      }
+      if (action === 'next' || action === 'previous') {
+        if (room.queue.length < 2) return { error: 'Add another song first.' };
+        return this.stepTrack(room.code, person.id, action === 'next' ? 1 : -1, { commandId });
+      }
+      if (action === 'backing') {
+        if (!track) return { error: 'Choose a backing track.' };
+        const existing = room.queue.find(item => isSameQueuedTrack(item.track, track));
+        if (existing) return this.selectQueueItem(room.code, person.id, { queueItemId: existing.queueItemId, commandId });
+        return this.addToQueue(room.code, person.id, { track, playNow: true, commandId });
+      }
       if (action === 'stop') room.karaoke = null;
       else {
         if (!stage.order.includes(singerId)) return { error: 'Singer is no longer connected.' };
@@ -342,7 +360,7 @@ export class RoomStore {
       djOffer: room.djOffer,
       autoDjAvailable: Boolean(this.autoDjAvailable),
       autoDjNotice: room.autoDjNotice,
-      skipVote: this._skipVoteState(room),
+      skipVote: room.karaoke ? null : this._skipVoteState(room),
       playback: { ...room.playback },
       queue: room.queue.map((item) => ({ ...item, votes: [...item.votes] })),
       currentQueueItemId: room.currentQueueItemId,
@@ -742,6 +760,8 @@ export class RoomStore {
     if (!p) return null;
 
     p.connected = false;
+    // A returning singer rejoins at the end instead of interrupting a turn.
+    if (room.karaoke) room.karaoke.order = this.karaokeState(room).order;
     p.micOn = false;
     p.socketId = null;
     p.sleepYield = false;
@@ -922,6 +942,7 @@ export class RoomStore {
     const room = this.getRoom(roomCode);
     const participant = room?.participants.get(participantId);
     if (!participant?.connected) return { error: 'Listener is unavailable', code: 'UNAUTHORIZED' };
+    if (room.karaoke) return { error: 'End karaoke before changing the DJ.', code: 'KARAOKE_ACTIVE' };
     const canOffer = (member) => member?.connected && (member.role === 'host' || member.id === room.currentDjId);
 
     if (action === 'offer') {
