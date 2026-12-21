@@ -2,8 +2,21 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
+let apiOrigin;
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), {
+    name: 'duet-api-preconnect',
+    apply: 'build',
+    configResolved(config) {
+      const env = config.env;
+      const url = env.VITE_API_URL || env.VITE_SOCKET_URL;
+      apiOrigin = url?.startsWith('https://') ? new URL(url).origin : null;
+    },
+    transformIndexHtml() {
+      if (!apiOrigin) return [];
+      return [{ tag: 'link', attrs: { rel: 'preconnect', href: apiOrigin, crossorigin: '' }, injectTo: 'head-prepend' }];
+    },
+  }],
   build: {
     rollupOptions: {
       output: {

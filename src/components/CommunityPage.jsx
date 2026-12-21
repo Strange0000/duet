@@ -6,20 +6,13 @@ import { TRENDING_TRACKS } from '../data/trendingTracks';
 import { coverArt } from '../utils/coverArt';
 import { searchMusicBackend } from '../services/apiClient';
 import { communityPhoto, communityRequest, shareCommunityPath, useCommunityData, useCommunitySession } from '../services/communityClient';
-import { ListenerAvatar } from './ListenerProfile';
+import { CommunityAvatar, profilePath, postLink } from './CommunityIdentity';
+export { CommunityAvatar, profilePath, postLink };
 import './Community.css';
 
-export const profilePath = (handle) => '/profile/' + encodeURIComponent(handle);
 const postPath = (id) => '/posts/' + encodeURIComponent(id);
-export const postLink = (id) => '/community?post=' + encodeURIComponent(id);
 const date = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 const photoTypes = ['image/jpeg', 'image/png', 'image/webp'];
-
-export function CommunityAvatar({ profile }) {
-  return <span className="social-avatar" aria-hidden="true">
-    {profile?.avatar ? <ListenerAvatar avatar={profile.avatar} /> : profile?.name?.trim()[0]?.toUpperCase() || <Disc3 size={20} />}
-  </span>;
-}
 
 export function ShareControl({ path, label }) {
   const [feedback, setFeedback] = useState(null);
@@ -102,8 +95,8 @@ function CommunityPost({ post, token, viewer, onFollow, onUpdate, onDelete, onLi
       </a>
       {showFollow && <FollowControl subject={post.author} viewer={viewer} token={token} onChange={(state) => onFollow(post.author.handle, state)} />}
     </header>
-    {post.hasVideo && <video className="social-post-video" src={communityPhoto(post.id)} controls playsInline preload="metadata" aria-label={'Video shared by ' + post.author.name} />}
-    {post.hasPhoto && <img className="social-post-photo" src={communityPhoto(post.id)} alt={'Photo shared by ' + post.author.name} loading="lazy" />}
+    {post.hasVideo && <video className="social-post-video" src={communityPhoto(post.id)} controls playsInline preload="none" aria-label={'Video shared by ' + post.author.name} />}
+    {post.hasPhoto && <img className="social-post-photo" src={communityPhoto(post.id)} alt={'Photo shared by ' + post.author.name} loading="lazy" decoding="async" />}
     {post.song && <div className="social-song"><Music2 size={18} aria-hidden="true" /><span><strong>{post.song.title}</strong><small>{post.song.artist}</small></span></div>}
     {post.text && <p className="social-caption">{post.text}</p>}
     <div className="social-post-actions">
@@ -316,6 +309,56 @@ function Composer({ viewer, token, onPost, draftRef }) {
   </section>;
 }
 
+function MorePosts({ resource, path, token }) {
+  const sentinel = useRef(null);
+  const request = useRef(null);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const cursor = resource.data.posts.at(-1);
+
+  async function next() {
+    if (!cursor || request.current) return;
+    const controller = new AbortController();
+    request.current = controller;
+    setBusy(true);
+    setFailed(false);
+    try {
+      const query = new URLSearchParams({ pageSize: '10', before: cursor.createdAt, beforeId: cursor.id });
+      const page = await communityRequest(path + '&' + query, token, { signal: controller.signal });
+      if (controller.signal.aborted) return;
+      resource.update(current => {
+        if (current.posts.at(-1)?.id !== cursor.id) return current;
+        const known = new Set(current.posts.map(post => post.id));
+        const more = page.posts.filter(post => !known.has(post.id));
+        return { ...current, posts: current.posts.concat(more), hasMore: more.length > 0 && page.hasMore };
+      });
+    } catch {
+      if (!controller.signal.aborted) setFailed(true);
+    } finally {
+      if (request.current === controller) {
+        request.current = null;
+        setBusy(false);
+      }
+    }
+  }
+
+  useEffect(() => () => {
+    request.current?.abort();
+    request.current = null;
+  }, []);
+  useEffect(() => {
+    if (failed || busy || !cursor || !window.IntersectionObserver || navigator.connection?.saveData) return;
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) void next();
+    }, { rootMargin: '350px' });
+    observer.observe(sentinel.current);
+    return () => observer.disconnect();
+  }, [cursor, busy, failed]);
+  return <button ref={sentinel} type="button" className="studio-app-button" disabled={busy} onClick={next}>
+    {busy ? 'Loading more posts…' : failed ? 'Retry loading posts' : 'Load more posts'}
+  </button>;
+}
+
 export function Posts({ resource, token, viewer, onListen, empty, onFollow, showFollow = true, savedOnly = false }) {
   if (resource.error) return <div className="social-empty"><p role="alert">{resource.error}</p><button type="button" onClick={resource.refresh}>Try again</button></div>;
   if (!resource.data) return <p role="status" className="social-empty">Loading posts…</p>;
@@ -352,7 +395,7 @@ export default function CommunityPage({ onListen }) {
   const draftRef = useRef(null);
   const shared = new URLSearchParams(window.location.search).get('post');
   const path = searchOpen ? null : shared ? postPath(shared) : tab === 'events' ? null : '/posts?feed=' + tab;
-  const posts = useCommunityData(path, token);
+  const posts = useCommunityData(session === undefined || !path ? null : shared ? path : path + '&pageSize=10', token);
   const quickTracks = (TRENDING_TRACKS?.length ? TRENDING_TRACKS : INITIAL_TRACKS).slice(0, 4);
 
   return <main className="social-page community-layout community-redesigned">
@@ -431,6 +474,8 @@ export default function CommunityPage({ onListen }) {
             {postingEnabled && (viewer.data?.profile ? <button type="button" data-tone="primary" onClick={() => draftRef.current?.focus()}>Create your first post</button>
               : <a className="studio-app-button" data-variant="primary" href={token ? '/settings/profile' : '/sign-in'}>Sign in to post</a>)}
           </div>} />}
+      {!shared && !searchOpen && posts.data?.hasMore && <MorePosts
+        key={tab + ':' + (session?.user?.id || 'guest')} resource={posts} path={path} token={token} />}
     </>}
     </div>
 

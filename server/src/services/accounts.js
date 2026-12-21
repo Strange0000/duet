@@ -43,8 +43,18 @@ export function createAccounts(prisma, config, fetcher = fetch) {
   const origin = SUPABASE_URL.replace(/\/$/, '');
   const router = express.Router();
 
-  async function authenticate(token) {
-    if (!token) return null;
+  // Several requests start together when Studio opens. Share only the
+  // pending verification for this exact credential, never a completed result.
+  const checking = new Map();
+  function authenticate(token) {
+    if (!token) return Promise.resolve(null);
+    if (!checking.has(token)) {
+      checking.set(token, verify(token).finally(() => checking.delete(token)));
+    }
+    return checking.get(token);
+  }
+
+  async function verify(token) {
     const result = await fetcher(`${origin}/auth/v1/user`, {
       headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${token}` },
       signal: AbortSignal.timeout(5000),

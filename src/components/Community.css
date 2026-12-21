@@ -117,7 +117,7 @@
 .social-thread { display: grid; overflow: hidden; }
 .social-inbox-header { display: flex; align-items: center; flex-wrap: wrap; gap: .65rem; border-bottom: 1px solid var(--hairline); padding: .75rem; }
 .social-inbox-header .social-person { flex: 1; }
-.social-thread-messages { display: flex; flex-direction: column; gap: .65rem; padding: 1rem; }
+.social-thread-messages { max-height: 64dvh; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: .65rem; padding: 1rem; }
 .social-thread-messages li { width: fit-content; max-width: 84%; padding: .65rem .8rem; background: var(--raised); border-radius: .7rem; white-space: pre-wrap; }
 .social-thread-messages li[data-mine="true"] { align-self: end; background: var(--canvas); color: var(--deep); }
 .social-thread-messages time { font-size: .72rem; }

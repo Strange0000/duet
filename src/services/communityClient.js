@@ -1,12 +1,14 @@
 import { pollSignal, visiblePoll } from './visiblePoll';
-import { useEffect, useMemo, useState } from 'react';
+import { CommunityScope, remember } from './communityScope';
+import { useContext, useEffect, useMemo, useState } from 'react';
 import { accountClient, accountsAvailable, mayHaveSession } from './accountClient';
 import { API_URL } from './apiClient';
 
 export function useCommunitySession({ deferGuest = false } = {}) {
+  const scope = useContext(CommunityScope);
   const [session, setSession] = useState(() => accountsAvailable ? undefined : null);
   useEffect(() => {
-    if (!accountsAvailable) return;
+    if (scope || !accountsAvailable) return;
     let active = true;
     let subscription;
     function subscribe() {
@@ -27,8 +29,8 @@ export function useCommunitySession({ deferGuest = false } = {}) {
       window.removeEventListener('storage', subscribe);
       subscription?.unsubscribe();
     };
-  }, [deferGuest]);
-  return session;
+  }, [deferGuest, scope]);
+  return scope ? scope.session : session;
 }
 
 export const communityPhoto = (id) => API_URL + '/api/community/posts/' + encodeURIComponent(id) + '/photo';
@@ -43,13 +45,17 @@ export async function communityRequest(path, token, { method = 'GET', body, sign
   });
   if (response.status === 204) return null;
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.error || 'Community is unavailable right now. Try again.');
+  if (!response.ok) throw Object.assign(new Error(data.error || 'Community is unavailable right now. Try again.'), { status: response.status });
   return data;
 }
 
-export function useCommunityData(path, token, { pollMs } = {}) {
+export function useCommunityData(path, token, { pollMs, change } = {}) {
+  const scope = useContext(CommunityScope);
+  const cache = scope?.session?.access_token === token ? scope?.cache : null;
   const [result, setResult] = useState(null);
   const [revision, setRevision] = useState(0);
+  const latest = useMemo(() => ({ active: true }), [path, token]);
+  useEffect(() => { latest.active = true; return () => { latest.active = false; }; }, [latest]);
   const changes = useMemo(() => ({ version: 0 }), [path, token, revision]);
   useEffect(() => {
     if (!path) return;
@@ -58,10 +64,14 @@ export function useCommunityData(path, token, { pollMs } = {}) {
       const version = changes.version;
       return communityRequest(path, token, { signal: pollMs ? pollSignal(controller.signal) : controller.signal }).then((data) => {
         if (controller.signal.aborted || version !== changes.version) return;
+        remember(cache, path, data);
         setResult({ path, token, revision, data });
       }).catch((error) => {
-        if (!controller.signal.aborted) setResult((current) =>
-          pollMs && current?.data && current.path === path && current.token === token && current.revision === revision
+        if (controller.signal.aborted || version !== changes.version) return;
+        const denied = [401, 403, 404].includes(error.status);
+        if (denied) cache?.delete(path);
+        setResult((current) =>
+          !denied && pollMs && current?.data && current.path === path && current.token === token && current.revision === revision
             ? current : { path, token, revision, error: error.message });
       });
     }
@@ -71,16 +81,26 @@ export function useCommunityData(path, token, { pollMs } = {}) {
       controller.abort();
       stop?.();
     };
-  }, [path, token, revision, pollMs, changes]);
-  const current = result?.path === path && result?.token === token && result?.revision === revision ? result : null;
+  }, [path, token, revision, pollMs, changes, cache, change]);
+  // Revalidate immediately on return, but paint the previous result during the request.
+  const cached = cache?.get(path);
+  const same = result?.path === path && result?.token === token;
+  const current = same && (result.revision === revision || result.data) ? result :
+    cached && Date.now() - cached.time < 20000 ? cached : null;
+  useEffect(() => {
+    if (same && result?.data) remember(cache, path, result.data);
+  }, [cache, same, path, result]);
   return {
     data: current?.data, error: current?.error,
     refresh: () => setRevision((value) => value + 1),
     update(change) {
+      if (!latest.active) return;
       // An earlier poll may still contain the pre-edit conversation.
       if (current?.data) changes.version++;
-      setResult(previous => previous?.data && previous.path === path && previous.token === token && previous.revision === revision
-        ? { ...previous, data: change(previous.data) } : previous);
+      setResult(previous => {
+        const existing = previous?.path === path && previous.token === token ? previous.data : current?.data;
+        return existing ? { path, token, revision, data: change(existing) } : previous;
+      });
     },
   };
 }

@@ -1,9 +1,11 @@
+import { io } from 'socket.io-client';
+import { SOCKET_URL } from '../services/apiClient';
 import { useStudioActivity } from '../services/studioActivity';
 import { useFeature } from '../services/features';
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Headphones, MessageCircle, RefreshCw, Search, Send } from 'lucide-react';
 import { communityRequest, useCommunityData, useCommunitySession } from '../services/communityClient';
-import { CommunityAvatar, postLink, profilePath } from './CommunityPage';
+import { CommunityAvatar, postLink, profilePath } from './CommunityIdentity';
 import './Community.css';
 
 const formatDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'short', timeStyle: 'short' });
@@ -20,15 +22,22 @@ function ServiceStatus({ resource, hasToken }) {
   </div>;
 }
 
-function Thread({ handle, token }) {
+function Thread({ handle, token, change }) {
   const messagingEnabled = useFeature('messages');
   const path = '/inbox/' + encodeURIComponent(handle);
-  const resource = useCommunityData(path, token, { pollMs: 15_000 });
+  const resource = useCommunityData(path, token, { pollMs: 15_000, change });
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const seen = useRef(null);
+  const [sending, setSending] = useState(null);
+  const list = useRef(null);
+  const followBottom = useRef(true);
   const messages = resource.data?.messages;
+  useEffect(() => {
+    const element = list.current;
+    if (element && followBottom.current) element.scrollTop = element.scrollHeight;
+  }, [messages?.at(-1)?.id, sending]);
   const lastUnread = messages?.findLast((message) => !message.mine && !message.readAt)?.id;
 
   useEffect(() => {
@@ -51,15 +60,22 @@ function Thread({ handle, token }) {
     event.preventDefault();
     const draft = text.trim();
     if (!draft || busy) return;
+    followBottom.current = true;
     setBusy(true);
+    setSending({ text: draft, previous: messages.at(-1)?.id });
+    setText('');
     setError('');
     try {
       const { message } = await communityRequest(path, token, { method: 'POST', body: { text: draft } });
       resource.update(current => current.messages.some(item => item.id === message.id)
         ? current : { ...current, messages: [...current.messages, message].slice(-50) });
-      setText('');
-    } catch (failure) { setError(failure.message); }
-    finally { setBusy(false); }
+    } catch (failure) {
+      setText(draft);
+      setError(failure.message);
+    } finally {
+      setSending(null);
+      setBusy(false);
+    }
   }
 
   return <section className="social-card social-thread" aria-label="Conversation">
@@ -73,10 +89,18 @@ function Thread({ handle, token }) {
         <RefreshCw size={16} aria-hidden="true" />
       </button>
     </header>
-    {messages.length ? <ol className="social-thread-messages" aria-label="Messages">
+    {messages.length || sending ? <ol ref={list} className="social-thread-messages" aria-label="Messages"
+      onScroll={event => {
+        const el = event.currentTarget;
+        followBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 64;
+      }}>
       {messages.map((message) => <li key={message.id} data-mine={message.mine}>
         <p>{message.text}</p><time dateTime={message.createdAt}>{formatDate.format(new Date(message.createdAt))}</time>
       </li>)}
+      {sending && !messages.slice(messages.findIndex(m => m.id === sending.previous) + 1)
+        .some(m => m.mine && m.text === sending.text) && (
+        <li data-mine="true" aria-busy="true"><p>{sending.text}</p><small role="status">Sending…</small></li>
+      )}
     </ol> : <div className="social-thread-empty">
       <p>No messages yet. Say hello or drop a song to listen together.</p>
     </div>}
@@ -89,9 +113,9 @@ function Thread({ handle, token }) {
   </section>;
 }
 
-function InboxList({ token, activeHandle }) {
+function InboxList({ token, activeHandle, change }) {
   const feed = useFeature('community');
-  const resource = useCommunityData('/inbox', token, { pollMs: 15_000 });
+  const resource = useCommunityData('/inbox', token, { pollMs: 15_000, change });
   const [filter, setFilter] = useState('');
   if (!resource.data) return <ServiceStatus resource={resource} hasToken />;
   const { threads } = resource.data;
@@ -186,6 +210,38 @@ export default function CommunityInbox({ activity }) {
   const messages = useFeature('messages');
   const dedications = useFeature('dedications');
   const session = useCommunitySession();
+  const [change, setChange] = useState(0);
+  const token = session?.access_token;
+  const studio = useStudioActivity();
+  const live = Boolean(studio && !activity && messages && token);
+  useEffect(() => {
+    if (!live) return;
+    const socket = io((SOCKET_URL || location.origin) + '/inbox', {
+      auth: { token }, transports: ['websocket'], reconnectionAttempts: 4, forceNew: true,
+    });
+    let timer;
+    function reload() {
+      if (timer || document.hidden) return;
+      timer = setTimeout(() => { timer = null; setChange(n => n + 1); }, 100);
+    }
+    let connected = false;
+    socket.on('connect', () => {
+      if (connected) reload();
+      connected = true;
+    });
+    socket.on('changed', reload);
+    socket.on('disconnect', reason => {
+      if (reason === 'io server disconnect' && !document.hidden) socket.connect();
+    });
+    const resume = () => { if (!document.hidden && !socket.active) socket.connect(); };
+    document.addEventListener('visibilitychange', resume);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', resume);
+      socket.removeAllListeners();
+      socket.disconnect();
+    };
+  }, [live, token]);
   const handle = activity ? null : new URLSearchParams(location.search).get('to');
   const title = activity ? 'Notifications' : 'Messages';
 
@@ -213,9 +269,9 @@ export default function CommunityInbox({ activity }) {
           <a className="studio-app-button" data-variant="primary" href="/sign-in">Sign in</a>
         </div>
       : activity ? <NotificationList />
-        : handle ? <Thread key={session.user.id + handle} handle={handle} token={session.access_token} />
+        : handle ? <Thread change={change} key={session.user.id + ':' + handle} handle={handle} token={session.access_token} />
           : <div className="social-chat-shell">
-              <InboxList key={session.user.id} token={session.access_token} activeHandle={handle} />
+              <InboxList change={change} key={session.user.id} token={session.access_token} activeHandle={handle} />
               <section className="social-card social-chat-placeholder" aria-label="Select a conversation">
                 <Headphones size={30} aria-hidden="true" />
                 <h2>Pick a conversation</h2>

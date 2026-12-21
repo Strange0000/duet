@@ -70,6 +70,24 @@ it('does not mark messages as read if a response arrives in a background tab', a
   expect(fetcher.mock.calls.filter(([url]) => url.endsWith('/read'))).toHaveLength(1);
 });
 
+it('shows an outgoing message immediately and restores the draft on failure', async () => {
+  history.replaceState(null, '', '/messages?to=test');
+  let fail;
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(conversation([]))
+    .mockReturnValueOnce(new Promise((_, reject) => { fail = reject; })));
+  await act(async () => root.render(<CommunityInbox />));
+  const input = node.querySelector('textarea');
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(input, message.text);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  act(() => node.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+  expect(node.querySelector('li[aria-busy]').textContent).toContain(message.text);
+  await act(async () => fail(Error('Network disconnected')));
+  expect(input.value).toBe(message.text);
+  expect(node.querySelector('li[aria-busy]')).toBeNull();
+});
+
 it.each([false, true])('keeps one copy when a poll races a send, poll first %s', async pollFirst => {
   vi.useFakeTimers();
   history.replaceState(null, '', '/messages?to=test');

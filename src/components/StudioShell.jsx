@@ -95,6 +95,11 @@ export function NotificationBell() {
 
 function StudioPopover({ label, icon: Icon, children, count = 0 }) {
   const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const close = () => setOpen(false);
+    document.addEventListener('duet:navigate', close);
+    return () => document.removeEventListener('duet:navigate', close);
+  }, []);
   const menu = useRef(null);
   const trigger = useRef(null);
   const panelId = useId();
@@ -127,6 +132,11 @@ function StudioProfileMenu() {
   const [account, setAccount] = useState(null);
   const [loading, setLoading] = useState(accountsAvailable);
   const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const close = () => setOpen(false);
+    document.addEventListener('duet:navigate', close);
+    return () => document.removeEventListener('duet:navigate', close);
+  }, []);
   const menu = useRef(null);
   const trigger = useRef(null);
   const panelId = useId();
@@ -249,6 +259,12 @@ export default function StudioShell({ path, theme, onThemeChange, toolbar, child
     const update = () => setCompact(media.matches);
     media.addEventListener?.('change', update);
     return () => media.removeEventListener?.('change', update);
+  }, []);
+
+  useEffect(() => {
+    function close() { setMenuOpen(false); setRailTooltip(null); }
+    document.addEventListener('duet:navigate', close);
+    return () => document.removeEventListener('duet:navigate', close);
   }, []);
 
   function toggleNavigation() {

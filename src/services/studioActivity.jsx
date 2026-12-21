@@ -1,4 +1,5 @@
-import React, { createContext, useContext } from 'react';
+import { CommunityScope } from './communityScope';
+import React, { createContext, useContext, useMemo } from 'react';
 import { useCommunityData, useCommunitySession } from './communityClient';
 import { useFeature } from './features';
 
@@ -8,6 +9,8 @@ const ActivityContext = createContext(null);
 export function StudioActivity({ children }) {
   const session = useCommunitySession();
   const token = session?.access_token;
+  const cache = useMemo(() => new Map(), [token, session?.user?.id]);
+  const scope = useMemo(() => ({ session, cache }), [session, cache]);
   const feed = useFeature('community');
   const invites = useFeature('invites');
   const friends = useFeature('friends');
@@ -20,7 +23,9 @@ export function StudioActivity({ children }) {
     if (item.type === 'dedication') return friends && dedications;
     return true;
   }) ?? [];
-  return <ActivityContext.Provider value={{ session, resource, entries }}>{children}</ActivityContext.Provider>;
+  return <CommunityScope.Provider value={scope}>
+    <ActivityContext.Provider value={{ session, resource, entries }}>{children}</ActivityContext.Provider>
+  </CommunityScope.Provider>;
 }
 
 export function useStudioActivity() {

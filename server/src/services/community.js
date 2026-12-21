@@ -82,7 +82,7 @@ async function readVideo(file) {
   return offset === bytes.length && boxes.has('moov') && boxes.has('mdat') ? bytes : null;
 }
 
-export function createCommunity(prisma, accounts, liveRooms = () => [], isRoomMember = () => false, flags = featureFlags(), store) {
+export function createCommunity(prisma, accounts, liveRooms = () => [], isRoomMember = () => false, flags = featureFlags(), store, notifyInbox = () => {}) {
   const router = express.Router();
   const limit = rateLimit({
     windowMs: 60_000, max: 20, standardHeaders: true, legacyHeaders: false,
@@ -191,29 +191,27 @@ export function createCommunity(prisma, accounts, liveRooms = () => [], isRoomMe
 
   router.get('/inbox', signedIn, handle(async (req, res) => {
     const viewerId = req.viewer.userId;
-    const [sent, received] = await Promise.all([
+    const [sent, received, unread] = await Promise.all([
       prisma.communityMessage.findMany({
         where: { senderId: viewerId }, distinct: ['recipientId'], orderBy: latest, take: 50,
-        select: { ...messageFields, recipient: { select: publicFields } },
+        select: { ...messageFields, recipientId: true, recipient: { select: publicFields } },
       }),
       prisma.communityMessage.findMany({
         where: { recipientId: viewerId }, distinct: ['senderId'], orderBy: latest, take: 50,
         select: { ...messageFields, sender: { select: publicFields } },
       }),
+      prisma.communityMessage.groupBy({
+        by: ['senderId'], where: { recipientId: viewerId, readAt: null },
+      }),
     ]);
-    const unread = await prisma.communityMessage.groupBy({
-      by: ['senderId'],
-      where: { recipientId: viewerId, readAt: null, senderId: { in: received.map(message => message.senderId) } },
-    });
     const unreadFrom = new Set(unread.map(({ senderId }) => senderId));
     const threads = new Map();
     const recent = [...sent, ...received].sort((a, b) => b.createdAt - a.createdAt || b.id.localeCompare(a.id));
-    for (const { recipient, sender, ...message } of recent) {
+    for (const { recipient, sender, recipientId, ...message } of recent) {
       const peer = recipient || sender;
       if (!threads.has(peer.handle)) threads.set(peer.handle, {
-        peer, last: messageSummary(message, viewerId), unread: Boolean(sender && unreadFrom.has(message.senderId)),
+        peer, last: messageSummary(message, viewerId), unread: unreadFrom.has(sender ? message.senderId : recipientId),
       });
-      else if (sender && unreadFrom.has(message.senderId)) threads.get(peer.handle).unread = true;
     }
     res.json({ threads: [...threads.values()].slice(0, 50) });
   }));
@@ -250,6 +248,7 @@ export function createCommunity(prisma, accounts, liveRooms = () => [], isRoomMe
       data: { senderId, recipientId, text: input.data }, select: messageFields,
     });
     res.status(201).json({ message: messageSummary(message, senderId) });
+    notifyInbox(recipientId);
   }));
 
   router.put('/inbox/:handle/read', signedIn, handle(async (req, res) => {
@@ -406,6 +405,21 @@ export function createCommunity(prisma, accounts, liveRooms = () => [], isRoomMe
       });
       return res.json({ posts: posts.map(({ photo, ...post }) => ({ ...post,
         hasPhoto: photo?.contentType === 'image/webp', hasVideo: photo?.contentType === 'video/mp4' })) });
+    }
+    // Leave older clients and author pages on their existing 50-item contract.
+    if (req.query.pageSize !== undefined) {
+      const size = Number(req.query.pageSize);
+      if (!Number.isInteger(size) || size < 1 || size > 50) return res.sendStatus(400);
+      if (req.query.before || req.query.beforeId) {
+        const before = new Date(String(req.query.before));
+        const id = req.query.beforeId;
+        if (!Number.isFinite(+before) || typeof id !== 'string' || !id || id.length > 100) return res.sendStatus(400);
+        // The date/id pair remains valid when a previous page's last post is removed.
+        where.OR = [{ createdAt: { lt: before } }, { createdAt: before, id: { lt: id } }];
+      }
+      const rows = await prisma.communityPost.findMany({ where, orderBy: latest, select: postFields(viewer), take: size + 1 });
+      res.json({ posts: rows.slice(0, size).map(showPost), hasMore: rows.length > size });
+      return;
     }
     const records = await prisma.communityPost.findMany({ where, orderBy: latest, select: postFields(viewer), take: 50 });
     res.json({ posts: records.map(showPost) });

@@ -1,3 +1,4 @@
+import { useStudioNavigation } from './services/studioNavigation';
 import { useDestinationEnabled } from './services/features';
 import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { RoomProvider, useRoom } from './context/RoomContext';
@@ -271,6 +272,7 @@ function DuetAppShell() {
   const [resolvingInvite, setResolvingInvite] = useState(() => Boolean(getInviteCode()));
   const [demoActive, setDemoActive] = useState(() => window.location.pathname === '/demo');
   const [accountReturn] = useState(getAccountReturn);
+  useStudioNavigation(!roomState && !demoActive && !accountReturn && !pendingApproval && !getInviteCode());
   // The track selected in the sync playground (null = default).
   const [demoTrack, setDemoTrack] = useState(null);
   // M9: demo state lives here so leaving/re-entering the demo preserves its
@@ -587,7 +589,7 @@ function DuetAppShell() {
     return <StudioShell path={page}><Suspense fallback={<LoadingFallback />}><MusicFriends onStart={start} /></Suspense></StudioShell>;
   }
   if (page === '/community') {
-    return <StudioShell path="/community"><Suspense fallback={<LoadingFallback />}><CommunityPage onListen={listenTogether} /></Suspense></StudioShell>;
+    return <StudioShell path="/community"><Suspense fallback={<LoadingFallback />}><CommunityPage key={location.search} onListen={listenTogether} /></Suspense></StudioShell>;
   }
   if (page === '/messages' || page === '/notifications') {
     return <StudioShell path={page}><Suspense fallback={<LoadingFallback />}>
@@ -598,7 +600,7 @@ function DuetAppShell() {
   if (page === '/profile' || page === '/settings/profile' || profileHandle) {
     return <StudioShell path={page === '/settings/profile' ? '/settings' : '/profile'}>{(theme) =>
       <Suspense fallback={<LoadingFallback appearance={theme} />}>
-        <CommunityProfile handle={profileHandle} edit={page === '/settings/profile'}
+        <CommunityProfile key={page} handle={profileHandle} edit={page === '/settings/profile'}
           onListen={listenTogether} />
       </Suspense>
     }</StudioShell>;
@@ -642,7 +644,7 @@ function DuetAppShell() {
         />
       ) : (
         <Suspense fallback={<LoadingFallback appearance={homeTheme} />}>
-          <LandingPage
+          <LandingPage key={page}
             page={PUBLIC_PAGES[page.replace(/\/$/, '')] || (page === '/' && LEGACY_HOME_LINKS[location.hash]) || 'home'}
             onCreateRoom={handleCreateRoom}
             onJoinRoom={handleJoinRoom}

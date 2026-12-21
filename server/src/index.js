@@ -20,6 +20,7 @@ import { createVoiceTokenIssuer } from './services/voiceTokens.js';
 import { createAccounts } from './services/accounts.js';
 import { featureFlags } from './services/featureFlags.js';
 import { createAdmin } from './services/admin.js';
+import { inboxUpdates } from './services/inboxUpdates.js';
 import { createCommunity } from './services/community.js';
 import { RoomPersistence } from './stores/roomPersistence.js';
 import { RoomStore } from './stores/roomStore.js';
@@ -393,7 +394,8 @@ export function createApp({ store: customStore, persistence, getLyrics, history,
     db: communityDb, accounts, store, io, flags, emailConfig: env, adminIds: env.ADMIN_ACCOUNT_IDS, ownerEmail: env.ADMIN_OWNER_EMAIL,
   }));
   if (communityDb) app.use('/api/community', createCommunity(communityDb, accounts, () => store.listLiveRooms(),
-    (code, token) => Boolean(store.getParticipantBySessionToken(code, token)?.connected), flags, store));
+    (code, token) => Boolean(store.getParticipantBySessionToken(code, token)?.connected), flags, store,
+    accounts ? inboxUpdates(io, accounts, flags) : undefined));
   registerSocketHandlers(io, store, env, { trustedHops, searchSongRequests, autoDj, songNotes, accounts });
 
   const cleanupInterval = setInterval(() => {
