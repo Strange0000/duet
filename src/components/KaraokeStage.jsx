@@ -76,27 +76,6 @@ function createReverbImpulse(ctx, seconds = 1.6, decay = 2.6) {
   return impulse;
 }
 
-async function fetchPublicLrclib({ title, artist, duration }, signal) {
-  const params = new URLSearchParams({
-    track_name: title,
-    artist_name: artist,
-  });
-  if (duration >= 1 && duration <= 3600) params.set('duration', String(Math.round(duration)));
-
-  const res = await fetch(`https://lrclib.net/api/get?${params.toString()}`, { signal });
-  if (res.ok) {
-    const data = await res.json();
-    if (data?.syncedLyrics) return data.syncedLyrics;
-  }
-  const searchParams = new URLSearchParams({ q: `${title} ${artist}` });
-  const searchRes = await fetch(`https://lrclib.net/api/search?${searchParams.toString()}`, { signal });
-  if (!searchRes.ok) return null;
-  const list = await searchRes.json();
-  if (!Array.isArray(list)) return null;
-  const match = list.find((item) => item?.syncedLyrics);
-  return match?.syncedLyrics || null;
-}
-
 function buildFallbackDemoLines(durationSec) {
   const totalMs = Math.max(40, durationSec || 180) * 1000;
   const cues = [
@@ -133,6 +112,8 @@ function normalizeSingers(participants) {
 
 export default function KaraokeStage({
   open,
+  shared = false, host = false, onEnd, onSinger, onChoose, onBacking, onStep,
+  queue = [], selectedId, enableAudio, saavnAvailable,
   onClose,
   track,
   duration = 0,
@@ -150,6 +131,8 @@ export default function KaraokeStage({
   const viewportRef = useRef(null);
   const activeLineRef = useRef(null);
   const swipeStartYRef = useRef(null);
+  const pendingMic = useRef(null);
+  const [backingError, setBackingError] = useState('');
   const micRef = useRef({ stream: null, ctx: null, raf: 0, wetGain: null, dryGain: null });
   const burstSeqRef = useRef(0);
 
@@ -198,16 +181,19 @@ export default function KaraokeStage({
   const pausedRoomForInstRef = useRef(false);
 
   const baseSingers = useMemo(() => normalizeSingers(participants), [participants]);
-  const singerQueue = claimedOrder.length ? claimedOrder : baseSingers;
+  const singerQueue = !shared && claimedOrder.length ? claimedOrder : baseSingers;
   const currentSinger = singerQueue[singerIndex % singerQueue.length] || baseSingers[0];
 
   const title = track?.title || '';
   const artist = track?.artist || '';
   const seconds = Math.round(duration || 0);
-  const signature = title && artist ? JSON.stringify([title, artist, seconds]) : null;
+  const privateTrack = Boolean(track?.uploadId || track?.localFixtureId);
+  const trackKey = JSON.stringify([selectedId, track?.id, title, artist, playback?.trackVersion]);
+  const signature = !privateTrack && title && artist ? JSON.stringify([title, artist, seconds]) : null;
   const playing = playback?.playbackState === 'playing';
 
   function stopMic() {
+    pendingMic.current = null;
     const state = micRef.current;
     if (state.raf) window.cancelAnimationFrame(state.raf);
     state.stream?.getTracks?.().forEach((t) => t.stop());
@@ -230,17 +216,25 @@ export default function KaraokeStage({
       setMicError('Microphone not available in this browser.');
       return;
     }
+    if (pendingMic.current) return;
+    const request = {};
+    pendingMic.current = request;
+    let stream, ctx;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
+      stream = await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
       });
+      if (pendingMic.current !== request) {
+        stream.getTracks().forEach(t => t.stop());
+        return;
+      }
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (!AudioCtx) {
         stream.getTracks().forEach((t) => t.stop());
         setMicError('Audio meter not supported here.');
         return;
       }
-      const ctx = new AudioCtx();
+      ctx = new AudioCtx();
       const source = ctx.createMediaStreamSource(stream);
       const analyser = ctx.createAnalyser();
       analyser.fftSize = 256;
@@ -285,7 +279,11 @@ export default function KaraokeStage({
       };
       setMicOn(true);
     } catch {
-      setMicError('Mic access blocked — allow microphone to pulse the ring.');
+      stream?.getTracks().forEach(t => t.stop());
+      ctx?.close?.()?.catch?.(() => {});
+      if (pendingMic.current === request) setMicError('Unable to start microphone. Check permission and audio settings.');
+    } finally {
+      if (pendingMic.current === request) pendingMic.current = null;
     }
   }
 
@@ -325,10 +323,12 @@ export default function KaraokeStage({
   }
 
   function passMicNext() {
+    if (shared) return host && onSinger(singerQueue[1 % singerQueue.length].id);
     setSingerIndex((idx) => (idx + 1) % singerQueue.length);
   }
 
   function claimMicFor(singer) {
+    if (shared) return host && onSinger(singer.id);
     setClaimedOrder((prev) => {
       const list = prev.length ? [...prev] : [...baseSingers];
       const existing = list.findIndex((s) => s.id === singer.id);
@@ -507,9 +507,20 @@ export default function KaraokeStage({
     };
   }, [open]);
 
-  // Automatically fetch instrumental versions for the current track when Karaoke opens
   useEffect(() => {
-    if (!open || !title) return;
+    setCustomLrc('');
+    setPartOverrides({});
+    setOffsetMs(0);
+    setInstList([]);
+    setActiveInst(null);
+    setBackingError('');
+    pausedRoomForInstRef.current = false;
+    stopInstAudio();
+  }, [trackKey]);
+
+  // Look up backing tracks only on demand.
+  useEffect(() => {
+    if (!open || !instOpen || privateTrack || !title || (shared && !host)) return;
     const sig = `${title.toLowerCase()}::${artist.toLowerCase()}`;
     if (instSigRef.current === sig) return;
     instSigRef.current = sig;
@@ -520,7 +531,7 @@ export default function KaraokeStage({
     fetchInstrumentalVersions({ title, artist }, controller.signal)
       .then((items) => {
         if (!cancelled) {
-          setInstList(items);
+          setInstList(shared && !saavnAvailable ? items.filter(item => !item.id.startsWith('saavn:')) : items);
           setInstLoading(false);
         }
       })
@@ -535,14 +546,18 @@ export default function KaraokeStage({
       controller.abort();
       if (instSigRef.current === sig) instSigRef.current = '';
     };
-  }, [open, title, artist]);
+  }, [open, instOpen, title, artist, privateTrack, shared, host, saavnAvailable, trackKey]);
 
   // Restore focus cleanly when Karaoke Stage opens/closes
   useEffect(() => {
     if (open) {
       returnFocusRef.current = document.activeElement;
       const timer = setTimeout(() => closeRef.current?.focus(), 40);
-      return () => clearTimeout(timer);
+      return () => {
+        clearTimeout(timer);
+        returnFocusRef.current?.focus?.();
+        returnFocusRef.current = null;
+      };
     }
     if (returnFocusRef.current && typeof returnFocusRef.current.focus === 'function') {
       returnFocusRef.current.focus();
@@ -562,9 +577,9 @@ export default function KaraokeStage({
     };
   }, [open]);
 
-  // Race Duet backend and public LRCLIB so lyrics arrive immediately even offline
+  // Use the same cached lyric source for every listener.
   useEffect(() => {
-    if (!open || !signature) return;
+    if (!open || !signature || seconds < 1 || seconds > 3600) return;
     let cancelled = false;
     const controller = new AbortController();
     setLyricsState({ sig: signature, lines: [], source: 'loading' });
@@ -578,15 +593,8 @@ export default function KaraokeStage({
           return { lines: parsed, source: 'live' };
         });
 
-      const publicPromise = fetchPublicLrclib({ title, artist, duration: seconds }, controller.signal)
-        .then((lrc) => {
-          const parsed = lrc ? parseLrc(lrc).filter((l) => l.text) : [];
-          if (!parsed.length) throw new Error('empty');
-          return { lines: parsed, source: 'lrclib' };
-        });
-
       try {
-        const winner = await Promise.any([backendPromise, publicPromise]);
+        const winner = await backendPromise;
         if (!cancelled) setLyricsState({ sig: signature, ...winner });
       } catch {
         if (!cancelled) {
@@ -620,7 +628,7 @@ export default function KaraokeStage({
         return;
       }
       const tag = event.target?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (event.repeat || event.ctrlKey || event.metaKey || event.altKey || tag === 'BUTTON' || tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       if (event.key === ' ') {
         if (activeInst || previewInstId) {
           event.preventDefault();
@@ -734,7 +742,6 @@ export default function KaraokeStage({
   const sourceBadge =
     source === 'custom' ? 'Custom LRC'
       : source === 'live' ? 'Synced lyrics'
-      : source === 'lrclib' ? 'Live LRCLIB'
       : source === 'guide' ? 'Demo mode'
       : source === 'loading' ? 'Loading…'
       : 'No synced lyrics';
@@ -745,6 +752,7 @@ export default function KaraokeStage({
       role="dialog"
       aria-modal="true"
       aria-labelledby="karaoke-stage-title"
+      data-shared={shared}
       data-playing={playing}
       data-mic={micOn}
       style={{ '--mic-energy': micOn ? micEnergy.toFixed(3) : '0' }}
@@ -828,6 +836,8 @@ export default function KaraokeStage({
           <button
             type="button"
             className="karaoke-action-chip"
+            hidden={privateTrack || (shared && !host)}
+            disabled={privateTrack || (shared && !host)}
             aria-label="Open instrumental versions"
             aria-expanded={instOpen}
             onClick={() => { setInstOpen((v) => !v); setStageOpen(false); setPasteOpen(false); setPosterOpen(false); }}
@@ -840,13 +850,28 @@ export default function KaraokeStage({
             ref={closeRef}
             type="button"
             className="karaoke-close-btn"
-            aria-label="Close Karaoke mode"
+            aria-label={shared ? 'Minimize karaoke' : 'Close Karaoke mode'}
             onClick={onClose}
           >
-            <X size={20} aria-hidden="true" />
+            {shared ? <Minus size={20} aria-hidden="true" /> : <X size={20} aria-hidden="true" />}
           </button>
         </div>
       </header>
+      {shared && (
+        <div className="karaoke-room-controls">
+          {enableAudio && <button type="button" onClick={enableAudio}>Enable sound</button>}
+          {host ? <>
+            <button type="button" disabled={!canControl || queue.length < 2} onClick={() => onStep(-1)} aria-label="Previous song">&lsaquo;</button>
+            <select aria-label="Choose karaoke song" disabled={!canControl || !queue.length}
+              value={selectedId ?? ''} onChange={e => onChoose(e.target.value)}>
+              {!selectedId && <option value="">Add songs in the room</option>}
+              {queue.map(q => <option key={q.queueItemId} value={q.queueItemId}>{q.track.title} / {q.track.artist}</option>)}
+            </select>
+            <button type="button" disabled={!canControl || queue.length < 2} onClick={() => onStep(1)} aria-label="Next song">&rsaquo;</button>
+            <button type="button" onClick={onEnd} disabled={!canControl}>End for all</button>
+          </> : <span>Following the host</span>}
+        </div>
+      )}
 
       {/* Slim On-Stage Spotlight & Live Mic Meter strip */}
       <div className="karaoke-stage-strip">
@@ -871,7 +896,7 @@ export default function KaraokeStage({
             type="button"
             className="karaoke-mini-btn"
             aria-label="Pass the mic to next singer"
-            onClick={passMicNext}
+            disabled={shared && !host} onClick={passMicNext}
           >
             <SkipForward size={13} aria-hidden="true" />
             <span>Pass</span>
@@ -1016,7 +1041,7 @@ export default function KaraokeStage({
                     <small>{active ? 'Singing now' : idx === (singerIndex + 1) % singerQueue.length ? 'Up next' : 'Waiting'}</small>
                   </span>
                   {!active && (
-                    <button type="button" className="karaoke-claim-btn" onClick={() => claimMicFor(singer)}>
+                    <button type="button" className="karaoke-claim-btn" disabled={shared && !host} onClick={() => claimMicFor(singer)}>
                       Spotlight
                     </button>
                   )}
@@ -1028,7 +1053,7 @@ export default function KaraokeStage({
             <button type="button" onClick={() => { setStageOpen(false); setEncoreOpen(true); triggerBurst('🎉'); }}>
               <Trophy size={14} aria-hidden="true" /> Encore card
             </button>
-            <button type="button" data-primary="true" onClick={passMicNext}>
+            <button type="button" data-primary="true" disabled={shared && !host} onClick={passMicNext}>
               <SkipForward size={14} aria-hidden="true" /> Next singer
             </button>
           </div>
@@ -1036,7 +1061,7 @@ export default function KaraokeStage({
       )}
 
       {/* In-App Instrumental Versions Drawer */}
-      {instOpen && (
+      {instOpen && !privateTrack && (!shared || host) && (
         <div className="karaoke-inst-drawer" role="dialog" aria-label="Instrumental versions">
           <div className="karaoke-paste-head">
             <div>
@@ -1046,6 +1071,7 @@ export default function KaraokeStage({
             <button type="button" aria-label="Close instrumental list" onClick={() => setInstOpen(false)}><X size={16} /></button>
           </div>
 
+          {backingError && <p role="alert">{backingError}</p>}
           <div className="karaoke-inst-filters" role="group" aria-label="Filter by instrumental type">
             {INSTRUMENTAL_TYPES.map((t) => {
               const count = instTypeCounts[t.id] || 0;
@@ -1091,7 +1117,7 @@ export default function KaraokeStage({
                       <span className="karaoke-inst-type" data-type={item.type}>{item.typeLabel}</span>
                     </div>
                     <div className="karaoke-inst-actions">
-                      <button
+                      {!shared && <button
                         type="button"
                         className="karaoke-inst-btn"
                         aria-label={isPreviewing ? `Stop preview of ${item.title}` : `Preview ${item.title}`}
@@ -1100,12 +1126,17 @@ export default function KaraokeStage({
                       >
                         {isPreviewing ? <Pause size={13} fill="currentColor" /> : <Play size={13} fill="currentColor" />}
                         <span>{isPreviewing ? 'Stop' : 'Preview'}</span>
-                      </button>
+                      </button>}
                       <button
                         type="button"
                         className="karaoke-inst-btn karaoke-inst-use"
                         aria-label={isStageActive ? `Stop backing track ${item.title}` : `Play ${item.title} on stage`}
-                        onClick={() => playInstAudio(item, 'stage')}
+                        onClick={async () => {
+                          if (!shared) return playInstAudio(item, 'stage');
+                          setBackingError('');
+                          if (await onBacking(item)) setInstOpen(false);
+                          else setBackingError('Could not play this version for the room.');
+                        }}
                       >
                         <span>{isStageActive ? 'On stage' : 'Play'}</span>
                       </button>

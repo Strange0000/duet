@@ -82,7 +82,9 @@ export function saavnCatalog(base) {
 export function roomPlaybackSource(track, preference) {
   if (track?.audiusId) return 'audius';
   if (track?.uploadId) return 'upload';
-  return track?.saavnId ? 'saavn' : preference || 'youtube';
+  if (track?.saavnId) return 'saavn';
+  if (track?.youtubeId && !track.spotifyUri && preference === 'audio') return 'youtube';
+  return preference || 'youtube';
 }
 
 export const saavn = saavnCatalog(saavnSearchEnabled ? api : trialApi);

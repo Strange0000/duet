@@ -1,3 +1,4 @@
+import { availableAudio } from './audioEligibility';
 import { API_URL } from './apiClient';
 
 const audiusApi = 'https://api.audius.co/v1';
@@ -9,8 +10,7 @@ export async function searchAudius(query, signal) {
   });
   if (!response.ok) throw new Error('Audius search failed.');
   const { data } = await response.json();
-  return data.filter(t => t?.is_streamable && !t.is_stream_gated && !t.stream_conditions &&
-    t.access?.stream !== false && /^[a-zA-Z0-9]{1,32}$/.test(t.id) && t.title?.trim()).map(t => ({
+  return data.filter(t => availableAudio(t) && t.title?.trim()).map(t => ({
     id: 'audius-' + t.id, audiusId: t.id, title: t.title.trim().slice(0, 200),
     artist: t.user?.name?.trim().slice(0, 200) || 'Unknown artist',
     durationSec: t.duration > 0 && t.duration <= 43200 ? t.duration : null,

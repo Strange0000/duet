@@ -585,9 +585,10 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
     }, { includeCurrentTab: false });
     return () => { active = false; unsubscribe(); };
   }, [isDemo, roomConnected, sendCommand]);
-  const hasRoomControl = isHost || (!isDemo && Boolean(roomState?.settings?.allowGuestControl));
+  const stage = isDemo ? null : roomState?.karaoke;
+  const hasRoomControl = isHost || (!stage && !isDemo && Boolean(roomState?.settings?.allowGuestControl));
   const canControl = roomConnected && hasRoomControl;
-  const djId = isDemo ? null : roomState?.currentDjId;
+  const djId = isDemo || stage ? null : roomState?.currentDjId;
   const isDj = Boolean(djId && djId === session?.participantId);
   const showTransport = isDemo || isHost || isDj;
   const canControlPlayback = roomConnected && (djId ? isDj : hasRoomControl);
@@ -1324,16 +1325,40 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
       .then((account) => setCanUploadPicture(Boolean(account?.canUpload))).catch(() => {});
   }
   const [toolDetails, setToolDetails] = useState(null);
-  const [karaokeOpen, setKaraokeOpen] = useState(false);
+  const [demoStage, setDemoStage] = useState(false);
+  const [hiddenStage, setHiddenStage] = useState(null);
+  const stageKey = stage ? JSON.stringify([roomState.roomCode, roomState.createdAtMs, stage.sessionId]) : null;
+  const karaokeOpen = isDemo ? demoStage : Boolean(stage && hiddenStage !== stageKey);
+  const updateStage = (action, singerId) => sendCommand('karaoke:update', {
+    action, sessionId: stage?.sessionId, singerId,
+  });
+  const selectStageSong = queueItemId => sendCommand('queue:select', { queueItemId });
+  const playBacking = async item => {
+    const [provider, id] = item.id.split(':');
+    const track = {
+      id: item.id, title: item.title, artist: item.artist, durationSec: item.durationSec || null,
+      coverImage: item.coverImage, [provider === 'saavn' ? 'saavnId' : 'audiusId']: id,
+    };
+    const result = await sendCommand('queue:add', { track });
+    const selected = result?.addedItem ?? result?.state?.queue.find(q => q.track.id === item.id);
+    if (!result?.ok || !selected) return false;
+    return Boolean((await selectStageSong(selected.queueItemId))?.ok);
+  };
   const karaokeButton = (
     <button
       type="button"
       className="room-karaoke-launch"
       aria-label="Open full-screen Karaoke mode"
-      onClick={() => setKaraokeOpen(true)}
+      disabled={!isDemo && (!roomConnected || (!stage && !isHost))}
+      title={stage ? 'Return to karaoke' : isHost || isDemo ? 'Start karaoke for everyone' : 'The host starts karaoke'}
+      onClick={() => {
+        if (isDemo) setDemoStage(true);
+        else if (stage) setHiddenStage(null);
+        else if (isHost) void updateStage('start');
+      }}
     >
       <MicVocal size={14} aria-hidden="true" />
-      <span>Karaoke</span>
+      <span>{stage ? 'Return to Karaoke' : 'Karaoke'}</span>
     </button>
   );
   const lyrics = (
@@ -2885,7 +2910,19 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
       </nav>
       <KaraokeStage
         open={karaokeOpen}
-        onClose={() => setKaraokeOpen(false)}
+        key={stageKey || 'local'}
+        onClose={() => isDemo ? setDemoStage(false) : setHiddenStage(stageKey)}
+        shared={Boolean(stage)}
+        host={isHost}
+        onEnd={() => updateStage('stop')}
+        onSinger={id => updateStage('singer', id)}
+        onChoose={selectStageSong}
+        onBacking={playBacking}
+        onStep={handleStep}
+        queue={queue}
+        selectedId={currentQueueItemId}
+        enableAudio={!audioUnlocked ? () => isDemo ? setDemoUnlocked(true) : unlockAudio() : null}
+        saavnAvailable={roomState?.saavnAvailable}
         track={currentTrack}
         duration={durationKnown ? durationSec : currentTrack?.durationSec || 0}
         playback={isDemo ? { playbackState: demoPlaying ? 'playing' : 'paused', anchorPositionMs: currentSec * 1000 } : roomState?.playback}
@@ -2894,10 +2931,10 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
         onTogglePlay={handlePlayPause}
         onSeek={(sec) => {
           if (isDemo) setDemoTime(sec);
-          else sendCommand('player:seek', { positionMs: Math.round(sec * 1000) });
+          else if (canControlPlayback) sendCommand('player:seek', { positionMs: Math.round(sec * 1000) });
         }}
         onReaction={isDemo ? sendDemoReaction : sendReaction}
-        participants={lobbyParticipants}
+        participants={stage ? stage.order.map(id => roomState.participants.find(p => p.id === id)).filter(Boolean) : lobbyParticipants}
         isDemo={isDemo}
       />
     </div>

@@ -1,4 +1,6 @@
-const CACHE_PREFIX = 'duet_free_inst_v2:';
+import { availableAudio } from './audioEligibility';
+
+const CACHE_PREFIX = 'duet_free_inst_v3:';
 
 function decodeEntities(text = '') {
   return String(text)
@@ -143,7 +145,7 @@ export async function fetchInstrumentalVersions({ title, artist }, signal) {
         artist: decodeEntities(artistName),
         album: decodeEntities(song.album?.name || ''),
         coverImage: pickBestSaavnImage(song),
-        durationSec: song.duration > 0 ? Number(song.duration) : 0,
+        durationSec: song.duration >= 1 && song.duration <= 43200 ? Number(song.duration) : null,
         previewUrl: streamUrl,
         fullLength: true,
         provider: 'Free Stream',
@@ -157,7 +159,7 @@ export async function fetchInstrumentalVersions({ title, artist }, signal) {
     if (batch.status !== 'fulfilled') continue;
     for (const track of batch.value) {
       const id = `audius:${track?.id}`;
-      if (!track?.id || seen.has(id)) continue;
+      if (!availableAudio(track) || seen.has(id)) continue;
       if (!matchesSongTitle(track.title, track.mood, cleanTitle)) continue;
       seen.add(id);
       const artistName = track.user?.name || track.user?.handle || 'Independent Artist';
@@ -168,7 +170,7 @@ export async function fetchInstrumentalVersions({ title, artist }, signal) {
         artist: artistName,
         album: track.genre || '',
         coverImage: track.artwork?.['480x480'] || track.artwork?.['150x150'] || null,
-        durationSec: track.duration > 0 ? Number(track.duration) : 0,
+        durationSec: track.duration >= 1 && track.duration <= 43200 ? Number(track.duration) : null,
         previewUrl: `${AUDIUS_API}/tracks/${encodeURIComponent(track.id)}/stream?app_name=duet_app`,
         fullLength: true,
         provider: 'Audius Free',

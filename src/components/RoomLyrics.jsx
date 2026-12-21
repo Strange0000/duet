@@ -68,7 +68,7 @@ export default function RoomLyrics({ track, duration, playback, getSyncedPositio
   const title = track?.title;
   const artist = track?.artist;
   const seconds = Math.round(duration);
-  const signature = title && artist && seconds >= 1 && seconds <= 3600
+  const signature = !track?.uploadId && !track?.localFixtureId && title && artist && seconds >= 1 && seconds <= 3600
     ? JSON.stringify([title, artist, seconds])
     : null;
   const [result, setResult] = useState(null);

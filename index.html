@@ -10,16 +10,7 @@
     <link rel="icon" type="image/svg+xml" href="/duet-icon.svg" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
-    <script>
-      if (location.pathname === '/') {
-        const portrait = document.createElement('link');
-        portrait.rel = 'preload';
-        portrait.as = 'image';
-        portrait.href = '/home/twilight/hero-listener.webp';
-        portrait.fetchPriority = 'high';
-        document.head.append(portrait);
-      }
-    </script>
+    <script src="/duet-preload.js"></script>
     <title>Duet — One song. Same second.</title>
   </head>
   <body class="antialiased">

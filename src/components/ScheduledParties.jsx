@@ -95,7 +95,11 @@ export function ComingUp() {
 function joinParty(roomId) {
   try {
     const token = sessionStorage.getItem(`duet_party_host_${roomId}`) || localStorage.getItem(`duet_party_host_${roomId}`);
-    if (token) sessionStorage.setItem('duet_active_session', JSON.stringify({ roomCode: roomId, sessionToken: token }));
+    if (token) {
+      sessionStorage.setItem('duet_active_session', JSON.stringify({ roomCode: roomId, sessionToken: token }));
+      sessionStorage.setItem(`duet_party_host_${roomId}`, token);
+      localStorage.removeItem(`duet_party_host_${roomId}`);
+    }
   } catch { /* Device storage may be unavailable. */ }
   window.location.assign(`/room/${roomId}`);
 }
@@ -159,13 +163,9 @@ function PartyPlanner() {
       const startsAt = new Date(`${form.get('date')}T${form.get('time')}`).toISOString();
       const result = await requestParties('', { method: 'POST', data: { title: form.get('title'), note: form.get('note'), startsAt } });
       try {
-        localStorage.setItem(`duet_party_host_${result.party.roomId}`, result.sessionToken);
-      } catch {
-        try {
-          sessionStorage.setItem(`duet_party_host_${result.party.roomId}`, result.sessionToken);
-          setFeedback('Room scheduled. Keep this tab open to retain host access.');
-        } catch { setFeedback('Room scheduled. This browser could not save host access.'); }
-      }
+        sessionStorage.setItem(`duet_party_host_${result.party.roomId}`, result.sessionToken);
+        setFeedback('Room scheduled. Keep this tab open to retain host access.');
+      } catch { setFeedback('Room scheduled. This browser could not save host access.'); }
       setCreated(result.party);
       setData(current => ({
         ...current,

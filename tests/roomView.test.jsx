@@ -99,6 +99,43 @@ function makeCtx(overrides = {}) {
 }
 
 describe('RoomView', () => {
+  it('opens for guests, follows the selected song, and remembers minimize only for that session', async () => {
+    const container = document.createElement('div');
+    document.body.append(container);
+    const root = createRoot(container);
+    const guest = { id: 'guest', name: 'Listener', role: 'guest', connected: true, source: 'youtube' };
+    const ctx = makeCtx({ session: { participantId: guest.id, role: 'guest' }, myParticipant: guest });
+    ctx.roomState.participants.push(guest);
+    const render = async (sessionId, index = 0) => {
+      const karaoke = sessionId ? { sessionId, order: ['host-1', 'guest'] } : null;
+      const roomState = { ...ctx.roomState, karaoke, currentQueueItemId: `q-${index}` };
+      const value = { ...ctx, roomState, currentTrack: roomState.queue[index].track };
+      await act(async () => root.render(<RoomContext.Provider value={value}>
+        <RoomView isDemo={false} onLeave={() => {}} />
+      </RoomContext.Provider>));
+    };
+    const stage = () => container.querySelector('.karaoke-stage');
+    try {
+      await render(null);
+      expect(stage()).toBeNull();
+      await render(2);
+      expect(stage().textContent).toContain('Following the host');
+      expect(stage().querySelector('select[aria-label="Choose karaoke song"]')).toBeNull();
+      await render(2, 1);
+      expect(stage().querySelector('h2').textContent).toBe(INITIAL_TRACKS[1].title);
+      await act(async () => stage().querySelector('[aria-label="Minimize karaoke"]').click());
+      await render(2);
+      expect(stage()).toBeNull();
+      await render(4);
+      expect(stage()).not.toBeNull();
+      await render(null);
+      expect(stage()).toBeNull();
+    } finally {
+      act(() => root.unmount());
+      container.remove();
+    }
+  });
+
   it('closes settings and notifications with their visible close buttons', () => {
     const ctx = makeCtx();
     const container = document.createElement('div');

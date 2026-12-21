@@ -620,8 +620,20 @@ export function RoomProvider({ children }) {
       };
       monitorPlaybackRef.current = playback.playbackState === 'playing' ? armStallWatchdog : null;
 
-      const estimatedNow = clockSyncRef.current.estimateServerNowMs();
-      const expectedMs = computeExpectedPositionMs(playback, estimatedNow);
+      let estimatedNow = clockSyncRef.current.estimateServerNowMs();
+      const switching = loadedTrackKeyRef.current !== trackKey;
+      const scheduledSwitch = switching && playback.playbackState === 'playing' &&
+        playback.effectiveAtServerMs > estimatedNow && audioUnlockedRef.current;
+      // YouTube starts immediately on loadVideoById. Stop the old recording,
+      // wait for the shared clock, then load at the actual elapsed position.
+      if (scheduledSwitch && isYouTube) {
+        await player.pause().catch(() => {});
+        const wait = playback.effectiveAtServerMs - clockSyncRef.current.estimateServerNowMs();
+        if (wait > 0) await new Promise(resolve => setTimeout(resolve, Math.min(300, wait)));
+        if (!isCurrentPlayback()) return;
+        estimatedNow = clockSyncRef.current.estimateServerNowMs();
+      }
+      let expectedMs = computeExpectedPositionMs(playback, estimatedNow);
 
       if (loadedTrackKeyRef.current !== trackKey) {
         loadedTrackKeyRef.current = trackKey;
@@ -645,13 +657,16 @@ export function RoomProvider({ children }) {
         const trackToLoad = isLocalAudio && playback.durationMs > 0
           ? { ...track, durationSec: playback.durationMs / 1000 }
           : track;
-        await player.loadTrack(trackToLoad, expectedMs, shouldPlay);
+        // Audio URLs can resolve after the scheduled start. Load paused and
+        // recalculate position after resolution so slow clients catch up.
+        const prepareAudio = shouldPlay && !isYouTube && Boolean(scheduledSwitch || roomStateRef.current?.karaoke);
+        await player.loadTrack(trackToLoad, expectedMs, shouldPlay && !prepareAudio);
         // R5: do NOT report the real duration here — loadTrack returns
         // before the new video finishes loading, so getDuration() still
         // returns the PREVIOUS track's length and would corrupt the new
         // track's duration server-side. The 1s drift loop reports it once
         // the player is confirmed to be on the new track.
-        if (shouldPlay && await player.getState() !== 'error' && playerRef.current === player) {
+        if (shouldPlay && !prepareAudio && await player.getState() !== 'error' && playerRef.current === player) {
           armStallWatchdog(expectedMs);
         }
         // B1 (follow-up): loadVideoById is asynchronous — the new video has
@@ -662,7 +677,9 @@ export function RoomProvider({ children }) {
         // minutes. loadVideoById already plays the new video at the right
         // start position, so return here and let the drift loop fine-tune
         // the position once the new video is actually loaded.
-        return;
+        if (!prepareAudio || !isCurrentPlayback() || await player.getState() === 'error') return;
+        estimatedNow = clockSyncRef.current.estimateServerNowMs();
+        expectedMs = computeExpectedPositionMs(playback, estimatedNow);
       }
 
       if (!isCurrentPlayback()) return;
@@ -680,7 +697,10 @@ export function RoomProvider({ children }) {
             await player.play(positionMs);
           } else {
             const currentPos = await player.getPosition();
-            if (Math.abs(currentPos - positionMs) > 450) await player.seek(positionMs);
+            if (!isCurrentPlayback()) return;
+            const toleranceMs = roomStateRef.current?.karaoke ? 80 : 450;
+            if (Math.abs(currentPos - positionMs) > toleranceMs) await player.seek(positionMs);
+            if (!isCurrentPlayback()) return;
             await player.play();
           }
           if (await player.getState() !== 'error') armStallWatchdog(positionMs);
@@ -1943,7 +1963,7 @@ export function RoomProvider({ children }) {
   useEffect(() => {
     if (!roomState) return;
     const canControl =
-      session?.role === 'host' || Boolean(roomState?.settings?.allowGuestControl);
+      session?.role === 'host' || (!roomState.karaoke && Boolean(roomState?.settings?.allowGuestControl));
 
     const isDj = Boolean(roomState.currentDjId && session?.participantId === roomState.currentDjId);
     const canControlPlayback = roomState.currentDjId ? isDj : canControl;

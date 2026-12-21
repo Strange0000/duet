@@ -396,10 +396,13 @@ function RoomTrackShelf({ onPlayTrack, roomLoading, roomError }) {
   const shelfRef = useRef(null);
   const [listView, setListView] = useState(false);
 
-  useEffect(() => () => {
-    audioRef.current?.pause?.();
-    audioRef.current = null;
-  }, []);
+  useEffect(() => {
+    setPreviewId(null);
+    return () => {
+      audioRef.current?.pause?.();
+      audioRef.current = null;
+    };
+  }, [region]);
 
   useEffect(() => {
     let cancelled = false;
@@ -435,10 +438,14 @@ function RoomTrackShelf({ onPlayTrack, roomLoading, roomError }) {
       audioRef.current?.pause?.();
       const audio = new Audio(song.previewUrl);
       audio.volume = 0.7;
-      audio.onended = () => setPreviewId(null);
+      const clearPreview = () => {
+        if (audioRef.current === audio) setPreviewId(null);
+      };
+      audio.onended = clearPreview;
+      audio.onerror = clearPreview;
       audioRef.current = audio;
       setPreviewId(song.id);
-      audio.play()?.catch(() => setPreviewId(null));
+      audio.play()?.catch(clearPreview);
     } catch {
       setPreviewId(null);
     }

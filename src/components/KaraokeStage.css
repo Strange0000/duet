@@ -15,6 +15,37 @@
   animation: karaoke-stage-in 260ms cubic-bezier(0.23, 1, 0.32, 1) both;
 }
 
+.karaoke-stage[data-shared="true"] {
+  grid-template-rows: auto auto auto minmax(0, 1fr) auto;
+}
+.karaoke-stage .karaoke-action-chip[hidden] { display: none; }
+.karaoke-room-controls {
+  display: flex;
+  position: relative;
+  z-index: 3;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 5px 12px;
+  color: #f2dafa;
+  font-size: .85rem;
+  min-width: 0;
+}
+.karaoke-room-controls :is(button, select) {
+  min-height: 40px;
+  padding: 6px 12px;
+  border-radius: 18px;
+  border: 1px solid #ffffff36;
+  background: #35243d;
+  color: #fff;
+  cursor: pointer;
+}
+.karaoke-room-controls select { flex: 1 1 110px; min-width: 90px; max-width: 24rem; }
+.karaoke-room-controls button[aria-label] { font-size: 1.35rem; line-height: 1; min-width: 40px; }
+.karaoke-room-controls button:last-child { color: #ffbbcf; }
+.karaoke-room-controls :disabled { opacity: .5; }
+
 /* Keep YouTube/video audio playing silently beneath Karaoke Stage with zero visual bleed */
 html[data-karaoke="true"] .room-player iframe,
 html[data-karaoke="true"] .room-video-wrap,

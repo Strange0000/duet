@@ -47,8 +47,9 @@ export function installRoomAudio(app, store) {
     if (range) {
       const match = /^bytes=(\d*)-(\d*)$/.exec(range);
       if (!match) return res.status(416).set('Content-Range', `bytes */${total}`).end();
-      const start = match[1] ? Number(match[1]) : 0;
-      const end = match[2] ? Math.min(total - 1, Number(match[2])) : total - 1;
+      const suffix = !match[1];
+      const start = suffix ? Math.max(0, total - Number(match[2])) : Number(match[1]);
+      const end = !suffix && match[2] ? Math.min(total - 1, Number(match[2])) : total - 1;
       if (!Number.isInteger(start) || !Number.isInteger(end) || start > end || start >= total) {
         return res.status(416).set('Content-Range', `bytes */${total}`).end();
       }

@@ -1,8 +1,10 @@
+import { isIP } from 'node:net';
 import { searchYouTubeVideos } from '../services/searchService.js';
 import { hashHistoryKey, isHistoryKey } from '../services/listeningHistory.js';
 import {
   chatSendSchema,
   commandSchema,
+  karaokeSchema,
   createRoomSchema,
   joinCancelSchema,
   joinRespondSchema,
@@ -45,7 +47,7 @@ function validate(schema, raw) {
   return { ok: true, data: parsed.data };
 }
 
-export function registerSocketHandlers(io, store, env, { searchSongRequests = searchYouTubeVideos, autoDj, songNotes, accounts } = {}) {
+export function registerSocketHandlers(io, store, env, { trustedHops = 0, searchSongRequests = searchYouTubeVideos, autoDj, songNotes, accounts } = {}) {
   // Waiting sockets have not joined the room broadcast group yet.
   store.onPendingClosed = (roomCode, request) => {
     io.to(request.socketId).emit('room:join-ended', { roomCode, requestId: request.id });
@@ -128,10 +130,10 @@ export function registerSocketHandlers(io, store, env, { searchSongRequests = se
     // creates or joins a room. E-18: key by IP address instead of per-
     // connection so a reconnect does not reset the limiter. Falls back to
     // the socket id when the IP is unavailable (direct connection / tests).
-    const clientIp =
-      socket.handshake?.headers?.['x-forwarded-for']?.split(',')[0]?.trim() ||
-      socket.handshake?.address ||
-      socket.id;
+    const chain = String(socket.handshake?.headers?.['x-forwarded-for'] || '')
+      .split(',').map(ip => ip.trim()).filter(Boolean);
+    const forwarded = trustedHops && chain.at(-Math.min(chain.length, trustedHops));
+    const clientIp = (forwarded && isIP(forwarded) ? forwarded : socket.handshake?.address) || socket.id;
     let ipLimiters = ipLimiterMap.get(clientIp);
     if (!ipLimiters) {
       if (ipLimiterMap.size > 10000) {
@@ -672,6 +674,19 @@ export function registerSocketHandlers(io, store, env, { searchSongRequests = se
       if (result.skipped) io.to(ctx.room.code).emit('playback:state', state.playback);
       emitRoomState(result.room);
       reply(ack, { ok: true, state });
+    });
+
+    const stageLimit = createSlidingWindowLimiter(90);
+    socket.on('karaoke:update', (raw, ack) => {
+      const ctx = requireMembership(ack);
+      if (!ctx) return;
+      if (!stageLimit()) return rateLimited(ack, 'karaoke updates');
+      const v = validate(karaokeSchema, raw);
+      if (!v.ok) return reply(ack, { ok: false, error: v.error });
+      const result = store.updateKaraoke(ctx.room, ctx.participant, v.data);
+      if (result.error) return reply(ack, { ok: false, error: result.error });
+      if (!result.skipped) emitRoomState(ctx.room);
+      reply(ack, { ok: true, state: store.serializeRoom(ctx.room) });
     });
 
     socket.on('player:play', (raw, ack) => {

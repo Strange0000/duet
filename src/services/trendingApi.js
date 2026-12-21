@@ -1,7 +1,9 @@
 import { INITIAL_TRACKS } from '../data/mockTracks';
 import { TRENDING_TRACKS } from '../data/trendingTracks';
 
-const CACHE_KEY = 'duet_live_trending_free_v4';
+import { availableAudio } from './audioEligibility';
+
+const CACHE_KEY = 'duet_live_trending_free_v5';
 const CACHE_TTL_MS = 15 * 60 * 1000;
 const SAAVN_API = 'https://saavn.sumit.co/api';
 const AUDIUS_API = 'https://api.audius.co/v1';
@@ -100,7 +102,7 @@ export async function fetchLiveTrendingSongs(region = 'global', signal) {
     const json = await response.json();
     const tracks = Array.isArray(json?.data) ? json.data : [];
     items = tracks
-      .filter((t) => t?.id && t?.title)
+      .filter(t => availableAudio(t) && t.title?.trim())
       .map((t, index) => ({
         id: `audius:${t.id}`,
         audiusId: String(t.id),
@@ -108,7 +110,7 @@ export async function fetchLiveTrendingSongs(region = 'global', signal) {
         title: decodeEntities(t.title.trim()),
         artist: decodeEntities(t.user?.name || t.user?.handle || 'Independent Artist'),
         genre: t.genre || 'Trending',
-        durationSec: t.duration > 0 ? Number(t.duration) : 0,
+        durationSec: t.duration >= 1 && t.duration <= 43200 ? Number(t.duration) : null,
         coverImage: t.artwork?.['480x480'] || t.artwork?.['150x150'] || FALLBACK_COVERS[index % FALLBACK_COVERS.length],
         fallbackCover: FALLBACK_COVERS[index % FALLBACK_COVERS.length],
         previewUrl: `${AUDIUS_API}/tracks/${encodeURIComponent(t.id)}/stream?app_name=duet_app`,
@@ -130,7 +132,7 @@ export async function fetchLiveTrendingSongs(region = 'global', signal) {
         title: decodeEntities(s.name.trim()),
         artist: decodeEntities(s.artists?.primary?.map((a) => a.name).join(', ') || 'Unknown artist'),
         genre: s.language ? s.language.charAt(0).toUpperCase() + s.language.slice(1) : 'Trending',
-        durationSec: s.duration > 0 ? Number(s.duration) : 0,
+        durationSec: s.duration >= 1 && s.duration <= 43200 ? Number(s.duration) : null,
         coverImage: pickBestImage(s) || FALLBACK_COVERS[index % FALLBACK_COVERS.length],
         fallbackCover: FALLBACK_COVERS[index % FALLBACK_COVERS.length],
         previewUrl: pickBestAudio(s),

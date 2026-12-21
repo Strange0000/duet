@@ -395,7 +395,7 @@ function DuetAppShell() {
     setRoomNotFound(null);
     try {
       let initialTrack = track;
-      if (track) {
+      if (track && !(source === 'audio' && (track.audiusId || track.saavnId))) {
         const resolved = await resolvePlayableTrack(track, { prefer: source === 'youtube' ? 'youtube' : 'auto' });
         if (resolved?.track) initialTrack = resolved.track;
       }
@@ -417,7 +417,7 @@ function DuetAppShell() {
     if (song.spotifyUri && canUseSpotify() && !prefersYouTube) return handleCreateRoom('spotify', song, { isPublic: true });
     const playable = await resolvePlayableTrack(song);
     if (playable?.track) {
-      return handleCreateRoom(playable.source === 'youtube' ? 'youtube' : 'youtube', playable.track, { isPublic: true });
+      return handleCreateRoom(playable.track.saavnId || playable.track.audiusId ? 'audio' : 'youtube', playable.track, { isPublic: true });
     }
     throw new Error('Could not find a playable stream for this song right now.');
   };

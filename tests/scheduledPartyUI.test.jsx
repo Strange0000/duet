@@ -54,7 +54,7 @@ it('labels upcoming, live, and missed rooms and prefills the planner', async () 
   }
 });
 
-it('retains a scheduled room after a late list response and a blocked storage write', async () => {
+it.each([false, true])('handles late party responses with storage blocked=%s', async blocked => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   const element = document.createElement('div');
   const root = createRoot(element);
@@ -62,7 +62,8 @@ it('retains a scheduled room after a late list response and a blocked storage wr
   const party = { title: 'Evening session', roomId: 'TEST22', startsAt: '2099-01-01T12:00:00Z' };
   requestParties.mockReset().mockReturnValueOnce(new Promise(resolve => { finish = resolve; }))
     .mockResolvedValueOnce({ party, sessionToken: 'host-test' });
-  const storage = vi.spyOn(Storage.prototype, 'setItem').mockImplementationOnce(() => { throw Error('Quota exceeded'); });
+  const storage = vi.spyOn(Storage.prototype, 'setItem');
+  if (blocked) storage.mockImplementationOnce(() => { throw Error('Quota exceeded'); });
   try {
     await act(async () => root.render(<ScheduledParties />));
     element.querySelector('[name=date]').value = '2099-01-01';
@@ -71,8 +72,9 @@ it('retains a scheduled room after a late list response and a blocked storage wr
     await act(async () => element.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
     await act(async () => finish({ parties: [] }));
     expect(element.textContent).toContain('Evening session');
-    expect(element.textContent).toContain('Keep this tab open');
-    expect(sessionStorage.getItem('duet_party_host_TEST22')).toBe('host-test');
+    expect(element.textContent).toContain(blocked ? 'could not save host access' : 'Keep this tab open');
+    expect(sessionStorage.getItem('duet_party_host_TEST22')).toBe(blocked ? null : 'host-test');
+    expect(localStorage.getItem('duet_party_host_TEST22')).toBeNull();
   } finally {
     storage.mockRestore();
     sessionStorage.removeItem('duet_party_host_TEST22');

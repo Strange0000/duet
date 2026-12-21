@@ -86,6 +86,11 @@ export const commandBaseSchema = z.object({
 // N-13: generic command payload (no track/queue data) for player:next,
 // player:previous and queue:clear.
 export const commandSchema = commandBaseSchema;
+export const karaokeSchema = commandBaseSchema.extend({
+  action: z.enum(['start', 'stop', 'singer']),
+  sessionId: z.number().int().positive().optional(),
+  singerId: z.string().min(1).max(100).optional(),
+});
 
 export const playerStatusSchema = z.object({
   sleepYield: z.boolean().optional(),

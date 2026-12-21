@@ -28,6 +28,10 @@ import { unifiedSearch, lookupYouTubeVideo, resolveYouTubeTrack } from './servic
 
 export function createApp({ store: customStore, persistence, getLyrics, history, searchSongRequests, autoDj, parties, songNotes, accounts, communityDb, playlistImport = createPlaylistImporter(), issueVoiceToken = createVoiceTokenIssuer(env) } = {}) {
   const app = express();
+  // Direct development connections do not trust forwarding headers.
+  const hops = process.env.DUET_PROXY_HOPS ?? (process.env.RENDER === 'true' ? '1' : '0');
+  const trustedHops = /^[1-5]$/.test(hops) ? Number(hops) : 0;
+  if (trustedHops) app.set('trust proxy', trustedHops);
   const server = http.createServer(app);
 
   const store =
@@ -301,7 +305,7 @@ export function createApp({ store: customStore, persistence, getLyrics, history,
       const result = await unifiedSearch(q);
       res.json(result);
     } catch (err) {
-      res.status(502).json({ error: 'Music search failed', detail: err.message });
+      res.status(502).json({ error: 'Music search failed' });
     }
   });
 
@@ -317,7 +321,7 @@ export function createApp({ store: customStore, persistence, getLyrics, history,
       }
       res.json(result);
     } catch (err) {
-      res.status(502).json({ error: 'YouTube lookup failed', detail: err.message });
+      res.status(502).json({ error: 'YouTube lookup failed' });
     }
   });
 
@@ -338,7 +342,7 @@ export function createApp({ store: customStore, persistence, getLyrics, history,
       }
       res.json(result);
     } catch (err) {
-      res.status(502).json({ error: 'YouTube resolve failed', detail: err.message });
+      res.status(502).json({ error: 'YouTube resolve failed' });
     }
   });
 
@@ -390,7 +394,7 @@ export function createApp({ store: customStore, persistence, getLyrics, history,
   }));
   if (communityDb) app.use('/api/community', createCommunity(communityDb, accounts, () => store.listLiveRooms(),
     (code, token) => Boolean(store.getParticipantBySessionToken(code, token)?.connected), flags, store));
-  registerSocketHandlers(io, store, env, { searchSongRequests, autoDj, songNotes, accounts });
+  registerSocketHandlers(io, store, env, { trustedHops, searchSongRequests, autoDj, songNotes, accounts });
 
   const cleanupInterval = setInterval(() => {
     store.cleanupExpired();

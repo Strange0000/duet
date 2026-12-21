@@ -37,6 +37,74 @@ describe('Duet Backend HTTP & Socket.IO Integration', () => {
     await new Promise((resolve) => server.close(resolve));
   });
 
+  it('separates listener budgets behind a single trusted proxy', async () => {
+    const old = process.env.DUET_PROXY_HOPS;
+    process.env.DUET_PROXY_HOPS = '1';
+    let instance;
+    try {
+      instance = createApp();
+      const read = ip => request(instance.app).get('/api/features')
+        .set('X-Forwarded-For', ip).expect(200);
+      const a = await read('192.0.2.1');
+      const b = await read('192.0.2.2');
+      const aAgain = await read('192.0.2.1');
+      expect(a.headers['ratelimit-remaining']).toBe('119');
+      expect(b.headers['ratelimit-remaining']).toBe('119');
+      expect(aAgain.headers['ratelimit-remaining']).toBe('118');
+    } finally {
+      if (old === undefined) delete process.env.DUET_PROXY_HOPS;
+      else process.env.DUET_PROXY_HOPS = old;
+      clearInterval(instance?.cleanupInterval);
+      clearInterval(instance?.snapshotInterval);
+      instance?.io.close();
+    }
+  });
+
+  it('shares the host stage, singer and scheduled song with listeners and late joins', async () => {
+    const sockets = Array.from({ length: 3 }, () => ioc(url, { transports: ['websocket'], forceNew: true }));
+    const [host, guest, late] = sockets;
+    const stage = (socket, action, extra = {}) => emitAck(socket, 'karaoke:update', { action, ...extra });
+    function until(socket, matches) {
+      return new Promise(resolve => {
+        const read = state => {
+          if (matches(state)) { socket.off('room:state', read); resolve(state); }
+        };
+        socket.on('room:state', read);
+      });
+    }
+    try {
+      const initialTracks = ['first','second'].map(id => ({ id, title: id, artist: 'Test', durationSec: 120, localFixtureId: id }));
+      const { roomCode } = await emitAck(host, 'room:create', { source: 'local', name: 'Host', initialTracks });
+      const join = (socket, name) => emitAck(socket, 'room:join', { roomCode, name, source: 'local' });
+      const joined = await join(guest, 'Listener');
+      expect((await stage(guest, 'start')).ok).toBe(false);
+      const opened = until(guest, s => s.karaoke);
+      const start = await stage(host, 'start');
+      expect(start.ok).toBe(true);
+      const { sessionId } = (await opened).karaoke;
+      const arrived = await join(late, 'Late');
+      expect(arrived.state.karaoke.sessionId).toBe(sessionId);
+      const singerId = joined.participantId;
+      const passed = until(late, s => s.karaoke?.order[0] === singerId);
+      expect((await stage(host, 'singer', { sessionId, singerId })).ok).toBe(true);
+      expect((await passed).karaoke.order).toHaveLength(3);
+      expect((await emitAck(guest, 'player:next')).ok).toBe(false);
+      const changes = sockets.map(socket => until(socket, s => s.playback.trackId === 'second'));
+      const queueItemId = arrived.state.queue[1].queueItemId;
+      expect((await emitAck(host, 'queue:select', { queueItemId })).ok).toBe(true);
+      const states = await Promise.all(changes);
+      for (const state of states) {
+        expect(state.playback).toEqual(states[0].playback);
+        expect(state.currentQueueItemId).toBe(queueItemId);
+        expect(state.karaoke.sessionId).toBe(sessionId);
+      }
+      expect((await stage(guest, 'stop', { sessionId })).ok).toBe(false);
+      const closed = until(guest, s => !s.karaoke);
+      expect((await stage(host, 'stop', { sessionId })).ok).toBe(true);
+      await closed;
+    } finally { sockets.forEach(socket => socket.disconnect()); }
+  });
+
   it('notifies both waiting guests with identical names when the room closes', async () => {
     const [host, first, second] = Array.from({ length: 3 }, () => ioc(url, { transports: ['websocket'], forceNew: true }));
     try {

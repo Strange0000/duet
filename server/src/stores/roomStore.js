@@ -85,7 +85,7 @@ export class RoomStore {
   }
 
   _canControl(room, participant) {
-    return Boolean(participant && (participant.role === 'host' || room.settings.allowGuestControl));
+    return Boolean(participant && (participant.role === 'host' || (!room.karaoke && room.settings.allowGuestControl)));
   }
 
   isExpired(room, now = this._now()) {
@@ -94,6 +94,7 @@ export class RoomStore {
   }
 
   _canPlay(room, participant) {
+    if (room.karaoke) return participant?.role === 'host';
     return room.currentDjId ? participant?.id === room.currentDjId : this._canControl(room, participant);
   }
 
@@ -282,6 +283,35 @@ export class RoomStore {
     return { skip: false };
   }
 
+  karaokeState(room) {
+    if (!room.karaoke) return null;
+    const online = [...room.participants.values()].filter(p => p.connected).map(p => p.id);
+    const order = room.karaoke.order.filter(id => online.includes(id));
+    for (const id of online) if (!order.includes(id)) order.push(id);
+    return { sessionId: room.karaoke.sessionId, order };
+  }
+
+  updateKaraoke(room, person, { action, sessionId, singerId, commandId }) {
+    if (person.role !== 'host') return { error: 'Only the host controls karaoke.' };
+    if (commandId && room.processedCommands.has(commandId)) return { skipped: true };
+    if (action === 'start') {
+      if (room.karaoke) return { skipped: true };
+      room.karaoke = { sessionId: room.roomVersion + 1, order: [person.id] };
+      room.skipVotes.clear();
+    } else {
+      const stage = this.karaokeState(room);
+      if (!stage || sessionId !== stage.sessionId) return { error: 'Karaoke session has changed.' };
+      if (action === 'stop') room.karaoke = null;
+      else {
+        if (!stage.order.includes(singerId)) return { error: 'Singer is no longer connected.' };
+        const index = stage.order.indexOf(singerId);
+        room.karaoke.order = [...stage.order.slice(index), ...stage.order.slice(0, index)];
+      }
+    }
+    this._bumpVersion(room, commandId);
+    return {};
+  }
+
   serializeRoom(room) {
     const participants = Array.from(room.participants.values()).map((p) => ({
       id: p.id,
@@ -306,8 +336,9 @@ export class RoomStore {
       roomVersion: room.roomVersion,
       createdAtMs: room.createdAtMs,
       expiresAtMs: room.expiresAtMs,
+      karaoke: this.karaokeState(room),
       settings: { ...room.settings },
-      currentDjId: room.currentDjId,
+      currentDjId: room.karaoke ? null : room.currentDjId,
       djOffer: room.djOffer,
       autoDjAvailable: Boolean(this.autoDjAvailable),
       autoDjNotice: room.autoDjNotice,
@@ -742,7 +773,7 @@ export class RoomStore {
           }
 
           // Keep playback going when a connected DJ still has control.
-          const djConnected = current.participants.get(current.currentDjId)?.connected;
+          const djConnected = !current.karaoke && current.participants.get(current.currentDjId)?.connected;
           if (current.playback.playbackState === 'playing' && !djConnected) {
             const now = this._now();
             current.playback.anchorPositionMs = this._computeCurrentPositionMs(current, now);
@@ -850,7 +881,7 @@ export class RoomStore {
     }
     // The host's source defines the room timeline. Other providers can
     // have different edits of the same recording.
-    if ((room.currentDjId ? p.id !== room.currentDjId : p.role !== 'host') || Math.round(durationMs) === room.playback.durationMs) {
+    if ((!room.karaoke && room.currentDjId ? p.id !== room.currentDjId : p.role !== 'host') || Math.round(durationMs) === room.playback.durationMs) {
       return { room, changed: false };
     }
     room.playback.durationMs = Math.round(durationMs);
@@ -916,6 +947,7 @@ export class RoomStore {
   }
 
   voteSkip(roomCode, participantId, trackVersion) {
+    if (this.getRoom(roomCode)?.karaoke) return { error: 'The host chooses karaoke songs.', code: 'UNAUTHORIZED' };
     const room = this.getRoom(roomCode);
     if (!room?.participants.get(participantId)?.connected) return { error: 'Listener is unavailable', code: 'UNAUTHORIZED' };
     if (room.playback.trackVersion !== trackVersion) {
@@ -961,7 +993,7 @@ export class RoomStore {
     if (typeof status.driftMs === 'number') p.driftMs = status.driftMs;
 
     const driver = Array.from(room.participants.values()).find((member) =>
-      room.currentDjId ? member.id === room.currentDjId : member.role === 'host');
+      !room.karaoke && room.currentDjId ? member.id === room.currentDjId : member.role === 'host');
     if (p === driver && p.connected && typeof status.sleepYield === 'boolean') {
       p.sleepYield = status.sleepYield;
     }
@@ -1142,7 +1174,8 @@ export class RoomStore {
   _selectQueueItemInternal(room, queueItem, autoPlay = true) {
     this._finishHistoryPlay(room);
     const keepVoteOrder = this._hasRankedQueue(room);
-    const now = this._now();
+    // Allow clients to prepare the new recording against one server clock.
+    const now = this._now() + (room.karaoke && autoPlay ? 300 : 0);
     room.currentQueueItemId = queueItem.queueItemId;
     queueItem.votes = [];
     if (keepVoteOrder && room.queue.some((item) => item.votes.length)) this._sortQueueByVotes(room);
@@ -1177,7 +1210,7 @@ export class RoomStore {
     const room = this.getRoom(roomCode);
     if (!room) return { error: 'Room not found', code: 'ROOM_NOT_FOUND' };
     const p = room.participants.get(participantId);
-    if (!this._canControl(room, p) && room.currentDjId !== p?.id) return { error: 'You do not have permission to skip tracks', code: 'UNAUTHORIZED' };
+    if (!this._canControl(room, p) && (room.karaoke || room.currentDjId !== p?.id)) return { error: 'You do not have permission to skip tracks', code: 'UNAUTHORIZED' };
 
     const check = this._isDuplicateOrStale(room, commandId, expectedRoomVersion);
     if (check.skip) return { room, skipped: check.reason };
@@ -1235,7 +1268,7 @@ export class RoomStore {
     if (keepVoteOrder) this._sortQueueByVotes(room);
 
     if (playNow || !room.currentQueueItemId) {
-      if (this._canControl(room, p) || !room.currentQueueItemId) {
+      if (this._canControl(room, p) || (!room.karaoke && !room.currentQueueItemId)) {
         this._selectQueueItemInternal(room, item, playNow);
       }
     }
@@ -1337,7 +1370,7 @@ export class RoomStore {
     const room = this.getRoom(roomCode);
     if (!room) return { error: 'Room not found', code: 'ROOM_NOT_FOUND' };
     const p = room.participants.get(participantId);
-    if (!p || (!this._canControl(room, p) && room.currentDjId !== p.id)) return { error: 'You do not have permission to reorder the queue', code: 'UNAUTHORIZED' };
+    if (!p || (!this._canControl(room, p) && (room.karaoke || room.currentDjId !== p.id))) return { error: 'You do not have permission to reorder the queue', code: 'UNAUTHORIZED' };
 
     const check = this._isDuplicateOrStale(room, commandId, expectedRoomVersion);
     if (check.skip) return { room, skipped: check.reason };
@@ -1368,7 +1401,7 @@ export class RoomStore {
     const room = this.getRoom(roomCode);
     if (!room) return { error: 'Room not found', code: 'ROOM_NOT_FOUND' };
     const p = room.participants.get(participantId);
-    if (!p || (!this._canControl(room, p) && room.currentDjId !== p.id)) return { error: 'You do not have permission to select tracks', code: 'UNAUTHORIZED' };
+    if (!p || (!this._canControl(room, p) && (room.karaoke || room.currentDjId !== p.id))) return { error: 'You do not have permission to select tracks', code: 'UNAUTHORIZED' };
 
     const check = this._isDuplicateOrStale(room, commandId, expectedRoomVersion);
     if (check.skip) return { room, skipped: check.reason };
