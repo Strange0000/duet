@@ -8,6 +8,7 @@ import CommunityInbox from '../src/components/CommunityInbox';
 const auth = vi.hoisted(() => ({ request: vi.fn(), change: null }));
 vi.mock('../src/services/accountClient', () => ({
   accountsAvailable: true,
+  mayHaveSession: () => true,
   accountClient: async () => ({ auth: { onAuthStateChange(callback) {
     auth.change = session => callback('SIGNED_IN', session);
     auth.change({ user: { id: 'first' }, access_token: 'first-token' });

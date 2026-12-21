@@ -2,7 +2,7 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
-let apiOrigin;
+let apiBase;
 export default defineConfig({
   plugins: [react(), tailwindcss(), {
     name: 'duet-api-preconnect',
@@ -10,11 +10,20 @@ export default defineConfig({
     configResolved(config) {
       const env = config.env;
       const url = env.VITE_API_URL || env.VITE_SOCKET_URL;
-      apiOrigin = url?.startsWith('https://') ? new URL(url).origin : null;
+      apiBase = url?.startsWith('https://') ? url.trim().replace(/\/+$/, '') : null;
     },
-    transformIndexHtml() {
-      if (!apiOrigin) return [];
-      return [{ tag: 'link', attrs: { rel: 'preconnect', href: apiOrigin, crossorigin: '' }, injectTo: 'head-prepend' }];
+    transformIndexHtml(_html, { bundle }) {
+      const tags = [];
+      if (apiBase) {
+        tags.push({ tag: 'link', attrs: { rel: 'preconnect', href: new URL(apiBase).origin, crossorigin: '' } });
+        tags.push({ tag: 'meta', attrs: { name: 'duet-api', content: apiBase } });
+      }
+      // Only expose build-generated paths. The early loader chooses one page.
+      for (const chunk of Object.values(bundle || {})) {
+        if (chunk.type !== 'chunk' || !['LandingPage', 'CommunityPage', 'CommunityInbox', 'CommunityProfile', 'RoomView'].includes(chunk.name)) continue;
+        tags.push({ tag: 'meta', attrs: { name: 'duet-page-' + chunk.name, content: '/' + chunk.fileName } });
+      }
+      return tags.map(tag => ({ ...tag, injectTo: 'head-prepend' }));
     },
   }],
   build: {

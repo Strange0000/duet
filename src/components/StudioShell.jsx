@@ -3,7 +3,7 @@ import { useDestinationEnabled, useFeature } from '../services/features';
 import React, { lazy, Suspense, useEffect, useId, useRef, useState } from 'react';
 import { ArrowUpRight, Bell, CalendarDays, ChartNoAxesCombined, Headphones, HeartHandshake, History, House, Menu, MessageCircle, Moon, PanelLeftClose, PanelLeftOpen, Plus, Radio, Search, Settings, Sun, Ticket, UserRound, UsersRound, X } from 'lucide-react';
 import { useCommunityData, useCommunitySession } from '../services/communityClient';
-import { accountClient, accountsAvailable, onAccountProfileSaved, requestAccount } from '../services/accountClient';
+import { accountsAvailable, onAccountProfileSaved, requestAccount } from '../services/accountClient';
 import { getGlassAppearance, getHomeTheme, LANDING_THEME_KEY, saveGlassAppearance } from '../utils/appearance';
 import { loadListenerProfile } from '../utils/listenerProfile';
 import { ListenerAvatar, ListenerDot } from './ListenerProfile';
@@ -130,6 +130,7 @@ function StudioPopover({ label, icon: Icon, children, count = 0 }) {
 function StudioProfileMenu() {
   const [guest, setGuest] = useState(loadListenerProfile);
   const [account, setAccount] = useState(null);
+  const { session } = useStudioActivity();
   const [loading, setLoading] = useState(accountsAvailable);
   const [open, setOpen] = useState(false);
   useEffect(() => {
@@ -142,14 +143,10 @@ function StudioProfileMenu() {
   const panelId = useId();
 
   useEffect(() => {
-    const client = accountClient();
-    if (!client) return;
+    if (session === undefined) return;
     let active = true;
-    let subscription;
     let request;
-    let currentSession;
-    function loadAccount(session) {
-      currentSession = session;
+    function loadAccount() {
       request?.abort();
       if (!session) {
         setAccount(null);
@@ -170,19 +167,15 @@ function StudioProfileMenu() {
       }).catch(() => { /* The session name remains available. */ });
     }
     const unsubscribeSaved = onAccountProfileSaved((accountId) => {
-      if (currentSession?.user.id === accountId) loadAccount(currentSession);
+      if (session?.user.id === accountId) loadAccount();
     });
-    // Supabase holds an auth lock during its callback. The account fetch is independent.
-    client.then(({ auth }) => {
-      if (active) subscription = auth.onAuthStateChange((_event, session) => loadAccount(session)).data.subscription;
-    }).catch(() => { if (active) setLoading(false); });
+    loadAccount();
     return () => {
       active = false;
       request?.abort();
       unsubscribeSaved();
-      subscription?.unsubscribe();
     };
-  }, []);
+  }, [session]);
 
   useEffect(() => {
     if (!open) return;

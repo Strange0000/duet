@@ -7,7 +7,7 @@ const ActivityContext = createContext(null);
 
 // The bell, popover and notifications page share one visible-tab poll.
 export function StudioActivity({ children }) {
-  const session = useCommunitySession();
+  const session = useCommunitySession({ deferGuest: true });
   const token = session?.access_token;
   const cache = useMemo(() => new Map(), [token, session?.user?.id]);
   const scope = useMemo(() => ({ session, cache }), [session, cache]);
