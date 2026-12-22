@@ -1,3 +1,4 @@
+import { afterForeground } from '../services/startup';
 import { StudioActivity, useStudioActivity } from '../services/studioActivity';
 import { useDestinationEnabled, useFeature } from '../services/features';
 import React, { lazy, Suspense, useEffect, useId, useRef, useState } from 'react';
@@ -146,7 +147,9 @@ function StudioProfileMenu() {
     if (session === undefined) return;
     let active = true;
     let request;
-    function loadAccount() {
+    let cancelProfile;
+    function loadAccount(immediate = false) {
+      cancelProfile?.();
       request?.abort();
       if (!session) {
         setAccount(null);
@@ -162,17 +165,20 @@ function StudioProfileMenu() {
         name: metadata.display_name || metadata.full_name || 'Listener',
       });
       setLoading(false);
-      requestAccount(session.access_token, 'profile', { signal: controller.signal }).then(({ accountId, profile }) => {
+      const fetchProfile = () => requestAccount(session.access_token, 'profile', { signal: controller.signal }).then(({ accountId, profile }) => {
         if (active && !controller.signal.aborted && profile && (!accountId || accountId === user.id)) setAccount({ ...profile, id: user.id });
       }).catch(() => { /* The session name remains available. */ });
+      if (immediate) fetchProfile();
+      else cancelProfile = afterForeground(fetchProfile);
     }
     const unsubscribeSaved = onAccountProfileSaved((accountId) => {
-      if (session?.user.id === accountId) loadAccount();
+      if (session?.user.id === accountId) loadAccount(true);
     });
     loadAccount();
     return () => {
       active = false;
       request?.abort();
+      cancelProfile?.();
       unsubscribeSaved();
     };
   }, [session]);

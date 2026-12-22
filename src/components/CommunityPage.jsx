@@ -1,3 +1,5 @@
+import { feedViewer } from '../services/startup';
+import { useScreenReady } from '../services/useScreenReady';
 import { useDestinationEnabled, useFeature } from '../services/features';
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { Bell, Bookmark, Camera, ChevronDown, Disc3, Headphones, Heart, MessageCircle, Music2, Search, Share2, Video, X } from 'lucide-react';
@@ -384,7 +386,6 @@ export default function CommunityPage({ onListen }) {
   const messages = useFeature('messages');
   const session = useCommunitySession();
   const token = session?.access_token;
-  const viewer = useCommunityData(token ? '/me' : null, token);
   const [tab, setTab] = useState('for-you');
   const [activeMood, setActiveMood] = useState('All vibes');
   const postingEnabled = useFeature('posting');
@@ -395,7 +396,13 @@ export default function CommunityPage({ onListen }) {
   const draftRef = useRef(null);
   const shared = new URLSearchParams(window.location.search).get('post');
   const path = searchOpen ? null : shared ? postPath(shared) : tab === 'events' ? null : '/posts?feed=' + tab;
-  const posts = useCommunityData(session === undefined || !path ? null : shared ? path : path + '&pageSize=10', token);
+  const combined = Boolean(token && path && !shared);
+  const posts = useCommunityData(session === undefined || !path ? null : shared ? path :
+    path + '&pageSize=10' + (combined ? '&includeViewer=1' : ''), token);
+  const summary = feedViewer(token, combined, posts.data, posts.error);
+  const fallback = useCommunityData(summary.load ? '/me' : null, token);
+  const viewer = summary.load ? fallback : summary;
+  useScreenReady(path && !shared ? 'feed' : null, path, Boolean(posts.data));
   const quickTracks = (TRENDING_TRACKS?.length ? TRENDING_TRACKS : INITIAL_TRACKS).slice(0, 4);
 
   return <main className="social-page community-layout community-redesigned">

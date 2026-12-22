@@ -1,3 +1,4 @@
+import { firstPresence } from './services/startup';
 import { useStudioNavigation } from './services/studioNavigation';
 import { useDestinationEnabled } from './services/features';
 import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
@@ -246,10 +247,11 @@ function DuetAppShell() {
       } catch { /* Retry when the app is visible again. */ }
       finally { pending = false; }
     };
-    heartbeat();
+    const cancelFirst = firstPresence(heartbeat);
     const timer = setInterval(heartbeat, 45000);
     document.addEventListener('visibilitychange', heartbeat);
     return () => {
+      cancelFirst();
       clearInterval(timer);
       document.removeEventListener('visibilitychange', heartbeat);
     };

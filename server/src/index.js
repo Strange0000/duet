@@ -1,3 +1,4 @@
+import { readTiming, timed } from './services/readTiming.js';
 import { installRoomAudio } from './services/roomAudio.js';
 import http from 'node:http';
 import { pathToFileURL } from 'node:url';
@@ -65,6 +66,7 @@ export function createApp({ store: customStore, persistence, getLyrics, history,
     })
   );
 
+  app.use(readTiming);
   app.use(express.json({ limit: '64kb' }));
   app.use('/api', (error, _req, res, next) => {
     if (error.message === 'Origin not allowed by CORS') return res.status(403).json({ error: 'This origin cannot access the Duet API.' });
@@ -85,7 +87,7 @@ export function createApp({ store: customStore, persistence, getLyrics, history,
   const flags = featureFlags(communityDb);
   app.get('/api/features', async (_req, res) => {
     res.set('Cache-Control', 'no-store');
-    try { res.json({ features: await flags.read() }); }
+    try { res.json({ features: await timed(_req, 'flags', () => flags.read()) }); }
     catch { res.status(503).json({ error: 'Feature settings are temporarily unavailable.' }); }
   });
   app.use('/api/history', flags.guard('history', 'GET'));

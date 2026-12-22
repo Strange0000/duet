@@ -1,3 +1,4 @@
+import { useScreenReady } from '../services/useScreenReady';
 import { warmRoomConnection } from '../services/socketClient';
 import { coverArt } from '../utils/coverArt';
 import { useDestinationEnabled } from '../services/features';
@@ -740,6 +741,7 @@ export default function LandingPage({
   const landingSection = useLandingSection(page);
   const studio = page === 'studio';
   const landing = page === 'home';
+  useScreenReady(landing ? 'home' : null, page, landing);
   const pageDetails = PAGE_DETAILS[page];
   const roomAction = page === 'create' || page === 'join';
   useEffect(() => {
