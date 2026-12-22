@@ -1,3 +1,4 @@
+import { useScreenReady } from '../services/useScreenReady';
 import { io } from 'socket.io-client';
 import { SOCKET_URL } from '../services/apiClient';
 import { useStudioActivity } from '../services/studioActivity';
@@ -34,6 +35,7 @@ function Thread({ handle, token, change }) {
   const list = useRef(null);
   const followBottom = useRef(true);
   const messages = resource.data?.messages;
+  useScreenReady('thread', path, Boolean(messages));
   useEffect(() => {
     const element = list.current;
     if (element && followBottom.current) element.scrollTop = element.scrollHeight;
@@ -116,6 +118,7 @@ function Thread({ handle, token, change }) {
 function InboxList({ token, activeHandle, change }) {
   const feed = useFeature('community');
   const resource = useCommunityData('/inbox', token, { pollMs: 15_000, change });
+  useScreenReady('inbox', token, Boolean(resource.data));
   const [filter, setFilter] = useState('');
   if (!resource.data) return <ServiceStatus resource={resource} hasToken />;
   const { threads } = resource.data;
@@ -199,7 +202,8 @@ function Activity({ token, entries, resource }) {
 }
 
 export function NotificationList() {
-  const { session, resource, entries } = useStudioActivity();
+  const { session, resource, entries, requestActivity } = useStudioActivity();
+  useEffect(() => { requestActivity?.(true); }, [requestActivity]);
   if (session === undefined) return <p role="status">Loading…</p>;
   if (!session) return <p><a href="/sign-in">Sign in</a> to see your notifications.</p>;
   return <Activity key={session.user.id} token={session.access_token} resource={resource} entries={entries} />;

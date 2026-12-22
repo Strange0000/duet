@@ -1,5 +1,6 @@
+import { afterForeground, foreground } from './startup';
 import { CommunityScope } from './communityScope';
-import React, { createContext, useContext, useMemo } from 'react';
+import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { useCommunityData, useCommunitySession } from './communityClient';
 import { useFeature } from './features';
 
@@ -15,7 +16,11 @@ export function StudioActivity({ children }) {
   const invites = useFeature('invites');
   const friends = useFeature('friends');
   const dedications = useFeature('dedications');
-  const resource = useCommunityData(token ? '/activity' : null, token, { pollMs: 30000 });
+  const [active, requestActivity] = useState(() => !foreground());
+  useEffect(() => {
+    if (!active && token) return afterForeground(() => requestActivity(true));
+  }, [active, token]);
+  const resource = useCommunityData(active && token ? '/activity' : null, token, { pollMs: 30000 });
   const entries = resource.data?.entries?.filter(item => {
     if (item.postId) return feed;
     if (item.type === 'roomInvite') return invites;
@@ -24,7 +29,7 @@ export function StudioActivity({ children }) {
     return true;
   }) ?? [];
   return <CommunityScope.Provider value={scope}>
-    <ActivityContext.Provider value={{ session, resource, entries }}>{children}</ActivityContext.Provider>
+    <ActivityContext.Provider value={{ session, resource, entries, requestActivity }}>{children}</ActivityContext.Provider>
   </CommunityScope.Provider>;
 }
 

@@ -1,3 +1,4 @@
+import { timed } from './readTiming.js';
 export const featureLabels = Object.freeze({
   community: 'Community feed and saved posts',
   friends: 'Friends and friend requests',
@@ -32,7 +33,7 @@ export function featureFlags(db) {
     return async (req, res, next) => {
       if (method && req.method !== method) return next();
       try {
-        if (await enabled(key)) return next();
+        if (await timed(req, 'guard', () => enabled(key))) return next();
         return res.status(403).json({ error: featureLabels[key] + ' is currently unavailable.' });
       } catch {
         return res.status(503).json({ error: 'Feature settings are temporarily unavailable.' });

@@ -1,3 +1,4 @@
+import { timed } from './readTiming.js';
 import { registerMusicFriends } from './musicFriends.js';
 import { featureFlags } from './featureFlags.js';
 import express from 'express';
@@ -99,8 +100,8 @@ export function createCommunity(prisma, accounts, liveRooms = () => [], isRoomMe
   };
   const getViewer = async (req) => {
     const token = req.get('Authorization')?.match(/^Bearer (\S+)$/i)?.[1];
-    const account = token && await accounts?.authenticate(token);
-    return account ? prisma.accountProfile.findUnique({ where: { userId: account.id }, select: { userId: true, postingRestricted: true, ...publicFields } }) : null;
+    const account = token && await timed(req, 'auth', () => accounts?.authenticate(token));
+    return account ? timed(req, 'profile', () => prisma.accountProfile.findUnique({ where: { userId: account.id }, select: { userId: true, postingRestricted: true, ...publicFields } })) : null;
   };
   const signedIn = handle(async (req, res, next) => {
     req.viewer = await getViewer(req);
@@ -191,7 +192,7 @@ export function createCommunity(prisma, accounts, liveRooms = () => [], isRoomMe
 
   router.get('/inbox', signedIn, handle(async (req, res) => {
     const viewerId = req.viewer.userId;
-    const [sent, received, unread] = await Promise.all([
+    const [sent, received, unread] = await timed(req, 'inbox', () => Promise.all([
       prisma.communityMessage.findMany({
         where: { senderId: viewerId }, distinct: ['recipientId'], orderBy: latest, take: 50,
         select: { ...messageFields, recipientId: true, recipient: { select: publicFields } },
@@ -203,7 +204,7 @@ export function createCommunity(prisma, accounts, liveRooms = () => [], isRoomMe
       prisma.communityMessage.groupBy({
         by: ['senderId'], where: { recipientId: viewerId, readAt: null },
       }),
-    ]);
+    ]));
     const unreadFrom = new Set(unread.map(({ senderId }) => senderId));
     const threads = new Map();
     const recent = [...sent, ...received].sort((a, b) => b.createdAt - a.createdAt || b.id.localeCompare(a.id));
@@ -221,9 +222,9 @@ export function createCommunity(prisma, accounts, liveRooms = () => [], isRoomMe
     const viewerId = req.viewer.userId;
     if (!target || target.userId === viewerId) return res.status(404).json({ error: 'This listener could not be found.' });
     const { userId, ...peer } = target;
-    const messages = await prisma.communityMessage.findMany({
+    const messages = await timed(req, 'messages', () => prisma.communityMessage.findMany({
       where: messagePair(viewerId, userId), select: messageFields, orderBy: latest, take: 50,
-    });
+    }));
     const following = messages.length || await prisma.profileFollow.findUnique({
       where: { followerId_targetId: { followerId: viewerId, targetId: userId } }, select: { followerId: true },
     });
@@ -417,8 +418,12 @@ export function createCommunity(prisma, accounts, liveRooms = () => [], isRoomMe
         // The date/id pair remains valid when a previous page's last post is removed.
         where.OR = [{ createdAt: { lt: before } }, { createdAt: before, id: { lt: id } }];
       }
-      const rows = await prisma.communityPost.findMany({ where, orderBy: latest, select: postFields(viewer), take: size + 1 });
-      res.json({ posts: rows.slice(0, size).map(showPost), hasMore: rows.length > size });
+      const rows = await timed(req, 'posts', () => prisma.communityPost.findMany({ where, orderBy: latest, select: postFields(viewer), take: size + 1 }));
+      const result = { posts: rows.slice(0, size).map(showPost), hasMore: rows.length > size };
+      if (req.query.includeViewer === '1' && !req.query.before && req.query.feed) {
+        result.viewer = viewer ? { handle: viewer.handle, name: viewer.name, avatar: viewer.avatar } : null;
+      }
+      res.json(result);
       return;
     }
     const records = await prisma.communityPost.findMany({ where, orderBy: latest, select: postFields(viewer), take: 50 });

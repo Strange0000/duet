@@ -1,3 +1,4 @@
+import { scopedRead } from './scopedRead';
 import { pollSignal, visiblePoll } from './visiblePoll';
 import { CommunityScope, remember } from './communityScope';
 import { useContext, useEffect, useMemo, useState } from 'react';
@@ -62,7 +63,10 @@ export function useCommunityData(path, token, { pollMs, change } = {}) {
     const controller = new AbortController();
     function load() {
       const version = changes.version;
-      return communityRequest(path, token, { signal: pollMs ? pollSignal(controller.signal) : controller.signal }).then((data) => {
+      const signal = pollMs ? pollSignal(controller.signal) : controller.signal;
+      const share = !revision && !change && /^\/(me$|posts\?feed=|inbox(?:$|\/))/.test(path);
+      return scopedRead(share ? cache : null, path, signal,
+        sharedSignal => communityRequest(path, token, { signal: sharedSignal })).then((data) => {
         if (controller.signal.aborted || version !== changes.version) return;
         remember(cache, path, data);
         setResult({ path, token, revision, data });
