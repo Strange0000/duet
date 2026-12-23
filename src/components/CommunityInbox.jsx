@@ -3,7 +3,7 @@ import { useScreenReady } from '../services/useScreenReady';
 import { useStudioActivity } from '../services/studioActivity';
 import { useFeature } from '../services/features';
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Headphones, MessageCircle, RefreshCw, Search, Send } from 'lucide-react';
+import { ArrowLeft, Headphones, MessageCircle, RefreshCw, Search, Send, X } from 'lucide-react';
 import { communityRequest, useCommunityData, useCommunitySession } from '../services/communityClient';
 import { CommunityAvatar, postLink, profilePath } from './CommunityIdentity';
 import './Community.css';
@@ -124,6 +124,66 @@ function Thread({ handle, token, change }) {
   </section>;
 }
 
+function FriendPicker({ token }) {
+  const dialog = useRef(null);
+  const field = useRef(null);
+  const [open, setOpen] = useState(false);
+  const [input, setInput] = useState('');
+  const [query, setQuery] = useState('');
+  const term = input.trim().replace(/^@/, '').toLowerCase();
+  const [ready, setReady] = useState(false);
+  const fetched = useRef(0);
+  useEffect(() => {
+    function prepare() {
+      const net = navigator.connection;
+      if (!document.hidden && !net?.saveData && !/2g/.test(net?.effectiveType)) setReady(true);
+    }
+    window.addEventListener('duet:rows', prepare);
+    return () => window.removeEventListener('duet:rows', prepare);
+  }, []);
+  const list = useCommunityData(open || ready ? '/friends/picker' : null, token);
+  useEffect(() => { if (list.data) fetched.current = Date.now(); }, [list.data]);
+  const more = open && list.data?.more && term;
+  useEffect(() => {
+    if (!more) return;
+    const timer = setTimeout(() => setQuery(term), 180);
+    return () => clearTimeout(timer);
+  }, [more, term]);
+  const extra = useCommunityData(more && query === term ? '/friends/picker?q=' + encodeURIComponent(term) : null, token);
+  const matches = extra.data?.friends ?? (list.data?.friends || []).filter(friend =>
+    [friend.name, friend.username, friend.handle].some(value => value?.toLowerCase().includes(term)));
+  const failure = list.error ? list : extra.error ? extra : null;
+  return <>
+    <button type="button" className="studio-app-button" data-variant="primary" aria-haspopup="dialog"
+      onClick={() => {
+        setOpen(true);
+        dialog.current.showModal();
+        field.current.focus();
+        if (ready && list.data && Date.now() - fetched.current > 15000) list.refresh();
+      }}><Search size={17} aria-hidden="true" /> Search friends</button>
+    <dialog className="duet-friend-picker" ref={dialog} aria-label="New message"
+      onClose={() => { setOpen(false); setInput(''); setQuery(''); }}>
+      <header><h2>New message</h2>
+        <button type="button" aria-label="Close friend search" onClick={() => dialog.current.close()}><X size={20} /></button>
+      </header>
+      <label><Search size={17} aria-hidden="true" />
+        <input ref={field} type="search" maxLength={80} aria-label="Search friends" placeholder="Name or @username"
+          autoCapitalize="none" autoCorrect="off" value={input} onChange={event => setInput(event.target.value)} />
+      </label>
+      {open && (failure ? <p role="alert">{failure.error} <button onClick={failure.refresh}>Retry</button></p>
+        : matches.length ? <ul className="social-inbox-list">{matches.map(friend =>
+          <li key={friend.handle}><a className="social-inbox-row" href={messagePath(friend.handle)}
+            onClick={() => dialog.current.close()}>
+            <CommunityAvatar profile={friend} />
+            <span><strong>{friend.name}</strong><small>@{friend.username || friend.handle}</small></span>
+            <MessageCircle size={17} aria-hidden="true" />
+          </a></li>)}</ul>
+        : <p role="status">{!list.data || (more && !extra.data) ? 'Finding friends…'
+          : term ? 'No matching friends.' : 'People you follow who follow you back will appear here.'}</p>)}
+    </dialog>
+  </>;
+}
+
 function InboxList({ token, activeHandle, change }) {
   const feed = useFeature('community');
   const resource = useCommunityData('/inbox', token, { pollMs: 15_000, change });
@@ -167,7 +227,7 @@ function InboxList({ token, activeHandle, change }) {
       </li>)}
     </ul> : <div className="social-empty">
       <p>{term ? 'No conversations match your filter.' : 'No conversations yet.'}</p>
-      {feed ? <a className="studio-app-button" href="/community">Find listeners</a> : <p>Use Search to find a listener by username.</p>}
+      {feed ? <a className="studio-app-button" href="/community">Find listeners</a> : <p>Use Search friends to start a conversation.</p>}
     </div>}
   </div>;
 }
@@ -236,6 +296,8 @@ export default function CommunityInbox({ activity }) {
         </p>
       </div>
       <div className="social-profile-actions">
+        {!activity && messages && friends && session?.access_token &&
+          <FriendPicker key={session.user.id} token={session.access_token} />}
         {!activity && friends && dedications && <a className="studio-app-button" href="/friends?view=received">Dedications</a>}
         {activity && messages && <a className="studio-app-button" href="/messages"><MessageCircle size={17} aria-hidden="true" /> Messages</a>}
       </div>

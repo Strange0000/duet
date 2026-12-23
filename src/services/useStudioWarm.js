@@ -14,7 +14,9 @@ export function useStudioWarm(page, cache, token, messages, feed) {
     let stopped = false;
     let timer;
     let index = 0;
-    const queue = Object.keys(paths).filter(route => route !== page && enabled(route));
+    // The lobby already reads /me. Don't let a slow inbox serialize the first feed.
+    const queue = Object.keys(paths).filter(route => route !== page && enabled(route) &&
+      !(page === '/studio' && route === '/profile'));
     const prepare = route => {
       destinations[route]().catch(() => {});
       return warmRead(cache, paths[route], signal => communityRequest(paths[route], token, { signal }));
@@ -24,8 +26,13 @@ export function useStudioWarm(page, cache, token, messages, feed) {
       const foreground = adoptWarm(cache, current);
       if (foreground) await foreground;
       if (stopped || !allowBackground() || index >= queue.length) return;
-      await prepare(queue[index++]);
-      if (!stopped) timer = setTimeout(next, 500);
+      const route = queue[index++];
+      if (page === '/studio' && route === '/messages' && navigator.connection?.effectiveType !== '3g') {
+        prepare(route);
+      } else {
+        await prepare(route);
+      }
+      if (!stopped) timer = setTimeout(next, page === '/studio' ? 160 : 500);
     }
     function start() {
       window.removeEventListener('duet:rows', start);

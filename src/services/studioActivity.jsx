@@ -1,7 +1,7 @@
 import { io } from 'socket.io-client';
 import { SOCKET_URL } from './apiClient';
 import { useStudioWarm } from './useStudioWarm';
-import { allowBackground, cancelWarm, warmRead } from './nextScreen';
+import { allowBackground, cancelRead, cancelWarm, warmRead } from './nextScreen';
 import { onAccountProfileSaved } from './accountClient';
 import { afterForeground, foreground } from './startup';
 import { CommunityScope } from './communityScope';
@@ -47,7 +47,7 @@ function ActivityOwner({ children, page }) {
       if (timer || document.hidden) return;
       timer = setTimeout(() => {
         timer = null;
-        cancelWarm(cache);
+        cancelRead(cache, '/inbox');
         if (location.pathname.replace(/\/+$/, '') === '/messages') {
           setChange(n => n + 1);
         } else if (allowBackground()) {

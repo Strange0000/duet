@@ -1,3 +1,5 @@
+import { readInbox } from './inboxRead.js';
+import { readFeed } from './feedRead.js';
 import { timed } from './readTiming.js';
 import { registerMusicFriends } from './musicFriends.js';
 import { featureFlags } from './featureFlags.js';
@@ -98,6 +100,15 @@ export function createCommunity(prisma, accounts, liveRooms = () => [], isRoomMe
       res.status(503).json({ error: 'Community is unavailable right now. Try again.' });
     }
   };
+  // Keep the existing ORM paths for rollback and clients without raw SQL.
+  async function optimized(key, run) {
+    if (process.env[key] === '0' || typeof prisma.$queryRaw !== 'function') return null;
+    try { return await run(); }
+    catch (error) {
+      console.warn('Community read fallback', key, error.code || 'unknown');
+      return null;
+    }
+  }
   const getViewer = async (req) => {
     const token = req.get('Authorization')?.match(/^Bearer (\S+)$/i)?.[1];
     const account = token && await timed(req, 'auth', () => accounts?.authenticate(token));
@@ -192,6 +203,8 @@ export function createCommunity(prisma, accounts, liveRooms = () => [], isRoomMe
 
   router.get('/inbox', signedIn, handle(async (req, res) => {
     const viewerId = req.viewer.userId;
+    const fast = await optimized('DUET_SQL_INBOX', () => timed(req, 'inbox', () => readInbox(prisma, viewerId)));
+    if (fast) return res.json({ threads: fast });
     const [sent, received, unread] = await timed(req, 'inbox', () => Promise.all([
       prisma.communityMessage.findMany({
         where: { senderId: viewerId }, distinct: ['recipientId'], orderBy: latest, take: 50,
@@ -376,7 +389,6 @@ export function createCommunity(prisma, accounts, liveRooms = () => [], isRoomMe
       const person = await exact;
       return res.json({ people: person ? [person] : [], posts: [] });
     }
-    const viewer = await getViewer(req);
     const contains = value => ({ contains: value.replace(/[\\%_]/g, '\\$&'), mode: 'insensitive' });
     const [person, people, posts] = await Promise.all([
       exact,
@@ -384,10 +396,16 @@ export function createCommunity(prisma, accounts, liveRooms = () => [], isRoomMe
         where: { OR: [{ name: contains(query) }, { username: contains(username) }] },
         select: publicFields, orderBy: [{ name: 'asc' }, { handle: 'asc' }], take: 20,
       }),
-      !await flags.enabled('community') ? [] : prisma.communityPost.findMany({
-        where: { hidden: false, text: contains(query),
-          ...(viewer && { author: { followers: { none: { followerId: viewer.userId, muted: true } } } }) },
-        select: postFields(viewer), orderBy: latest, take: 20,
+      Promise.all([getViewer(req), flags.enabled('community')]).then(async ([viewer, enabled]) => {
+        if (!enabled) return [];
+        const results = await optimized('DUET_SQL_FEED', () =>
+          readFeed(prisma, viewer?.userId, false, null, 20, contains(query).contains));
+        if (results) return results;
+        return prisma.communityPost.findMany({
+          where: { hidden: false, text: contains(query),
+            ...(viewer && { author: { followers: { none: { followerId: viewer.userId, muted: true } } } }) },
+          select: postFields(viewer), orderBy: latest, take: 20,
+        });
       }),
     ]);
     const ranked = person ? [person, ...people.filter(row => row.handle !== person.handle)] : people;
@@ -411,14 +429,24 @@ export function createCommunity(prisma, accounts, liveRooms = () => [], isRoomMe
     if (req.query.pageSize !== undefined) {
       const size = Number(req.query.pageSize);
       if (!Number.isInteger(size) || size < 1 || size > 50) return res.sendStatus(400);
+      let cursor;
       if (req.query.before || req.query.beforeId) {
         const before = new Date(String(req.query.before));
         const id = req.query.beforeId;
         if (!Number.isFinite(+before) || typeof id !== 'string' || !id || id.length > 100) return res.sendStatus(400);
+        cursor = { createdAt: before, id };
         // The date/id pair remains valid when a previous page's last post is removed.
         where.OR = [{ createdAt: { lt: before } }, { createdAt: before, id: { lt: id } }];
       }
-      const rows = await timed(req, 'posts', () => prisma.communityPost.findMany({ where, orderBy: latest, select: postFields(viewer), take: size + 1 }));
+      const eligible = !req.query.author && ['for-you', 'following'].includes(req.query.feed);
+      const rows = await timed(req, 'posts', async () => {
+        if (eligible) {
+          const page = await optimized('DUET_SQL_FEED', () =>
+            readFeed(prisma, viewer?.userId, req.query.feed === 'following', cursor, size));
+          if (page) return page;
+        }
+        return prisma.communityPost.findMany({ where, orderBy: latest, select: postFields(viewer), take: size + 1 });
+      });
       const result = { posts: rows.slice(0, size).map(showPost), hasMore: rows.length > size };
       if (req.query.includeViewer === '1' && !req.query.before && req.query.feed) {
         result.viewer = viewer ? { handle: viewer.handle, name: viewer.name, avatar: viewer.avatar } : null;

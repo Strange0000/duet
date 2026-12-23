@@ -78,6 +78,18 @@ export function registerMusicFriends({ router, prisma, store, liveRooms, signedI
     res.json({ requests });
   }));
 
+  // The picker needs mutual friends only, never room presence or user IDs.
+  router.get('/friends/picker', flags.guard('messages'), signedIn, handle(async (req, res) => {
+    const term = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 80) : '';
+    const match = { contains: term.replace(/[\\%_]/g, '\\$&'), mode: 'insensitive' };
+    const friends = await prisma.accountProfile.findMany({
+      where: { ...mutual(req.viewer.userId), userId: { not: req.viewer.userId },
+        ...(term && { OR: [{ name: match }, { username: match }, { handle: match }] }) },
+      select: person, take: 101, orderBy: [{ name: 'asc' }, { handle: 'asc' }],
+    });
+    res.json({ friends: friends.slice(0, 100), more: friends.length > 100 });
+  }));
+
   router.get('/friends', signedIn, handle(async (req, res) => {
     const friends = await prisma.accountProfile.findMany({
       where: mutual(req.viewer.userId), select: { ...person, userId: true },

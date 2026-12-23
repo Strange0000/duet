@@ -182,3 +182,45 @@ test('the foreground inbox stays in flight beyond the background fallback', asyn
   await act(async () => deferred.resolve(inbox('slow success')));
   expect(parent.textContent).toContain('slow success');
 });
+
+test('a stalled lobby inbox does not block the feed or duplicate reads', async () => {
+  const deferred = Promise.withResolvers();
+  read = () => deferred.promise;
+  await go('/studio');
+  await tick(550);
+  expect(requests()).toHaveLength(1);
+  expect(calls.filter(c => c.path === '/posts?feed=for-you&pageSize=10&includeViewer=1')).toHaveLength(1);
+  expect(requests()[0].options.signal.aborted).toBe(false);
+  await go('/messages');
+  await act(async () => deferred.resolve(inbox('caught up')));
+  expect(requests()).toHaveLength(1);
+  expect(parent.textContent).toContain('caught up');
+});
+
+test('friend search filters locally and links to a new chat without sending', async () => {
+  const friend = {name:'Mary Jones',handle:'mary-id',username:'mary'};
+  const original = globalThis.fetch;
+  let lookups = 0;
+  vi.stubGlobal('fetch', async (url, options) => {
+    if (!String(url).endsWith('/friends/picker')) return original(url,options);
+    expect(options.headers.Authorization).toBe('Bearer a');
+    lookups++;
+    return Response.json({ friends:[friend,{name:'Alice',handle:'alice'}], more:false });
+  });
+  await go('/messages');
+  const dialog = parent.querySelector('dialog');
+  dialog.showModal = () => dialog.setAttribute('open', '');
+  await act(async () => parent.querySelector('[aria-haspopup="dialog"]').click());
+  const field = dialog.querySelector('input');
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(field,'@mar');
+    field.dispatchEvent(new Event('input',{ bubbles:true }));
+  });
+  await tick(300);
+  expect(dialog.querySelectorAll('a')).toHaveLength(1);
+  expect(dialog.querySelector('a').getAttribute('href')).toBe('/messages?to=mary-id');
+  expect(lookups).toBe(1);
+  expect(calls.every(c => c.options.method === 'GET')).toBe(true);
+  await act(async () => auth.change('SIGNED_OUT',null));
+  expect(parent.querySelector('dialog')).toBeNull();
+});

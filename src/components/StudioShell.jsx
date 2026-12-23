@@ -1,17 +1,16 @@
 import { afterForeground } from '../services/startup';
 import { StudioActivity, useStudioActivity } from '../services/studioActivity';
-import { useDestinationEnabled, useFeature } from '../services/features';
+import { useDestinationEnabled } from '../services/features';
 import React, { lazy, Suspense, useEffect, useId, useRef, useState } from 'react';
-import { ArrowUpRight, Bell, CalendarDays, ChartNoAxesCombined, Headphones, HeartHandshake, History, House, Menu, MessageCircle, Moon, PanelLeftClose, PanelLeftOpen, Plus, Radio, Search, Settings, Sun, Ticket, UserRound, UsersRound, X } from 'lucide-react';
-import { useCommunityData, useCommunitySession } from '../services/communityClient';
-import { accountsAvailable, onAccountProfileSaved, requestAccount } from '../services/accountClient';
+import { ArrowUpRight, Bell, CalendarDays, ChartNoAxesCombined, Headphones, HeartHandshake, History, House, Menu, MessageCircle, Moon, PanelLeftClose, PanelLeftOpen, Plus, Radio, Settings, Sun, Ticket, UserRound, UsersRound, X } from 'lucide-react';
+import { onAccountProfileSaved, requestAccount } from '../services/accountClient';
 import { getGlassAppearance, getHomeTheme, LANDING_THEME_KEY, saveGlassAppearance } from '../utils/appearance';
 import { loadListenerProfile } from '../utils/listenerProfile';
 import { ListenerAvatar, ListenerDot } from './ListenerProfile';
 import BackdropPicker from './BackdropPicker';
 import { THEME_CONFIG } from './ThemeBackground';
 
-const SIDEBAR_KEY = 'duet_studio_sidebar';
+import './HoverRail.css';
 const LOBBY_THEME_KEY = 'duet_lobby_backdrop';
 const COMPACT_STUDIO = '(max-width: 760px)';
 
@@ -56,38 +55,6 @@ export function useStudioAppearance() {
 
 const NotificationList = lazy(() => import('./CommunityInbox').then(module => ({ default: module.NotificationList })));
 
-function StudioSearch() {
-  const feed = useFeature('community');
-  const session = useCommunitySession();
-  const [input, setInput] = useState('');
-  const [query, setQuery] = useState('');
-  const term = input.trim();
-  useEffect(() => {
-    const timer = setTimeout(() => setQuery(term), 350);
-    return () => clearTimeout(timer);
-  }, [term]);
-  const ready = term && term !== '@' && term === query && session !== undefined;
-  const { data, error, refresh } = useCommunityData(ready ? '/search?q=' + encodeURIComponent(query) : null, session?.access_token);
-  return <form className="studio-search" role="search" onSubmit={event => { event.preventDefault(); setQuery(term); }}>
-    <input autoFocus type="search" aria-label={feed ? 'Find people or posts' : 'Find people'} placeholder={feed ? 'Name, @username or post text' : 'Name or @username'} maxLength={80}
-      autoCapitalize="none" autoCorrect="off" value={input} onChange={event => setInput(event.target.value)} />
-    {!term || term === '@' ? <p>Use @username to find an exact match.</p>
-      : error ? <p role="alert">{error} <button type="button" onClick={refresh}>Retry</button></p>
-      : !data ? <p role="status">Searching…</p>
-      : !data.people.length && (!feed || !data.posts.length) ? <p role="status">No matches found.</p>
-      : <>
-        {data.people.length > 0 && <h3>People</h3>}
-        {data.people.map(person => <a key={person.handle} href={'/profile/' + encodeURIComponent(person.handle)}>
-          <strong>{person.name}</strong>{person.username && <span>@{person.username}</span>}
-        </a>)}
-        {feed && data.posts.length > 0 && <h3>Posts</h3>}
-        {feed && data.posts.map(post => <a key={post.id} href={'/community?post=' + encodeURIComponent(post.id)}>
-          <strong>{post.author.name}</strong><span>{post.text || post.song?.title || (post.hasVideo ? 'Video' : 'Photo')}</span>
-        </a>)}
-      </>}
-  </form>;
-}
-
 export function NotificationBell() {
   const { entries } = useStudioActivity();
   const count = entries.filter(entry => entry.unread).length;
@@ -128,21 +95,10 @@ function StudioPopover({ label, icon: Icon, children, count = 0 }) {
   </div>;
 }
 
-function StudioProfileMenu() {
+function useShellIdentity() {
+  const { session } = useStudioActivity();
   const [guest, setGuest] = useState(loadListenerProfile);
   const [account, setAccount] = useState(null);
-  const { session } = useStudioActivity();
-  const [loading, setLoading] = useState(accountsAvailable);
-  const [open, setOpen] = useState(false);
-  useEffect(() => {
-    const close = () => setOpen(false);
-    document.addEventListener('duet:navigate', close);
-    return () => document.removeEventListener('duet:navigate', close);
-  }, []);
-  const menu = useRef(null);
-  const trigger = useRef(null);
-  const panelId = useId();
-
   useEffect(() => {
     if (session === undefined) return;
     let active = true;
@@ -153,7 +109,7 @@ function StudioProfileMenu() {
       request?.abort();
       if (!session) {
         setAccount(null);
-        setLoading(false);
+        setGuest(loadListenerProfile());
         return;
       }
       const controller = new AbortController();
@@ -164,7 +120,7 @@ function StudioProfileMenu() {
         id: user.id,
         name: metadata.display_name || metadata.full_name || 'Listener',
       });
-      setLoading(false);
+
       const fetchProfile = () => requestAccount(session.access_token, 'profile', { signal: controller.signal }).then(({ accountId, profile }) => {
         if (active && !controller.signal.aborted && profile && (!accountId || accountId === user.id)) setAccount({ ...profile, id: user.id });
       }).catch(() => { /* The session name remains available. */ });
@@ -182,6 +138,26 @@ function StudioProfileMenu() {
       unsubscribeSaved();
     };
   }, [session]);
+
+  const user = session?.user;
+  const metadata = user?.user_metadata;
+  const profile = session === undefined ? null : !user ? guest : account?.id === user.id ? account : {
+    name: metadata?.display_name || metadata?.full_name || 'Listener',
+  };
+  return { profile, loading: session === undefined, signedIn: Boolean(user), setGuest };
+}
+
+function StudioProfileMenu({ identity }) {
+  const { profile, loading, signedIn, setGuest } = identity;
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const close = () => setOpen(false);
+    document.addEventListener('duet:navigate', close);
+    return () => document.removeEventListener('duet:navigate', close);
+  }, []);
+  const menu = useRef(null);
+  const trigger = useRef(null);
+  const panelId = useId();
 
   useEffect(() => {
     if (!open) return;
@@ -201,11 +177,10 @@ function StudioProfileMenu() {
     };
   }, [open]);
 
-  const profile = loading ? null : account || guest;
   return <div className="studio-profile-menu" ref={menu}>
     <button type="button" ref={trigger} className="studio-app-icon studio-profile-trigger" aria-label="Your profile"
       data-tooltip="Your profile" data-tooltip-edge="end" aria-controls={panelId} aria-expanded={open} onClick={() => {
-        if (!open && !account) setGuest(loadListenerProfile());
+        if (!open && !signedIn) setGuest(loadListenerProfile());
         setOpen(!open);
       }}>
       {profile?.avatar ? <ListenerAvatar avatar={profile.avatar} /> : <UserRound size={19} aria-hidden="true" />}
@@ -217,17 +192,21 @@ function StudioProfileMenu() {
         </div>
         <div>
           <p className="studio-profile-name">{loading ? 'Loading profile…' : profile?.name || 'Guest listener'}</p>
-          {!loading && <p className="studio-profile-type"><ListenerDot color={profile?.color} />{account ? 'Signed in' : 'Guest profile'}</p>}
+          {!loading && <p className="studio-profile-type"><ListenerDot color={profile?.color} />{signedIn ? 'Signed in' : 'Guest profile'}</p>}
         </div>
       </div>
       <a className="studio-app-button" href="/profile">View profile <ArrowUpRight size={16} aria-hidden="true" /></a>
       <a className="studio-profile-signin" href="/settings">Settings</a>
-      {!account && !loading && <a className="studio-profile-signin" href="/sign-in">Sign in</a>}
+      {!signedIn && !loading && <a className="studio-profile-signin" href="/sign-in">Sign in</a>}
     </aside>
   </div>;
 }
 
-export default function StudioShell({ path, theme, onThemeChange, toolbar, children }) {
+export default function StudioShell(props) {
+  return <StudioActivity><ShellContent {...props} /></StudioActivity>;
+}
+
+function ShellContent({ path, theme, onThemeChange, toolbar, children }) {
   const enabled = useDestinationEnabled();
   const communityEnabled = enabled('/community');
   const [uncontrolledTheme, toggleUncontrolledTheme] = useStudioAppearance();
@@ -241,12 +220,11 @@ export default function StudioShell({ path, theme, onThemeChange, toolbar, child
     return 'studio';
   });
   const [glass, setGlass] = useState(getGlassAppearance);
-  const [sidebarOpen, setSidebarOpen] = useState(() => {
-    try { return localStorage.getItem(SIDEBAR_KEY) !== 'hidden'; } catch { return true; }
-  });
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [keyboardFocus, setKeyboardFocus] = useState(false);
   const appearance = theme || uncontrolledTheme;
   const nextTheme = appearance === 'light' ? 'dark' : 'light';
-  const navigationOpen = compact ? menuOpen : sidebarOpen;
+  const navigationOpen = compact ? menuOpen : sidebarOpen || keyboardFocus;
   const navigationLabel = compact
     ? (navigationOpen ? 'Hide sidebar' : 'Show sidebar')
     : (navigationOpen ? 'Collapse sidebar' : 'Expand sidebar');
@@ -261,7 +239,7 @@ export default function StudioShell({ path, theme, onThemeChange, toolbar, child
   }, []);
 
   useEffect(() => {
-    function close() { setMenuOpen(false); setRailTooltip(null); }
+    function close() { setMenuOpen(false); setSidebarOpen(false); setKeyboardFocus(false); }
     document.addEventListener('duet:navigate', close);
     return () => document.removeEventListener('duet:navigate', close);
   }, []);
@@ -271,9 +249,8 @@ export default function StudioShell({ path, theme, onThemeChange, toolbar, child
       setMenuOpen(!menuOpen);
       return;
     }
-    const next = !sidebarOpen;
-    setSidebarOpen(next);
-    try { localStorage.setItem(SIDEBAR_KEY, next ? 'shown' : 'hidden'); } catch { /* Keep the current layout for this visit. */ }
+    setKeyboardFocus(false);
+    setSidebarOpen(!navigationOpen);
   }
 
   function chooseBackdrop(next) {
@@ -286,29 +263,21 @@ export default function StudioShell({ path, theme, onThemeChange, toolbar, child
     saveGlassAppearance(enabled);
   }
 
-  const [guestProfile] = useState(loadListenerProfile);
-  const [railTooltip, setRailTooltip] = useState(null);
-  function showRailTooltip(event, label) {
-    if (navigationOpen || compact) return;
-    const rect = event.currentTarget.getBoundingClientRect();
-    setRailTooltip({ label, top: rect.top + rect.height / 2, left: rect.right + 12 });
-  }
-  function hideRailTooltip() {
-    setRailTooltip(null);
-  }
+  const identity = useShellIdentity();
+  const { profile, loading, signedIn } = identity;
   const backdropConfig = THEME_CONFIG[backdrop] || THEME_CONFIG.velvet;
   const backdropStyle = backdropConfig ? {
     '--studio-backdrop': backdropConfig.image ? `url(${backdropConfig.image})` : 'none',
     '--studio-mesh-dark': backdropConfig.mesh,
     '--studio-mesh-light': backdropConfig.lightMesh,
   } : undefined;
-  return <StudioActivity><div className="studio-application" data-theme={appearance} data-sidebar-open={navigationOpen}
+  return <div className="studio-application" data-theme={appearance} data-sidebar-open={navigationOpen}
     data-backdrop={backdrop} data-glass={glass ? 'on' : 'off'}
     style={backdropStyle}>
     <header className="studio-app-toolbar">
       <div className="studio-app-toolbar-start">
         <a className="studio-app-brand" href="/studio" aria-label="Duet lobby">
-          <img src="/duet-icon.svg" alt="" width="30" height="30" />{navigationOpen && <span>Duet</span>}
+          <img src="/duet-icon.svg" alt="" width="30" height="30" />{(!compact || menuOpen) && <span>Duet</span>}
         </a>
         <button type="button" className="studio-app-icon studio-app-menu" aria-label={navigationLabel} data-tooltip={navigationLabel} data-tooltip-edge="start"
           aria-expanded={navigationOpen} aria-controls="studio-navigation" onClick={toggleNavigation}>
@@ -317,62 +286,54 @@ export default function StudioShell({ path, theme, onThemeChange, toolbar, child
       </div>
       <div className="studio-app-toolbar-actions">
         {toolbar}
-          <StudioPopover label="Search" icon={Search}><StudioSearch /></StudioPopover>
-          <NotificationBell />
+        <NotificationBell />
         <BackdropPicker lobby theme={backdrop} onChange={chooseBackdrop} glass={glass} onGlassChange={chooseGlass} />
         <button type="button" className="studio-app-icon studio-app-theme" aria-label={`Switch to ${nextTheme} mode`}
           data-tooltip={`${nextTheme === 'light' ? 'Light' : 'Dark'} mode`} data-tooltip-edge="end" onClick={onThemeChange || toggleUncontrolledTheme}>
           {nextTheme === 'light' ? <Sun size={18} aria-hidden="true" /> : <Moon size={18} aria-hidden="true" />}
         </button>
-        <StudioProfileMenu />
+        <StudioProfileMenu identity={identity} />
       </div>
     </header>
-    <aside className="studio-app-rail" id="studio-navigation" hidden={compact && !navigationOpen}>
+    <aside className="studio-app-rail" id="studio-navigation" hidden={compact && !navigationOpen}
+      onPointerEnter={event => { if (!compact && event.pointerType === 'mouse') setSidebarOpen(true); }}
+      onPointerLeave={event => { if (!compact && event.pointerType === 'mouse') setSidebarOpen(false); }}
+      onFocus={event => { if (!compact) setKeyboardFocus(event.target.matches(':focus-visible')); }}
+      onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setKeyboardFocus(false); }}
+      onKeyDown={event => {
+        if (event.key === 'Escape') {
+          event.currentTarget.closest('.studio-application').querySelector('.studio-app-menu')?.focus();
+          setKeyboardFocus(false);
+          setSidebarOpen(false);
+          setMenuOpen(false);
+        }
+      }}>
       {destinations.map(([heading, links]) => [
         heading === 'Community' && !communityEnabled ? 'Social' : heading, links.filter(([href]) => enabled(href)),
       ]).filter(([, links]) => links.length).map(([heading, items]) => <nav key={heading} aria-label={heading}>
         <h2>{heading}</h2>
         {items.map(([href, label, Icon]) => <a key={href} href={href} aria-label={label}
-          onMouseEnter={(event) => showRailTooltip(event, label)}
-          onMouseLeave={hideRailTooltip}
-          onFocus={(event) => showRailTooltip(event, label)}
-          onBlur={hideRailTooltip}
           aria-current={path === href ? 'page' : undefined}>
-          <Icon size={17} aria-hidden="true" /><span>{label}</span>
+          <Icon size={20} aria-hidden="true" /><span>{label}</span>
         </a>)}
       </nav>)}
       <div className="studio-rail-footer">
-        <a className="studio-rail-profile-chip" href="/profile" aria-label="Open your profile"
-          onMouseEnter={(event) => showRailTooltip(event, guestProfile?.name || 'Profile')}
-          onMouseLeave={hideRailTooltip}
-          onFocus={(event) => showRailTooltip(event, guestProfile?.name || 'Profile')}
-          onBlur={hideRailTooltip}>
+        <a className="studio-rail-profile-chip" href="/profile" aria-label="Open your profile">
           <span className="studio-rail-avatar" aria-hidden="true">
-            {guestProfile?.avatar ? <ListenerAvatar avatar={guestProfile.avatar} /> : (guestProfile?.name?.[0]?.toUpperCase() || <UserRound size={15} />)}
+            {profile?.avatar ? <ListenerAvatar avatar={profile.avatar} /> : (profile?.name?.[0]?.toUpperCase() || <UserRound size={15} />)}
           </span>
-          {navigationOpen && (
-            <span className="studio-rail-profile-meta">
-              <strong>{guestProfile?.name || 'Guest listener'}</strong>
-              <small>{guestProfile?.username ? `@${guestProfile.username}` : 'View profile'}</small>
-            </span>
-          )}
+          <span className="studio-rail-profile-meta">
+              <strong>{loading ? 'Profile' : profile?.name || (signedIn ? 'Listener' : 'Guest listener')}</strong>
+              <small>{profile?.username ? `@${profile.username}` : loading ? '…' : signedIn ? 'Signed in' : 'View profile'}</small>
+          </span>
         </a>
-        <a className="studio-app-site-link" href="/" aria-label="Visit Duet website"
-          onMouseEnter={(event) => showRailTooltip(event, 'Visit Duet website')}
-          onMouseLeave={hideRailTooltip}
-          onFocus={(event) => showRailTooltip(event, 'Visit Duet website')}
-          onBlur={hideRailTooltip}><span>Visit Duet website</span><ArrowUpRight size={15} aria-hidden="true" /></a>
+        <a className="studio-app-site-link" href="/" aria-label="Visit Duet website"><span>Visit Duet website</span><ArrowUpRight size={15} aria-hidden="true" /></a>
       </div>
     </aside>
-    {railTooltip && !navigationOpen && !compact && (
-      <div className="studio-rail-floating-tooltip" role="tooltip" style={{ top: railTooltip.top, left: railTooltip.left }}>
-        {railTooltip.label}
-      </div>
-    )}
     <div className="studio-app-content">{typeof children === 'function' ? children(appearance, { glass, chooseGlass, toggleTheme: onThemeChange || toggleUncontrolledTheme }) : children}</div>
     <nav className="studio-mobile-dock" aria-label="Quick navigation">
       {[[House, 'Lobby', '/studio'], [Radio, 'Live', '/live'], [UsersRound, 'Feed', '/community'], [MessageCircle, 'Inbox', '/messages']].filter(([, , href]) => enabled(href)).map(([Icon, label, href]) =>
         <a key={href} href={href} aria-current={path === href ? 'page' : undefined}><Icon size={19} aria-hidden="true" />{label}</a>)}
     </nav>
-  </div></StudioActivity>;
+  </div>;
 }

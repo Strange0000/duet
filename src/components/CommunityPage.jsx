@@ -393,8 +393,15 @@ export default function CommunityPage({ onListen }) {
   const [activeMood, setActiveMood] = useState('All vibes');
   const postingEnabled = useFeature('posting');
   const [searchOpen, setSearchOpen] = useState(false);
+  const [input, setInput] = useState('');
   const [query, setQuery] = useState('');
-  const matches = useCommunityData(searchOpen && query ? '/search?q=' + encodeURIComponent(query) : null, token);
+  const term = input.trim();
+  useEffect(() => {
+    if (!searchOpen || term.length < 2 || term === query) return;
+    const timer = setTimeout(() => setQuery(term), 180);
+    return () => clearTimeout(timer);
+  }, [searchOpen, term, query]);
+  const matches = useCommunityData(session !== undefined && searchOpen && query && query === term ? '/search?q=' + encodeURIComponent(query) : null, token);
   const [posted, setPosted] = useState(false);
   const draftRef = useRef(null);
   const shared = new URLSearchParams(window.location.search).get('post');
@@ -430,7 +437,7 @@ export default function CommunityPage({ onListen }) {
         {shared ? <a className="studio-app-button" href="/community">Back to feed</a>
           : <div className="social-profile-actions">
             <button type="button" className="studio-app-button" aria-label="Search Community" aria-expanded={searchOpen}
-              onClick={() => setSearchOpen(!searchOpen)}><Search size={17} aria-hidden="true" /> Search</button>
+              onClick={() => { setSearchOpen(!searchOpen); setInput(''); setQuery(''); }}><Search size={17} aria-hidden="true" /> Search</button>
             {messages && <a className="studio-app-button" href="/messages" aria-label="Messages" title="Messages"><MessageCircle size={17} aria-hidden="true" /></a>}
           </div>}
       </header>
@@ -454,12 +461,16 @@ export default function CommunityPage({ onListen }) {
       {searchOpen ? <>
         <form className="social-search" role="search" onSubmit={event => {
           event.preventDefault();
-          setQuery(String(new FormData(event.currentTarget).get('query')).trim());
+          if (term && term !== '@') setQuery(term);
         }}>
-          <label>Find people or posts<input name="query" type="search" placeholder="Name, username or post text" maxLength={80} autoFocus /></label>
+          <label>Find people or posts<input name="query" type="search" value={input} onChange={event => {
+            setInput(event.target.value);
+            if (event.target.value.trim() !== query) setQuery('');
+          }} placeholder="Name, @username or post text" maxLength={80} autoFocus /></label>
           <button type="submit" data-tone="primary">Search</button>
         </form>
-        {query && <>
+        {term && !query && <p role="status">{term.length < 2 ? 'Type more or press Search.' : 'Searching…'}</p>}
+        {query && query === term && <>
           {matches.data && <section aria-labelledby="people-results">
             <h2 id="people-results">People</h2>
             {matches.data.people.length ? <ul className="social-inbox-list">{matches.data.people.map(person => <li key={person.handle}>

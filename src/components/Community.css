@@ -129,3 +129,29 @@
 .social-search { display: flex; flex-wrap: wrap; gap: .75rem; align-items: end; margin-block: 1rem; }
 .social-search label { display: grid; flex: 1 0 min(100%, 14rem); gap: .35rem; }
 .social-search input { min-width: 0; min-height: 44px; padding: .6rem; border: 1px solid var(--studio-edge); border-radius: .5rem; color: inherit; background: transparent; }
+
+#root .duet-friend-picker {
+  margin: auto;
+  width: min(26rem, calc(100vw - 2rem));
+  max-height: min(78dvh, 36rem);
+  padding: 1.15rem;
+  border: 1px solid var(--studio-line);
+  border-radius: 1.35rem;
+  background: var(--canvas);
+  color: var(--studio-ink);
+  box-shadow: 0 16px 60px rgb(0 0 0 / 28%);
+  overscroll-behavior: contain;
+}
+.duet-friend-picker::backdrop { background: rgb(9 6 18 / 55%); backdrop-filter: blur(5px); }
+.duet-friend-picker header, .duet-friend-picker label { display: flex; align-items: center; gap: .65rem; }
+.duet-friend-picker header { justify-content: space-between; }
+.duet-friend-picker header button { padding: .65rem; }
+.duet-friend-picker h2 { font: 600 1.4rem/1.2 var(--studio-display); }
+.duet-friend-picker label { margin: .8rem 0 1rem; padding: .7rem; border: 1px solid var(--studio-line); border-radius: .9rem; }
+.duet-friend-picker label:focus-within { outline: 2px solid var(--studio-accent); }
+#root .studio-application .duet-friend-picker label input[type="search"] { border: 0; padding: 0; box-shadow: none; flex: 1; min-width: 0; background: transparent; font-size: 1rem; color: inherit; outline: none !important; }
+.duet-friend-picker p { padding: .75rem; text-align: center; }
+@media (prefers-reduced-motion: no-preference) {
+  .duet-friend-picker[open] { animation: duet-picker-in 170ms ease-out; }
+  @keyframes duet-picker-in { from { opacity: 0; transform: translateY(8px); } }
+}
