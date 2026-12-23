@@ -1,11 +1,12 @@
+import { CommunityInbox, CommunityPage, CommunityProfile } from './studioPages';
 import { useEffect, useState } from 'react';
 
-const destinations = {
-  '/community': () => import('../components/CommunityPage'),
-  '/messages': () => import('../components/CommunityInbox'),
-  '/notifications': () => import('../components/CommunityInbox'),
+export const destinations = {
+  '/community': CommunityPage.preload,
+  '/messages': CommunityInbox.preload,
+  '/notifications': CommunityInbox.preload,
   '/friends': () => import('../components/MusicFriends'),
-  '/profile': () => import('../components/CommunityProfile'),
+  '/profile': CommunityProfile.preload,
   '/history': () => import('../components/ListeningHistory'),
   '/scheduled': () => import('../components/ScheduledParties'),
   '/recap': () => import('../components/MonthlyRecap'),
@@ -42,6 +43,8 @@ export function useStudioNavigation(enabled) {
       match.load().catch(() => warmed.delete(match.load));
     };
     const change = () => {
+      performance.clearMarks?.('duet:navigation');
+      performance.mark?.('duet:navigation');
       renderRoute(n => n + 1);
       document.documentElement.scrollTop = 0;
       document.querySelector('.studio-application')?.dispatchEvent(new Event('duet:navigate', { bubbles: true }));

@@ -1,6 +1,5 @@
+import { InboxPlaceholder } from './InboxPlaceholder';
 import { useScreenReady } from '../services/useScreenReady';
-import { io } from 'socket.io-client';
-import { SOCKET_URL } from '../services/apiClient';
 import { useStudioActivity } from '../services/studioActivity';
 import { useFeature } from '../services/features';
 import React, { useEffect, useRef, useState } from 'react';
@@ -27,7 +26,17 @@ function Thread({ handle, token, change }) {
   const messagingEnabled = useFeature('messages');
   const path = '/inbox/' + encodeURIComponent(handle);
   const resource = useCommunityData(path, token, { pollMs: 15_000, change });
-  const [text, setText] = useState('');
+  const drafts = useStudioActivity()?.drafts;
+  const [text, setText] = useState(() => drafts?.get(path) || '');
+  function edit(value) {
+    setText(value);
+    if (!drafts) return;
+    drafts.delete(path);
+    if (value) {
+      if (drafts.size >= 10) drafts.delete(drafts.keys().next().value);
+      drafts.set(path, value);
+    }
+  }
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const seen = useRef(null);
@@ -65,14 +74,14 @@ function Thread({ handle, token, change }) {
     followBottom.current = true;
     setBusy(true);
     setSending({ text: draft, previous: messages.at(-1)?.id });
-    setText('');
+    edit('');
     setError('');
     try {
       const { message } = await communityRequest(path, token, { method: 'POST', body: { text: draft } });
       resource.update(current => current.messages.some(item => item.id === message.id)
         ? current : { ...current, messages: [...current.messages, message].slice(-50) });
     } catch (failure) {
-      setText(draft);
+      if (!drafts?.has(path)) edit(draft);
       setError(failure.message);
     } finally {
       setSending(null);
@@ -108,7 +117,7 @@ function Thread({ handle, token, change }) {
     </div>}
     {!messagingEnabled ? <p className="social-thread-empty">Sending messages is currently disabled.</p> : canSend ? <form className="social-message-form" onSubmit={send}>
       <label><span className="sr-only">Message</span><textarea required maxLength={1000} rows={1} value={text} disabled={busy}
-        placeholder="Write a message…" onChange={(event) => setText(event.target.value)} /></label>
+        placeholder="Write a message…" onChange={(event) => edit(event.target.value)} /></label>
       <button type="submit" data-tone="primary" disabled={busy || !text.trim()} aria-label="Send message"><Send size={17} aria-hidden="true" /></button>
     </form> : <p className="social-thread-empty"><a href={profilePath(peer.handle)}>Follow {peer.name}</a> to start a conversation.</p>}
     {error && <p role="alert" className="social-thread-empty">{error}</p>}
@@ -120,7 +129,7 @@ function InboxList({ token, activeHandle, change }) {
   const resource = useCommunityData('/inbox', token, { pollMs: 15_000, change });
   useScreenReady('inbox', token, Boolean(resource.data));
   const [filter, setFilter] = useState('');
-  if (!resource.data) return <ServiceStatus resource={resource} hasToken />;
+  if (!resource.data) return resource.error ? <ServiceStatus resource={resource} hasToken /> : <InboxPlaceholder />;
   const { threads } = resource.data;
   const term = filter.trim().toLowerCase();
   const visible = term
@@ -214,38 +223,7 @@ export default function CommunityInbox({ activity }) {
   const messages = useFeature('messages');
   const dedications = useFeature('dedications');
   const session = useCommunitySession();
-  const [change, setChange] = useState(0);
-  const token = session?.access_token;
-  const studio = useStudioActivity();
-  const live = Boolean(studio && !activity && messages && token);
-  useEffect(() => {
-    if (!live) return;
-    const socket = io((SOCKET_URL || location.origin) + '/inbox', {
-      auth: { token }, transports: ['websocket'], reconnectionAttempts: 4, forceNew: true,
-    });
-    let timer;
-    function reload() {
-      if (timer || document.hidden) return;
-      timer = setTimeout(() => { timer = null; setChange(n => n + 1); }, 100);
-    }
-    let connected = false;
-    socket.on('connect', () => {
-      if (connected) reload();
-      connected = true;
-    });
-    socket.on('changed', reload);
-    socket.on('disconnect', reason => {
-      if (reason === 'io server disconnect' && !document.hidden) socket.connect();
-    });
-    const resume = () => { if (!document.hidden && !socket.active) socket.connect(); };
-    document.addEventListener('visibilitychange', resume);
-    return () => {
-      clearTimeout(timer);
-      document.removeEventListener('visibilitychange', resume);
-      socket.removeAllListeners();
-      socket.disconnect();
-    };
-  }, [live, token]);
+  const change = useStudioActivity()?.inboxChange ?? 0;
   const handle = activity ? null : new URLSearchParams(location.search).get('to');
   const title = activity ? 'Notifications' : 'Messages';
 
@@ -263,7 +241,7 @@ export default function CommunityInbox({ activity }) {
       </div>
     </header>
 
-    {session === undefined ? <p role="status" className="social-empty">Loading…</p>
+    {session === undefined ? <InboxPlaceholder />
       : !session ? <div className="social-empty chat-signed-out">
           <MessageCircle size={28} aria-hidden="true" />
           <div>

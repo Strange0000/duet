@@ -1,3 +1,4 @@
+import { InboxPlaceholder } from './components/InboxPlaceholder';
 import { firstPresence } from './services/startup';
 import { useStudioNavigation } from './services/studioNavigation';
 import { useDestinationEnabled } from './services/features';
@@ -20,9 +21,8 @@ const AdminPage = lazy(() => import('./components/AdminPage'));
 const AccountPage = lazy(() => import('./components/AccountPage'));
 import { communityRequest } from './services/communityClient';
 const MusicFriends = lazy(() => import('./components/MusicFriends'));
-const CommunityPage = lazy(() => import('./components/CommunityPage'));
-const CommunityProfile = lazy(() => import('./components/CommunityProfile'));
-const CommunityInbox = lazy(() => import('./components/CommunityInbox'));
+import { CommunityInbox, CommunityPage, CommunityProfile } from './services/studioPages';
+import { StudioActivity } from './services/studioActivity';
 const PUBLIC_PAGES = {
   '/live': 'live',
   '/tracks': 'tracks',
@@ -558,108 +558,114 @@ function DuetAppShell() {
   if (accountReturn || /^\/(sign-in|sign-up)(\/details)?\/?$/.test(page)) {
     return <Suspense fallback={<LoadingFallback />}><AccountPage mode={page.startsWith('/sign-up') ? 'signup' : 'login'} accountReturn={accountReturn} /></Suspense>;
   }
-  if (!enabled(page)) {
-    return <StudioShell path="/studio"><main className="social-page">
-      <h1>This feature is currently unavailable</h1><a href="/studio">Back to the lobby</a>
-    </main></StudioShell>;
-  }
-  const partyCode = /^\/party\/([A-Z2-9]{6})\/?$/i.exec(page)?.[1]?.toUpperCase();
-  if (partyCode || page === '/scheduled') {
-    return <StudioShell path="/scheduled">{(theme) =>
-      <Suspense fallback={<LoadingFallback appearance={theme} />}><ScheduledParties roomId={partyCode} appearance={theme} /></Suspense>
-    }</StudioShell>;
-  }
-  if (page === '/recap') {
-    return <StudioShell path={page}>{(theme) =>
-      <Suspense fallback={<LoadingFallback appearance={theme} />}><MonthlyRecap appearance={theme} /></Suspense>
-    }</StudioShell>;
-  }
-  if (page === '/friends') {
-    async function start(tracks, seconds, recipient, token) {
-      const queue = await Promise.all(tracks.map(async (track) => (await resolvePlayableTrack(track))?.track));
-      if (queue.some((track) => !track)) throw new Error('No playable match found for this song.');
-      publicReturnPath.current = '/studio';
-      const created = await createRoom({ name: 'Host', roomName: recipient ? 'Listening together' : 'My mix',
-        source: 'youtube', initialTracks: queue, isPublic: false });
-      try {
-        await sendCommand('player:play', { positionMs: seconds * 1000 });
-        if (recipient) await communityRequest('/room-invites', token, { method: 'POST', body: {
-          roomCode: created.roomCode, sessionToken: created.sessionToken, recipient,
-        } });
-      } catch (error) { setRoomError(error.message); }
+  const destination = renderDestination();
+  const studio = /^\/(studio|community|messages|notifications|profile|settings|friends|scheduled|party|history|recap|tracks|live)(\/|$)/.test(page);
+  return studio ? <StudioActivity page={roomLoading ? null : page}>{destination}</StudioActivity> : destination;
+
+  function renderDestination() {
+    if (!enabled(page)) {
+      return <StudioShell path="/studio"><main className="social-page">
+        <h1>This feature is currently unavailable</h1><a href="/studio">Back to the lobby</a>
+      </main></StudioShell>;
     }
-    return <StudioShell path={page}><Suspense fallback={<LoadingFallback />}><MusicFriends onStart={start} /></Suspense></StudioShell>;
-  }
-  if (page === '/community') {
-    return <StudioShell path="/community"><Suspense fallback={<LoadingFallback />}><CommunityPage key={location.search} onListen={listenTogether} /></Suspense></StudioShell>;
-  }
-  if (page === '/messages' || page === '/notifications') {
-    return <StudioShell path={page}><Suspense fallback={<LoadingFallback />}>
-      <CommunityInbox activity={page === '/notifications'} />
-    </Suspense></StudioShell>;
-  }
-  const profileHandle = /^\/profile\/([a-z0-9-]{1,64})\/?$/.exec(page)?.[1];
-  if (page === '/profile' || page === '/settings/profile' || profileHandle) {
-    return <StudioShell path={page === '/settings/profile' ? '/settings' : '/profile'}>{(theme) =>
-      <Suspense fallback={<LoadingFallback appearance={theme} />}>
-        <CommunityProfile key={page} handle={profileHandle} edit={page === '/settings/profile'}
-          onListen={listenTogether} />
-      </Suspense>
-    }</StudioShell>;
-  }
-  if (page === '/history' || page === '/settings') {
+    const partyCode = /^\/party\/([A-Z2-9]{6})\/?$/i.exec(page)?.[1]?.toUpperCase();
+    if (partyCode || page === '/scheduled') {
+      return <StudioShell path="/scheduled">{(theme) =>
+        <Suspense fallback={<LoadingFallback appearance={theme} />}><ScheduledParties roomId={partyCode} appearance={theme} /></Suspense>
+      }</StudioShell>;
+    }
+    if (page === '/recap') {
+      return <StudioShell path={page}>{(theme) =>
+        <Suspense fallback={<LoadingFallback appearance={theme} />}><MonthlyRecap appearance={theme} /></Suspense>
+      }</StudioShell>;
+    }
+    if (page === '/friends') {
+      async function start(tracks, seconds, recipient, token) {
+        const queue = await Promise.all(tracks.map(async (track) => (await resolvePlayableTrack(track))?.track));
+        if (queue.some((track) => !track)) throw new Error('No playable match found for this song.');
+        publicReturnPath.current = '/studio';
+        const created = await createRoom({ name: 'Host', roomName: recipient ? 'Listening together' : 'My mix',
+          source: 'youtube', initialTracks: queue, isPublic: false });
+        try {
+          await sendCommand('player:play', { positionMs: seconds * 1000 });
+          if (recipient) await communityRequest('/room-invites', token, { method: 'POST', body: {
+            roomCode: created.roomCode, sessionToken: created.sessionToken, recipient,
+          } });
+        } catch (error) { setRoomError(error.message); }
+      }
+      return <StudioShell path={page}><Suspense fallback={<LoadingFallback />}><MusicFriends onStart={start} /></Suspense></StudioShell>;
+    }
+    if (page === '/community') {
+      return <StudioShell path="/community"><Suspense fallback={<LoadingFallback />}><CommunityPage key={location.search} onListen={listenTogether} /></Suspense></StudioShell>;
+    }
+    if (page === '/messages' || page === '/notifications') {
+      return <StudioShell path={page}><Suspense fallback={page === '/messages' ? <InboxPlaceholder /> : <LoadingFallback />}>
+        <CommunityInbox activity={page === '/notifications'} />
+      </Suspense></StudioShell>;
+    }
+    const profileHandle = /^\/profile\/([a-z0-9-]{1,64})\/?$/.exec(page)?.[1];
+    if (page === '/profile' || page === '/settings/profile' || profileHandle) {
+      return <StudioShell path={page === '/settings/profile' ? '/settings' : '/profile'}>{(theme) =>
+        <Suspense fallback={<LoadingFallback appearance={theme} />}>
+          <CommunityProfile key={page} handle={profileHandle} edit={page === '/settings/profile'}
+            onListen={listenTogether} />
+        </Suspense>
+      }</StudioShell>;
+    }
+    if (page === '/history' || page === '/settings') {
+      return (
+        <StudioShell path={page}>{(theme, { glass, chooseGlass, toggleTheme }) => <Suspense fallback={<LoadingFallback appearance={theme} />}>
+          <ListeningHistory
+            appearance={theme}
+            glass={glass}
+            onGlassChange={chooseGlass}
+            onToggleTheme={toggleTheme}
+            view={page.slice(1)}
+            onBack={() => window.location.assign('/studio')}
+            onReplay={async (tracks, replaySessionId) => {
+              const result = await createRoom({ name: 'Host', source: 'youtube', initialTracks: tracks, replaySessionId });
+              if (!result?.ok) throw new Error(result?.error || 'Could not replay this session.');
+            }}
+          />
+        </Suspense>}</StudioShell>
+      );
+    }
+
+    if (page !== '/' && !Object.hasOwn(PUBLIC_PAGES, page) && !getInviteCode(page)
+        && !['/demo', '/spotify-callback'].includes(page)) {
+      return <main className="duet-system-screen grid min-h-screen place-content-center gap-4 px-5">
+        <h1 className="font-display text-4xl">Page not found</h1>
+        <p>This link doesn’t lead to a Duet page.</p>
+        <a className="underline" href="/">Duet home</a><a className="underline" href="/studio">Listening lobby</a>
+      </main>;
+    }
+
     return (
-      <StudioShell path={page}>{(theme, { glass, chooseGlass, toggleTheme }) => <Suspense fallback={<LoadingFallback appearance={theme} />}>
-        <ListeningHistory
-          appearance={theme}
-          glass={glass}
-          onGlassChange={chooseGlass}
-          onToggleTheme={toggleTheme}
-          view={page.slice(1)}
-          onBack={() => window.location.assign('/studio')}
-          onReplay={async (tracks, replaySessionId) => {
-            const result = await createRoom({ name: 'Host', source: 'youtube', initialTracks: tracks, replaySessionId });
-            if (!result?.ok) throw new Error(result?.error || 'Could not replay this session.');
-          }}
-        />
-      </Suspense>}</StudioShell>
-    );
-  }
-
-  if (page !== '/' && !Object.hasOwn(PUBLIC_PAGES, page) && !getInviteCode(page)
-      && !['/demo', '/spotify-callback'].includes(page)) {
-    return <main className="duet-system-screen grid min-h-screen place-content-center gap-4 px-5">
-      <h1 className="font-display text-4xl">Page not found</h1>
-      <p>This link doesn’t lead to a Duet page.</p>
-      <a className="underline" href="/">Duet home</a><a className="underline" href="/studio">Listening lobby</a>
-    </main>;
-  }
-
-  return (
-    <>
-      {roomNotFound ? (
-        <RoomNotFoundScreen
-          code={roomNotFound}
-          onCreateRoom={handleCreateRoom}
-          onJoinRoom={handleJoinRoom}
-          roomLoading={roomLoading}
-        />
-      ) : (
-        <Suspense fallback={<LoadingFallback appearance={homeTheme} />}>
-          <LandingPage key={page}
-            page={PUBLIC_PAGES[page.replace(/\/$/, '')] || (page === '/' && LEGACY_HOME_LINKS[location.hash]) || 'home'}
+      <>
+        {roomNotFound ? (
+          <RoomNotFoundScreen
+            code={roomNotFound}
             onCreateRoom={handleCreateRoom}
             onJoinRoom={handleJoinRoom}
-            onOpenDemo={handleOpenDemo}
-            lastRoomCode={lastRoomCode}
             roomLoading={roomLoading}
-            roomError={spotifyCallbackError || roomError}
           />
-        </Suspense>
-      )}
-      <PWAInstallBanner />
-    </>
-  );
+        ) : (
+          <Suspense fallback={<LoadingFallback appearance={homeTheme} />}>
+            <LandingPage key={page}
+              page={PUBLIC_PAGES[page.replace(/\/$/, '')] || (page === '/' && LEGACY_HOME_LINKS[location.hash]) || 'home'}
+              onCreateRoom={handleCreateRoom}
+              onJoinRoom={handleJoinRoom}
+              onOpenDemo={handleOpenDemo}
+              lastRoomCode={lastRoomCode}
+              roomLoading={roomLoading}
+              roomError={spotifyCallbackError || roomError}
+            />
+          </Suspense>
+        )}
+        <PWAInstallBanner />
+      </>
+    );
+  }
 }
 
 export default function App() {

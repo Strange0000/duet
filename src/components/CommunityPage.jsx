@@ -1,3 +1,4 @@
+import { CommunityScope } from '../services/communityScope';
 import { feedViewer } from '../services/startup';
 import { useScreenReady } from '../services/useScreenReady';
 import { useDestinationEnabled, useFeature } from '../services/features';
@@ -386,7 +387,9 @@ export default function CommunityPage({ onListen }) {
   const messages = useFeature('messages');
   const session = useCommunitySession();
   const token = session?.access_token;
-  const [tab, setTab] = useState('for-you');
+  const view = React.useContext(CommunityScope)?.view;
+  const [tab, setTab] = useState(() => view?.tab || 'for-you');
+  useEffect(() => { if (view) view.tab = tab; }, [view, tab]);
   const [activeMood, setActiveMood] = useState('All vibes');
   const postingEnabled = useFeature('posting');
   const [searchOpen, setSearchOpen] = useState(false);
@@ -403,6 +406,18 @@ export default function CommunityPage({ onListen }) {
   const fallback = useCommunityData(summary.load ? '/me' : null, token);
   const viewer = summary.load ? fallback : summary;
   useScreenReady(path && !shared ? 'feed' : null, path, Boolean(posts.data));
+  const restored = useRef(false);
+  React.useLayoutEffect(() => {
+    if (!view || shared || searchOpen || !posts.data || restored.current) return;
+    restored.current = true;
+    if (view.scrollTop) document.documentElement.scrollTop = view.scrollTop;
+  }, [view, shared, searchOpen, posts.data]);
+  useEffect(() => {
+    if (!view || shared || searchOpen) return;
+    const save = () => { view.scrollTop = document.documentElement.scrollTop; };
+    window.addEventListener('scroll', save, { passive: true });
+    return () => window.removeEventListener('scroll', save);
+  }, [view, shared, searchOpen]);
   const quickTracks = (TRENDING_TRACKS?.length ? TRENDING_TRACKS : INITIAL_TRACKS).slice(0, 4);
 
   return <main className="social-page community-layout community-redesigned">

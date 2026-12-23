@@ -1,3 +1,4 @@
+import { adoptWarm } from './nextScreen';
 import { scopedRead } from './scopedRead';
 import { pollSignal, visiblePoll } from './visiblePoll';
 import { CommunityScope, remember } from './communityScope';
@@ -61,12 +62,21 @@ export function useCommunityData(path, token, { pollMs, change } = {}) {
   useEffect(() => {
     if (!path) return;
     const controller = new AbortController();
+    let first = true;
     function load() {
       const version = changes.version;
       const signal = pollMs ? pollSignal(controller.signal) : controller.signal;
       const share = !revision && !change && /^\/(me$|posts\?feed=|inbox(?:$|\/))/.test(path);
-      return scopedRead(share ? cache : null, path, signal,
-        sharedSignal => communityRequest(path, token, { signal: sharedSignal })).then((data) => {
+      const pending = first && !revision && adoptWarm(cache, path);
+      first = false;
+      const fetchNow = () => scopedRead(share ? cache : null, path, signal,
+        sharedSignal => communityRequest(path, token, { signal: sharedSignal }));
+      // Failed or cancelled speculation must never strand the visible screen.
+      const read = pending ? pending.then(data => {
+        if (controller.signal.aborted) return;
+        return data ?? fetchNow();
+      }) : fetchNow();
+      return read.then((data) => {
         if (controller.signal.aborted || version !== changes.version) return;
         remember(cache, path, data);
         setResult({ path, token, revision, data });
@@ -90,7 +100,7 @@ export function useCommunityData(path, token, { pollMs, change } = {}) {
   const cached = cache?.get(path);
   const same = result?.path === path && result?.token === token;
   const current = same && (result.revision === revision || result.data) ? result :
-    cached && Date.now() - cached.time < 20000 ? cached : null;
+    cached && Date.now() - cached.time < (path === '/inbox' ? 60000 : 20000) ? cached : null;
   useEffect(() => {
     if (same && result?.data) remember(cache, path, result.data);
   }, [cache, same, path, result]);
