@@ -31,7 +31,6 @@ const destinations = [
   ['Your account', [
     ['/history', 'Listening history', History],
     ['/recap', 'Monthly recap', ChartNoAxesCombined],
-    ['/profile', 'Profile', UserRound],
     ['/settings', 'Settings', Settings],
   ]],
 ];
@@ -307,7 +306,8 @@ function ShellContent({ path, theme, onThemeChange, toolbar, children }) {
         </a>)}
       </nav>)}
       <div className="studio-rail-footer">
-        <a className="studio-rail-profile-chip" href="/profile" aria-label="Open your profile">
+        <a className="studio-rail-profile-chip" href="/profile" aria-label="Open your profile"
+          aria-current={path === '/profile' ? 'page' : undefined}>
           <span className="studio-rail-avatar" aria-hidden="true">
             {profile?.avatar ? <ListenerAvatar avatar={profile.avatar} /> : (profile?.name?.[0]?.toUpperCase() || <UserRound size={15} />)}
           </span>
