@@ -2153,16 +2153,18 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
                         {reactionFloats}
                       </div>
 
-                      <div key={currentTrack.id} className="room-track-details w-full flex-1 text-center sm:text-left">
-                        <span className={`room-source-badge mb-2 inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[10px] font-bold tracking-wider uppercase ${
-                          usesSpotify
-                            ? 'border-violet-400/35 bg-violet-500/15 text-violet-200'
-                            : 'border-violet-500/30 bg-violet-500/15 text-violet-300'
-                        }`}>
-                          <Volume2 className="h-3 w-3" />{' '}
-                          {isDemo ? 'Demo playback' : usesSpotify ? 'Spotify Premium' : 'Sync test'}
-                        </span>
-                      </div>
+                      {(isDemo || usesSpotify) && (
+                        <div key={currentTrack.id} className="room-track-details w-full flex-1 text-center sm:text-left">
+                          <span className={`room-source-badge mb-2 inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[10px] font-bold tracking-wider uppercase ${
+                            usesSpotify
+                              ? 'border-violet-400/35 bg-violet-500/15 text-violet-200'
+                              : 'border-violet-500/30 bg-violet-500/15 text-violet-300'
+                          }`}>
+                            <Volume2 className="h-3 w-3" />{' '}
+                            {isDemo ? 'Demo playback' : 'Spotify Premium'}
+                          </span>
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>
