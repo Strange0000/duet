@@ -16,3 +16,14 @@
 button.screen-stop,.screen-alert {z-index:11002;top:max(12px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);max-width:94vw;width:max-content}
 button.screen-stop {background:#982846;color:#fff;cursor:pointer;min-height:42px}
 .screen-alert {top:64px}
+.screen-view[data-top=true]:not(:fullscreen) {top:max(68px,env(safe-area-inset-top));bottom:auto}
+.screen-view[data-popped=true] video {position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.screen-view .screen-return {width:calc(100% - 16px);margin:0 8px 8px}
+.screen-view:not(:fullscreen) .screen-fullscreen-stop {display:none}
+.screen-view:fullscreen .screen-fullscreen-stop {background:#982846}
+.screen-view[data-compact=true] {bottom:max(76px,env(safe-area-inset-bottom))}
+@media (max-width:600px) {
+  .screen-view:not(:fullscreen) {bottom:max(76px,env(safe-area-inset-bottom))}
+  .screen-view > div {gap:4px;padding:6px}
+  .screen-view button {padding:6px 9px}
+}

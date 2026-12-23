@@ -71,7 +71,7 @@ function VoiceOutput({ room, boosted, onBoost, previousOutput }) {
   </div>;
 }
 
-export default function RoomVoice({ session, participants, onDucking, onMicState, stageNode, karaoke = false, connected = true }) {
+export default function RoomVoice({ session, participants, onDucking, onMicState, dockNode, stageNode, karaoke = false, connected = true }) {
   const roomRef = useRef(null);
   const stageMic = useRef(null);
   const [changing, setChanging] = useState(false);
@@ -264,6 +264,10 @@ export default function RoomVoice({ session, participants, onDucking, onMicState
         {room && !muted && <small>Room mic live · Use headphones</small>}
         {feedback && <small role="status">{feedback}</small>}
       </>, stageNode)}
+      {dockNode && room && !muted && createPortal(
+        <button type="button" className="dock-mic" aria-label="Mute live microphone" disabled={changing} onClick={()=>setMicrophone(room,false)}>
+          <Mic size={14}/> Live
+        </button>,dockNode)}
       {room && <RoomScreen room={room} stageNode={stageNode}/>}
       <button ref={trigger} className="room-button room-tool-icon" type="button" aria-busy={busy}
         aria-label="Mic" title="Voice chat" aria-controls={panelId} aria-expanded={asking} onClick={() => setAsking((open) => !open)}>

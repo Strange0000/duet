@@ -274,7 +274,22 @@ function DuetAppShell() {
   const [resolvingInvite, setResolvingInvite] = useState(() => Boolean(getInviteCode()));
   const [demoActive, setDemoActive] = useState(() => window.location.pathname === '/demo');
   const [accountReturn] = useState(getAccountReturn);
-  useStudioNavigation(!roomState && !demoActive && !accountReturn && !pendingApproval && !getInviteCode());
+  const activeCode = roomState?.roomCode;
+  const move = useStudioNavigation(!demoActive && !accountReturn && !pendingApproval && (Boolean(activeCode) || !getInviteCode()),activeCode);
+  const page = window.location.pathname.replace(/\/+$/, '') || '/';
+  const docked = Boolean(activeCode && history.state?.duetDock === activeCode);
+  const [roomNotice,setRoomNotice] = useState('');
+  function returnToRoom() {
+    setRoomNotice('');
+    move(null,false);
+  }
+  function keepRoom() {
+    setRoomNotice('Return to your room and leave it before starting or joining another.');
+  }
+  // A new host-led session always takes priority over background browsing.
+  useEffect(() => {
+    if (roomState?.karaoke?.sessionId && docked) returnToRoom();
+  }, [roomState?.karaoke?.sessionId, activeCode]);
   // The track selected in the sync playground (null = default).
   const [demoTrack, setDemoTrack] = useState(null);
   // M9: demo state lives here so leaving/re-entering the demo preserves its
@@ -353,7 +368,7 @@ function DuetAppShell() {
     if (isHandlingSpotifyCallback) return;
     const code = getInviteCode();
     if (!code) return;
-    if (joinAttemptedRef.current === code) return;
+    if (roomState || joinAttemptedRef.current === code) return;
     joinAttemptedRef.current = code;
     openInvitation(code);
   }, [joinRoom, isHandlingSpotifyCallback]);
@@ -394,6 +409,7 @@ function DuetAppShell() {
   }, [roomState?.roomCode]);
 
   const handleCreateRoom = async (source = 'youtube', track, options = {}) => {
+    if (roomState) return keepRoom();
     loadRoomView().catch(() => {});
     setRoomLoading(true);
     setRoomNotFound(null);
@@ -415,6 +431,7 @@ function DuetAppShell() {
   };
 
   const listenTogether = async (song) => {
+    if (roomState) return keepRoom();
     publicReturnPath.current = '/studio';
     let prefersYouTube = false;
     try { prefersYouTube = localStorage.getItem('duet_studio_source') === 'youtube'; } catch { /* Use available playback. */ }
@@ -427,6 +444,7 @@ function DuetAppShell() {
   };
 
   const handleJoinRoom = async (code, source = 'youtube') => {
+    if (roomState) return keepRoom();
     loadRoomView().catch(() => {});
     const roomCode = code.trim().toUpperCase();
     const sessionToken = getRoomSessionToken(roomCode);
@@ -452,6 +470,7 @@ function DuetAppShell() {
   };
 
   const handleOpenDemo = (track) => {
+    if (roomState) return keepRoom();
     // M6: an explicit track starts a fresh demo with THAT track. Opening the
     // plain demo (no track) preserves the previous demo state (M9).
     setDemoTrack(track || null);
@@ -492,11 +511,16 @@ function DuetAppShell() {
   }
 
   if (roomState) {
-    return (
+    return <>
       <Suspense fallback={<LoadingFallback message="Opening your room…" appearance={homeTheme} />}>
-        <RoomView isDemo={false} onLeave={() => window.location.replace('/studio')} appearance={homeTheme} />
+        <RoomView isDemo={false} onLeave={() => window.location.replace('/studio')} appearance={homeTheme}
+          docked={docked} onBrowseDuet={() => move('/studio',true)} onRestoreRoom={returnToRoom}/>
       </Suspense>
-    );
+      {docked && <StudioActivity page={page}>{renderDestination()}</StudioActivity>}
+      {docked && roomNotice && <div className="dock-warning" role="alert">{roomNotice}
+        <button onClick={returnToRoom}>Return to room</button><button onClick={()=>setRoomNotice('')}>Dismiss</button>
+      </div>}
+    </>;
   }
 
   if (pendingApproval) {
@@ -551,7 +575,6 @@ function DuetAppShell() {
     </main>;
   }
 
-  const page = window.location.pathname.replace(/\/+$/, '') || '/';
   if (page === '/admin' || page.startsWith('/admin/')) {
     return <Suspense fallback={<LoadingFallback />}><AdminPage path={page} /></Suspense>;
   }
@@ -581,6 +604,7 @@ function DuetAppShell() {
     }
     if (page === '/friends') {
       async function start(tracks, seconds, recipient, token) {
+        if (roomState) { keepRoom(); throw new Error('Leave your current room first.'); }
         const queue = await Promise.all(tracks.map(async (track) => (await resolvePlayableTrack(track))?.track));
         if (queue.some((track) => !track)) throw new Error('No playable match found for this song.');
         publicReturnPath.current = '/studio';
@@ -621,8 +645,9 @@ function DuetAppShell() {
             onGlassChange={chooseGlass}
             onToggleTheme={toggleTheme}
             view={page.slice(1)}
-            onBack={() => window.location.assign('/studio')}
+            onBack={() => roomState ? move('/studio',true) : window.location.assign('/studio')}
             onReplay={async (tracks, replaySessionId) => {
+              if (roomState) { keepRoom(); throw new Error('Leave your current room first.'); }
               const result = await createRoom({ name: 'Host', source: 'youtube', initialTracks: tracks, replaySessionId });
               if (!result?.ok) throw new Error(result?.error || 'Could not replay this session.');
             }}

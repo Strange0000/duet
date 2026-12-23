@@ -6,6 +6,7 @@ import { SongNoteList, SongNotePopups, useSongNotes } from './SongNotes';
 import ChatSongRequest from './ChatSongRequest';
 import PlaylistImport from './PlaylistImport';
 import RoomVoice from './RoomVoice';
+import './RoomDock.css';
 import SleepTimer from './SleepTimer';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -336,7 +337,7 @@ function DjOfferDialog({ onRespond }) {
   );
 }
 
-export default function RoomView({ isDemo = false, onLeave, demoTrack = null, demoState = null, onDemoStateChange, appearance = getHomeTheme() }) {
+export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, isDemo = false, onLeave, demoTrack = null, demoState = null, onDemoStateChange, appearance = getHomeTheme() }) {
   const {
     roomState,
     session,
@@ -1326,6 +1327,8 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
   }
   const [toolDetails, setToolDetails] = useState(null);
   const [demoStage, setDemoStage] = useState(false);
+  const [dockTop,setDockTop] = useState(false);
+  const [dockVoice,setDockVoice] = useState(null);
   const [stageVoice, setStageVoice] = useState(null);
   const [hiddenStage, setHiddenStage] = useState(null);
   const stageKey = stage ? JSON.stringify([roomState.roomCode, roomState.createdAtMs, stage.sessionId]) : null;
@@ -1449,11 +1452,29 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
   return (
     <div
       className="duet-room studio-room relative min-h-screen overflow-x-hidden"
+      data-docked={docked || undefined}
+      data-dock-top={dockTop}
       data-compact={isMobileLayout}
       data-demo={isDemo}
       data-appearance={activeAppearance}
       data-glass={glass ? 'on' : 'off'}
     >
+      {docked && <div className="room-dock-bar">
+        <button className="dock-restore" type="button" onClick={onRestoreRoom}>
+          <strong>{roomConnected ? 'Return to room' : 'Reconnecting…'}</strong>
+          <span>{currentTrack?.title || 'Waiting for a song'}</span>
+        </button>
+        <div ref={setDockVoice} className="dock-voice"/>
+        {canPlay && <button type="button" aria-label={isPlaying ? 'Pause song' : 'Play song'} onClick={handlePlayPause}>
+          {isPlaying ? <Pause size={17}/> : <Play size={17}/>}
+        </button>}
+        <button type="button" aria-label={muted ? 'Unmute song' : 'Mute song'} onClick={applyToggleMute}>
+          {muted ? <VolumeX size={17}/> : <Volume2 size={17}/>}
+        </button>
+        <button type="button" aria-label={dockTop ? 'Move player down' : 'Move player up'} onClick={()=>setDockTop(!dockTop)}>
+          {dockTop ? <ArrowDown size={16}/> : <ArrowUp size={16}/>}
+        </button>
+      </div>}
       {/* Theme Living Ambient Stage */}
       <ThemeBackground theme={theme} />
       {shareInvite && <InviteDialog isPublic={roomState?.settings?.isPublic} invite={shareInvite} roomSession={session} onClose={() => setShareInvite(null)} />}
@@ -1619,9 +1640,13 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
           </div>
 
           <div className="room-header-actions flex shrink-0 items-center gap-1.5 sm:gap-2">
+            {onBrowseDuet && <button type="button" className="room-button room-browse" onClick={onBrowseDuet}
+              title="Browse Duet while staying in the room" aria-label="Browse Duet while staying in the room">
+              <ArrowDown size={16}/> Browse
+            </button>}
                     {voiceEnabled && !isDemo && session?.sessionToken && setVoiceDucking && (
                       <RoomVoice key={session.roomCode} session={session} participants={roomState?.participants ?? []}
-                        stageNode={stageVoice} karaoke={Boolean(stage)} onDucking={setVoiceDucking} onMicState={sendMicState} connected={roomConnected} />
+                        dockNode={dockVoice} stageNode={stageVoice} karaoke={Boolean(stage)} onDucking={setVoiceDucking} onMicState={sendMicState} connected={roomConnected} />
                     )}
             <div className="room-header-appearance" role="group" aria-label="Room appearance">
               <button
