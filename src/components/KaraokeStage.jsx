@@ -28,6 +28,7 @@ import { coverArt } from '../utils/coverArt';
 import { renderLyricPoster } from '../utils/lyricPoster';
 import { fetchInstrumentalVersions, INSTRUMENTAL_TYPES } from '../services/instrumentalApi';
 import { getSyncedLyrics } from '../services/apiClient';
+import { timedWords } from '../karaoke/pitch';
 import { parseLrc } from './RoomLyrics';
 import './KaraokeStage.css';
 
@@ -38,6 +39,16 @@ const STAGE_REACTIONS = [
   { label: 'Sparkles', emoji: '✨' },
   { label: 'Clap', emoji: '👏' },
 ];
+
+const Recorder = React.lazy(() => import('../karaoke/Recorder'));
+
+function parseStageLyrics(lrc) {
+  const offset = Number(lrc.match(/^\s*\[offset:([+-]?\d+)\]/im)?.[1] || 0);
+  return parseLrc(lrc).map(line => {
+    const words = timedWords(line.text, offset);
+    return words ? {...line, words, text: words.map(w => w.text).join('')} : line;
+  }).filter(line => line.text);
+}
 
 function findActiveLine(lines, positionMs) {
   let low = 0;
@@ -147,6 +158,7 @@ export default function KaraokeStage({
   const [framePos, setFramePos] = useState(0);
 
   // Phase 2: Live Mic-Energy Analyzer & Optional Reverb Echo
+  const [recordOpen, setRecordOpen] = useState(false);
   const [micOn, setMicOn] = useState(false);
   const [micEnergy, setMicEnergy] = useState(0);
   const [echoOn, setEchoOn] = useState(false);
@@ -208,6 +220,7 @@ export default function KaraokeStage({
   }
 
   async function toggleMic() {
+    if (recordOpen) return;
     if (micOn) {
       stopMic();
       return;
@@ -497,6 +510,7 @@ export default function KaraokeStage({
   // Stop mic & instrumental audio cleanly when overlay closes or unmounts
   useEffect(() => {
     if (!open) {
+      setRecordOpen(false);
       stopMic();
       stopInstAudio({ resumeRoom: true });
       setActiveInst(null);
@@ -589,7 +603,7 @@ export default function KaraokeStage({
     async function load() {
       const backendPromise = getSyncedLyrics({ title, artist, duration: seconds }, controller.signal)
         .then((lrc) => {
-          const parsed = lrc ? parseLrc(lrc).filter((l) => l.text) : [];
+          const parsed = lrc ? parseStageLyrics(lrc) : [];
           if (!parsed.length) throw new Error('empty');
           return { lines: parsed, source: 'live' };
         });
@@ -690,7 +704,7 @@ export default function KaraokeStage({
 
   const parsedCustom = useMemo(() => {
     if (!customLrc.trim()) return null;
-    const parsed = parseLrc(customLrc).filter((l) => l.text);
+    const parsed = parseStageLyrics(customLrc);
     return parsed.length ? parsed : null;
   }, [customLrc]);
 
@@ -772,6 +786,10 @@ export default function KaraokeStage({
       data-mic={micOn}
       style={{ '--mic-energy': micOn ? micEnergy.toFixed(3) : '0' }}
     >
+      {recordOpen && <React.Suspense fallback={<aside className="take-desk">Opening recorder…</aside>}>
+        <Recorder key={trackKey} impulse={createReverbImpulse} roomPlaying={playing || instPlaying}
+          close={() => setRecordOpen(false)} />
+      </React.Suspense>}
       {/* Living blurred album art backdrop */}
       {track?.coverImage && (
         <img className="karaoke-backdrop-art" src={coverArt(track.coverImage, 480)} alt="" aria-hidden="true" />
@@ -825,6 +843,16 @@ export default function KaraokeStage({
         </div>
 
         <div className="karaoke-topbar-actions">
+          <button type="button" className="karaoke-action-chip" aria-label="Record a take"
+            aria-expanded={recordOpen} onClick={() => {
+              if (recordOpen) { dialogRef.current?.querySelector('.take-desk button')?.focus(); return; }
+              stopMic();
+              setStageOpen(false); setInstOpen(false); setPasteOpen(false); setPosterOpen(false);
+              setRecordOpen(true);
+            }}>
+            <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="8" fill="none" stroke="#ff9cb5"/><circle cx="9" cy="9" r="5" fill="#ff6488"/></svg>
+            <span>Record</span>
+          </button>
           <span className="karaoke-source-pill" data-source={source}>
             <i aria-hidden="true" />
             {sourceBadge}
@@ -939,7 +967,7 @@ export default function KaraokeStage({
           <button
             type="button"
             className="karaoke-mini-pill"
-            aria-pressed={micOn}
+            disabled={recordOpen} aria-pressed={micOn}
             aria-label={micOn ? 'Turn off live microphone pulse' : 'Turn on live microphone pulse'}
             onClick={() => void toggleMic()}
           >
@@ -1034,7 +1062,9 @@ export default function KaraokeStage({
                     aria-current={isCurrent ? 'true' : undefined}
                     onClick={() => onSeek?.(Math.max(0, (line.timeMs - offsetMs) / 1000))}
                   >
-                    <span className="karaoke-line-text">{line.text}</span>
+                    <span className="karaoke-line-text">{isCurrent && line.words
+                      ? line.words.map((word,i) => <span key={i} style={{ WebkitTextFillColor: adjustedPosMs >= word.ms ? '#fff' : '#ac99bd' }}>{word.text}</span>)
+                      : line.text}</span>
                   </button>
                 </li>
               );

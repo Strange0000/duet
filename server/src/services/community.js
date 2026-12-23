@@ -1,3 +1,4 @@
+import { registerVocalCoach } from './vocalCoach.js';
 import { readInbox } from './inboxRead.js';
 import { readFeed } from './feedRead.js';
 import { timed } from './readTiming.js';
@@ -126,6 +127,7 @@ export function createCommunity(prisma, accounts, liveRooms = () => [], isRoomMe
   router.use('/inbox', flags.guard('messages'));
   router.use(['/friends', '/presence', '/taste', '/dedications'], flags.guard('friends'));
   router.use('/dedications', flags.guard('dedications'));
+  registerVocalCoach({ router, signedIn, handle, limit });
   registerMusicFriends({ router, prisma, store, liveRooms, signedIn, flags, limit, handle, songInput });
 
   router.get('/me', handle(async (req, res) => {

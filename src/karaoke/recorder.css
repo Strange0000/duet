@@ -1,0 +1,31 @@
+#root .take-desk {
+  position:absolute; z-index:32; top:max(4.8rem,calc(env(safe-area-inset-top) + 4rem)); right:clamp(.5rem,2vw,2rem);
+  width:min(24rem,calc(100% - 1rem)); max-height:calc(100% - 6rem - env(safe-area-inset-top));
+  overflow:auto; overscroll-behavior:contain; padding:1rem; color:#fff8ff;
+  border:1px solid #e1baff42; border-radius:1.4rem; box-shadow:0 18px 60px #08050b88;
+  background:linear-gradient(145deg,#34253cf7,#181420fc 65%); font-size:.88rem;
+}
+#root .take-desk[data-mini=true] {width:min(19rem,calc(100% - 1rem));padding:.6rem .85rem}
+.take-desk p {margin:.6rem 0;color:#ddcfe7;font-size:.8rem;line-height:1.45}
+.take-desk strong {font-size:1rem}
+.take-desk section,.take-desk details {margin-top:.75rem;padding-top:.65rem;border-top:1px solid #ffffff22}
+.take-desk summary {cursor:pointer;padding:.4rem 0}
+.take-desk audio,.take-desk canvas {display:block;width:100%;margin:.6rem 0}
+.take-desk[data-mini=true] canvas {height:18px;margin:.1rem 0}
+.take-desk output {font-variant-numeric:tabular-nums;color:#ffc4df}
+.take-desk .take-row {display:flex;gap:.4rem;align-items:center;flex-wrap:wrap}
+#root .take-desk :is(button,a,.take-file) {
+  display:inline-flex;align-items:center;justify-content:center;gap:.35rem;
+  background:#ffffff12;color:inherit;border:1px solid #ffffff24;font:inherit;
+  padding:.48rem .72rem;border-radius:1rem;min-height:40px;cursor:pointer;overflow-wrap:anywhere
+}
+#root .take-desk .take-file {position:relative;overflow:hidden;max-width:100%}
+.take-file input {position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}
+.take-file:focus-within {outline:2px solid white}
+.take-desk label:not(.take-file) {display:grid;grid-template-columns:6rem 1fr 3rem;align-items:center;gap:.5rem;min-height:36px}
+.take-desk input[type=range] {width:100%;min-width:0;accent-color:#deb5ff}
+#root .take-desk .take-edge {margin-left:auto}
+#root .take-desk .take-main {background:#e5c4ff;color:#291437;font-weight:700}
+#root .take-desk .take-stop {background:#932747}
+#root .take-desk :is(button,a):hover {filter:brightness(1.2);border-color:#fffb}
+#root .take-desk button:disabled {opacity:.5;cursor:default}
