@@ -1,0 +1,37 @@
+/* Retain the original frame and room session across Studio route changes. */
+#root .studio-room[data-docked=true] {
+  position:fixed!important;inset:auto 16px max(18px,env(safe-area-inset-bottom)) auto!important;
+  z-index:9000!important;display:flex!important;flex-direction:column;width:min(370px,calc(100vw - 32px))!important;
+  min-height:0!important;height:auto!important;margin:0!important;padding:0!important;
+  background:#211928!important;color:white;border:1px solid #ffffff33;overflow:hidden!important;
+  box-shadow:0 12px 44px #08041066;border-radius:18px;
+}
+#root .studio-room[data-docked=true][data-dock-top=true] {top:max(72px,env(safe-area-inset-top))!important;bottom:auto!important}
+#root .studio-room[data-docked=true] > :not(.room-dock-bar,.room-main),
+#root .studio-room[data-docked=true] :is(.room-main,.room-layout,.room-listening,.room-player,.room-stage,.room-stage>div:has(.room-video)) > :not(.room-layout,.room-listening,.room-player,.room-stage,.room-video,:has(.room-video)),
+#root .studio-room[data-docked=true] .room-main:not(:has(.room-video)) {display:none!important}
+#root .studio-room[data-docked=true] :is(.room-main,.room-layout,.room-listening,.room-player,.room-stage,.room-stage>div:has(.room-video)) {
+  display:contents!important;margin:0!important;padding:0!important
+}
+#root .studio-room[data-docked=true] .room-video {margin:0!important;border:0!important;min-height:200px!important;border-radius:0!important}
+#root .studio-room[data-docked=true] .room-dock-bar {
+  display:flex;align-items:center;gap:3px;padding:7px;width:100%;background:#251d30;color:#fff
+}
+#root .room-dock-bar button,.dock-warning button {
+  display:flex;align-items:center;justify-content:center;min-width:36px;min-height:38px;
+  border-radius:12px;padding:5px;background:#ffffff10;color:#fff;cursor:pointer;font-size:13px
+}
+#root .room-dock-bar .dock-restore {min-width:0;flex:1;align-items:flex-start;flex-direction:column;background:transparent}
+.dock-restore :is(strong,span) {display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dock-restore span {font-size:12px;color:#d5bfec}
+#root .room-dock-bar .dock-mic {background:#a72652;gap:3px}
+#root .room-browse {display:inline-flex;gap:4px;align-items:center;min-height:38px;padding:6px 10px;font-size:13px}
+.dock-warning {position:fixed;z-index:12000;top:12px;left:50%;transform:translateX(-50%);width:min(92vw,440px);background:#33243e;color:white;padding:14px;border-radius:16px}
+.dock-warning button {display:inline-flex;margin:6px 8px 0 0}
+body:has(.studio-room[data-docked=true]) .screen-view:not(:fullscreen) {top:70px;bottom:auto;right:auto;left:12px}
+body:has(.studio-room[data-docked=true]) .screen-view[data-top=true]:not(:fullscreen) {top:auto;bottom:80px}
+@media(max-width:680px) {
+  #root .studio-room[data-docked=true] {bottom:max(76px,calc(env(safe-area-inset-bottom) + 64px))!important}
+  #root .studio-room[data-docked=true] .room-video {max-height:32dvh!important}
+  #root .room-header-row:has(.room-browse) .room-header-actions {flex-wrap:wrap}
+}

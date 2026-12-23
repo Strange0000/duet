@@ -30,7 +30,7 @@ function destination(event) {
 
 // Leave authentication callbacks, invites, room membership and external links
 // to the existing full-page handlers. Only navigate ordinary Studio links here.
-export function useStudioNavigation(enabled) {
+export function useStudioNavigation(enabled, roomCode) {
   const [, renderRoute] = useState(0);
   useEffect(() => {
     if (!enabled) return;
@@ -52,10 +52,29 @@ export function useStudioNavigation(enabled) {
     const click = event => {
       if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.altKey || event.shiftKey || event.ctrlKey) return;
       const match = destination(event);
-      if (!match) return;
+      if (!match) {
+        if (!roomCode || history.state?.duetDock !== roomCode) return;
+        const link = event.target?.closest?.('.studio-application a[href]');
+        if (!link || link.hasAttribute('download') || link.target) return;
+        const url = new URL(link.href, location.href);
+        if (url.href === location.href) { event.preventDefault(); return; }
+        if (url.origin === location.origin && url.pathname === location.pathname && url.search === location.search && url.hash) return;
+        if (url.origin === location.origin && url.pathname === '/room/' + roomCode) {
+          event.preventDefault();
+          history.replaceState(null,'',url.href);
+          change();
+          return;
+        }
+        // Never replace the live room tab with an auth callback or external page.
+        if (/^https?:$/.test(url.protocol)) {
+          event.preventDefault();
+          window.open(url.href, '_blank', 'noopener,noreferrer');
+        }
+        return;
+      }
       event.preventDefault();
       match.load().catch(() => {});
-      history.pushState(null, '', match.url.href);
+      history.pushState(roomCode ? {duetDock:roomCode} : null, '', match.url.href);
       change();
     };
     document.addEventListener('click', click);
@@ -68,5 +87,12 @@ export function useStudioNavigation(enabled) {
       document.removeEventListener('pointerover', warm);
       window.removeEventListener('popstate', change);
     };
-  }, [enabled]);
+  }, [enabled, roomCode]);
+  return (path, dock) => {
+    if (!roomCode) return;
+    if (dock) history.pushState({duetDock:roomCode}, '', path);
+    else history.replaceState(null,'','/room/'+roomCode);
+    renderRoute(n=>n+1);
+    document.documentElement.scrollTop = 0;
+  };
 }

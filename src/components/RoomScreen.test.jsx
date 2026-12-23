@@ -58,3 +58,86 @@ test('view, minimize, restore and remove remote screen',async()=>{
   await act(async()=>events.trackUnsubscribed());
   expect(document.querySelector('.screen-view')).toBeNull();
 });
+
+function announce(id='alice',video=track) {
+  const pub={track:video,setEnabled:vi.fn(),trackSid:'screen-'+id};
+  const person={identity:id,name:id,getTrackPublication:source=>source==='screen_share'?pub:null};
+  room.remoteParticipants.set(id,person);
+  events.trackSubscribed(video,pub,person);
+  return pub;
+}
+test('unsubscription precedes LiveKit clearing the old track reference',async()=>{
+  let pub;
+  await act(async()=>{pub=announce();});
+  await act(async()=>{
+    events.trackUnsubscribed(track,pub);
+    pub.track=undefined;
+  });
+  expect(document.querySelector('.screen-view')).toBeNull();
+});
+test('server revocation clears the sharing indicator and stops capture',async()=>{
+  await click();
+  await act(async()=>events.localTrackUnpublished({track}));
+  expect(track.stop).toHaveBeenCalled();
+  expect(document.querySelector('.screen-stop')).toBeNull();
+  expect(local.unpublishTrack).not.toHaveBeenCalled();
+});
+test('reconnection blocks new capture and ignores out-of-order video events',async()=>{
+  await act(async()=>{events.reconnecting();announce();});
+  expect(host.querySelector('.screen-start')?.disabled).toBe(true);
+  expect(document.querySelector('.screen-view')).toBeNull();
+  await act(async()=>events.reconnected());
+  expect(host.querySelector('.screen-start').disabled).toBe(false);
+  expect(document.querySelector('.screen-view')).toBeTruthy();
+});
+test('disable only unselected and minimized videos, and resume when restored',async()=>{
+  let a,b;
+  const video={attach:vi.fn(),detach:vi.fn()};
+  await act(async()=>{a=announce();b=announce('bob',video);});
+  expect(b.setEnabled).toHaveBeenLastCalledWith(false);
+  const picker=document.querySelector('.screen-view select');
+  await act(async()=>{picker.value='bob';picker.dispatchEvent(new Event('change',{bubbles:true}));});
+  expect(a.setEnabled).toHaveBeenLastCalledWith(false);
+  expect(b.setEnabled).toHaveBeenLastCalledWith(true);
+  await act(async()=>document.querySelector('[aria-label="Minimize screen"]').click());
+  expect(b.setEnabled).toHaveBeenLastCalledWith(false);
+  await act(async()=>document.querySelector('[aria-label="Show screen"]').click());
+  expect(b.setEnabled).toHaveBeenLastCalledWith(true);
+});
+test('pagehide during publication stops capture and never restores the live badge',async()=>{
+  let finish;
+  local.publishTrack.mockImplementation(()=>new Promise(resolve=>{finish=resolve;}));
+  await click();
+  await act(async()=>{window.dispatchEvent(new Event('pagehide'));finish({track});});
+  expect(track.stop).toHaveBeenCalledTimes(1);
+  expect(local.unpublishTrack).toHaveBeenCalledTimes(1);
+  expect(document.querySelector('.screen-stop')).toBeNull();
+});
+
+test('picture in picture keeps the same video attached and exits on removal',async()=>{
+  const videoProto=HTMLVideoElement.prototype;
+  const request=vi.fn(async function(){
+    document.pictureInPictureElement=this;
+    this.dispatchEvent(new Event('enterpictureinpicture'));
+  });
+  Object.defineProperty(videoProto,'requestPictureInPicture',{configurable:true,value:request});
+  Object.defineProperty(document,'pictureInPictureEnabled',{configurable:true,value:true});
+  const leave=vi.fn(async()=>{document.pictureInPictureElement=null;});
+  document.exitPictureInPicture=leave;
+  try {
+    await act(async()=>{announce();});
+    await act(async()=>document.querySelector('[aria-label="Pop out screen"]').click());
+    expect(request).toHaveBeenCalledOnce();
+    expect(track.detach).not.toHaveBeenCalled();
+    expect(document.querySelector('.screen-return')).toBeTruthy();
+    room.remoteParticipants.clear();
+    await act(async()=>events.trackUnpublished());
+    expect(leave).toHaveBeenCalledOnce();
+    expect(track.detach).toHaveBeenCalledOnce();
+  } finally {
+    delete videoProto.requestPictureInPicture;
+    delete document.pictureInPictureEnabled;
+    delete document.pictureInPictureElement;
+    delete document.exitPictureInPicture;
+  }
+});
