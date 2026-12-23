@@ -28,6 +28,7 @@ import { coverArt } from '../utils/coverArt';
 import { renderLyricPoster } from '../utils/lyricPoster';
 import { fetchInstrumentalVersions, INSTRUMENTAL_TYPES } from '../services/instrumentalApi';
 import { getSyncedLyrics } from '../services/apiClient';
+import { StageLight, sharePoster } from '../karaoke/StageLight';
 import { timedWords } from '../karaoke/pitch';
 import { parseLrc } from './RoomLyrics';
 import './KaraokeStage.css';
@@ -123,6 +124,7 @@ function normalizeSingers(participants) {
 
 export default function KaraokeStage({
   open,
+  voiceSlot, musicVolume = .8, onMusicVolume,
   shared = false, host = false, onEnd, onSinger, onChoose, onBacking, onStep,
   queue = [], selectedId, enableAudio, saavnAvailable, onBrowse, notice, onRecover,
   onClose,
@@ -172,6 +174,8 @@ export default function KaraokeStage({
   const [cheerCount, setCheerCount] = useState(0);
   const [peakMic, setPeakMic] = useState(0);
   const [encoreOpen, setEncoreOpen] = useState(false);
+  const [shareHint, setShareHint] = useState('');
+  const posterAttempt = useRef(0);
   const [posterUrl, setPosterUrl] = useState(null);
   const [posterBusy, setPosterBusy] = useState(false);
   const [posterOpen, setPosterOpen] = useState(false);
@@ -220,7 +224,7 @@ export default function KaraokeStage({
   }
 
   async function toggleMic() {
-    if (recordOpen) return;
+    if (recordOpen || shared) return;
     if (micOn) {
       stopMic();
       return;
@@ -363,6 +367,9 @@ export default function KaraokeStage({
   }
 
   async function openSharePoster() {
+    const attempt = ++posterAttempt.current;
+    setShareHint('');
+    setPosterUrl(null);
     setPosterOpen(true);
     setStageOpen(false);
     setPasteOpen(false);
@@ -378,11 +385,11 @@ export default function KaraokeStage({
         lyricLines: chosen,
         singerName: currentSinger?.name,
       });
-      setPosterUrl(url);
+      if (posterAttempt.current === attempt) setPosterUrl(url);
     } catch {
-      setPosterUrl(null);
+      if (posterAttempt.current === attempt) setPosterUrl(null);
     } finally {
-      setPosterBusy(false);
+      if (posterAttempt.current === attempt) setPosterBusy(false);
     }
   }
 
@@ -523,6 +530,9 @@ export default function KaraokeStage({
   }, [open]);
 
   useEffect(() => {
+    posterAttempt.current++;
+    setPosterOpen(false);
+    setPosterUrl(null);
     setCustomLrc('');
     setPartOverrides({});
     setOffsetMs(0);
@@ -790,6 +800,8 @@ export default function KaraokeStage({
         <Recorder key={trackKey} impulse={createReverbImpulse} roomPlaying={playing || instPlaying}
           close={() => setRecordOpen(false)} />
       </React.Suspense>}
+      <StageLight title={title} art={track?.coverImage ? coverArt(track.coverImage,480) : null}
+        position={usingInstControls ? instCurrentSec*1000 : framePos}/>
       {/* Living blurred album art backdrop */}
       {track?.coverImage && (
         <img className="karaoke-backdrop-art" src={coverArt(track.coverImage, 480)} alt="" aria-hidden="true" />
@@ -906,6 +918,17 @@ export default function KaraokeStage({
             {notice}
             {onRecover && <button type="button" onClick={onRecover}>Reload player</button>}
           </div>}
+          {voiceSlot ? <div ref={voiceSlot} className="stage-voice-slot" /> : <small>Room voice unavailable</small>}
+          {onMusicVolume && <div className="stage-music">
+            <button type="button" title="Restore backing volume" onClick={() => { enableAudio?.(); onMusicVolume(.8); }}>
+              <Volume2 size={15}/>{musicVolume > 0 ? 'Music ' + Math.round(musicVolume*100) + '%' : 'Unmute music'}
+            </button>
+            <input type="range" aria-label="Backing music volume" value={Math.round(musicVolume*100)}
+              onChange={e=>onMusicVolume(Number(e.target.value)/100)} min="0" max="100"/>
+          </div>}
+          {!playing && track && (host && canControl && onTogglePlay
+            ? <button type="button" className="stage-start" onClick={onTogglePlay}>Play backing for all</button>
+            : <span>Waiting for host playback</span>)}
           {enableAudio && <button type="button" onClick={enableAudio}>Enable sound</button>}
           {host ? <>
             <button type="button" disabled={!canControl || queue.length < 2} onClick={() => onStep(-1)} aria-label="Previous song">&lsaquo;</button>
@@ -964,7 +987,7 @@ export default function KaraokeStage({
               <Square size={10} fill="currentColor" aria-hidden="true" />
             </button>
           )}
-          <button
+          {!shared && <button
             type="button"
             className="karaoke-mini-pill"
             disabled={recordOpen} aria-pressed={micOn}
@@ -972,8 +995,8 @@ export default function KaraokeStage({
             onClick={() => void toggleMic()}
           >
             {micOn ? <Mic size={14} aria-hidden="true" /> : <MicOff size={14} aria-hidden="true" />}
-            <span>{micOn ? 'Mic live' : 'Mic meter'}</span>
-          </button>
+            <span>{micOn ? 'Mic meter on' : 'Mic meter'}</span>
+          </button>}
           {micOn && (
             <button
               type="button"
@@ -1232,8 +1255,17 @@ export default function KaraokeStage({
               <p>Could not render poster image on this browser.</p>
             )}
           </div>
+          {shareHint && <small role="status">{shareHint}</small>}
           <div className="karaoke-paste-actions">
             <button type="button" onClick={() => setPosterOpen(false)}>Close</button>
+            {posterUrl && <button type="button" className="karaoke-download-btn" onClick={async () => {
+              setShareHint('');
+              try {
+                if (!await sharePoster(posterUrl,title)) setShareHint('Save PNG, then share the image from your device.');
+              } catch (error) {
+                if (error.name !== 'AbortError') setShareHint('Sharing failed. Save PNG to share manually.');
+              }
+            }}><Share2 size={14}/> Share</button>}
             {posterUrl && (
               <a className="karaoke-download-btn" href={posterUrl} download={`${(title || 'duet-lyrics').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-poster.png`}>
                 <Download size={14} aria-hidden="true" /> Save PNG

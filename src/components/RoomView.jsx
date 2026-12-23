@@ -1326,6 +1326,7 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
   }
   const [toolDetails, setToolDetails] = useState(null);
   const [demoStage, setDemoStage] = useState(false);
+  const [stageVoice, setStageVoice] = useState(null);
   const [hiddenStage, setHiddenStage] = useState(null);
   const stageKey = stage ? JSON.stringify([roomState.roomCode, roomState.createdAtMs, stage.sessionId]) : null;
   const karaokeOpen = isDemo ? demoStage : Boolean(stage && hiddenStage !== stageKey);
@@ -1620,7 +1621,7 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
           <div className="room-header-actions flex shrink-0 items-center gap-1.5 sm:gap-2">
                     {voiceEnabled && !isDemo && session?.sessionToken && setVoiceDucking && (
                       <RoomVoice key={session.roomCode} session={session} participants={roomState?.participants ?? []}
-                        onDucking={setVoiceDucking} onMicState={sendMicState} connected={roomConnected} />
+                        stageNode={stageVoice} karaoke={Boolean(stage)} onDucking={setVoiceDucking} onMicState={sendMicState} connected={roomConnected} />
                     )}
             <div className="room-header-appearance" role="group" aria-label="Room appearance">
               <button
@@ -2910,6 +2911,12 @@ export default function RoomView({ isDemo = false, onLeave, demoTrack = null, de
       </nav>
       <KaraokeStage
         open={karaokeOpen}
+        voiceSlot={voiceEnabled && session?.sessionToken && setVoiceDucking ? setStageVoice : null}
+        musicVolume={muted ? 0 : volume}
+        onMusicVolume={v => {
+          if (v > 0 && muted) applyToggleMute();
+          applyVolume(v);
+        }}
         key={stageKey || 'local'}
         onClose={() => isDemo ? setDemoStage(false) : setHiddenStage(stageKey)}
         shared={Boolean(stage)}

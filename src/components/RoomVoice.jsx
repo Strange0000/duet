@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import { listenerColours } from '../utils/listenerProfile';
 import React, { lazy, Suspense, useEffect, useId, useRef, useState } from 'react';
 import { Mic, MicOff, PhoneOff, Volume2 } from 'lucide-react';
@@ -69,8 +70,11 @@ function VoiceOutput({ room, boosted, onBoost, previousOutput }) {
   </div>;
 }
 
-export default function RoomVoice({ session, participants, onDucking, onMicState, connected = true }) {
+export default function RoomVoice({ session, participants, onDucking, onMicState, stageNode, karaoke = false, connected = true }) {
   const roomRef = useRef(null);
+  const stageMic = useRef(null);
+  const [changing, setChanging] = useState(false);
+  const [audioBlocked, setAudioBlocked] = useState(false);
   const previousOutput = useRef('');
   const menu = useRef(null);
   const trigger = useRef(null);
@@ -84,6 +88,19 @@ export default function RoomVoice({ session, participants, onDucking, onMicState
   const [asking, setAsking] = useState(false);
   const [speakers, setSpeakers] = useState([]);
   const [feedback, setFeedback] = useState('');
+
+  // Both listeners keep their own music mix for the entire shared performance.
+  const duck = !karaoke && speakers.length > 0;
+  useEffect(() => { onDucking(duck); }, [duck, onDucking]);
+
+  useEffect(() => {
+    if (!stageNode) return;
+    return () => {
+      const current = stageMic.current;
+      stageMic.current = null;
+      if (current && roomRef.current === current) void setMicrophone(current, false);
+    };
+  }, [stageNode]);
 
   useEffect(() => {
     if (!connected || !session.sessionToken) return;
@@ -128,16 +145,19 @@ export default function RoomVoice({ session, participants, onDucking, onMicState
       connectingRoom.on(RoomEvent.ActiveSpeakersChanged, (active) => {
         if (roomRef.current !== connectingRoom) return;
         setSpeakers(active.map((person) => person.identity));
-        onDucking(active.length > 0);
       });
       connectingRoom.on(RoomEvent.Disconnected, () => {
         if (roomRef.current === connectingRoom) resetVoice();
+      });
+      connectingRoom.on(RoomEvent.AudioPlaybackStatusChanged, () => {
+        if (roomRef.current === connectingRoom) setAudioBlocked(!connectingRoom.canPlaybackAudio);
       });
       await connectingRoom.connect(data.url, data.token);
       if (attempt.signal.aborted) {
         await connectingRoom.disconnect();
         return;
       }
+      setAudioBlocked(!connectingRoom.canPlaybackAudio);
       setRoom(connectingRoom);
       setMuted(true);
       if (enableMic) await setMicrophone(connectingRoom, true);
@@ -151,17 +171,34 @@ export default function RoomVoice({ session, participants, onDucking, onMicState
     }
   }
 
-  async function setMicrophone(current, enabled) {
+  async function setMicrophone(current, enabled, fromStage = false) {
+    if (fromStage && enabled) stageMic.current = current;
+    if (!enabled) stageMic.current = null;
+    setChanging(true);
     try {
       await current.localParticipant.setMicrophoneEnabled(enabled);
+      if (fromStage && enabled && stageMic.current !== current) {
+        await current.localParticipant.setMicrophoneEnabled(false);
+      }
       if (roomRef.current === current) {
-        setMuted(!enabled);
+        setMuted(!current.localParticipant.isMicrophoneEnabled);
         onMicState?.(current.localParticipant.isMicrophoneEnabled === true);
         setFeedback('');
       }
     } catch {
-      if (roomRef.current === current) setFeedback('Microphone unavailable. You can still listen.');
-    }
+      if (roomRef.current !== current) return;
+      if (!enabled || (fromStage && stageMic.current !== current)) resetVoice();
+      setFeedback('Microphone unavailable. Check permissions or rejoin voice.');
+    } finally { setChanging(false); }
+  }
+
+  async function hearRoom() {
+    if (!room) return join(false);
+    try {
+      await room.startAudio();
+      setAudioBlocked(!room.canPlaybackAudio);
+      setFeedback('');
+    } catch { setFeedback('Tap Enable voices to retry audio.'); }
   }
 
   function resetVoice() {
@@ -169,6 +206,7 @@ export default function RoomVoice({ session, participants, onDucking, onMicState
     roomRef.current = null;
     void current?.disconnect();
     setRoom(null);
+    setMuted(true);
     setSpeakers([]);
     onDucking(false);
     onMicState?.(false);
@@ -201,7 +239,7 @@ export default function RoomVoice({ session, participants, onDucking, onMicState
       {busy && <p role="status">Joining voice…</p>}
       {room && muted && <p className="room-voice-muted" role="status">You are muted</p>}
       {feedback && <p role="status">{feedback}</p>}
-      {(asking || room) && <p>Headphones recommended. Voice is live only and never recorded.</p>}
+      {(asking || room) && <p>Headphones recommended. Your room audio is live. The recorder saves only your own microphone and chosen file.</p>}
       {speakers.length > 0 && <ul aria-label="Speaking now">
         {participants.filter(({ id }) => speakers.includes(id)).map(({ id, name, color }) => (
           <li key={id}><span className="room-speaking-dot" style={{ backgroundColor: listenerColours[color] }} aria-hidden="true" />{name} is speaking</li>
@@ -210,6 +248,21 @@ export default function RoomVoice({ session, participants, onDucking, onMicState
   </>;
   return (
     <section className="room-voice room-voice-menu" aria-label="Voice chat" ref={menu}>
+      {stageNode && createPortal(<>
+        {(!room || audioBlocked) && <button type="button" disabled={busy || !connected} onClick={hearRoom}>
+          {busy ? 'Joining voice…' : room ? 'Enable voices' : 'Join voice'}
+        </button>}
+        {room && <button type="button" className="stage-live-mic" disabled={!connected || busy || changing}
+          aria-pressed={!muted} onClick={() => {
+            if (muted) void hearRoom();
+            void setMicrophone(room, muted, true);
+          }}>
+          {muted ? <MicOff size={15}/> : <Mic size={15}/>}
+          {changing ? 'Updating…' : muted ? 'Sing to room' : 'Live · Mute'}
+        </button>}
+        {room && !muted && <small>Room mic live · Use headphones</small>}
+        {feedback && <small role="status">{feedback}</small>}
+      </>, stageNode)}
       <button ref={trigger} className="room-button room-tool-icon" type="button" aria-busy={busy}
         aria-label="Mic" title="Voice chat" aria-controls={panelId} aria-expanded={asking} onClick={() => setAsking((open) => !open)}>
         {!room || muted ? <MicOff size={18} aria-hidden="true" /> : <Mic size={18} aria-hidden="true" />}
