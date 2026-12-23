@@ -9,7 +9,7 @@ export function createVoiceTokenIssuer({ LIVEKIT_URL, LIVEKIT_API_KEY, LIVEKIT_A
       ttl: 5 * 60,
     });
     token.addGrant({ room: `duet-${roomCode}`, roomJoin: true, canSubscribe: true,
-      canPublish: true, canPublishData: false, canPublishSources: [TrackSource.MICROPHONE] });
+      canPublish: true, canPublishData: false, canPublishSources: [TrackSource.MICROPHONE, TrackSource.SCREEN_SHARE] });
     return { url: LIVEKIT_URL, token: await token.toJwt() };
   };
 }

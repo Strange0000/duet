@@ -5,7 +5,7 @@ import { createApp } from '../src/index.js';
 import { RoomStore } from '../src/stores/roomStore.js';
 import { createVoiceTokenIssuer } from '../src/services/voiceTokens.js';
 
-it('only grants a connected member short-lived microphone access to their own room', async () => {
+it('only grants a connected member short-lived microphone and screen access to their own room', async () => {
   const store = new RoomStore();
   const { room, sessionToken, participantId } = store.createRoom();
   const other = store.createRoom();
@@ -24,7 +24,7 @@ it('only grants a connected member short-lived microphone access to their own ro
     expect(claims.sub).toBe(participantId);
     expect(claims.exp - claims.nbf).toBe(300);
     expect(claims.video).toMatchObject({ room: `duet-${room.code}`, roomJoin: true, canPublishData: false,
-      canPublishSources: ['microphone'] });
+      canPublishSources: ['microphone', 'screen_share'] });
   } finally {
     clearInterval(cleanupInterval);
   }

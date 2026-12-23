@@ -1,3 +1,4 @@
+import RoomScreen from './RoomScreen';
 import { createPortal } from 'react-dom';
 import { listenerColours } from '../utils/listenerProfile';
 import React, { lazy, Suspense, useEffect, useId, useRef, useState } from 'react';
@@ -263,6 +264,7 @@ export default function RoomVoice({ session, participants, onDucking, onMicState
         {room && !muted && <small>Room mic live · Use headphones</small>}
         {feedback && <small role="status">{feedback}</small>}
       </>, stageNode)}
+      {room && <RoomScreen room={room} stageNode={stageNode}/>}
       <button ref={trigger} className="room-button room-tool-icon" type="button" aria-busy={busy}
         aria-label="Mic" title="Voice chat" aria-controls={panelId} aria-expanded={asking} onClick={() => setAsking((open) => !open)}>
         {!room || muted ? <MicOff size={18} aria-hidden="true" /> : <Mic size={18} aria-hidden="true" />}
