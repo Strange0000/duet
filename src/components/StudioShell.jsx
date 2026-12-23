@@ -2,7 +2,7 @@ import { afterForeground } from '../services/startup';
 import { StudioActivity, useStudioActivity } from '../services/studioActivity';
 import { useDestinationEnabled } from '../services/features';
 import React, { lazy, Suspense, useEffect, useId, useRef, useState } from 'react';
-import { ArrowUpRight, Bell, CalendarDays, ChartNoAxesCombined, Headphones, HeartHandshake, History, House, Menu, MessageCircle, Moon, PanelLeftClose, PanelLeftOpen, Plus, Radio, Settings, Sun, Ticket, UserRound, UsersRound, X } from 'lucide-react';
+import { ArrowUpRight, Bell, CalendarDays, ChartNoAxesCombined, Headphones, HeartHandshake, History, House, Menu, MessageCircle, Moon, Plus, Radio, Settings, Sun, Ticket, UserRound, UsersRound, X } from 'lucide-react';
 import { onAccountProfileSaved, requestAccount } from '../services/accountClient';
 import { getGlassAppearance, getHomeTheme, LANDING_THEME_KEY, saveGlassAppearance } from '../utils/appearance';
 import { loadListenerProfile } from '../utils/listenerProfile';
@@ -225,10 +225,8 @@ function ShellContent({ path, theme, onThemeChange, toolbar, children }) {
   const appearance = theme || uncontrolledTheme;
   const nextTheme = appearance === 'light' ? 'dark' : 'light';
   const navigationOpen = compact ? menuOpen : sidebarOpen || keyboardFocus;
-  const navigationLabel = compact
-    ? (navigationOpen ? 'Hide sidebar' : 'Show sidebar')
-    : (navigationOpen ? 'Collapse sidebar' : 'Expand sidebar');
-  const NavigationIcon = compact ? (navigationOpen ? X : Menu) : (navigationOpen ? PanelLeftClose : PanelLeftOpen);
+  const navigationLabel = menuOpen ? 'Hide sidebar' : 'Show sidebar';
+  const NavigationIcon = menuOpen ? X : Menu;
 
   useEffect(() => {
     const media = window.matchMedia?.(COMPACT_STUDIO);
@@ -243,15 +241,6 @@ function ShellContent({ path, theme, onThemeChange, toolbar, children }) {
     document.addEventListener('duet:navigate', close);
     return () => document.removeEventListener('duet:navigate', close);
   }, []);
-
-  function toggleNavigation() {
-    if (compact) {
-      setMenuOpen(!menuOpen);
-      return;
-    }
-    setKeyboardFocus(false);
-    setSidebarOpen(!navigationOpen);
-  }
 
   function chooseBackdrop(next) {
     setBackdrop(next);
@@ -279,10 +268,10 @@ function ShellContent({ path, theme, onThemeChange, toolbar, children }) {
         <a className="studio-app-brand" href="/studio" aria-label="Duet lobby">
           <img src="/duet-icon.svg" alt="" width="30" height="30" />{(!compact || menuOpen) && <span>Duet</span>}
         </a>
-        <button type="button" className="studio-app-icon studio-app-menu" aria-label={navigationLabel} data-tooltip={navigationLabel} data-tooltip-edge="start"
-          aria-expanded={navigationOpen} aria-controls="studio-navigation" onClick={toggleNavigation}>
+        {compact && <button type="button" className="studio-app-icon studio-app-menu" aria-label={navigationLabel} data-tooltip={navigationLabel} data-tooltip-edge="start"
+          aria-expanded={navigationOpen} aria-controls="studio-navigation" onClick={() => setMenuOpen(value => !value)}>
           <NavigationIcon size={19} aria-hidden="true" />
-        </button>
+        </button>}
       </div>
       <div className="studio-app-toolbar-actions">
         {toolbar}
@@ -302,7 +291,7 @@ function ShellContent({ path, theme, onThemeChange, toolbar, children }) {
       onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setKeyboardFocus(false); }}
       onKeyDown={event => {
         if (event.key === 'Escape') {
-          event.currentTarget.closest('.studio-application').querySelector('.studio-app-menu')?.focus();
+          event.currentTarget.closest('.studio-application').querySelector(compact ? '.studio-app-menu' : '.studio-app-brand')?.focus();
           setKeyboardFocus(false);
           setSidebarOpen(false);
           setMenuOpen(false);
