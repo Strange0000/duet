@@ -125,7 +125,7 @@ test('toggling Headphones mode restarts the live mic track and Bluetooth default
   }
 });
 
-test('stage Audio popover switches both microphone input and audio output device and syncs global prefs', async () => {
+test('stage Speaker & Mic modal switches both microphone input and speaker output and syncs global prefs', async () => {
   const { getAudioPrefs, setPreferredMicId, setPreferredOutputId } = await import('../utils/audioDevices');
   setPreferredMicId('');
   setPreferredOutputId('');
@@ -161,7 +161,7 @@ test('stage Audio popover switches both microphone input and audio output device
     });
     await vi.waitFor(() => expect(stage.querySelector('.stage-audio-btn')).toBeTruthy());
     await act(async () => stage.querySelector('.stage-audio-btn').click());
-    const popover = stage.querySelector('.stage-audio-popover');
+    const popover = document.querySelector('.stage-audio-popover');
     expect(popover).toBeTruthy();
 
     await act(async () => stage.querySelector('.stage-live-mic').click());
@@ -172,7 +172,11 @@ test('stage Audio popover switches both microphone input and audio output device
 
     micSelect.value = 'usb-mic';
     await act(async () => micSelect.dispatchEvent(new Event('change', { bubbles: true })));
-    expect(fake.restart).toHaveBeenCalledWith(expect.objectContaining({ deviceId: 'usb-mic' }));
+    expect(fake.restart).toHaveBeenCalledWith(expect.objectContaining({
+      deviceId: { exact: 'usb-mic' },
+      sampleRate: { ideal: 48000 },
+      channelCount: { ideal: 1 },
+    }));
     expect(getAudioPrefs().micId).toBe('usb-mic');
 
     outSelect.value = 'bt-out';
@@ -183,6 +187,74 @@ test('stage Audio popover switches both microphone input and audio output device
     await act(async () => root.unmount());
     Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: originalDevices });
     window.AudioContext = originalAudioCtx;
+    setPreferredMicId('');
+    setPreferredOutputId('');
+    vi.unstubAllGlobals();
+  }
+});
+
+test('auto-switches off Bluetooth HFP mic immediately after first permission reveals device labels', async () => {
+  const { getAudioPrefs, setPreferredMicId, setPreferredOutputId } = await import('../utils/audioDevices');
+  setPreferredMicId('');
+  setPreferredOutputId('');
+  let permissionGranted = false;
+  fake.pub = null;
+  fake.publish.mockClear();
+  fake.restart.mockClear();
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ url: 'local', token: 'fixture' })));
+  const originalDevices = navigator.mediaDevices;
+  Object.defineProperty(navigator, 'mediaDevices', {
+    configurable: true,
+    value: {
+      enumerateDevices: vi.fn(async () => permissionGranted
+        ? [
+            { kind: 'audioinput', deviceId: 'default', label: 'Headset (AirPods Hands-Free AG Audio)' },
+            { kind: 'audioinput', deviceId: 'bt-1', label: 'Headset (AirPods Hands-Free AG Audio)' },
+            { kind: 'audioinput', deviceId: 'builtin-1', label: 'Microphone Array (Realtek Internal)' },
+          ]
+        : [
+            { kind: 'audioinput', deviceId: 'default', label: '' },
+            { kind: 'audioinput', deviceId: 'bt-1', label: '' },
+            { kind: 'audioinput', deviceId: 'builtin-1', label: '' },
+          ]),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    },
+  });
+  fake.publish.mockImplementationOnce(() => {
+    permissionGranted = true;
+    fake.pub = {
+      source: 'microphone',
+      isMuted: false,
+      track: {
+        restartTrack: fake.restart,
+        mediaStreamTrack: {
+          label: 'Headset (AirPods Hands-Free AG Audio)',
+          getSettings: () => ({ deviceId: 'bt-1', sampleRate: 16000, channelCount: 1, echoCancellation: true }),
+        },
+      },
+    };
+  });
+  const host = document.createElement('div');
+  const stage = document.createElement('div');
+  const root = createRoot(host);
+  try {
+    await act(async () => {
+      root.render(<RoomVoice session={{ sessionToken: 'fixture', roomCode: 'demo' }} participants={[]}
+        onDucking={() => {}} onMicState={() => {}} stageNode={stage} karaoke />);
+    });
+    await vi.waitFor(() => expect(stage.querySelector('.stage-live-mic')).toBeTruthy());
+    await act(async () => stage.querySelector('.stage-live-mic').click());
+    expect(fake.restart).toHaveBeenCalledWith(expect.objectContaining({
+      deviceId: { exact: 'builtin-1' },
+      sampleRate: { ideal: 48000 },
+      channelCount: { ideal: 1 },
+    }));
+    expect(getAudioPrefs().micId).toBe('builtin-1');
+  } finally {
+    await act(async () => root.unmount());
+    Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: originalDevices });
     setPreferredMicId('');
     setPreferredOutputId('');
     vi.unstubAllGlobals();

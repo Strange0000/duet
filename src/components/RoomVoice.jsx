@@ -2,16 +2,18 @@ import RoomScreen from './RoomScreen';
 import { createPortal } from 'react-dom';
 import { listenerColours } from '../utils/listenerProfile';
 import React, { lazy, Suspense, useEffect, useId, useRef, useState } from 'react';
-import { Headphones, Mic, MicOff, PhoneOff, RefreshCw, Volume2, X } from 'lucide-react';
+import { AlertTriangle, Headphones, Mic, MicOff, PhoneOff, RefreshCw, Volume2, X } from 'lucide-react';
 import { API_URL } from '../services/apiClient';
 import {
-  BUILTIN_MIC_RE,
   canRouteOutput,
   enumerateAudioDevices,
   formatMicOptionLabel,
   formatOutputOptionLabel,
+  getAudioPrefs,
+  isBluetoothHandsFreeLabel,
   isBluetoothMicLabel,
   pickPreferredBuiltInMic,
+  pickPreferredStereoOutput,
   setPreferredMicId,
   setPreferredOutputId,
   useAudioPrefs,
@@ -19,7 +21,7 @@ import {
 
 const VoiceAudio = lazy(() => import('./VoiceAudio'));
 
-function VoiceOutput({ room, boosted, onBoost, previousOutput, label = 'Voice output', selectLabel = 'Voice output device' }) {
+function VoiceOutput({ room, boosted, onBoost, previousOutput, label = 'Speaker', selectLabel = 'Voice output device' }) {
   const [devices, setDevices] = useState([]);
   const { outputId } = useAudioPrefs();
   const [selected, setSelected] = useState(() => outputId || room.getActiveDevice?.('audiooutput') || '');
@@ -29,9 +31,8 @@ function VoiceOutput({ room, boosted, onBoost, previousOutput, label = 'Voice ou
   const canRoute = canRouteOutput(Boolean(room.options?.webAudioMix));
 
   useEffect(() => {
-    if (outputId !== selected && outputId !== undefined) {
-      setSelected(outputId || room.getActiveDevice?.('audiooutput') || '');
-    }
+    const next = outputId || room.getActiveDevice?.('audiooutput') || '';
+    setSelected(prev => (prev === next ? prev : next));
   }, [outputId, room]);
 
   useEffect(() => {
@@ -60,7 +61,7 @@ function VoiceOutput({ room, boosted, onBoost, previousOutput, label = 'Voice ou
       setPreferredOutputId(next);
       if (device && next && !devices.some(d => d.deviceId === next)) setDevices([...devices, device]);
     } catch (failure) {
-      if (failure.name !== 'AbortError') setError('Couldn’t change audio output. Try your device’s audio controls.');
+      if (failure.name !== 'AbortError') setError('Couldn’t change speaker. Try your device’s audio controls.');
     } finally { setSwitching(false); }
   }
 
@@ -68,22 +69,40 @@ function VoiceOutput({ room, boosted, onBoost, previousOutput, label = 'Voice ou
   const priorDevice = devices.find(d => d.deviceId === previousOutput.current && d.deviceId !== speaker?.deviceId);
   const earpiece = devices.find(d => /earpiece|phone receiver/i.test(d.label));
   const returnDevice = priorDevice?.deviceId ?? earpiece?.deviceId ?? '';
+  const selectedDevice = devices.find(d => d.deviceId === selected) || null;
+  const stereoFallback = selectedDevice && isBluetoothHandsFreeLabel(selectedDevice.label)
+    ? pickPreferredStereoOutput(devices)
+    : null;
   const picker = canRoute && typeof media?.selectAudioOutput === 'function';
-  return <div className="room-voice-output">
-    <h3><Volume2 size={17} aria-hidden="true" /> {label}</h3>
-    {speaker && <button type="button" className="room-button" role="switch" aria-checked={selected === speaker.deviceId}
-      disabled={switching} onClick={() => route(selected === speaker.deviceId ? returnDevice : speaker.deviceId)}>
-      Speaker <span>{selected === speaker.deviceId ? 'On' : 'Off'}</span>
-    </button>}
+
+  return <div className="room-voice-output room-voice-card">
+    <div className="room-voice-card-head">
+      <h3><Volume2 size={15} aria-hidden="true" /> {label}</h3>
+      {selectedDevice && isBluetoothHandsFreeLabel(selectedDevice.label) && (
+        <span className="room-voice-badge" data-tone="warn">Mono HFP</span>
+      )}
+    </div>
     {devices.length > 0 && <select aria-label={selectLabel} value={selected} disabled={switching} onChange={e => route(e.target.value)}>
-      <option value="">Device default</option>
+      <option value="">System default speaker</option>
       {devices.map((d, i) => <option key={d.deviceId} value={d.deviceId}>{formatOutputOptionLabel(d, i)}</option>)}
     </select>}
-    {picker && <button type="button" className="room-button" disabled={switching} onClick={() => route()}>Choose audio output</button>}
-    {!picker && !speaker && <p>To use speakerphone, choose Speaker in your device’s audio controls, if available.</p>}
-    {room.options?.webAudioMix && <button type="button" className="room-button" role="switch" aria-checked={boosted}
-      onClick={onBoost}>Boost voices <span>{boosted ? 'On' : 'Off'}</span></button>}
-    {error && <p role="alert">{error}</p>}
+    {stereoFallback && (
+      <button type="button" className="room-voice-fix-btn" disabled={switching} onClick={() => route(stereoFallback.deviceId)}>
+        <AlertTriangle size={14} aria-hidden="true" />
+        <span>Switch to Stereo · {stereoFallback.label || 'Headphones'}</span>
+      </button>
+    )}
+    <div className="room-voice-toggle-row">
+      {speaker && <button type="button" className="room-button" role="switch" aria-checked={selected === speaker.deviceId}
+        disabled={switching} onClick={() => route(selected === speaker.deviceId ? returnDevice : speaker.deviceId)}>
+        Speaker <span>{selected === speaker.deviceId ? 'On' : 'Off'}</span>
+      </button>}
+      {room.options?.webAudioMix && <button type="button" className="room-button" role="switch" aria-checked={boosted}
+        onClick={onBoost}>Boost voices <span>{boosted ? 'On' : 'Off'}</span></button>}
+    </div>
+    {picker && <button type="button" className="room-button" disabled={switching} onClick={() => route()}>Choose speaker</button>}
+    {!picker && !speaker && <p className="room-voice-note">To switch speakers, use your device’s audio controls, if available.</p>}
+    {error && <p role="alert" className="room-voice-error">{error}</p>}
   </div>;
 }
 
@@ -110,10 +129,17 @@ function readMicInfo(current) {
   };
 }
 
+function isLowQualityBtMic(info) {
+  if (!info) return false;
+  if (isBluetoothHandsFreeLabel(info.label) || isBluetoothMicLabel(info.label)) return true;
+  return Boolean(info.sampleRate && info.sampleRate <= 16000);
+}
+
 export default function RoomVoice({ session, participants, onDucking, onMicState, screenNode, dockNode, stageNode, karaoke = false, connected = true }) {
   const roomRef = useRef(null);
   const stageMic = useRef(null);
   const micDirtyRef = useRef(false);
+  const userPickedMicRef = useRef(Boolean(getAudioPrefs().micId));
   const [changing, setChanging] = useState(false);
   const [audioBlocked, setAudioBlocked] = useState(false);
   const previousOutput = useRef('');
@@ -135,12 +161,12 @@ export default function RoomVoice({ session, participants, onDucking, onMicState
   const [feedback, setFeedback] = useState('');
   const [rawVocal, setRawVocal] = useState(false);
   const [micDevices, setMicDevices] = useState([]);
-  const [selectedMic, setSelectedMic] = useState('');
+  const [selectedMic, setSelectedMic] = useState(() => getAudioPrefs().micId || '');
   const [activeMicInfo, setActiveMicInfo] = useState(null);
   const [showDiag, setShowDiag] = useState(false);
 
   const builtInMic = pickPreferredBuiltInMic(micDevices);
-  const activeMicIsBt = Boolean(activeMicInfo?.label && isBluetoothMicLabel(activeMicInfo.label));
+  const activeMicIsBt = isLowQualityBtMic(activeMicInfo);
 
   const refreshMicDevices = async () => {
     const { inputs } = await enumerateAudioDevices();
@@ -159,22 +185,13 @@ export default function RoomVoice({ session, participants, onDucking, onMicState
 
   useEffect(() => {
     if (!stageAudioOpen) return;
-    const outside = (event) => {
-      if (!stageMenu.current?.contains(event.target) && !stageAudioTrigger.current?.contains(event.target)) {
-        setStageAudioOpen(false);
-      }
-    };
     const escape = (event) => {
       if (event.key !== 'Escape') return;
       setStageAudioOpen(false);
       stageAudioTrigger.current?.focus();
     };
-    document.addEventListener('pointerdown', outside);
     document.addEventListener('keydown', escape);
-    return () => {
-      document.removeEventListener('pointerdown', outside);
-      document.removeEventListener('keydown', escape);
-    };
+    return () => { document.removeEventListener('keydown', escape); };
   }, [stageAudioOpen]);
 
   // Both listeners keep their own music mix for the entire shared performance.
@@ -207,24 +224,44 @@ export default function RoomVoice({ session, participants, onDucking, onMicState
     };
   }, [connected, session.roomCode, session.sessionToken, onDucking, onMicState]);
 
-  function buildCaptureOptions({ raw = rawVocal, deviceId = selectedMic } = {}) {
+  function buildCaptureOptions({ raw = rawVocal, deviceId = selectedMic, exact = false } = {}) {
+    const deviceConstraint = deviceId
+      ? (exact ? { exact: deviceId } : deviceId)
+      : undefined;
     return {
       echoCancellation: !raw,
       noiseSuppression: false,
       autoGainControl: false,
-      ...(deviceId ? { deviceId } : {}),
+      sampleRate: { ideal: 48000 },
+      channelCount: { ideal: 1 },
+      ...(deviceConstraint ? { deviceId: deviceConstraint } : {}),
     };
   }
 
-  async function applyLiveMicOptions(current, options) {
+  function syncRoomCaptureDefaults(current, options) {
+    if (current?.options?.audioCaptureDefaults) {
+      Object.assign(current.options.audioCaptureDefaults, options);
+    }
+  }
+
+  async function applyLiveMicOptions(current, options, { retryLooseOnConstraintError = true } = {}) {
     const pub = getMicPublication(current);
     const audioTrack = pub?.audioTrack || pub?.track;
-    if (audioTrack?.restartTrack) {
+    if (!audioTrack?.restartTrack) return false;
+    try {
       await audioTrack.restartTrack(options);
-      if (pub.isMuted && pub.unmute) await pub.unmute();
-      return true;
+    } catch (err) {
+      if (retryLooseOnConstraintError && (err?.name === 'OverconstrainedError' || err?.name === 'NotFoundError') && options.deviceId) {
+        const looseDeviceId = typeof options.deviceId === 'object' ? options.deviceId.exact : options.deviceId;
+        const loose = { ...options, deviceId: { ideal: looseDeviceId } };
+        await audioTrack.restartTrack(loose);
+      } else {
+        throw err;
+      }
     }
-    return false;
+    syncRoomCaptureDefaults(current, options);
+    if (pub.isMuted && pub.unmute) await pub.unmute();
+    return true;
   }
 
   async function join(enableMic) {
@@ -245,6 +282,7 @@ export default function RoomVoice({ session, participants, onDucking, onMicState
       if (!response.ok) throw new Error(data.error);
       const { Room, RoomEvent } = await import('livekit-client');
       if (attempt.signal.aborted) return;
+      const savedMic = getAudioPrefs().micId;
       // Keep element-based output selection where Web Audio cannot switch devices.
       const webAudioMix = Boolean(window.AudioContext && (window.AudioContext.prototype.setSinkId || !HTMLMediaElement.prototype.setSinkId));
       const connectingRoom = new Room({
@@ -253,6 +291,9 @@ export default function RoomVoice({ session, participants, onDucking, onMicState
           echoCancellation: true,
           noiseSuppression: false,
           autoGainControl: false,
+          sampleRate: { ideal: 48000 },
+          channelCount: { ideal: 1 },
+          ...(savedMic ? { deviceId: savedMic } : {}),
         },
         publishDefaults: {
           dtx: false,
@@ -299,10 +340,8 @@ export default function RoomVoice({ session, participants, onDucking, onMicState
     try {
       let targetDeviceId = selectedMic;
       let autoSwitchedNotice = '';
-      if (enabled && !targetDeviceId) {
-        // Smart Bluetooth HFP guard: on first unmute, if default mic is a
-        // Bluetooth headset mic and a non-Bluetooth built-in mic exists, pick it
-        // automatically so music stays in crisp stereo A2DP.
+      if (enabled && !targetDeviceId && !userPickedMicRef.current) {
+        // Pre-flight Bluetooth HFP guard (works when mic permission was already granted).
         const inputs = micDevices.length ? micDevices : await refreshMicDevices();
         const def = inputs.find(d => d.deviceId === 'default') || inputs[0];
         const fallback = pickPreferredBuiltInMic(inputs);
@@ -310,10 +349,11 @@ export default function RoomVoice({ session, participants, onDucking, onMicState
           targetDeviceId = fallback.deviceId;
           setSelectedMic(targetDeviceId);
           setPreferredMicId(targetDeviceId);
-          autoSwitchedNotice = `Using ${fallback.label || 'built-in mic'} to avoid Bluetooth muffling.`;
+          autoSwitchedNotice = `Using ${fallback.label || 'built-in mic'} so Bluetooth stays stereo.`;
         }
       }
       const captureOptions = enabled ? buildCaptureOptions({ deviceId: targetDeviceId }) : undefined;
+      if (enabled && captureOptions) syncRoomCaptureDefaults(current, captureOptions);
       const pub = getMicPublication(current);
       if (enabled && pub && (micDirtyRef.current || autoSwitchedNotice)) {
         const restarted = await applyLiveMicOptions(current, captureOptions);
@@ -324,9 +364,24 @@ export default function RoomVoice({ session, participants, onDucking, onMicState
         }
         micDirtyRef.current = false;
       } else {
-        await current.localParticipant.setMicrophoneEnabled(enabled, captureOptions, enabled ? {
-          dtx: false, red: true, audioPreset: { maxBitrate: 96000 },
-        } : undefined);
+        try {
+          await current.localParticipant.setMicrophoneEnabled(enabled, captureOptions, enabled ? {
+            dtx: false, red: true, audioPreset: { maxBitrate: 96000 },
+          } : undefined);
+        } catch (err) {
+          // Saved deviceId may have been unplugged — fall back to default mic cleanly.
+          if (enabled && targetDeviceId && (err?.name === 'OverconstrainedError' || err?.name === 'NotFoundError')) {
+            setSelectedMic('');
+            setPreferredMicId('');
+            targetDeviceId = '';
+            const fallbackOpts = buildCaptureOptions({ deviceId: '' });
+            await current.localParticipant.setMicrophoneEnabled(true, fallbackOpts, {
+              dtx: false, red: true, audioPreset: { maxBitrate: 96000 },
+            });
+          } else {
+            throw err;
+          }
+        }
       }
       if (fromStage && enabled && stageMic.current !== current) {
         await current.localParticipant.setMicrophoneEnabled(false);
@@ -336,8 +391,27 @@ export default function RoomVoice({ session, participants, onDucking, onMicState
         setMuted(!nowLive);
         onMicState?.(nowLive);
         if (nowLive) {
-          setActiveMicInfo(readMicInfo(current));
-          void refreshMicDevices();
+          let liveInfo = readMicInfo(current);
+          const freshInputs = await refreshMicDevices();
+          // Post-permission Bluetooth HFP guard: browsers hide device labels until
+          // AFTER the first getUserMedia() call. If Windows/macOS opened a Bluetooth
+          // headset mic (or <= 16 kHz HFP), immediately restart onto the built-in mic!
+          if (!userPickedMicRef.current && isLowQualityBtMic(liveInfo)) {
+            const fallback = pickPreferredBuiltInMic(freshInputs);
+            if (fallback && fallback.deviceId !== liveInfo?.deviceId) {
+              try {
+                const exactOpts = buildCaptureOptions({ deviceId: fallback.deviceId, exact: true });
+                const switched = await applyLiveMicOptions(current, exactOpts);
+                if (switched) {
+                  setSelectedMic(fallback.deviceId);
+                  setPreferredMicId(fallback.deviceId);
+                  liveInfo = readMicInfo(current);
+                  autoSwitchedNotice = `Switched mic to ${fallback.label || 'built-in mic'} so Bluetooth stays clear stereo.`;
+                }
+              } catch { /* Keep current mic and let the user switch manually. */ }
+            }
+          }
+          setActiveMicInfo(liveInfo);
           setFeedback(autoSwitchedNotice);
         } else {
           setFeedback('');
@@ -368,7 +442,7 @@ export default function RoomVoice({ session, participants, onDucking, onMicState
       }
       micDirtyRef.current = false;
       setActiveMicInfo(readMicInfo(current));
-      setFeedback(next ? 'Clean mic ON — wear headphones.' : 'Echo guard ON for speakers.');
+      setFeedback(next ? 'Headphones mode ON — wear headphones.' : 'Echo guard ON for speakers.');
     } catch {
       micDirtyRef.current = true;
       setFeedback('Couldn’t restart mic with new mode. Try muting and unmuting.');
@@ -378,6 +452,7 @@ export default function RoomVoice({ session, participants, onDucking, onMicState
   }
 
   async function switchMicDevice(deviceId) {
+    userPickedMicRef.current = Boolean(deviceId);
     setSelectedMic(deviceId);
     setPreferredMicId(deviceId);
     const current = roomRef.current;
@@ -388,14 +463,19 @@ export default function RoomVoice({ session, participants, onDucking, onMicState
     }
     setChanging(true);
     try {
-      const options = buildCaptureOptions({ deviceId });
+      const options = buildCaptureOptions({ deviceId, exact: Boolean(deviceId) });
       const restarted = await applyLiveMicOptions(current, options);
       if (!restarted && current.switchActiveDevice) {
         await current.switchActiveDevice('audioinput', deviceId);
       }
       micDirtyRef.current = false;
-      setActiveMicInfo(readMicInfo(current));
-      setFeedback('Mic switched — Bluetooth music stays stereo.');
+      const liveInfo = readMicInfo(current);
+      setActiveMicInfo(liveInfo);
+      setFeedback(
+        isLowQualityBtMic(liveInfo)
+          ? 'Warning: Bluetooth mic lowers music quality. Pick a built-in/USB mic.'
+          : 'Mic switched — Bluetooth music stays stereo.'
+      );
     } catch {
       micDirtyRef.current = true;
       setFeedback('Couldn’t switch microphone input.');
@@ -443,41 +523,6 @@ export default function RoomVoice({ session, participants, onDucking, onMicState
     };
   }, [asking]);
 
-  const voiceDetails = <>
-      {!busy && !room && <div>
-        <p>Join to listen, or turn on your mic to speak.</p>
-        <div className="room-sleep-timer">
-          <button type="button" className="room-button" disabled={!connected} onClick={() => join(true)}>Join with mic</button>
-          <button type="button" className="room-button" disabled={!connected} onClick={() => join(false)}>Listen only</button>
-        </div>
-      </div>}
-      {busy && <p role="status">Joining voice…</p>}
-      {room && muted && <p className="room-voice-muted" role="status">You are muted</p>}
-      {feedback && <p role="status">{feedback}</p>}
-      {(asking || room) && <p>Headphones recommended. For Bluetooth headsets on desktop, select your built-in mic so music stays crisp stereo.</p>}
-      {speakers.length > 0 && <ul aria-label="Speaking now">
-        {participants.filter(({ id }) => speakers.includes(id)).map(({ id, name, color }) => (
-          <li key={id}><span className="room-speaking-dot" style={{ backgroundColor: listenerColours[color] }} aria-hidden="true" />{name} is speaking</li>
-        ))}
-      </ul>}
-      {room && activeMicInfo && (
-        <div className="room-voice-diag">
-          <button type="button" className="room-voice-diag-toggle" aria-expanded={showDiag} onClick={() => setShowDiag(v => !v)}>
-            {showDiag ? 'Hide audio info' : 'Audio info'}
-          </button>
-          {showDiag && (
-            <dl>
-              <dt>Mic</dt><dd>{activeMicInfo.label || 'Unknown'}</dd>
-              {activeMicInfo.sampleRate && <><dt>Sample rate</dt><dd>{activeMicInfo.sampleRate} Hz</dd></>}
-              {activeMicInfo.channelCount && <><dt>Channels</dt><dd>{activeMicInfo.channelCount}</dd></>}
-              <dt>Echo cancel</dt><dd>{String(activeMicInfo.echoCancellation ?? 'default')}</dd>
-              <dt>Noise supp.</dt><dd>{String(activeMicInfo.noiseSuppression ?? 'default')}</dd>
-              <dt>Auto gain</dt><dd>{String(activeMicInfo.autoGainControl ?? 'default')}</dd>
-            </dl>
-          )}
-        </div>
-      )}
-  </>;
   const handleBoost = async () => {
     if (boosted) return setBoosted(false);
     try {
@@ -486,12 +531,12 @@ export default function RoomVoice({ session, participants, onDucking, onMicState
     } catch { setFeedback('Tap Enable voice audio, then try again.'); }
   };
 
-  const renderMicPicker = (selectId) => room && (
-    <div className="room-voice-mic-picker">
-      <div className="room-voice-picker-head">
-        <label htmlFor={selectId}>Microphone input</label>
+  const renderMicCard = (selectId) => room && (
+    <div className="room-voice-mic-picker room-voice-card">
+      <div className="room-voice-card-head">
+        <label htmlFor={selectId}><Mic size={15} aria-hidden="true" /> Microphone</label>
         <button type="button" className="room-voice-refresh" aria-label="Refresh audio devices" onClick={() => void refreshMicDevices()}>
-          <RefreshCw size={13} aria-hidden="true" />
+          <RefreshCw size={12} aria-hidden="true" />
           <span>Refresh</span>
         </button>
       </div>
@@ -503,11 +548,56 @@ export default function RoomVoice({ session, participants, onDucking, onMicState
           ))}
         </select>
       ) : (
-        <small>No microphone list yet. Unmute or allow mic permission, then tap Refresh.</small>
+        <small className="room-voice-note">Allow microphone permission (or unmute once) to list your mics, then tap Refresh.</small>
       )}
-      <small>Bluetooth headphones sounding muffled? Pick your built-in mic so music stays crisp stereo.</small>
+      {activeMicIsBt && builtInMic && (
+        <button type="button" className="room-voice-fix-btn" disabled={changing} onClick={() => void switchMicDevice(builtInMic.deviceId)}>
+          <AlertTriangle size={14} aria-hidden="true" />
+          <span>Fix Bluetooth · Use {builtInMic.label || 'built-in mic'}</span>
+        </button>
+      )}
+      <small className="room-voice-note">With Bluetooth headphones, use your laptop or USB mic so music stays crisp stereo.</small>
     </div>
   );
+
+  const renderDiag = () => activeMicInfo && (
+    <div className="room-voice-diag">
+      <button type="button" className="room-voice-diag-toggle" aria-expanded={showDiag} onClick={() => setShowDiag(v => !v)}>
+        {showDiag ? 'Hide technical details' : 'Technical details'}
+      </button>
+      {showDiag && (
+        <dl>
+          <dt>Mic</dt><dd>{activeMicInfo.label || 'Unknown'}</dd>
+          {activeMicInfo.sampleRate && <><dt>Sample rate</dt><dd>{activeMicInfo.sampleRate} Hz</dd></>}
+          {activeMicInfo.channelCount && <><dt>Channels</dt><dd>{activeMicInfo.channelCount}</dd></>}
+          <dt>Echo cancel</dt><dd>{String(activeMicInfo.echoCancellation ?? 'default')}</dd>
+          <dt>Noise supp.</dt><dd>{String(activeMicInfo.noiseSuppression ?? 'default')}</dd>
+          <dt>Auto gain</dt><dd>{String(activeMicInfo.autoGainControl ?? 'default')}</dd>
+        </dl>
+      )}
+    </div>
+  );
+
+  const voiceDetails = <>
+    {!busy && !room && <div className="room-voice-join-block">
+      <p className="room-voice-note">Listen to the room, or turn on your mic to speak and sing.</p>
+      <div className="room-voice-action-grid">
+        <button type="button" className="room-button" disabled={!connected} onClick={() => join(true)}>Join with mic</button>
+        <button type="button" className="room-button" disabled={!connected} onClick={() => join(false)}>Listen only</button>
+      </div>
+    </div>}
+    {busy && <p className="room-voice-note" role="status">Joining voice…</p>}
+    {room && muted && <p className="room-voice-muted" role="status">You are muted</p>}
+    {feedback && <p className="room-voice-feedback" role="status">{feedback}</p>}
+    {speakers.length > 0 && <ul className="room-voice-speakers" aria-label="Speaking now">
+      {participants.filter(({ id }) => speakers.includes(id)).map(({ id, name, color }) => (
+        <li key={id}><span className="room-speaking-dot" style={{ backgroundColor: listenerColours[color] }} aria-hidden="true" />{name} is speaking</li>
+      ))}
+    </ul>}
+    {room && renderDiag()}
+  </>;
+
+  const statusText = !room ? 'Off' : muted ? 'Muted' : 'Live';
 
   return (
     <section className="room-voice room-voice-menu" aria-label="Voice chat" ref={menu}>
@@ -529,69 +619,32 @@ export default function RoomVoice({ session, participants, onDucking, onMicState
             className="stage-vocal-mode"
             aria-pressed={rawVocal}
             disabled={!connected || busy || changing}
-            title="Turn on with headphones for clean, undistorted singing (restarts mic with echo cancellation off)"
+            title="Turn on with wired headphones or built-in mic for clean singing"
             onClick={() => void toggleRawVocal()}
           >
+            <Headphones size={14} aria-hidden="true" />
             <span>{rawVocal ? 'Headphones ON' : 'Headphones'}</span>
           </button>
         )}
         {room && (
-          <div className="stage-audio-wrap">
-            <button
-              ref={stageAudioTrigger}
-              type="button"
-              className="stage-audio-btn"
-              aria-expanded={stageAudioOpen}
-              aria-controls={stagePanelId}
-              aria-label="Switch audio output and microphone source"
-              onClick={() => {
-                setStageAudioOpen(open => {
-                  const next = !open;
-                  if (next) void refreshMicDevices();
-                  return next;
-                });
-              }}
-            >
-              <Headphones size={14} aria-hidden="true" />
-              <span>Audio</span>
-            </button>
-            {stageAudioOpen && (
-              <div id={stagePanelId} ref={stageMenu} className="stage-audio-popover" role="dialog" aria-label="Audio output and microphone sources">
-                <div className="stage-audio-head">
-                  <strong>Audio &amp; Mic sources</strong>
-                  <button type="button" className="stage-audio-close" aria-label="Close audio sources" onClick={() => setStageAudioOpen(false)}>
-                    <X size={15} aria-hidden="true" />
-                  </button>
-                </div>
-                {renderMicPicker(`${stagePanelId}-mic`)}
-                <VoiceOutput
-                  room={room}
-                  previousOutput={previousOutput}
-                  boosted={boosted}
-                  onBoost={handleBoost}
-                  label="Audio output"
-                  selectLabel="Audio output device"
-                />
-                {activeMicInfo && (
-                  <div className="room-voice-diag">
-                    <button type="button" className="room-voice-diag-toggle" aria-expanded={showDiag} onClick={() => setShowDiag(v => !v)}>
-                      {showDiag ? 'Hide audio info' : 'Audio info'}
-                    </button>
-                    {showDiag && (
-                      <dl>
-                        <dt>Mic</dt><dd>{activeMicInfo.label || 'Unknown'}</dd>
-                        {activeMicInfo.sampleRate && <><dt>Sample rate</dt><dd>{activeMicInfo.sampleRate} Hz</dd></>}
-                        {activeMicInfo.channelCount && <><dt>Channels</dt><dd>{activeMicInfo.channelCount}</dd></>}
-                        <dt>Echo cancel</dt><dd>{String(activeMicInfo.echoCancellation ?? 'default')}</dd>
-                        <dt>Noise supp.</dt><dd>{String(activeMicInfo.noiseSuppression ?? 'default')}</dd>
-                        <dt>Auto gain</dt><dd>{String(activeMicInfo.autoGainControl ?? 'default')}</dd>
-                      </dl>
-                    )}
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
+          <button
+            ref={stageAudioTrigger}
+            type="button"
+            className="stage-audio-btn"
+            aria-expanded={stageAudioOpen}
+            aria-controls={stagePanelId}
+            aria-label="Choose speaker and microphone"
+            onClick={() => {
+              setStageAudioOpen(open => {
+                const next = !open;
+                if (next) void refreshMicDevices();
+                return next;
+              });
+            }}
+          >
+            <Volume2 size={14} aria-hidden="true" />
+            <span>Speaker &amp; Mic</span>
+          </button>
         )}
         {room && !muted && activeMicIsBt && builtInMic && (
           <button
@@ -600,38 +653,87 @@ export default function RoomVoice({ session, participants, onDucking, onMicState
             disabled={changing}
             onClick={() => void switchMicDevice(builtInMic.deviceId)}
           >
-            Fix Bluetooth · Use built-in mic
+            <AlertTriangle size={13} aria-hidden="true" />
+            <span>Fix Bluetooth</span>
           </button>
         )}
-        {room && !muted && !activeMicIsBt && <span className="stage-mic-hint">{rawVocal ? 'Clean mic active' : 'Echo guard active'}</span>}
-        {feedback && <small role="status" className="stage-voice-feedback">{feedback}</small>}
       </>, stageNode)}
+      {stageAudioOpen && room && createPortal(
+        <div
+          className="stage-audio-backdrop"
+          onPointerDown={(e) => { if (e.target === e.currentTarget) setStageAudioOpen(false); }}
+        >
+          <div id={stagePanelId} ref={stageMenu} className="stage-audio-popover" role="dialog" aria-modal="true" aria-label="Speaker and microphone settings">
+            <div className="stage-audio-head">
+              <div>
+                <strong>Speaker &amp; Mic</strong>
+                <span className="room-voice-status" data-state={!room ? 'off' : muted ? 'muted' : 'live'}>{statusText}</span>
+              </div>
+              <button type="button" className="stage-audio-close" aria-label="Close speaker and mic settings" onClick={() => setStageAudioOpen(false)}>
+                <X size={16} aria-hidden="true" />
+              </button>
+            </div>
+            <div className="room-voice-action-grid">
+              <button type="button" className="room-button" disabled={changing} onClick={() => void setMicrophone(room, muted, true)}>
+                {muted ? <MicOff size={14} aria-hidden="true" /> : <Mic size={14} aria-hidden="true" />}
+                <span>{muted ? 'Unmute mic' : 'Mute mic'}</span>
+              </button>
+              <button type="button" className="room-button" aria-pressed={rawVocal} disabled={changing} onClick={() => void toggleRawVocal()}>
+                <Headphones size={14} aria-hidden="true" />
+                <span>{rawVocal ? 'Headphones: On' : 'Headphones: Off'}</span>
+              </button>
+            </div>
+            <VoiceOutput
+              room={room}
+              previousOutput={previousOutput}
+              boosted={boosted}
+              onBoost={handleBoost}
+              label="Speaker (output)"
+              selectLabel="Audio output device"
+            />
+            {renderMicCard(`${stagePanelId}-mic`)}
+            {feedback && <p className="room-voice-feedback" role="status">{feedback}</p>}
+            {renderDiag()}
+          </div>
+        </div>,
+        document.body
+      )}
       {dockNode && room && !muted && createPortal(
         <button type="button" className="dock-mic" aria-label="Mute live microphone" disabled={changing} onClick={()=>setMicrophone(room,false)}>
           <Mic size={14}/> Live
         </button>,dockNode)}
       {room && <RoomScreen room={room} screenNode={screenNode} stageNode={stageNode}/>}
       <button ref={trigger} className="room-button room-tool-icon" type="button" aria-busy={busy}
-        aria-label="Mic" title="Voice chat" aria-controls={panelId} aria-expanded={asking} onClick={() => setAsking((open) => !open)}>
+        aria-label="Mic" title="Speaker & Mic settings" aria-controls={panelId} aria-expanded={asking} onClick={() => setAsking((open) => !open)}>
         {!room || muted ? <MicOff size={18} aria-hidden="true" /> : <Mic size={18} aria-hidden="true" />}
       </button>
       {!room && !busy && <span className="sr-only">Voice is off</span>}
       <div id={panelId} className="room-voice-popover" hidden={!asking}>
-        <h2>Voice chat</h2>
-        {room && <div className="room-sleep-timer">
+        <div className="room-voice-head">
+          <div className="room-voice-title-row">
+            <h2>Speaker &amp; Mic</h2>
+            <span className="room-voice-status" data-state={!room ? 'off' : muted ? 'muted' : 'live'}>{statusText}</span>
+          </div>
+          <button type="button" className="room-voice-close" aria-label="Close speaker and mic panel" onClick={() => setAsking(false)}>
+            <X size={16} aria-hidden="true" />
+          </button>
+        </div>
+        {room && <div className="room-voice-action-grid">
           <button type="button" className="room-button" onClick={() => setMicrophone(room, muted)}>
-            {muted ? 'Unmute mic' : 'Mute mic'}
+            {muted ? <MicOff size={14} aria-hidden="true" /> : <Mic size={14} aria-hidden="true" />}
+            <span>{muted ? 'Unmute mic' : 'Mute mic'}</span>
           </button>
           <button type="button" className="room-button" aria-pressed={rawVocal} onClick={() => void toggleRawVocal()}>
-            {rawVocal ? 'Headphones mode: On' : 'Headphones mode: Off'}
-          </button>
-          <button type="button" className="room-button" data-tone="danger" onClick={() => { leftVoice.current = true; resetVoice(); }}>
-            <PhoneOff size={16} aria-hidden="true" /> Leave Voice
+            <Headphones size={14} aria-hidden="true" />
+            <span>{rawVocal ? 'Headphones: On' : 'Headphones: Off'}</span>
           </button>
         </div>}
-        {room && micDevices.length > 0 && renderMicPicker(`${panelId}-mic`)}
         {room && asking && <VoiceOutput room={room} previousOutput={previousOutput} boosted={boosted} onBoost={handleBoost} />}
+        {room && micDevices.length > 0 && renderMicCard(`${panelId}-mic`)}
         {voiceDetails}
+        {room && <button type="button" className="room-button room-voice-leave" data-tone="danger" onClick={() => { leftVoice.current = true; resetVoice(); }}>
+          <PhoneOff size={15} aria-hidden="true" /> Leave Voice
+        </button>}
       </div>
       {room && <Suspense fallback={null}><VoiceAudio room={room} boosted={boosted} /></Suspense>}
     </section>
