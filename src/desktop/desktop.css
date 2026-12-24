@@ -275,3 +275,19 @@ html.duet-desktop .studio-app-rail { padding-top: 14px; }
 html.duet-desktop .studio-app-brand { display: none !important; }
 /* Titlebar stays visible throughout the app, including karaoke */
 html.duet-desktop .karaoke-stage { top: 40px !important; height: calc(100dvh - 40px) !important; }
+
+.duet-titlebar-brand {
+  display: inline-flex; align-items: center; gap: 9px; border: 0; background: transparent;
+  color: #f5eef7; font: inherit; cursor: pointer; padding: 4px 8px; border-radius: 10px;
+  transform: none !important; box-shadow: none !important;
+}
+.duet-titlebar-brand:hover { background: rgba(255,255,255,.10); }
+.duet-titlebar-brand strong { font-size: 15px; letter-spacing: .2px; }
+.duet-titlebar-tag { color: #cdbfd0; font-weight: 500; }
+.duet-titlebar-logo i { animation: duet-logo-dance .8s ease-in-out infinite alternate; transform-origin: bottom; }
+.duet-titlebar-logo i:nth-child(2) { animation-delay: .15s; }
+.duet-titlebar-logo i:nth-child(3) { animation-delay: .3s; }
+.duet-titlebar-logo i:nth-child(4) { animation-delay: .45s; }
+.duet-titlebar-brand:hover .duet-titlebar-logo i { animation-duration: .32s; }
+@keyframes duet-logo-dance { from { transform: scaleY(.45); } to { transform: scaleY(1.18); } }
+@media (prefers-reduced-motion: reduce) { .duet-titlebar-logo i { animation: none; } }

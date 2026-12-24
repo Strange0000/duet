@@ -51,8 +51,10 @@ function installTitlebar() {
   bar.className = 'duet-titlebar';
   bar.innerHTML = `
     <div class="duet-titlebar-drag" data-tauri-drag-region>
-      <span class="duet-titlebar-logo" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
-      <span>Duet — One song. Same second.</span>
+      <button type="button" class="duet-titlebar-brand" data-action="home" aria-label="Duet home">
+        <span class="duet-titlebar-logo" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+        <strong>Duet</strong><span class="duet-titlebar-tag">One song. Same second.</span>
+      </button>
     </div>
     <div class="duet-titlebar-controls">
       <button type="button" data-action="minimize" aria-label="Minimize">−</button>
@@ -63,6 +65,7 @@ function installTitlebar() {
   bar.addEventListener('click', async (event) => {
     const action = event.target.closest('button')?.dataset.action;
     if (!action) return;
+    if (action === 'home') { window.location.assign('/'); return; }
     try {
       const { getCurrentWindow } = await import('@tauri-apps/api/window');
       const win = getCurrentWindow();
