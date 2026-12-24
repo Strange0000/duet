@@ -8,8 +8,8 @@
 }
 #root .studio-room[data-docked=true][data-dock-top=true] {top:max(72px,env(safe-area-inset-top))!important;bottom:auto!important}
 #root .studio-room[data-docked=true] > :not(.room-dock-bar,.room-main),
-#root .studio-room[data-docked=true] :is(.room-main,.room-layout,.room-listening,.room-player,.room-stage,.room-stage>div:has(.room-video)) > :not(.room-layout,.room-listening,.room-player,.room-stage,.room-video,:has(.room-video)),
-#root .studio-room[data-docked=true] .room-main:not(:has(.room-video)) {display:none!important}
+#root .studio-room[data-docked=true] :is(.room-main,.room-layout,.room-listening,.room-player,.room-stage,.room-stage>div:has(.room-video)) > :not(.room-share-slot,.room-layout,.room-listening,.room-player,.room-stage,.room-video,:has(.room-video)),
+#root .studio-room[data-docked=true] .room-main:not(:has(.room-video,.screen-view)) {display:none!important}
 #root .studio-room[data-docked=true] :is(.room-main,.room-layout,.room-listening,.room-player,.room-stage,.room-stage>div:has(.room-video)) {
   display:contents!important;margin:0!important;padding:0!important
 }

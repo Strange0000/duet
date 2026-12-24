@@ -24,7 +24,7 @@ it('only grants a connected member short-lived microphone and screen access to t
     expect(claims.sub).toBe(participantId);
     expect(claims.exp - claims.nbf).toBe(300);
     expect(claims.video).toMatchObject({ room: `duet-${room.code}`, roomJoin: true, canPublishData: false,
-      canPublishSources: ['microphone', 'screen_share'] });
+      canPublishSources: ['microphone', 'screen_share', 'screen_share_audio'] });
   } finally {
     clearInterval(cleanupInterval);
   }
