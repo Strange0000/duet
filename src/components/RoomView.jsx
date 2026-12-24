@@ -22,6 +22,8 @@ import {
   House,
   Headphones,
   CalendarDays,
+  ChevronDown,
+  ChevronUp,
   Heart,
   History,
   ListMusic,
@@ -459,7 +461,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
   const [shareInvite, setShareInvite] = useState(null);
   // Round 4: disables the "Reload player" button while a reload is running.
   const [reloadingPlayer, setReloadingPlayer] = useState(false);
-  const [activeTab, setActiveTab] = useState('queue');
+  const [activeTab, setActiveTab] = useState(isDemo ? 'queue' : 'search');
   const [activityInView, setActivityInView] = useState(false);
   const [isMobileLayout, setIsMobileLayout] = useState(() => window.matchMedia?.(ROOM_MOBILE_MEDIA).matches ?? false);
   useEffect(() => {
@@ -1041,6 +1043,56 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
     scrubSecRef.current = 0;
     await sendCommand(dir > 0 ? 'player:next' : 'player:previous', {});
   };
+
+  // Media keys + desktop mini-player bridge + last-room memory.
+  const transportRef = useRef({});
+  transportRef.current = { handlePlayPause, handleStep, isPlaying };
+  useEffect(() => {
+    if (!currentTrack) return undefined;
+    try {
+      localStorage.setItem('duet-now-playing', JSON.stringify({
+        title: currentTrack.title, artist: currentTrack.artist,
+        cover: currentTrack.coverImage ? coverArt(currentTrack.coverImage, 240) : '',
+        playing: isPlaying, roomCode, at: Date.now(),
+      }));
+      if (!isDemo && roomCode && roomCode !== '------') {
+        localStorage.setItem('duet-last-room', JSON.stringify({ code: roomCode, at: Date.now() }));
+      }
+    } catch { /* storage unavailable */ }
+    if ('mediaSession' in navigator) {
+      try {
+        navigator.mediaSession.metadata = new MediaMetadata({
+          title: currentTrack.title || 'Duet',
+          artist: currentTrack.artist || 'Duet',
+          album: 'Duet — One song. Same second.',
+          artwork: currentTrack.coverImage ? [{ src: coverArt(currentTrack.coverImage, 512), sizes: '512x512' }] : [],
+        });
+        navigator.mediaSession.playbackState = isPlaying ? 'playing' : 'paused';
+        navigator.mediaSession.setActionHandler('play', () => { if (!transportRef.current.isPlaying) void transportRef.current.handlePlayPause(); });
+        navigator.mediaSession.setActionHandler('pause', () => { if (transportRef.current.isPlaying) void transportRef.current.handlePlayPause(); });
+        navigator.mediaSession.setActionHandler('nexttrack', () => void transportRef.current.handleStep(1));
+        navigator.mediaSession.setActionHandler('previoustrack', () => void transportRef.current.handleStep(-1));
+      } catch { /* media session unsupported */ }
+    }
+    return undefined;
+  }, [currentTrack?.id, currentTrack?.title, isPlaying, roomCode, isDemo]);
+  useEffect(() => {
+    const onStorage = (event) => {
+      if (event.key !== 'duet-pip-command' || !event.newValue) return;
+      try {
+        const { action } = JSON.parse(event.newValue);
+        if (action === 'toggle') void transportRef.current.handlePlayPause();
+        if (action === 'next') void transportRef.current.handleStep(1);
+      } catch { /* ignore */ }
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
+  useEffect(() => {
+    const onEnd = () => handleLeaveClick();
+    window.addEventListener('duet-end-room', onEnd);
+    return () => window.removeEventListener('duet-end-room', onEnd);
+  }, []);
 
   const [smartSwitching, setSmartSwitching] = useState(false);
 
@@ -1639,10 +1691,9 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
         <div className="room-header-row mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-3 gap-y-2 px-3 py-2.5 sm:px-8">
           <div className="room-header-identity flex items-center gap-2">
             <button
-              onClick={handleLeaveClick}
-              data-tone="danger"
+              onClick={onBrowseDuet ? () => onBrowseDuet() : handleLeaveClick}
               className="room-header-action inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/10 bg-white/5 text-zinc-300 transition hover:bg-white/10 cursor-pointer"
-              aria-label="Leave room"
+              aria-label={onBrowseDuet ? 'Browse Duet while staying in the room' : 'Leave room'} title={onBrowseDuet ? 'Browse Duet while staying in the room' : 'Leave room'}
             >
               <ArrowLeft className="h-3.5 w-3.5" />
             </button>
@@ -1678,10 +1729,6 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
           </div>
 
           <div className="room-header-actions flex shrink-0 items-center gap-1.5 sm:gap-2">
-            {onBrowseDuet && <button type="button" className="room-button room-browse" onClick={onBrowseDuet}
-              title="Browse Duet while staying in the room" aria-label="Browse Duet while staying in the room">
-              <ArrowDown size={16}/> Browse
-            </button>}
                     {voiceEnabled && !isDemo && session?.sessionToken && setVoiceDucking && (
                       <RoomVoice key={session.roomCode} session={session} participants={roomState?.participants ?? []}
                         screenNode={screenNode} dockNode={dockVoice} stageNode={stageVoice} karaoke={Boolean(stage)} onDucking={setVoiceDucking} onMicState={sendMicState} connected={roomConnected} />
@@ -2770,8 +2817,12 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
               {activeTab === 'queue' && (
                 <div className="room-queue mt-4 space-y-2 overflow-y-auto pr-1">
                   {queue.length === 0 && (
-                    <div className="room-empty-copy">
-                      <p>The queue is empty.</p>
+                    <div className="duet-empty-state">
+                      <span className="duet-empty-eq" aria-hidden="true"><i /><i /><i /><i /></span>
+                      <strong>No songs yet</strong>
+                      <p>Add the first song and start listening together.</p>
+                      <button type="button" className="room-button" disabled={!canAddTracks}
+                        onClick={() => navigateRoom('search')}>Add song</button>
                     </div>
                   )}
                     {!isDemo && skipVote && currentTrack && queue.length > 1 && (
@@ -2856,8 +2907,8 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                             disabled={!roomConnected}
                             onClick={() => sendCommand('queue:upvote', { queueItemId: item.queueItemId })}
                           >
-                            <ArrowUp size={16} aria-hidden="true" />
-                            <span>{votes.length}</span>
+                            <ChevronUp size={16} aria-hidden="true" />
+                            <span className="room-queue-vote-count">{votes.length}</span>
                           </button>
                         )}
 
@@ -2869,10 +2920,10 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                                   e.stopPropagation();
                                   sendCommand('queue:reorder', { fromIndex: idx, toIndex: moveUpIndex });
                                 }}
-                                className={`rounded-full p-1 cursor-pointer focus-visible:opacity-100 ${isCurr ? 'text-zinc-600 hover:bg-zinc-200' : 'text-zinc-400 hover:bg-white/10'}`}
-                                aria-label="Move up"
+                                className="room-queue-move"
+                                aria-label="Move up" title="Move up in queue"
                               >
-                                <ArrowUp className="h-3.5 w-3.5" />
+                                <ChevronUp size={15} aria-hidden="true" />
                               </button>
                             )}
                             {!isCurr && moveDownIndex < queue.length && (
@@ -2881,10 +2932,10 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                                   e.stopPropagation();
                                   sendCommand('queue:reorder', { fromIndex: idx, toIndex: moveDownIndex });
                                 }}
-                                className={`rounded-full p-1 cursor-pointer focus-visible:opacity-100 ${isCurr ? 'text-zinc-600 hover:bg-zinc-200' : 'text-zinc-400 hover:bg-white/10'}`}
-                                aria-label="Move down"
+                                className="room-queue-move"
+                                aria-label="Move down" title="Move down in queue"
                               >
-                                <ArrowDown className="h-3.5 w-3.5" />
+                                <ChevronDown size={15} aria-hidden="true" />
                               </button>
                             )}
                             {canControl && <button
