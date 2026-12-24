@@ -6,7 +6,7 @@ export const isDesktopApp = import.meta.env.VITE_DUET_DESKTOP === '1'
 
 // Fallback only — the real version comes from Tauri (getVersion) so the
 // settings panel / error log never drift from the installed build.
-export let DESKTOP_VERSION = '0.3.2';
+export let DESKTOP_VERSION = '0.3.3';
 export const DESKTOP_AUTH_REDIRECT = 'duet://auth-callback';
 export const publicOrigin = isDesktopApp ? 'https://duet-music-app.pages.dev' : window.location.origin;
 
@@ -127,7 +127,9 @@ function installTitlebar() {
       </button>
     </div>
     <div class="duet-titlebar-controls">
-      <button type="button" data-action="settings" aria-label="Desktop settings" title="Desktop settings">⚙</button>
+      <button type="button" class="duet-titlebar-icon" data-action="theme" aria-label="Toggle light/dark theme" title="Light / dark theme"><span class="duet-titlebar-theme-icon" aria-hidden="true">☀</span></button>
+      <button type="button" class="duet-titlebar-icon" data-action="notifications" aria-label="Notifications" title="Notifications"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span class="duet-titlebar-badge" hidden></span></button>
+      <button type="button" class="duet-titlebar-icon" data-action="settings" aria-label="Desktop settings" title="Desktop settings">⚙</button>
       <button type="button" data-action="minimize" aria-label="Minimize">−</button>
       <button type="button" data-action="maximize" aria-label="Maximize">▢</button>
       <button type="button" data-action="close" aria-label="Close to tray">×</button>
@@ -137,6 +139,26 @@ function installTitlebar() {
   const runWindowAction = async (action) => {
     if (action === 'home') { window.location.assign('/'); return; }
     if (action === 'settings') { openDesktopSettings(); return; }
+    if (action === 'theme') {
+      const existing = document.querySelector('button[aria-label^="Switch to "][aria-label$=" mode"]');
+      if (existing) existing.click();
+      else {
+        try {
+          const cur = localStorage.getItem('duet_landing_theme') || localStorage.getItem('duet_home_theme') || 'dark';
+          const next = cur === 'light' ? 'dark' : 'light';
+          localStorage.setItem('duet_landing_theme', next);
+          localStorage.setItem('duet_home_theme', next);
+        } catch { /* ignore */ }
+        window.location.reload();
+      }
+      setTimeout(syncThemeIcon, 60);
+      return;
+    }
+    if (action === 'notifications') {
+      const bell = document.querySelector('.studio-notifications .studio-app-icon');
+      if (bell) bell.click(); else window.location.assign('/notifications');
+      return;
+    }
     try {
       const win = await currentWindow();
       if (action === 'minimize') await win.minimize();
@@ -166,6 +188,21 @@ function installTitlebar() {
     });
   });
 
+  const themeIcon = bar.querySelector('.duet-titlebar-theme-icon');
+  const syncThemeIcon = () => {
+    let cur = 'dark';
+    try { cur = localStorage.getItem('duet_landing_theme') || localStorage.getItem('duet_home_theme') || 'dark'; } catch { /* ignore */ }
+    if (themeIcon) themeIcon.textContent = cur === 'light' ? '☾' : '☀';
+  };
+  syncThemeIcon();
+  setInterval(syncThemeIcon, 1500);
+  const badge = bar.querySelector('.duet-titlebar-badge');
+  const syncBadge = () => {
+    const count = document.querySelector('.studio-alert-count')?.textContent?.trim();
+    if (badge) { badge.hidden = !count; badge.textContent = count || ''; }
+  };
+  syncBadge();
+  new MutationObserver(syncBadge).observe(document.body, { childList: true, subtree: true, characterData: true });
   const dragArea = bar.querySelector('.duet-titlebar-drag');
   dragArea.addEventListener('pointerdown', async (event) => {
     if (event.button !== 0 || event.target.closest('button')) return;
@@ -344,6 +381,12 @@ export function initDesktopExperience() {
   warmBackend();
   void getDesktopVersion();
   document.documentElement.classList.add('duet-desktop');
+  const syncLobbyClass = () => document.documentElement.classList.toggle(
+    'duet-lobby-page', /^\/studio\/?$/.test(window.location.pathname));
+  syncLobbyClass();
+  window.addEventListener('popstate', syncLobbyClass);
+  document.addEventListener('duet:navigate', () => setTimeout(syncLobbyClass, 0));
+  setInterval(syncLobbyClass, 1000);
   installTitlebar();
   installDockDrag();
   installPeriodicUpdateCheck();
