@@ -237,3 +237,13 @@ html.duet-desktop .duet-desktop-rail button:hover {
 }
 html.duet-desktop .duet-desktop-rail-spacer { flex: 1; }
 html.duet-desktop .duet-desktop-rail button span { white-space: nowrap; font-size: 8.5px; line-height: 1; }
+
+/* Dialogs and option cards must never tilt, stretch or jump. */
+html.duet-desktop dialog button:hover:not(:disabled),
+html.duet-desktop dialog button:active:not(:disabled),
+html.duet-desktop .screen-source-card:hover,
+html.duet-desktop .screen-source-card:active {
+  transform: none !important;
+  box-shadow: none;
+}
+html.duet-desktop dialog button:hover svg { animation: none; }
