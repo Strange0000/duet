@@ -462,6 +462,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
   // Round 4: disables the "Reload player" button while a reload is running.
   const [reloadingPlayer, setReloadingPlayer] = useState(false);
   const [activeTab, setActiveTab] = useState(isDemo ? 'queue' : 'search');
+  const defaultTabRoomRef = useRef(null);
   const [activityInView, setActivityInView] = useState(false);
   const [isMobileLayout, setIsMobileLayout] = useState(() => window.matchMedia?.(ROOM_MOBILE_MEDIA).matches ?? false);
   useEffect(() => {
@@ -615,6 +616,12 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
   const queue = isDemo
     ? demoQueue.map((t, i) => ({ queueItemId: `demo-${i}`, track: t, addedByName: 'Demo' }))
     : roomState?.queue || [];
+  useEffect(() => {
+    if (!isDemo && (!roomState || roomCode === '------')) return;
+    if (defaultTabRoomRef.current === roomCode) return;
+    defaultTabRoomRef.current = roomCode;
+    setActiveTab(queue.length === 0 ? 'search' : 'queue');
+  }, [isDemo, roomState, roomCode, queue.length]);
   const canPlay = canControlPlayback && Boolean(currentTrack);
   const canStep = roomConnected && (hasRoomControl || isDj) && Boolean(currentTrack) && queue.length > 1;
   const skipVote = roomState?.skipVote;
@@ -901,6 +908,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
 
   const confirmLeave = async () => {
     setShowSessionSummary(false);
+    try { localStorage.removeItem('duet-now-playing'); } catch { }
     if (!isDemo) {
       await leaveRoom();
     }
@@ -1048,13 +1056,26 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
   const transportRef = useRef({});
   transportRef.current = { handlePlayPause, handleStep, isPlaying };
   useEffect(() => {
+    if (!currentTrack || !isPlaying) return undefined;
+    const writeNowPlaying = () => {
+      try {
+        localStorage.setItem('duet-now-playing', JSON.stringify({
+          title: currentTrack.title, artist: currentTrack.artist,
+          cover: currentTrack.coverImage ? coverArt(currentTrack.coverImage, 240) : '',
+          playing: isPlaying, roomCode, at: Date.now(),
+        }));
+      } catch { /* storage unavailable */ }
+    };
+    writeNowPlaying();
+    const heartbeat = setInterval(writeNowPlaying, 5000);
+    return () => {
+      clearInterval(heartbeat);
+      try { localStorage.removeItem('duet-now-playing'); } catch { }
+    };
+  }, [currentTrack?.id, currentTrack?.title, currentTrack?.artist, currentTrack?.coverImage, isPlaying, roomCode]);
+  useEffect(() => {
     if (!currentTrack) return undefined;
     try {
-      localStorage.setItem('duet-now-playing', JSON.stringify({
-        title: currentTrack.title, artist: currentTrack.artist,
-        cover: currentTrack.coverImage ? coverArt(currentTrack.coverImage, 240) : '',
-        playing: isPlaying, roomCode, at: Date.now(),
-      }));
       if (!isDemo && roomCode && roomCode !== '------') {
         localStorage.setItem('duet-last-room', JSON.stringify({ code: roomCode, at: Date.now() }));
       }
@@ -1088,8 +1109,10 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
     window.addEventListener('storage', onStorage);
     return () => window.removeEventListener('storage', onStorage);
   }, []);
+  const confirmLeaveRef = useRef(confirmLeave);
+  confirmLeaveRef.current = confirmLeave;
   useEffect(() => {
-    const onEnd = () => handleLeaveClick();
+    const onEnd = () => { void confirmLeaveRef.current(); };
     window.addEventListener('duet-end-room', onEnd);
     return () => window.removeEventListener('duet-end-room', onEnd);
   }, []);
