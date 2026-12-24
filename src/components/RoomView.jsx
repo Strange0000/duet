@@ -1087,24 +1087,42 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
   // Media keys + desktop mini-player bridge + last-room memory.
   const transportRef = useRef({});
   transportRef.current = { handlePlayPause, handleStep, isPlaying };
+  // PiP bridge: heartbeat while a track is loaded, playing OR paused, so
+  // pause / next-while-paused update the mini player instead of leaving a
+  // stale title/icon (the old effect removed the entry on pause and the
+  // PiP kept rendering the last state). Removal happens only when the
+  // track/room goes away (below + unmount), which hides the PiP.
+  const pipToggleReason = canPlay ? '' : (djId && !isDj
+    ? 'Only the DJ can play or pause'
+    : 'Only the host can play or pause — guest control is off');
+  const pipNextReason = canStep ? '' : (queue.length <= 1
+    ? 'No next song in the queue'
+    : (djId && !isDj && !hasRoomControl
+      ? 'Only the host or DJ can skip songs'
+      : 'Only the host can skip songs — guest control is off'));
   useEffect(() => {
-    if (!currentTrack || !isPlaying) return undefined;
+    if (!currentTrack) {
+      try { localStorage.removeItem('duet-now-playing'); } catch { }
+      return undefined;
+    }
     const writeNowPlaying = () => {
       try {
         localStorage.setItem('duet-now-playing', JSON.stringify({
           title: currentTrack.title, artist: currentTrack.artist,
           cover: currentTrack.coverImage ? coverArt(currentTrack.coverImage, 240) : '',
           playing: isPlaying, roomCode, at: Date.now(),
+          canToggle: canPlay, toggleReason: pipToggleReason,
+          canNext: canStep, nextReason: pipNextReason,
         }));
       } catch { /* storage unavailable */ }
     };
     writeNowPlaying();
     const heartbeat = setInterval(writeNowPlaying, 5000);
-    return () => {
-      clearInterval(heartbeat);
-      try { localStorage.removeItem('duet-now-playing'); } catch { }
-    };
-  }, [currentTrack?.id, currentTrack?.title, currentTrack?.artist, currentTrack?.coverImage, isPlaying, roomCode]);
+    return () => clearInterval(heartbeat);
+  }, [currentTrack?.id, currentTrack?.title, currentTrack?.artist, currentTrack?.coverImage, isPlaying, roomCode, canPlay, canStep, pipToggleReason, pipNextReason]);
+  useEffect(() => () => {
+    try { localStorage.removeItem('duet-now-playing'); } catch { }
+  }, []);
   useEffect(() => {
     if (!currentTrack) return undefined;
     try {
@@ -1112,21 +1130,10 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
         localStorage.setItem('duet-last-room', JSON.stringify({ code: roomCode, at: Date.now() }));
       }
     } catch { /* storage unavailable */ }
-    if ('mediaSession' in navigator) {
-      try {
-        navigator.mediaSession.metadata = new MediaMetadata({
-          title: currentTrack.title || 'Duet',
-          artist: currentTrack.artist || 'Duet',
-          album: 'Duet — One song. Same second.',
-          artwork: currentTrack.coverImage ? [{ src: coverArt(currentTrack.coverImage, 512), sizes: '512x512' }] : [],
-        });
-        navigator.mediaSession.playbackState = isPlaying ? 'playing' : 'paused';
-        navigator.mediaSession.setActionHandler('play', () => { if (!transportRef.current.isPlaying) void transportRef.current.handlePlayPause(); });
-        navigator.mediaSession.setActionHandler('pause', () => { if (transportRef.current.isPlaying) void transportRef.current.handlePlayPause(); });
-        navigator.mediaSession.setActionHandler('nexttrack', () => void transportRef.current.handleStep(1));
-        navigator.mediaSession.setActionHandler('previoustrack', () => void transportRef.current.handleStep(-1));
-      } catch { /* media session unsupported */ }
-    }
+    // Media keys / MediaSession have ONE owner: RoomContext via
+    // backgroundAudio (DJ + guest-control rules, seek, position, and
+    // clearing on leave). This view used to install a second set of
+    // handlers/metadata that overwrote them with different rules.
     return undefined;
   }, [currentTrack?.id, currentTrack?.title, isPlaying, roomCode, isDemo]);
   useEffect(() => {

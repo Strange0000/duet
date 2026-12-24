@@ -88,8 +88,26 @@ export function buildNotificationPayload(title, body, opts = {}) {
   return payload;
 }
 
+// Identical toasts inside this window are spam (e.g. room-chat bursts
+// re-firing the same alert); test notifications are exempt so the
+// settings button always gives feedback.
+const recentNotifications = new Map();
+export function isDuplicateNotification(key, now = Date.now(), windowMs = 5000) {
+  const last = recentNotifications.get(key);
+  if (last && now - last < windowMs) return true;
+  recentNotifications.set(key, now);
+  if (recentNotifications.size > 50) {
+    for (const [k, at] of recentNotifications) {
+      if (now - at >= windowMs) recentNotifications.delete(k);
+    }
+  }
+  return false;
+}
+
 export async function notifyDesktop(title, body, opts = {}) {
   if (!isDesktopApp || !desktopNotificationsEnabled()) return false;
+  if (opts.type !== 'test'
+    && isDuplicateNotification(`${opts.type || ''}|${title}|${body}`)) return false;
   try {
     const plugin = await import('@tauri-apps/plugin-notification');
     void installNotificationClick(plugin);
@@ -485,6 +503,11 @@ export function initDesktopExperience() {
   document.addEventListener('duet:navigate', () => setTimeout(syncLobbyClass, 0));
   setInterval(syncLobbyClass, 1000);
   installNotifyListener();
+  // Register the toast-click listener now: installing it lazily inside the
+  // first notifyDesktop() left that first toast likely unclickable.
+  import('@tauri-apps/plugin-notification')
+    .then((plugin) => installNotificationClick(plugin))
+    .catch(() => { /* browser preview */ });
   installTitlebar();
   installDockDrag();
   installPeriodicUpdateCheck();
@@ -668,9 +691,50 @@ async function installDeepLinks() {
   } catch { /* browser preview / plugin unavailable */ }
 }
 
+// Clamp saved window geometry (global physical pixels) into the work area
+// of whichever display it mostly overlaps — second monitors commonly sit
+// at negative or >primary-width coordinates, and clamping to the primary
+// screen (the old behaviour) always dragged the window back there. If the
+// saved rect overlaps no display (monitor unplugged), use the nearest one.
+// monitors: [{ x, y, width, height }] work areas in global coordinates.
+export function clampWindowToMonitors(saved, monitors) {
+  const usable = (monitors || []).filter((m) => m && m.width > 0 && m.height > 0);
+  if (!saved || !usable.length) return null;
+  const width0 = Math.round(saved.width);
+  const height0 = Math.round(saved.height);
+  const x0 = Number.isFinite(saved.x) ? Math.round(saved.x) : null;
+  const y0 = Number.isFinite(saved.y) ? Math.round(saved.y) : null;
+  let best = null;
+  let bestOverlap = -1;
+  let bestDistance = Infinity;
+  for (const m of usable) {
+    const overlapW = x0 == null ? 0
+      : Math.max(0, Math.min(x0 + width0, m.x + m.width) - Math.max(x0, m.x));
+    const overlapH = y0 == null ? 0
+      : Math.max(0, Math.min(y0 + height0, m.y + m.height) - Math.max(y0, m.y));
+    const overlap = overlapW * overlapH;
+    const cx = (x0 ?? m.x) + width0 / 2;
+    const cy = (y0 ?? m.y) + height0 / 2;
+    const dx = Math.max(m.x - cx, 0, cx - (m.x + m.width));
+    const dy = Math.max(m.y - cy, 0, cy - (m.y + m.height));
+    const distance = dx * dx + dy * dy;
+    if (overlap > bestOverlap || (overlap === bestOverlap && distance < bestDistance)) {
+      best = m; bestOverlap = overlap; bestDistance = distance;
+    }
+  }
+  const width = Math.min(Math.max(width0, Math.min(900, best.width)), best.width);
+  const height = Math.min(Math.max(height0, Math.min(600, best.height)), best.height);
+  const x = x0 == null ? best.x + Math.round((best.width - width) / 2)
+    : Math.min(Math.max(x0, best.x), best.x + Math.max(0, best.width - width));
+  const y = y0 == null ? best.y + Math.round((best.height - height) / 2)
+    : Math.min(Math.max(y0, best.y), best.y + Math.max(0, best.height - height));
+  return { x, y, width, height };
+}
+
 async function installWindowMemory() {
   try {
-    const { getCurrentWindow, PhysicalSize, PhysicalPosition } = await import('@tauri-apps/api/window');
+    const winModule = await import('@tauri-apps/api/window');
+    const { getCurrentWindow, PhysicalSize, PhysicalPosition } = winModule;
     const win = getCurrentWindow();
     const saved = readJson('duet-window-state');
     // Maximized by default: tauri.conf.json creates the main window
@@ -687,20 +751,33 @@ async function installWindowMemory() {
         if (await win.isMaximized()) await win.unmaximize();
       } catch { /* ignore */ }
       if (saved?.width >= 600 && saved?.height >= 400) {
-        // Clamp the restored geometry to the available screen area so a
-        // window saved on a bigger/second monitor never opens off-screen.
-        // screen.avail* is in CSS pixels; saved sizes are physical pixels.
-        let scale = 1;
-        try { scale = await win.scaleFactor() || 1; } catch { /* ignore */ }
-        const availWidth = Math.max(320, Math.round((window.screen?.availWidth || 1280) * scale));
-        const availHeight = Math.max(320, Math.round((window.screen?.availHeight || 800) * scale));
-        const width = Math.min(Math.max(Math.round(saved.width), Math.min(900, availWidth)), availWidth);
-        const height = Math.min(Math.max(Math.round(saved.height), Math.min(600, availHeight)), availHeight);
-        await win.setSize(new PhysicalSize(width, height)).catch(() => {});
-        if (Number.isFinite(saved.x) && Number.isFinite(saved.y)) {
-          const x = Math.min(Math.max(0, Math.round(saved.x)), Math.max(0, availWidth - width));
-          const y = Math.min(Math.max(0, Math.round(saved.y)), Math.max(0, availHeight - height));
-          await win.setPosition(new PhysicalPosition(x, y)).catch(() => {});
+        // Clamp into ANY connected display's work area using global
+        // coordinates, so a window saved on a second monitor reopens
+        // there and one saved on a removed monitor lands on a real one.
+        let monitors = [];
+        try {
+          const available = await winModule.availableMonitors();
+          monitors = (available || []).map((m) => {
+            const area = m.workArea || m;
+            return {
+              x: area.position.x, y: area.position.y,
+              width: area.size.width, height: area.size.height,
+            };
+          });
+        } catch { /* fall through to the primary-screen fallback */ }
+        if (!monitors.length) {
+          let scale = 1;
+          try { scale = await win.scaleFactor() || 1; } catch { /* ignore */ }
+          monitors = [{
+            x: 0, y: 0,
+            width: Math.max(320, Math.round((window.screen?.availWidth || 1280) * scale)),
+            height: Math.max(320, Math.round((window.screen?.availHeight || 800) * scale)),
+          }];
+        }
+        const clamped = clampWindowToMonitors(saved, monitors);
+        if (clamped) {
+          await win.setSize(new PhysicalSize(clamped.width, clamped.height)).catch(() => {});
+          await win.setPosition(new PhysicalPosition(clamped.x, clamped.y)).catch(() => {});
         }
       }
     } else {
@@ -708,37 +785,65 @@ async function installWindowMemory() {
         if (!(await win.isMaximized())) await win.maximize();
       } catch { /* ignore */ }
     }
+    // Fullscreen is its own saved state, restored over the bounds above.
+    // NOTE: setFullscreen needs core:window:allow-set-fullscreen in the
+    // main capability; until that lands this fails soft and the window
+    // simply opens maximized/normal as restored above.
+    if (saved?.fullscreen) {
+      try { await win.setFullscreen(true); } catch { /* capability pending */ }
+    }
     let timer;
-    const save = async () => {
+    const saveNow = async () => {
       clearTimeout(timer);
-      timer = setTimeout(async () => {
-        try {
-          if (await win.isMinimized()) return;
-          if (await win.isMaximized()) {
-            // Maximized again: clear any explicit-unmaximize choice and
-            // keep the last normal bounds for a future restore-down.
-            recordExplicitUnmaximized(false);
-            const previous = readJson('duet-window-state', {});
-            localStorage.setItem('duet-window-state', JSON.stringify({ ...previous, maximized: true }));
-            return;
-          }
-          // Not maximized after startup restore: the user explicitly
-          // unmaximized (button, double-click, OS drag/shortcut), so
-          // remember that choice for the next launch.
-          recordExplicitUnmaximized(true);
-          // Save the INNER size: setSize() sets the inner size, so saving
-          // outerSize() made the window grow by the frame size on every
-          // restart. Position is still the outer position.
-          const size = await win.innerSize();
-          const pos = await win.outerPosition();
-          localStorage.setItem('duet-window-state', JSON.stringify({
-            width: size.width, height: size.height, x: pos.x, y: pos.y, maximized: false,
-          }));
-        } catch { /* ignore */ }
-      }, 400);
+      try {
+        if (await win.isMinimized()) return;
+        if (await win.isFullscreen()) {
+          // Record fullscreen WITHOUT overwriting the normal bounds or
+          // the explicit-unmaximize choice (the old code saved the
+          // fullscreen size as normal bounds and flagged unmaximized).
+          const previous = readJson('duet-window-state', {});
+          localStorage.setItem('duet-window-state', JSON.stringify({ ...previous, fullscreen: true }));
+          return;
+        }
+        if (await win.isMaximized()) {
+          // Maximized again: clear any explicit-unmaximize choice and
+          // keep the last normal bounds for a future restore-down.
+          recordExplicitUnmaximized(false);
+          const previous = readJson('duet-window-state', {});
+          localStorage.setItem('duet-window-state', JSON.stringify({ ...previous, maximized: true, fullscreen: false }));
+          return;
+        }
+        // Not maximized after startup restore: the user explicitly
+        // unmaximized (button, double-click, OS drag/shortcut), so
+        // remember that choice for the next launch.
+        recordExplicitUnmaximized(true);
+        // Save the INNER size: setSize() sets the inner size, so saving
+        // outerSize() made the window grow by the frame size on every
+        // restart. Position is still the outer position (global coords).
+        const size = await win.innerSize();
+        const pos = await win.outerPosition();
+        localStorage.setItem('duet-window-state', JSON.stringify({
+          width: size.width, height: size.height, x: pos.x, y: pos.y,
+          maximized: false, fullscreen: false,
+        }));
+      } catch { /* ignore */ }
+    };
+    const save = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => { void saveNow(); }, 400);
     };
     await win.onResized(save);
     await win.onMoved(save);
+    // Flush immediately when the window goes away — hide-to-tray, close
+    // request, page unload/quit — instead of losing the last move/resize
+    // inside the 400ms debounce. (On a hard quit the async IPC may still
+    // not land; hide/close paths keep the process alive, so those flush.)
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) void saveNow();
+    });
+    window.addEventListener('pagehide', () => { void saveNow(); });
+    window.addEventListener('beforeunload', () => { void saveNow(); });
+    try { await win.onCloseRequested(() => { void saveNow(); }); } catch { /* ignore */ }
   } catch { /* browser preview */ }
 }
 
@@ -807,8 +912,28 @@ function installLastRoomPrompt() {
   }, 800);
 }
 
+// Pure PiP visibility decision (unit-tested): show the mini player while
+// the main window is away (minimized OR hidden to tray) and a track is
+// loaded — playing or paused, so pause/next updates are visible and the
+// user can resume from the PiP. Hide it when the main window returns or
+// the track/room ends. If we showed it and it vanished while still
+// wanted, the user hid/closed it: suppress until the main window returns
+// or the track changes, instead of fighting them every second.
+export function decidePipAction({ mainAway, hasTrack, suppressed, shown, pipExists, pipVisible }) {
+  const want = Boolean(mainAway && hasTrack);
+  if (!want) return shown ? 'hide' : 'none';
+  if (suppressed) return 'none';
+  if (!pipExists) return 'recreate';
+  if (shown && pipVisible === false) return 'suppress';
+  if (!shown) return 'show';
+  return 'none';
+}
+
 function installPipWatcher() {
-  let pipVisible = false;
+  let pipShown = false;
+  let pipSuppressed = false;
+  let lastTrackKey = null;
+  let lastRecreateAt = 0;
   let ticking = false;
   let modulesPromise = null;
   const loadModules = () => {
@@ -827,16 +952,66 @@ function installPipWatcher() {
     ticking = true;
     try {
       const [{ getCurrentWindow }, { WebviewWindow }] = await loadModules();
-      const minimized = await getCurrentWindow().isMinimized();
+      const main = getCurrentWindow();
+      // Away = minimized or hidden to tray (close button / Alt+F4 on main
+      // hides it; the old watcher only checked minimized, so close-to-tray
+      // never showed the PiP). document.hidden is the fallback.
+      let mainAway = document.hidden;
+      try {
+        const [minimized, visible] = await Promise.all([main.isMinimized(), main.isVisible()]);
+        mainAway = minimized || !visible;
+      } catch { /* keep document.hidden */ }
       const now = readJson('duet-now-playing');
-      const playing = Boolean(now?.playing && Date.now() - (now.at || 0) < 15000);
-      const pip = await WebviewWindow.getByLabel('pip');
-      if (!pip) return;
-      if (minimized && playing && !pipVisible) { await pip.show(); pipVisible = true; }
-      if (!minimized && pipVisible) { await pip.hide(); pipVisible = false; }
+      const hasTrack = Boolean(now?.title && Date.now() - (now.at || 0) < 15000);
+      const trackKey = hasTrack ? `${now.roomCode || ''}|${now.title}` : null;
+      if (trackKey !== lastTrackKey) {
+        // New track/room (or room ended): a previous manual hide no
+        // longer applies.
+        pipSuppressed = false;
+        lastTrackKey = trackKey;
+      }
+      if (!mainAway) pipSuppressed = false;
+      let pip = await WebviewWindow.getByLabel('pip');
+      let pipVisible = null;
+      if (pip && pipShown) {
+        try { pipVisible = await pip.isVisible(); } catch { pipVisible = null; }
+      }
+      const action = decidePipAction({
+        mainAway, hasTrack, suppressed: pipSuppressed,
+        shown: pipShown, pipExists: Boolean(pip), pipVisible,
+      });
+      if (action === 'hide' && pip) { await pip.hide(); pipShown = false; }
+      if (action === 'suppress') { pipSuppressed = true; pipShown = false; }
+      if (action === 'show' && pip) { await pip.show(); pipShown = true; }
+      if (action === 'recreate' && Date.now() - lastRecreateAt > 30000) {
+        // The PiP window was destroyed (its own close handler now hides
+        // instead, so this is a belt-and-braces path). Recreating needs
+        // core:webview:allow-create-webview-window in the main
+        // capability; until that lands this fails soft and retries at
+        // most every 30s.
+        lastRecreateAt = Date.now();
+        try {
+          pip = new WebviewWindow('pip', {
+            url: 'pip.html', title: 'Duet mini player',
+            width: 340, height: 104, resizable: false, decorations: false,
+            alwaysOnTop: true, skipTaskbar: true, visible: false,
+          });
+          await new Promise((resolve, reject) => {
+            pip.once('tauri://created', resolve);
+            pip.once('tauri://error', reject);
+          });
+          await pip.show();
+          pipShown = true;
+        } catch { /* capability pending / browser preview */ }
+      }
     } catch { /* browser preview */ } finally { ticking = false; }
   }, 1000);
 }
+
+// One settings-triggered update at a time, across overlay open/close:
+// closing the overlay does not cancel a download, and reopening must not
+// start a second concurrent install.
+let settingsUpdateInFlight = false;
 
 export function openDesktopSettings() {
   document.querySelector('.duet-settings-overlay')?.remove();
@@ -867,6 +1042,10 @@ export function openDesktopSettings() {
   const closeButton = overlay.querySelector('[data-act="close"]');
   const copyErrorsButton = overlay.querySelector('[data-act="copy-errors"]');
   copyErrorsButton.textContent = `Copy error report (${errors.length})`;
+  if (settingsUpdateInFlight) {
+    status.textContent = 'An update is already downloading/installing — Duet will restart when it finishes.';
+    overlay.querySelector('[data-act="check-update"]').disabled = true;
+  }
 
   const closeSettings = () => {
     document.removeEventListener('keydown', onKeydown, true);
@@ -918,6 +1097,12 @@ export function openDesktopSettings() {
     }
     if (act === 'check-update') {
       const button = event.target.closest('button');
+      if (settingsUpdateInFlight) {
+        status.textContent = 'An update is already downloading/installing — Duet will restart when it finishes.';
+        button.disabled = true;
+        return;
+      }
+      settingsUpdateInFlight = true;
       button.disabled = true;
       status.textContent = 'Checking for updates…';
       let updatingFlagSet = false;
@@ -951,6 +1136,7 @@ export function openDesktopSettings() {
         // Always release the updating flag, even when the download or
         // install throws, so tray Quit is never held forever.
         if (updatingFlagSet) await setUpdatingFlag(false);
+        settingsUpdateInFlight = false;
         button.disabled = false;
       }
     }
