@@ -112,3 +112,4 @@
 }
 
 .duet-room[data-compact="true"] .room-lyrics-scroll { --lyrics-height: clamp(14rem, 52dvh, 28rem); }
+.room-lyrics-romanise { margin: 8px auto; display: block; }

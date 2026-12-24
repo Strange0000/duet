@@ -24,6 +24,8 @@ import {
   CalendarDays,
   ChevronDown,
   ChevronUp,
+  Flame,
+  GripVertical,
   Heart,
   History,
   ListMusic,
@@ -81,6 +83,11 @@ import './RoomDesktop.css';
 import './RoomGlass.css';
 import { isDesktopApp, notifyDesktop, publicOrigin } from '../desktop/desktop.js';
 import { getGlassAppearance, getHomeTheme, getRoomAppearance, saveGlassAppearance, ROOM_APPEARANCE_KEY } from '../utils/appearance';
+import ListeningStats from './ListeningStats';
+import {
+  ART_TINT_KEY, PLUM_TINT, addListeningSeconds, extractArtworkTint, readPref,
+  recordSongPlayed, recordTogetherDay, tintCss, writePref,
+} from '../utils/localFeatures';
 
 const THEME_STYLES = THEME_CONFIG;
 
@@ -370,6 +377,8 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
     startYouTubeFromGesture,
     sleepTimer,
     setVoiceDucking,
+    voiceDuckingEnabled,
+    setVoiceDuckingEnabled,
     locallySleeping,
     changeSleepTimer,
     resumeLocalPlayback,
@@ -639,6 +648,44 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
     : null;
   const canArrangeQueue = canControl || (roomConnected && isDj);
 
+  // v0.3.7 local features: artwork tint, drag-reorder, streak + stats.
+  const [artTintEnabled, setArtTintEnabled] = useState(() => readPref(ART_TINT_KEY, true));
+  const [artTint, setArtTint] = useState(PLUM_TINT);
+  const [dragIndex, setDragIndex] = useState(null);
+  const [dropIndex, setDropIndex] = useState(null);
+  const [togetherStreak, setTogetherStreak] = useState(null);
+  const countedTrackRef = useRef(null);
+  useEffect(() => {
+    if (!artTintEnabled) return undefined;
+    let active = true;
+    extractArtworkTint(currentTrack?.coverImage ? coverArt(currentTrack.coverImage, 240) : null)
+      .then((tint) => { if (active) setArtTint(tint); });
+    return () => { active = false; };
+  }, [artTintEnabled, currentTrack?.coverImage]);
+  useEffect(() => {
+    if (isDemo || !currentTrack || !currentQueueItemId) return;
+    if (countedTrackRef.current === currentQueueItemId) return;
+    countedTrackRef.current = currentQueueItemId;
+    recordSongPlayed(currentTrack);
+  }, [isDemo, currentTrack, currentQueueItemId]);
+  const dropQueueItem = (fromIndex, toIndex) => {
+    if (fromIndex === null || toIndex === null || fromIndex === toIndex) return;
+    if (toIndex === currentQueueIndex || fromIndex === currentQueueIndex) return;
+    if (isDemo) {
+      setDemoQueue((items) => {
+        const next = [...items];
+        const [moved] = next.splice(fromIndex, 1);
+        next.splice(toIndex, 0, moved);
+        return next;
+      });
+      setDemoIdx((idx) => (idx === fromIndex ? toIndex
+        : fromIndex < idx && toIndex >= idx ? idx - 1
+        : fromIndex > idx && toIndex <= idx ? idx + 1 : idx));
+    } else if (canArrangeQueue) {
+      sendCommand('queue:reorder', { fromIndex, toIndex });
+    }
+  };
+
   // R4: the Play/Pause icon follows the LOCAL player, not the server's
   // playback flag, which lagged in the live test (guest showed "Paused"
   // while playing). 'buffering' counts as playing — the video is on its way
@@ -657,6 +704,11 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
   // the track on every change) over the track's stored durationSec — the
   // UI's currentTrack still points at the PREVIOUS track until queue:updated
   // lands, so durationSec flashed the old track's length after each switch.
+  useEffect(() => {
+    if (isDemo || !isPlaying) return undefined;
+    const timer = setInterval(() => addListeningSeconds(15), 15000);
+    return () => clearInterval(timer);
+  }, [isDemo, isPlaying]);
   const durationKnown = roomState?.playback?.durationMs > 0 || currentTrack?.durationSec > 0;
   const durationSec = resolveNowPlayingDurationSec({
     trackDurationSec: currentTrack?.durationSec,
@@ -676,6 +728,11 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
   // context (live socket state + recent partner traffic); the raw server
   // flag is only a fallback for contexts that do not provide it.
   const partnerConnected = ctxPartnerConnected ?? partnerParticipant?.connected ?? false;
+  const partnerName = partnerParticipant?.name || null;
+  useEffect(() => {
+    if (isDemo || !partnerName || !partnerConnected) return;
+    setTogetherStreak(recordTogetherDay(`partner:${partnerName.trim().toLowerCase()}`, partnerName));
+  }, [isDemo, partnerName, partnerConnected]);
 
   // Initialize real player adapter when source or room changes
   useEffect(() => {
@@ -1578,6 +1635,8 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
       data-demo={isDemo}
       data-appearance={activeAppearance}
       data-glass={glass ? 'on' : 'off'}
+      data-art-tint={artTintEnabled ? 'on' : 'off'}
+      style={artTintEnabled ? { '--art-tint': tintCss(artTint), '--art-tint-soft': tintCss(artTint, 0.45) } : undefined}
     >
       {isDesktopApp && !docked && (
         <nav className="duet-desktop-rail" aria-label="Duet desktop navigation">
@@ -2049,6 +2108,14 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                   <div className="room-glass-slider-row">
                     <GlassSlider onChange={(val) => toggleGlass(val > 0)} />
                   </div>
+                  <RoomSwitch checked={artTintEnabled} onChange={(enabled) => {
+                    setArtTintEnabled(enabled); writePref(ART_TINT_KEY, enabled);
+                  }}>Tint room from album art</RoomSwitch>
+                  {!isDemo && setVoiceDuckingEnabled && (
+                    <RoomSwitch checked={voiceDuckingEnabled !== false} onChange={setVoiceDuckingEnabled}>
+                      Lower music while someone is speaking
+                    </RoomSwitch>
+                  )}
                   {!isDemo && myParticipant && <button type="button" className="room-button" onClick={() => {
                     setShowSettings(false);
                     openListenerProfile();
@@ -2069,6 +2136,10 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                     </button>
                   )}
                 </div>
+              </section>
+              <section className="room-settings-section" aria-labelledby="room-stats-settings">
+                <h2 id="room-stats-settings">Your listening (this device)</h2>
+                <ListeningStats />
               </section>
             </div>
           </div>
@@ -2699,6 +2770,12 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                       {totalQueueSec > 0 ? ` · ${formatTime(totalQueueSec)}` : ''}
                     </span>
                   )}
+                  {activeTab === 'queue' && togetherStreak?.totalDays > 0 && (
+                    <span className="room-together-streak">
+                      <Flame size={13} aria-hidden="true" />
+                      {togetherStreak.streak}-day streak{togetherStreak.name ? ` with ${togetherStreak.name}` : ''}
+                    </span>
+                  )}
                 </div>
                 {activeTab === 'queue' && <div className="room-queue-tools" role="group" aria-label="Queue actions">
                   <button type="button" className="room-button room-queue-tool" aria-label="Add song" title="Add song"
@@ -2903,10 +2980,34 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                     return (
                       <div
                         key={item.queueItemId}
+                        data-draggable={canArrangeQueue && !isCurr || undefined}
+                        data-dragging={dragIndex === idx || undefined}
+                        data-drop-target={dropIndex === idx && dragIndex !== null && dragIndex !== idx || undefined}
+                        draggable={canArrangeQueue && !isCurr}
+                        onDragStart={(event) => {
+                          setDragIndex(idx);
+                          event.dataTransfer.effectAllowed = 'move';
+                          event.dataTransfer.setData('text/plain', String(idx));
+                        }}
+                        onDragOver={(event) => {
+                          if (dragIndex === null || isCurr) return;
+                          event.preventDefault();
+                          event.dataTransfer.dropEffect = 'move';
+                          setDropIndex(idx);
+                        }}
+                        onDrop={(event) => {
+                          event.preventDefault();
+                          dropQueueItem(dragIndex, idx);
+                          setDragIndex(null); setDropIndex(null);
+                        }}
+                        onDragEnd={() => { setDragIndex(null); setDropIndex(null); }}
                         className={`room-queue-row group flex items-center justify-between gap-3 rounded-2xl p-2.5 transition ${
                           isCurr ? 'bg-white text-zinc-950 shadow-sm' : 'border border-white/5 bg-white/[0.02] hover:bg-white/[0.04]'
                         } `}
                       >
+                        {canArrangeQueue && !isCurr && (
+                          <GripVertical className="room-queue-grip" size={16} aria-hidden="true" />
+                        )}
                         <button
                           type="button"
                           disabled={!canArrangeQueue}
