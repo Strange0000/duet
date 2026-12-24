@@ -40,7 +40,7 @@ function CreateRoomButton({ onClick, loading, type = "button" }) {
 
 function CreateRoomForm({ onCreate, loading }) {
   const [name, setName] = useState('Listening room');
-  const [access, setAccess] = useState('invite');
+  const [access, setAccess] = useState('open');
   return <form className="room-setup" onSubmit={event => {
     event.preventDefault();
     if (name.trim() && !loading) onCreate({ roomName: name.trim(), isPublic: access !== 'invite', requireApproval: access === 'approval' });

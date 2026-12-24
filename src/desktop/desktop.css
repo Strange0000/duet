@@ -17,7 +17,9 @@ html.duet-desktop .room-lobby-person {
     border-color .24s ease, box-shadow .26s ease, filter .24s ease, color .24s ease;
 }
 html.duet-desktop button:hover:not(:disabled) {
-  transform: translate(var(--duet-tx), calc(-2px + var(--duet-ty))) scale(1.03);
+  /* Fixed lift only: translating by cursor-derived vars moved the button
+     under the pointer, fired pointerout, reset, and oscillated (flicker). */
+  transform: translateY(-2px) scale(1.03);
   filter: brightness(1.12) saturate(1.12);
   box-shadow: 0 12px 28px rgba(0,0,0,.34), 0 0 0 1px rgba(255,255,255,.18),
     0 0 24px rgba(216,112,158,.28);
@@ -252,21 +254,24 @@ html.duet-desktop dialog button:hover svg { animation: none; }
 /* Custom Duet titlebar (replaces the Windows title bar) */
 html.duet-desktop body { padding-top: 40px; }
 .duet-titlebar {
-  position: fixed; inset: 0 0 auto 0; height: 40px; z-index: 9999;
+  position: fixed; inset: 0 0 auto 0; height: 40px; z-index: 100000;
+  pointer-events: auto;
   display: flex; align-items: stretch; justify-content: space-between;
   background: linear-gradient(90deg, #21172c, #2d1d3d); color: #f5eef7;
   font: 600 13px Manrope, system-ui, sans-serif; user-select: none;
   border-bottom: 1px solid rgba(255,255,255,.08);
 }
-.duet-titlebar-drag { flex: 1; display: flex; align-items: center; gap: 10px; padding: 0 14px; }
+.duet-titlebar-drag { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 0 14px; cursor: grab; }
+.duet-titlebar-drag:active { cursor: grabbing; }
 .duet-titlebar-logo { display: inline-flex; align-items: flex-end; gap: 2.5px; height: 18px; pointer-events: none; }
 .duet-titlebar-logo i { width: 4px; border-radius: 3px; background: linear-gradient(180deg,#dcb2e8,#8f5fa9); }
 .duet-titlebar-logo i:nth-child(1){height:8px}.duet-titlebar-logo i:nth-child(2){height:16px}
 .duet-titlebar-logo i:nth-child(3){height:12px}.duet-titlebar-logo i:nth-child(4){height:6px;background:#d8709e}
-.duet-titlebar-controls { display: flex; }
+.duet-titlebar-controls { display: flex; flex: none; position: relative; z-index: 2; pointer-events: auto; }
 .duet-titlebar-controls button {
   width: 46px; border: 0; background: transparent; color: #f5eef7;
   font-size: 15px; cursor: pointer; transform: none !important; box-shadow: none !important;
+  pointer-events: auto; position: relative; z-index: 2;
 }
 .duet-titlebar-controls button:hover { background: rgba(255,255,255,.12); }
 .duet-titlebar-controls button[data-action="close"]:hover { background: #c42b1c; color: #fff; }
@@ -299,11 +304,32 @@ html.duet-desktop body { padding-top: 40px; }
 html.duet-desktop .studio-application { margin-top: 0 !important; }
 html.duet-desktop .room-wordmark { display: none !important; }
 html.duet-desktop .room-dock-bar {
-  position: fixed !important; z-index: 10001 !important; cursor: grab;
-  touch-action: none; max-width: min(560px, calc(100vw - 24px));
+  position: relative; cursor: grab; touch-action: none;
+  /* Left grip zone: the ::before dots are the drag handle affordance. */
+  padding-left: 30px !important;
+}
+html.duet-desktop .room-dock-bar::before {
+  content: ""; position: absolute; left: 9px; top: 50%; transform: translateY(-50%);
+  width: 12px; height: 22px; pointer-events: none; opacity: .75;
+  background-image: radial-gradient(circle, #dcb2e8 1.6px, transparent 1.7px);
+  background-size: 6px 6px; background-position: center;
 }
 html.duet-desktop .room-dock-bar:active { cursor: grabbing; }
 html.duet-desktop .room-dock-bar button { cursor: pointer; }
+/* Standalone bar (no .studio-room container): fixed + movable itself. */
+html.duet-desktop .room-dock-bar[data-duet-standalone="true"] {
+  position: fixed !important; z-index: 10001 !important;
+  max-width: min(560px, calc(100vw - 24px));
+}
+html.duet-desktop .room-dock-bar[data-duet-standalone="true"][data-duet-dock-moved="true"] {
+  left: var(--duet-dock-x) !important; top: var(--duet-dock-y) !important;
+  right: auto !important; bottom: auto !important;
+}
+/* Docked room container moved by dragging its bar. */
+html.duet-desktop #root .studio-room[data-docked="true"][data-duet-dock-moved="true"] {
+  left: var(--duet-dock-x) !important; top: var(--duet-dock-y) !important;
+  right: auto !important; bottom: auto !important;
+}
 
 /* ---- v0.3.0: plum/lavender glass left rail (both rail variants) ---- */
 html.duet-desktop .duet-desktop-rail,
@@ -359,7 +385,7 @@ html.duet-desktop #root .studio-app-rail h2 { color: #bfa8cf !important; }
 }
 
 /* Desktop settings panel + last-room banner */
-.duet-settings-overlay { position: fixed; inset: 0; z-index: 10002; display: grid; place-items: center;
+.duet-settings-overlay { position: fixed; inset: 0; z-index: 100050; display: grid; place-items: center;
   background: rgba(14,8,22,.58); backdrop-filter: blur(8px); }
 .duet-settings-panel { width: min(430px, calc(100vw - 32px)); border-radius: 22px; padding: 22px;
   color: #f5eef7; background: linear-gradient(160deg, #34234a, #21172c);
@@ -378,6 +404,8 @@ html.duet-desktop #root .studio-app-rail h2 { color: #bfa8cf !important; }
 .duet-settings-actions button { min-height: 44px; border-radius: 13px; cursor: pointer; color: #fff;
   border: 1px solid rgba(220,178,232,.3); background: rgba(143,95,169,.35); font: inherit; font-weight: 700; }
 .duet-settings-actions button:hover { background: rgba(166,120,194,.5); }
+.duet-settings-actions button:disabled { opacity: .55; cursor: wait; }
+.duet-settings-row input:disabled { opacity: .45; cursor: wait; }
 .duet-settings-status { min-height: 20px; color: #dcb2e8; margin: 14px 0 0; font-size: 14px; }
 .duet-last-room { position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%); z-index: 10001;
   display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 18px;
@@ -433,8 +461,9 @@ html.duet-desktop .studio-profile-menu { display: none !important; }
 .duet-empty-eq i:nth-child(4) { height: 34px; animation-delay: .45s; }
 @media (prefers-reduced-motion: reduce) { .duet-empty-eq i { animation: none; } }
 .duet-offline-banner {
-  position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%);
-  z-index: 10002; padding: 11px 20px; border-radius: 999px;
+  /* Above the dock bar (bottom ~18px + ~64px tall, z-index 10001). */
+  position: fixed; left: 50%; bottom: 104px; transform: translateX(-50%);
+  z-index: 100030; padding: 11px 20px; border-radius: 999px;
   background: linear-gradient(120deg, #4a235a, #7c3a8c); color: #f5eef7;
   border: 1px solid rgba(220,178,232,.4); box-shadow: 0 14px 36px rgba(0,0,0,.45);
   font: 600 .9rem system-ui, sans-serif; pointer-events: none;
@@ -447,5 +476,135 @@ html.duet-desktop .studio-profile-menu { display: none !important; }
   background: rgba(124,58,140,.25); color: #f3e8f7; font-size: .82rem; cursor: pointer;
 }
 .duet-search-chip:hover { background: rgba(155,93,229,.45); }
+
+/* ---- v0.3.2 polish: seamless titlebar seam + rail profile always visible ----
+   Root causes: (1) the bar under the titlebar (studio toolbar / room header)
+   carried a border, an inset top highlight (liquid rim) and a background
+   that did not match the titlebar's bottom colour, drawing a hard line at
+   y=40px; both bars also stuck to top:0, sliding under the titlebar.
+   (2) .studio-application's min-height:100svh overrode its
+   height:calc(100vh - 40px), and the studio rail sized itself to the full
+   viewport, so the profile footer sat ~40px below the fold; the room rail
+   spanned the full height under the titlebar with 52px top padding and its
+   fixed-size buttons overflowed at the 680px minimum window height. */
+html.duet-desktop { --duet-titlebar-h: 40px; }
+html.duet-desktop body { padding-top: var(--duet-titlebar-h) !important; }
+html.duet-desktop .duet-titlebar {
+  height: var(--duet-titlebar-h) !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  outline: none !important;
+  /* Bottom edge is a flat #21172c; the bars below start from that colour. */
+  background: linear-gradient(180deg, #241833 0%, #21172c 100%) !important;
+}
+/* No border, rim highlight or shadow on the first bar under the titlebar,
+   and it sticks below the titlebar instead of sliding underneath it. */
+html.duet-desktop #root :is(.studio-app-toolbar, .room-header, .home-header) {
+  top: var(--duet-titlebar-h) !important;
+  border-top: 0 !important;
+  border-bottom: 0 !important;
+  box-shadow: none !important;
+}
+/* Studio (dark): titlebar colour at the top, fading out so the purple
+   mesh gradient shows through at the toolbar's bottom edge. */
+html.duet-desktop #root .studio-application[data-theme="dark"] .studio-app-toolbar {
+  background: linear-gradient(180deg, #21172c 0%, rgba(33,23,44,.52) 62%, rgba(33,23,44,0) 100%) !important;
+}
+/* Room (dark): titlebar colour at the top, easing into the room canvas. */
+html.duet-desktop #root .studio-room[data-appearance="dark"] .room-header {
+  background: linear-gradient(180deg, #21172c 0%, rgba(30,21,40,.88) 55%, rgba(24,20,28,.66) 100%) !important;
+}
+/* Page shells fill only the space below the titlebar (kills the 100svh
+   min-height that pushed everything 40px past the bottom of the window). */
+html.duet-desktop #root .studio-application {
+  height: calc(100dvh - var(--duet-titlebar-h)) !important;
+  min-height: calc(100dvh - var(--duet-titlebar-h)) !important;
+}
+html.duet-desktop #root .studio-room:not([data-docked="true"]) {
+  min-height: calc(100dvh - var(--duet-titlebar-h)) !important;
+}
+html.duet-desktop #root .studio-room[data-compact="false"]:not([data-docked="true"]) {
+  height: calc(100dvh - var(--duet-titlebar-h)) !important;
+}
+
+/* Studio rail: exactly the height below titlebar + toolbar, profile
+   footer pinned inside it, internal scroll only if truly needed. */
+html.duet-desktop #root .studio-application[data-sidebar-open] .studio-app-rail {
+  top: calc(var(--duet-titlebar-h) + 4.1rem) !important;
+  height: calc(100dvh - var(--duet-titlebar-h) - 4.1rem) !important;
+  min-height: 0 !important;
+  max-height: calc(100dvh - var(--duet-titlebar-h) - 4.1rem) !important;
+  padding-bottom: 12px !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  scrollbar-width: thin;
+  box-sizing: border-box;
+}
+html.duet-desktop #root .studio-app-rail > nav,
+html.duet-desktop #root .studio-app-rail .studio-rail-footer { flex: none; }
+html.duet-desktop #root .studio-app-rail .studio-rail-footer {
+  margin-top: auto !important;
+  margin-bottom: 0 !important;
+}
+html.duet-desktop #root .studio-app-rail .studio-rail-profile-chip {
+  margin: 0 !important;
+  flex: none;
+}
+
+/* Room rail (76px): starts below the titlebar instead of running under it
+   (no more 52px top padding), height is viewport minus titlebar, top
+   colour matches the titlebar's bottom edge so no seam segment shows. */
+html.duet-desktop .duet-desktop-rail {
+  top: var(--duet-titlebar-h) !important;
+  bottom: auto !important;
+  height: calc(100dvh - var(--duet-titlebar-h)) !important;
+  max-height: calc(100dvh - var(--duet-titlebar-h)) !important;
+  padding: 12px 10px 12px !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  scrollbar-width: none;
+  box-sizing: border-box;
+  background: linear-gradient(180deg, #21172c 0, rgba(45,29,61,.92) 64px, rgba(27,18,38,.94) 100%) !important;
+}
+html.duet-desktop .duet-desktop-rail::-webkit-scrollbar { display: none; }
+html.duet-desktop .duet-desktop-rail > button { flex: none; }
+html.duet-desktop .duet-desktop-rail-spacer { flex: 1 1 auto; min-height: 0; }
+html.duet-desktop .duet-desktop-rail > button:last-child {
+  margin-top: 0 !important;
+  margin-bottom: 0 !important;
+}
+
+/* Short windows (680px minimum height included): compact both rails so
+   every item, profile included, fits without scrolling. Room rail content
+   drops from ~651px to ~566px of the 640px available; studio rail from
+   ~658px to ~532px of the ~574px available. */
+@media (max-height: 780px) {
+  html.duet-desktop .duet-desktop-rail { gap: 4px; padding: 10px 10px 10px !important; }
+  html.duet-desktop .duet-desktop-logo {
+    width: 38px; height: 38px; margin-bottom: 4px !important; flex: none;
+  }
+  html.duet-desktop .duet-desktop-rail button { min-height: 46px; }
+  html.duet-desktop #root .studio-application[data-sidebar-open] .studio-app-rail {
+    gap: 4px;
+    padding-top: 10px !important;
+  }
+  html.duet-desktop #root .studio-application[data-sidebar-open] .studio-app-rail nav a {
+    min-height: 34px !important;
+    padding-block: 2px !important;
+  }
+  html.duet-desktop #root .studio-application[data-sidebar-open] .studio-app-rail nav + nav {
+    margin-top: 4px;
+    padding-top: 6px;
+  }
+  html.duet-desktop #root .studio-app-rail .studio-rail-profile-chip {
+    min-height: 40px !important;
+    padding-block: 4px !important;
+  }
+  html.duet-desktop #root .studio-app-rail a .studio-rail-avatar {
+    width: 30px !important;
+    height: 30px !important;
+    flex: 0 0 30px !important;
+  }
+}
 html.duet-desktop .duet-install-nav,
 html.duet-desktop a[href="/install"] { display: none !important; }

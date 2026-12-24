@@ -7,7 +7,8 @@ import { RoomProvider, useRoom } from './context/RoomContext';
 import ListenerProfile from './components/ListenerProfile';
 import StudioShell from './components/StudioShell';
 import { availableListenerColours } from './utils/listenerProfile';
-import { accountSessionToken, requestAccount } from './services/accountClient';
+import { accountSessionToken, mayHaveSession, requestAccount } from './services/accountClient';
+import { isDesktopApp } from './desktop/desktop.js';
 import { getHomeTheme } from './utils/appearance';
 import { canUseSpotify, handleSpotifyCallback } from './utils/spotifyAuth';
 import { resolvePlayableTrack, resolveYouTubeTrack } from './utils/artworkApi';
@@ -280,6 +281,21 @@ function DuetAppShell() {
   const page = window.location.pathname.replace(/\/+$/, '') || '/';
   const docked = Boolean(activeCode && history.state?.duetDock === activeCode);
   const [roomNotice,setRoomNotice] = useState('');
+  // Bumped after history.replaceState navigations done outside
+  // useStudioNavigation (end-room -> Lobby, desktop start -> Lobby) so the
+  // pathname-derived page below re-renders at the new route.
+  const [, setRouteTick] = useState(0);
+  // Code of a room the user just ended: hide its RoomView/dock overlay at
+  // once, even while leaveRoom() is still waiting on the server ack.
+  const [leavingRoomCode, setLeavingRoomCode] = useState(null);
+  // Desktop start gate: a signed-in desktop launch must never flash (or
+  // stick on) the landing page. When a stored Supabase session may exist,
+  // hold on the loading screen until it is verified, then go to the Lobby.
+  // Logged out (or after logout, when no session is stored) the landing
+  // page renders immediately. Auth callbacks keep their own handling.
+  const [desktopHomeGate, setDesktopHomeGate] = useState(() => (
+    isDesktopApp && page === '/' && !accountReturn && mayHaveSession() ? 'checking' : 'open'
+  ));
   function returnToRoom() {
     setRoomNotice('');
     move(null,false);
@@ -323,6 +339,91 @@ function DuetAppShell() {
     if (typeof clearRoomError === 'function') clearRoomError();
     else if (typeof setRoomError === 'function') setRoomError(null);
   };
+
+  // End-room destination: the Lobby (/studio), never the landing page.
+  // SPA navigation (no reload) with every room overlay/dock state cleared:
+  // history state drops duetDock, and the notice/invite/join overlays and
+  // the rejoin-last-room prompts are reset so nothing sticks over the Lobby.
+  function goToLobby({ keepRoomError = false } = {}) {
+    setRoomNotice('');
+    setInviteFailure(null);
+    setRoomNotFound(null);
+    setResolvingInvite(false);
+    setJoinProfile(null);
+    setLastRoomCode('');
+    joinAttemptedRef.current = null;
+    if (!keepRoomError) clearError();
+    try {
+      localStorage.removeItem(LAST_ROOM_KEY);
+      localStorage.removeItem('duet-last-room');
+      localStorage.removeItem('duet-now-playing');
+    } catch { /* storage unavailable */ }
+    window.history.replaceState(null, '', '/studio');
+    setRouteTick((n) => n + 1);
+  }
+
+  function handleRoomLeave() {
+    if (activeCode) setLeavingRoomCode(activeCode);
+    goToLobby();
+  }
+
+  // Desktop start: verify the stored Supabase session before showing '/'.
+  // A real session goes straight to the Lobby; no session (logged out /
+  // just logged out) opens the landing page. If verification stalls (e.g.
+  // offline token refresh) but a session is stored, prefer the Lobby over
+  // flashing the landing page at a signed-in user.
+  useEffect(() => {
+    if (!isDesktopApp || page !== '/' || accountReturn || demoActive || activeCode) return undefined;
+    if (!mayHaveSession()) {
+      setDesktopHomeGate('open');
+      return undefined;
+    }
+    setDesktopHomeGate('checking');
+    let cancelled = false;
+    const verified = accountSessionToken().catch(() => undefined);
+    const stalled = new Promise((resolve) => { setTimeout(() => resolve('stalled'), 4000); });
+    Promise.race([verified, stalled]).then((result) => {
+      if (cancelled) return;
+      if (result) {
+        window.history.replaceState(null, '', '/studio');
+        setRouteTick((n) => n + 1);
+      }
+      setDesktopHomeGate('open');
+    });
+    return () => { cancelled = true; };
+  }, [page, accountReturn, demoActive, activeCode]);
+
+  // A room that ends underneath us (host closed it, session expired, or
+  // leaveRoom finished) must land on the Lobby, not render the landing
+  // page at the stale /room/<code> URL or keep the dock overlay up.
+  const prevActiveCodeRef = useRef(null);
+  useEffect(() => {
+    const prev = prevActiveCodeRef.current;
+    prevActiveCodeRef.current = activeCode || null;
+    if (!prev || activeCode) return;
+    setLeavingRoomCode(null);
+    joinAttemptedRef.current = null;
+    if (/^\/room\//.test(window.location.pathname) || window.history.state?.duetDock === prev) {
+      // Keep the room error so the Lobby can say why the room ended.
+      goToLobby({ keepRoomError: true });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeCode]);
+
+  // Tray "End room" with no room open: RoomView is not mounted to hear
+  // duet-end-room, so handle it here and go to the Lobby instead of
+  // staying stuck on the landing page. In a room, RoomView's confirmLeave
+  // owns the event; in the demo, its onLeave owns it.
+  useEffect(() => {
+    const onTrayEndRoom = () => {
+      if (activeCode || demoActive) return;
+      if (pendingApproval) void cancelJoinRequest();
+      goToLobby();
+    };
+    window.addEventListener('duet-end-room', onTrayEndRoom);
+    return () => window.removeEventListener('duet-end-room', onTrayEndRoom);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeCode, demoActive, pendingApproval, cancelJoinRequest]);
 
   // Handle /spotify-callback OAuth PKCE redirect
   useEffect(() => {
@@ -496,6 +597,13 @@ function DuetAppShell() {
     return <LoadingFallback />;
   }
 
+  // Signed-in desktop start: hold the loading screen (never the landing
+  // page) until the session check above sends us to the Lobby.
+  if (isDesktopApp && page === '/' && !accountReturn && !demoActive && !roomState
+      && desktopHomeGate === 'checking') {
+    return <LoadingFallback message="Opening Duet…" appearance={homeTheme} />;
+  }
+
   if (demoActive) {
     return (
       <Suspense fallback={<LoadingFallback appearance={homeTheme} />}>
@@ -511,10 +619,10 @@ function DuetAppShell() {
     );
   }
 
-  if (roomState) {
+  if (roomState && roomState.roomCode !== leavingRoomCode) {
     return <>
       <Suspense fallback={<LoadingFallback message="Opening your room…" appearance={homeTheme} />}>
-        <RoomView isDemo={false} onLeave={() => window.location.replace('/studio')} appearance={homeTheme}
+        <RoomView isDemo={false} onLeave={handleRoomLeave} appearance={homeTheme}
           docked={docked} onBrowseDuet={(path = '/studio') => move(path,true)} onRestoreRoom={returnToRoom}/>
       </Suspense>
       {docked && <StudioActivity page={page}>{renderDestination()}</StudioActivity>}
@@ -613,7 +721,7 @@ function DuetAppShell() {
         if (queue.some((track) => !track)) throw new Error('No playable match found for this song.');
         publicReturnPath.current = '/studio';
         const created = await createRoom({ name: 'Host', roomName: recipient ? 'Listening together' : 'My mix',
-          source: 'youtube', initialTracks: queue, isPublic: false });
+          source: 'youtube', initialTracks: queue });
         try {
           await sendCommand('player:play', { positionMs: seconds * 1000 });
           if (recipient) await communityRequest('/room-invites', token, { method: 'POST', body: {
