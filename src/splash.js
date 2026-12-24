@@ -25,6 +25,14 @@ const MINIMIZED_RELAUNCH_MAX_AGE_MS = 5 * 60 * 1000;
 
 let opened = false;
 let installing = false;
+// True once the download has Finished and the installer is running.
+// From that point nothing may open Duet or re-arm an escape timer:
+// opening main / destroying this webview mid-install can corrupt it.
+let installPhase = false;
+// True after the stall watchdog fires during the download phase: the
+// "Open anyway" button is re-enabled so the user can abandon a hung
+// download, until progress resumes (or the install phase begins).
+let downloadStalled = false;
 let minimizedStart = false;
 let buttonTimer = null;
 let fallbackTimer = null;
@@ -55,9 +63,13 @@ function clearTimers() {
 }
 
 async function openApp() {
-  if (opened) return;
+  // Never open main while the installer is running. Callers that run
+  // after a completed install (relaunch failure, error path) clear
+  // installPhase first.
+  if (opened || installPhase) return;
   opened = true;
   installing = false;
+  downloadStalled = false;
   clearTimers();
   try { localStorage.removeItem(MINIMIZED_RELAUNCH_KEY); } catch { /* ignore */ }
   // The main window's deep-link queue waits for this before handling
@@ -81,18 +93,54 @@ async function openApp() {
   }
 }
 
-// (Re)arm the download stall watchdog. Called on every download event; if
-// no event arrives for DOWNLOAD_STALL_MS the download is treated as hung.
-// There is no updater abort API, so opening Duet (which destroys this
-// webview) is the abort.
+// (Re)arm the download stall watchdog. Called on download events; if no
+// event arrives for DOWNLOAD_STALL_MS the download is treated as hung.
+// First stall: re-enable "Open anyway" so the user can abandon the hung
+// download (there is no updater abort API, so opening Duet, which
+// destroys this webview, is the abort) or keep waiting. If it is still
+// stalled after another DOWNLOAD_STALL_MS with no progress, open Duet
+// automatically so an unattended/autostart launch is never trapped.
+// Never armed on/after the download Finished event: once the installer
+// is running (installPhase) a stall must not open Duet mid-install.
 function armStallWatchdog() {
   if (stallTimer) clearTimeout(stallTimer);
+  stallTimer = null;
+  if (installPhase) return;
   stallTimer = setTimeout(() => {
-    if (opened || !installing) return;
-    logError(new Error(`Update download stalled: no progress for ${DOWNLOAD_STALL_MS / 1000}s`));
+    stallTimer = null;
+    if (opened || !installing || installPhase) return;
+    if (!downloadStalled) {
+      downloadStalled = true;
+      logError(new Error(`Update download stalled: no progress for ${DOWNLOAD_STALL_MS / 1000}s`));
+      status.textContent = 'Update download is taking a long time. You can open Duet now, or keep waiting…';
+      if (openAnyway) {
+        openAnyway.disabled = false;
+        openAnyway.classList.add('on');
+      }
+      armStallWatchdog();
+      return;
+    }
     status.textContent = 'Update stalled — opening Duet…';
     void openApp();
   }, DOWNLOAD_STALL_MS);
+}
+
+// 25s fallback: if the update check itself hangs, open Duet. While a
+// download is in progress, re-arm instead of opening (the stall watchdog
+// owns hung downloads); once the installer is running, do not re-arm —
+// nothing may interrupt the install.
+function armFallback() {
+  if (fallbackTimer) clearTimeout(fallbackTimer);
+  fallbackTimer = setTimeout(() => {
+    fallbackTimer = null;
+    if (opened) return;
+    if (installing) {
+      if (!installPhase) armFallback();
+      return;
+    }
+    logError(new Error(`Update check did not finish within ${FALLBACK_OPEN_AFTER_MS / 1000}s`));
+    void openApp();
+  }, FALLBACK_OPEN_AFTER_MS);
 }
 
 function consumeMinimizedRelaunchFlag() {
@@ -106,22 +154,26 @@ function consumeMinimizedRelaunchFlag() {
 }
 
 openAnyway?.addEventListener('click', () => {
-  // Never open main mid-install: the installer may be replacing files.
-  // A hung download is still escaped by the stall watchdog.
-  if (installing || opened) return;
+  // Never open main while the installer is replacing files, and not
+  // during a healthy download either. The button is only usable before
+  // the download starts or after the stall watchdog re-enables it for a
+  // hung download.
+  if (opened || installPhase) return;
+  if (installing && !downloadStalled) return;
   void openApp();
 });
 
 async function run() {
+  // Clear last launch's handover flag first: the main window's deep-link
+  // queue waits for 'duet-splash-done', and a stale value from a previous
+  // run would let it process an auth callback before this splash has
+  // handed over. openApp() sets it again for this launch.
+  try { localStorage.removeItem('duet-splash-done'); } catch { /* ignore */ }
   // Escape hatches first, so they exist even if everything below hangs.
   buttonTimer = setTimeout(() => {
     if (!opened) openAnyway?.classList.add('on');
   }, OPEN_ANYWAY_AFTER_MS);
-  fallbackTimer = setTimeout(() => {
-    if (opened || installing) return;
-    logError(new Error(`Update check did not finish within ${FALLBACK_OPEN_AFTER_MS / 1000}s`));
-    void openApp();
-  }, FALLBACK_OPEN_AFTER_MS);
+  armFallback();
 
   try {
     minimizedStart = consumeMinimizedRelaunchFlag()
@@ -153,13 +205,31 @@ async function run() {
     let total = 0;
     armStallWatchdog();
     await update.downloadAndInstall((event) => {
+      if (event.event === 'Finished') {
+        // Download done, installer running: stop the stall watchdog and
+        // lock "Open anyway" again — nothing may open Duet mid-install.
+        installPhase = true;
+        downloadStalled = false;
+        if (stallTimer) clearTimeout(stallTimer);
+        stallTimer = null;
+        if (openAnyway) openAnyway.disabled = true;
+        fill.style.width = '100%';
+        status.textContent = 'Installing update…';
+        return;
+      }
+      // Progress resumed after a stall: lock "Open anyway" again and
+      // restart the stall clock.
+      if (downloadStalled) {
+        downloadStalled = false;
+        if (openAnyway) openAnyway.disabled = true;
+        status.textContent = `Updating Duet to ${update.version}…`;
+      }
       armStallWatchdog();
       if (event.event === 'Started') total = event.data.contentLength || 0;
       if (event.event === 'Progress') {
         downloaded += event.data.chunkLength;
         if (total > 0) fill.style.width = `${Math.min(100, Math.round((downloaded / total) * 100))}%`;
       }
-      if (event.event === 'Finished') fill.style.width = '100%';
     });
     if (stallTimer) clearTimeout(stallTimer);
     if (opened) return; // stall watchdog already opened Duet
@@ -170,13 +240,18 @@ async function run() {
     setTimeout(() => {
       if (opened) return;
       logError(new Error('Update installed but relaunch did not restart Duet'));
+      // Install is complete, so opening Duet is safe again.
+      installPhase = false;
       void openApp();
     }, 3000);
   } catch (error) {
     // Never trap the user on the splash screen if the update fails, but
     // don't fail silently either: log it and say so briefly.
     if (stallTimer) clearTimeout(stallTimer);
+    stallTimer = null;
     installing = false;
+    installPhase = false;
+    downloadStalled = false;
     if (openAnyway) openAnyway.disabled = false;
     void setUpdating(false);
     logError(error);

@@ -15,11 +15,12 @@ static UPDATING: AtomicBool = AtomicBool::new(false);
 /// Duet starts hidden in the tray and only the silent update check runs.
 static MINIMIZED_START: AtomicBool = AtomicBool::new(false);
 
-/// Called by the splash window around download/install. Only the splash
-/// window may flip this, so main/pip content cannot fake an update state.
+/// Called around download/install by the splash window, and by the main
+/// window for a Settings-triggered update. Only splash/main may flip
+/// this, so pip content cannot fake an update state.
 #[tauri::command]
 fn set_updating(window: tauri::WebviewWindow, updating: bool) {
-    if window.label() == "splash" {
+    if window.label() == "splash" || window.label() == "main" {
         UPDATING.store(updating, Ordering::SeqCst);
     }
 }
@@ -48,6 +49,38 @@ fn show_main_window(app: &tauri::AppHandle) {
     }
 }
 
+/// Last-resort splash watchdog. The splash JS normally hands over to the
+/// main window within seconds (update check has an 8s timeout), but if
+/// that webview ever hangs before handing over, Duet must not sit on the
+/// splash forever: after ~45s, if the splash still exists and no update
+/// is downloading/installing, show main and hide the splash. While an
+/// update is in progress, keep extending — never interrupt an install.
+/// For a minimized (autostart) start, destroy the splash only and leave
+/// main hidden in the tray.
+fn spawn_splash_watchdog(app: tauri::AppHandle) {
+    std::thread::spawn(move || loop {
+        std::thread::sleep(std::time::Duration::from_secs(45));
+        let Some(splash) = app.get_webview_window("splash") else {
+            break;
+        };
+        if UPDATING.load(Ordering::SeqCst) {
+            continue;
+        }
+        // Re-check right before acting, in case an update started
+        // between the check above and now.
+        if UPDATING.load(Ordering::SeqCst) {
+            continue;
+        }
+        if MINIMIZED_START.load(Ordering::SeqCst) {
+            let _ = splash.destroy();
+        } else {
+            show_main_window(&app);
+            let _ = splash.hide();
+        }
+        break;
+    });
+}
+
 fn build_tray(app: &tauri::App) -> tauri::Result<()> {
     // No bundled icon (should not happen): skip the tray instead of
     // panicking. Duet still opens normally; only the tray entry point
@@ -74,7 +107,17 @@ fn build_tray(app: &tauri::App) -> tauri::Result<()> {
                 show_main_window(app);
                 let _ = app.emit("duet-end-room", ());
             }
-            "quit" => app.exit(0),
+            // Never quit mid-install: focus the splash progress window
+            // instead (show_main_window does that while UPDATING, and
+            // focuses main for a Settings-triggered update). The user
+            // can quit once the update finishes or fails.
+            "quit" => {
+                if UPDATING.load(Ordering::SeqCst) {
+                    show_main_window(app);
+                } else {
+                    app.exit(0);
+                }
+            }
             _ => {}
         })
         .on_tray_icon_event(|tray, event| {
@@ -133,6 +176,7 @@ pub fn run() {
             if let Err(error) = build_tray(app) {
                 eprintln!("Duet: could not create tray icon: {error}");
             }
+            spawn_splash_watchdog(app.handle().clone());
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -143,6 +187,15 @@ pub fn run() {
                 if let WindowEvent::CloseRequested { api, .. } = event {
                     api.prevent_close();
                     let _ = window.hide();
+                }
+            }
+            // Closing the splash mid-update would kill the download /
+            // installer webview; hold it until the update finishes or
+            // fails. Normal handover uses destroy(), which does not emit
+            // CloseRequested, so this never blocks opening Duet.
+            if window.label() == "splash" && UPDATING.load(Ordering::SeqCst) {
+                if let WindowEvent::CloseRequested { api, .. } = event {
+                    api.prevent_close();
                 }
             }
         })

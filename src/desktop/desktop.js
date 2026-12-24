@@ -6,7 +6,7 @@ export const isDesktopApp = import.meta.env.VITE_DUET_DESKTOP === '1'
 
 // Fallback only — the real version comes from Tauri (getVersion) so the
 // settings panel / error log never drift from the installed build.
-export let DESKTOP_VERSION = '0.3.3';
+export let DESKTOP_VERSION = '0.3.4';
 export const DESKTOP_AUTH_REDIRECT = 'duet://auth-callback';
 export const publicOrigin = isDesktopApp ? 'https://duet-music-app.pages.dev' : window.location.origin;
 
@@ -111,6 +111,43 @@ function recordExplicitUnmaximized(unmaximized) {
   } catch { /* storage unavailable */ }
 }
 
+// SPA navigation for titlebar actions. A full location.assign() reload
+// tears down the live room (socket, player, dock); pushing the route with
+// the duetDock history state keeps the room mounted underneath, exactly
+// like the in-app Studio links (see services/studioNavigation.js), and the
+// synthetic popstate makes the router re-render at the new pathname.
+function currentRoomCode() {
+  const match = /^\/room\/([^/]+)/.exec(window.location.pathname);
+  if (match) {
+    try { return decodeURIComponent(match[1]); } catch { return match[1]; }
+  }
+  const dock = window.history.state?.duetDock;
+  return typeof dock === 'string' && dock ? dock : null;
+}
+
+function spaNavigate(path) {
+  const roomCode = currentRoomCode();
+  window.history.pushState(roomCode ? { duetDock: roomCode } : null, '', path);
+  window.dispatchEvent(new PopStateEvent('popstate'));
+}
+
+// Other parts of the app (activity/message alerts) ask for a desktop
+// notification by dispatching `duet-notify` with { title, body } instead
+// of importing this module; route those through notifyDesktop so the
+// permission check and the user's notifications on/off setting apply.
+function installNotifyListener() {
+  if (window.__duetNotifyListener) return;
+  window.__duetNotifyListener = true;
+  window.addEventListener('duet-notify', (event) => {
+    const detail = event?.detail || {};
+    const title = typeof detail.title === 'string' && detail.title ? detail.title : 'Duet';
+    const body = typeof detail === 'string' ? detail
+      : (typeof detail.body === 'string' ? detail.body
+        : (typeof detail.message === 'string' ? detail.message : ''));
+    void notifyDesktop(title, body);
+  });
+}
+
 function installTitlebar() {
   if (document.querySelector('.duet-titlebar')) return;
   const bar = document.createElement('div');
@@ -137,7 +174,9 @@ function installTitlebar() {
   document.body.prepend(bar);
 
   const runWindowAction = async (action) => {
-    if (action === 'home') { window.location.assign('/'); return; }
+    // Brand goes to the Lobby (/studio), docked over the room when one is
+    // live — never a reload, which would leave the room.
+    if (action === 'home') { spaNavigate('/studio'); return; }
     if (action === 'settings') { openDesktopSettings(); return; }
     if (action === 'theme') {
       const existing = document.querySelector('button[aria-label^="Switch to "][aria-label$=" mode"]');
@@ -156,7 +195,7 @@ function installTitlebar() {
     }
     if (action === 'notifications') {
       const bell = document.querySelector('.studio-notifications .studio-app-icon');
-      if (bell) bell.click(); else window.location.assign('/notifications');
+      if (bell) bell.click(); else spaNavigate('/notifications');
       return;
     }
     try {
@@ -355,6 +394,17 @@ async function checkForUpdate() {
   return updateCheckInFlight;
 }
 
+// Mirror of the splash window's flag: while a Settings-triggered update
+// downloads/installs, Rust must treat Duet as updating (tray Quit and
+// splash close are held, "open Duet" focuses the update window) so the
+// installer is never interrupted by quitting mid-install.
+async function setUpdatingFlag(updating) {
+  try {
+    const { invoke } = await import('@tauri-apps/api/core');
+    await invoke('set_updating', { updating });
+  } catch { /* older shell / browser preview */ }
+}
+
 let lastNotifiedUpdateVersion = null;
 function installPeriodicUpdateCheck() {
   if (!isDesktopApp || window.__duetPeriodicUpdateCheck) return;
@@ -387,6 +437,7 @@ export function initDesktopExperience() {
   window.addEventListener('popstate', syncLobbyClass);
   document.addEventListener('duet:navigate', () => setTimeout(syncLobbyClass, 0));
   setInterval(syncLobbyClass, 1000);
+  installNotifyListener();
   installTitlebar();
   installDockDrag();
   installPeriodicUpdateCheck();
@@ -822,6 +873,7 @@ export function openDesktopSettings() {
       const button = event.target.closest('button');
       button.disabled = true;
       status.textContent = 'Checking for updates…';
+      let updatingFlagSet = false;
       try {
         const update = await checkForUpdate();
         if (!update) {
@@ -829,6 +881,8 @@ export function openDesktopSettings() {
           return;
         }
         status.textContent = `Update ${update.version} found. Downloading…`;
+        await setUpdatingFlag(true);
+        updatingFlagSet = true;
         let downloaded = 0;
         let total = 0;
         await update.downloadAndInstall((progressEvent) => {
@@ -847,6 +901,9 @@ export function openDesktopSettings() {
       } catch (error) {
         status.textContent = `Update failed: ${error?.message || error || 'update check is only available in the installed app.'}`;
       } finally {
+        // Always release the updating flag, even when the download or
+        // install throws, so tray Quit is never held forever.
+        if (updatingFlagSet) await setUpdatingFlag(false);
         button.disabled = false;
       }
     }

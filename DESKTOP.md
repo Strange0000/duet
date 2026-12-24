@@ -66,14 +66,40 @@ Users download from the Duet website itself, never GitHub:
 - Cloudflare Pages serves files up to 25 MiB; the installer (~15 MB) and
   APK (~9 MB) fit. If the installer ever exceeds 25 MiB, move downloads to
   Cloudflare R2 and point the Install page there instead.
-- Fail-soft locally (offline builds still work); strict in CI/Pages
-  (`CF_PAGES`/`CI`/`DUET_DOWNLOADS_STRICT=1`) so a missing installer fails
-  the deploy loudly instead of shipping a dead download button.
+- Both files are magic-byte validated before being written (`MZ` for the
+  `.exe`, `PK\x03\x04` zip header for the `.apk`), so an HTML error page can
+  never be served as an installer. The build also writes
+  `public/downloads/manifest.json` (`{ "windows": bool, "android": bool }`)
+  recording what actually landed, so the Install page can hide a download
+  that is not there.
+- Windows installer: fail-soft locally (offline builds still work); strict
+  in CI/Pages (`CF_PAGES`/`CI`/`DUET_DOWNLOADS_STRICT=1`) so a
+  missing/invalid installer fails the deploy loudly instead of shipping a
+  dead download button.
+- Android APK: strict only under `DUET_DOWNLOADS_STRICT=1`. Until an APK
+  asset exists on the latest release, a missing APK warns loudly in the
+  build log (and sets `"android": false` in the manifest) but does not
+  break the website deploy.
 - Each new release: publish the GitHub release as usual, then redeploy the
   website — the build picks up the new installer automatically. The desktop
   auto-updater still uses GitHub `latest.json` internally; users never see it.
-- Android: publish the APK as a release asset and the next website build
-  serves it at `/downloads/Duet.apk` automatically.
+- Android — REQUIRED upload step: the APK binary is never committed to git.
+  Upload it as an asset named `*.apk` (e.g. `Duet.apk`) on the **latest**
+  GitHub release (release page → Edit → attach the file, or
+  `gh release upload <tag> Duet.apk`). The next website build then fetches
+  it and serves it at `/downloads/Duet.apk` automatically; until that
+  upload happens the Android button has no real APK behind it. Note every
+  new Windows release becomes "latest", so re-attach the APK to each new
+  release (or the Android download disappears again). There is currently
+  no Android GitHub Actions workflow — only the Windows desktop one — so
+  this upload is manual.
+- Debug-signed caveat: the only APK built so far
+  (`duet-android-debug.apk`, 15 Dec, kept outside the repo) is
+  **debug-signed**. It installs for testing, but Android treats it as a
+  different signer than any future release-signed build: users would have
+  to uninstall before installing a properly signed Duet, and it must not
+  be presented as the production release. Build/sign a release APK
+  (own keystore, kept backed up) before promoting the Android download.
 
 ## Install page photography
 Real photos from Pexels (free license, attribution appreciated):
