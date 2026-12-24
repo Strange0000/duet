@@ -399,8 +399,18 @@
   #root .studio-room[data-compact="false"] .room-desktop-tabs { grid-template-columns:repeat(2,minmax(0,1fr)); }
 }
 @media(min-width:1380px) {
-  #root .studio-room[data-compact="false"] .room-desktop-tabs { grid-template-columns:repeat(4,minmax(0,1fr)); gap:.35rem; }
-  #root .studio-room[data-compact="false"] .room-desktop-tabs button { justify-content:center; padding-inline:.4rem; font-size:.8rem; }
+  #root .studio-room[data-compact="false"] .room-desktop-tabs { grid-template-columns:repeat(4,minmax(0,1fr)); gap:.25rem; }
+  #root .studio-room[data-compact="false"] .room-desktop-tabs button {
+    flex-direction:column;
+    justify-content:center;
+    align-items:center;
+    gap:.2rem;
+    min-height:50px;
+    padding:.4rem .2rem;
+    font-size:.72rem;
+    line-height:1.1;
+    white-space:nowrap;
+  }
 }
 @media(min-width:1024px) {
   #root .studio-room[data-compact="false"] .room-artwork { width:clamp(6.5rem,16dvh,10.5rem); }
