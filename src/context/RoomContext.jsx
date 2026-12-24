@@ -1654,7 +1654,7 @@ export function RoomProvider({ children }) {
         initialTracks,
         ...(roomName && { roomName }),
         ...(requireApproval && { requireApproval }),
-        ...(isPublic === true && { isPublic }),
+        isPublic: isPublic !== false,
         ...(avatar ? { avatar } : {}),
         ...(accountToken ? { accountToken } : {}),
         ...(replaySessionId ? { replaySessionId, historyKey: getHistoryKey() ?? undefined } : {}),

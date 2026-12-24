@@ -717,7 +717,7 @@ function DuetAppShell() {
         if (queue.some((track) => !track)) throw new Error('No playable match found for this song.');
         publicReturnPath.current = '/studio';
         const created = await createRoom({ name: 'Host', roomName: recipient ? 'Listening together' : 'My mix',
-          source: 'youtube', initialTracks: queue, isPublic: false });
+          source: 'youtube', initialTracks: queue });
         try {
           await sendCommand('player:play', { positionMs: seconds * 1000 });
           if (recipient) await communityRequest('/room-invites', token, { method: 'POST', body: {

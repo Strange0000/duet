@@ -7,7 +7,7 @@ import { io } from 'socket.io-client';
 it('publishes only public, occupied rooms with safe discovery details and host-controlled visibility', async () => {
   const store = new RoomStore({ maxParticipants: 2 });
   const { app, cleanupInterval } = createApp({ store });
-  const privateRoom = store.createRoom({ name: 'Private' });
+  const privateRoom = store.createRoom({ name: 'Private', isPublic: false });
   const empty = store.createRoom({ name: 'Night shift' });
   const live = store.createRoom({ name: 'Listening room', initialTracks: [
     { id: 'track', title: 'Evening song', artist: 'The Artist', durationSec: 90 },
@@ -15,13 +15,13 @@ it('publishes only public, occupied rooms with safe discovery details and host-c
   const get = async () => (await request(app).get('/api/rooms/live').expect(200)).body.rooms;
   try {
     expect(privateRoom.room.settings.isPublic).toBe(false);
-    expect(await get()).toEqual([]);
-    store.updateSettings(empty.room.code, empty.participantId, { isPublic: true });
+    // New rooms are listed in Live rooms by default; explicit private is not.
+    expect(empty.room.settings.isPublic).toBe(true);
+    expect((await get()).map(({ roomName }) => roomName).sort()).toEqual(['Listening room', 'Night shift']);
     empty.room.participants.get(empty.participantId).connected = false;
     const guest = store.joinRoom({ roomCode: live.room.code, name: 'Guest' });
     store.updateSettings(live.room.code, live.participantId, { allowGuestControl: true, requireApproval: true });
     expect(store.updateSettings(live.room.code, guest.participantId, { isPublic: true }).code).toBe('UNAUTHORIZED');
-    store.updateSettings(live.room.code, live.participantId, { isPublic: true });
     expect(await get()).toEqual([{
       roomCode: live.room.code, roomName: 'Listening room', track: { title: 'Evening song', artist: 'The Artist' },
       listenerCount: 2, full: true, requireApproval: true,
@@ -29,6 +29,10 @@ it('publishes only public, occupied rooms with safe discovery details and host-c
     expect(store.requestJoin({ roomCode: live.room.code, socketId: 'another' }).code).toBe('ROOM_FULL');
     store.updateSettings(live.room.code, live.participantId, { isPublic: false });
     expect(await get()).toEqual([]);
+    // Unlisted room still reachable by code, and relists when turned back on.
+    expect(store.getRoom(live.room.code)).toBeTruthy();
+    store.updateSettings(live.room.code, live.participantId, { isPublic: true });
+    expect((await get())[0].roomCode).toBe(live.room.code);
   } finally {
     clearInterval(cleanupInterval);
   }
