@@ -13,44 +13,34 @@ html.duet-desktop a,
 html.duet-desktop .room-queue-row,
 html.duet-desktop .room-lobby-person {
   --duet-mx: 50%; --duet-my: 50%; --duet-tx: 0px; --duet-ty: 0px;
-  position: relative;
-  transition: transform .26s cubic-bezier(.22,1,.36,1), background-color .24s ease,
+  transition: transform .22s cubic-bezier(.22,1,.36,1), background-color .24s ease,
     border-color .24s ease, box-shadow .26s ease, filter .24s ease, color .24s ease;
 }
-html.duet-desktop button { overflow: hidden; isolation: isolate; }
-html.duet-desktop button::before {
-  content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none; opacity: 0;
-  background: radial-gradient(170px circle at var(--duet-mx) var(--duet-my),
-    rgba(255,255,255,.62), rgba(216,112,158,.34) 38%, rgba(126,226,184,.16) 58%, transparent 76%);
-  transition: opacity .22s ease;
-}
-html.duet-desktop button:hover::before { opacity: 1; }
-html.duet-desktop button > * { position: relative; z-index: 1; }
 html.duet-desktop button:hover:not(:disabled) {
-  transform: translate(var(--duet-tx), calc(-8px + var(--duet-ty))) scale(1.13) rotate(-2deg);
-  filter: brightness(1.24) saturate(1.24);
-  box-shadow: 0 28px 58px rgba(0,0,0,.42), 0 0 0 2px rgba(255,255,255,.24),
-    0 0 42px rgba(216,112,158,.42), 0 0 70px rgba(143,95,169,.28);
+  transform: translate(var(--duet-tx), calc(-2px + var(--duet-ty))) scale(1.03);
+  filter: brightness(1.12) saturate(1.12);
+  box-shadow: 0 12px 28px rgba(0,0,0,.34), 0 0 0 1px rgba(255,255,255,.18),
+    0 0 24px rgba(216,112,158,.28);
   z-index: 3;
 }
 html.duet-desktop button:active:not(:disabled) {
-  transform: translateY(3px) scale(.84) rotate(2deg); transition-duration: .08s;
+  transform: translateY(1px) scale(.97); transition-duration: .08s;
 }
 html.duet-desktop button svg { transition: transform .3s cubic-bezier(.34,1.56,.64,1); }
 html.duet-desktop button:hover svg { animation: duet-icon-bounce .58s cubic-bezier(.34,1.56,.64,1); }
 @keyframes duet-icon-bounce {
   0% { transform: scale(1) rotate(0); }
-  38% { transform: scale(1.58) rotate(-15deg) translateY(-4px); }
-  68% { transform: scale(1.28) rotate(7deg); }
-  100% { transform: scale(1.34) rotate(-6deg); }
+  38% { transform: scale(1.18) rotate(-6deg) translateY(-2px); }
+  68% { transform: scale(1.1) rotate(3deg); }
+  100% { transform: scale(1.08) rotate(0); }
 }
 html.duet-desktop button:focus-visible,
 html.duet-desktop a:focus-visible { outline: 2px solid var(--duet-lav); outline-offset: 3px; }
 
 /* App rail + page shell */
 html.duet-desktop .studio-rail nav a:hover {
-  transform: translateX(10px) scale(1.16) rotate(-2deg);
-  box-shadow: 0 20px 42px rgba(0,0,0,.36), 0 0 30px rgba(216,112,158,.26);
+  transform: translateX(3px) scale(1.05);
+  box-shadow: 0 12px 28px rgba(0,0,0,.36), 0 0 30px rgba(216,112,158,.26);
 }
 html.duet-desktop .studio-app-site-link { display: none !important; }
 
@@ -86,26 +76,26 @@ html.duet-desktop .studio-app-site-link { display: none !important; }
   }
   html.duet-desktop .room-player { padding: 18px !important; }
   html.duet-desktop .room-track-title { font-family: Georgia, "Times New Roman", serif !important; font-size: 31px !important; }
-  html.duet-desktop .room-desktop-tabs button:hover { transform: translateY(-6px) scale(1.13) rotate(-2deg); }
+  html.duet-desktop .room-desktop-tabs button:hover { transform: translateY(-2px) scale(1.04); }
   html.duet-desktop .room-queue-row:hover {
-    transform: translateX(12px) scale(1.048) rotate(-.65deg);
-    box-shadow: 0 24px 48px rgba(0,0,0,.38), 0 0 34px rgba(216,112,158,.24);
+    transform: translateX(4px) scale(1.01);
+    box-shadow: 0 14px 32px rgba(0,0,0,.32), 0 0 22px rgba(216,112,158,.18);
   }
-  html.duet-desktop .room-lobby-person:hover { transform: translateX(9px) scale(1.045) rotate(-.5deg); }
+  html.duet-desktop .room-lobby-person:hover { transform: translateX(3px) scale(1.01); }
   html.duet-desktop .room-play:hover {
-    transform: scale(1.25) rotate(-4deg) !important;
-    box-shadow: 0 34px 70px rgba(216,112,158,.58), 0 0 0 16px rgba(220,178,232,.16),
-      0 0 64px rgba(216,112,158,.52) !important;
+    transform: scale(1.07) !important;
+    box-shadow: 0 18px 42px rgba(216,112,158,.46), 0 0 0 8px rgba(220,178,232,.12),
+      0 0 36px rgba(216,112,158,.36) !important;
   }
   html.duet-desktop .room-reactions button:hover,
   html.duet-desktop .room-tool-icon:hover {
-    transform: translateY(-9px) scale(1.5) rotate(-15deg) !important;
-    box-shadow: 0 24px 46px rgba(216,112,158,.46), 0 0 36px rgba(216,112,158,.36) !important;
+    transform: translateY(-3px) scale(1.18) rotate(-4deg) !important;
+    box-shadow: 0 14px 30px rgba(216,112,158,.36), 0 0 24px rgba(216,112,158,.26) !important;
   }
   html.duet-desktop .room-artwork { animation: duet-art-float 4.5s ease-in-out infinite; }
   @keyframes duet-art-float {
-    0%,100% { transform: translateY(0) rotate(-1.2deg) scale(1); }
-    50% { transform: translateY(-13px) rotate(1.4deg) scale(1.035); }
+    0%,100% { transform: translateY(0) rotate(-.4deg); }
+    50% { transform: translateY(-4px) rotate(.4deg); }
   }
 }
 
@@ -223,7 +213,7 @@ html.duet-desktop .duet-desktop-logo {
   background: linear-gradient(145deg,#8f5fa9,#5d3b72); box-shadow: 0 12px 28px rgba(121,80,143,.42);
   transition: transform .35s cubic-bezier(.34,1.56,.64,1), box-shadow .35s ease;
 }
-html.duet-desktop .duet-desktop-logo:hover { transform: scale(1.24) rotate(-8deg); box-shadow: 0 24px 52px rgba(216,112,158,.55); }
+html.duet-desktop .duet-desktop-logo:hover { transform: scale(1.08) rotate(-3deg); box-shadow: 0 16px 36px rgba(216,112,158,.42); }
 html.duet-desktop .duet-desktop-logo i { width: 4px; border-radius: 4px; background: #fff; }
 html.duet-desktop .duet-desktop-logo i:nth-child(1) { height: 11px; }
 html.duet-desktop .duet-desktop-logo i:nth-child(2) { height: 22px; }
@@ -241,7 +231,7 @@ html.duet-desktop .duet-desktop-rail button {
 }
 html.duet-desktop .duet-desktop-rail button.active { background: rgba(220,178,232,.16); color: #fff; }
 html.duet-desktop .duet-desktop-rail button:hover {
-  transform: translateX(10px) scale(1.16) rotate(-2deg); color: #fff;
+  transform: translateX(3px) scale(1.05); color: #fff;
   background: linear-gradient(145deg,rgba(220,178,232,.28),rgba(216,112,158,.16));
 }
 html.duet-desktop .duet-desktop-rail-spacer { flex: 1; }
