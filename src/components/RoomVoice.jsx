@@ -212,6 +212,7 @@ export default function RoomVoice({ session, participants, onDucking, onMicState
             echoCancellation: !rawVocal,
             noiseSuppression: false,
             autoGainControl: false,
+            ...(selectedMic ? { deviceId: selectedMic } : {}),
           }
         : undefined;
       await current.localParticipant.setMicrophoneEnabled(enabled, captureOptions);
@@ -241,6 +242,7 @@ export default function RoomVoice({ session, participants, onDucking, onMicState
         echoCancellation: !next,
         noiseSuppression: false,
         autoGainControl: false,
+        ...(selectedMic ? { deviceId: selectedMic } : {}),
       });
       setFeedback(next ? 'Raw vocal on — wear headphones.' : 'Echo guard on for speakers.');
     } catch {
@@ -251,9 +253,13 @@ export default function RoomVoice({ session, participants, onDucking, onMicState
   }
 
   async function switchMicDevice(deviceId) {
-    const current = roomRef.current;
-    if (!current?.switchActiveDevice) return;
     setSelectedMic(deviceId);
+    const current = roomRef.current;
+    if (!current || muted) {
+      setFeedback(deviceId ? 'Mic saved — used when you unmute.' : 'Using default microphone.');
+      return;
+    }
+    if (!current.switchActiveDevice) return;
     try {
       await current.switchActiveDevice('audioinput', deviceId);
       setFeedback('Mic switched — music stays full quality.');
