@@ -17,6 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import './RoomScreen.css';
+import { isDesktopApp } from '../desktop/desktop.js';
 
 const SHARE_SOURCES = [
   {
@@ -219,6 +220,24 @@ function ScreenSound({track, room, muted, setMuted}) {
   </>;
 }
 
+function DesktopScreenTile({screen, room, focused, onFocus, onStop}) {
+  const [muted, setMuted] = useState(false);
+  const tile = useRef(null);
+  return <section className="duet-screen-tile" ref={tile} data-focused={focused || undefined}>
+    <div className="duet-screen-head">
+      <strong>{screen.local ? 'You are sharing' : `${screen.name} is sharing`}</strong>
+      <span>{screen.local ? 'Your screen' : screen.audio ? 'With sound' : 'Video only'}</span>
+      {!screen.local && screen.audio && <ScreenSound muted={muted} setMuted={setMuted} track={screen.audio} room={room}/>}
+      <button type="button" onClick={onFocus}>{focused ? 'Focused' : 'Focus'}</button>
+      <button type="button" aria-label={`Full screen ${screen.name}`} onClick={() => tile.current?.requestFullscreen?.().catch(() => {})}>
+        <Maximize size={15}/>
+      </button>
+      {screen.local && <button type="button" onClick={onStop}>Stop</button>}
+    </div>
+    <ScreenVideo track={screen.track}/>
+  </section>;
+}
+
 export default function RoomScreen({room, stageNode, screenNode}) {
   const [screenMuted,setScreenMuted] = useState(false);
   const [options,setOptions] = useState(false);
@@ -232,6 +251,9 @@ export default function RoomScreen({room, stageNode, screenNode}) {
   const [offline,setOffline] = useState(false);
   const [top,setTop] = useState(false);
   const [popped,setPopped] = useState(false);
+  const [localTrack,setLocalTrack] = useState(null);
+  const [desktopMode,setDesktopMode] = useState('split');
+  const [focusedId,setFocusedId] = useState('');
   const current = useRef(null);
   const interrupted = useRef(false);
   const panel = useRef(null);
@@ -270,6 +292,7 @@ export default function RoomScreen({room, stageNode, screenNode}) {
       // LiveKit waits for an in-flight publish before unpublishing the track.
       if (!unpublished) void room.localParticipant.unpublishTrack(session.track).catch(()=>{});
     }
+    setLocalTrack(null);
     setState('idle');
   }
   const stop = () => finish(current.current);
@@ -327,8 +350,10 @@ export default function RoomScreen({room, stageNode, screenNode}) {
   },[room]);
 
   useEffect(() => {
-    for (const screen of screens) screen.pub.setEnabled?.(!compact && screen === active);
-  },[screens,active,compact]);
+    for (const screen of screens) {
+      screen.pub.setEnabled?.(isDesktopApp ? desktopMode !== 'hidden' : (!compact && screen === active));
+    }
+  },[screens,active,compact,desktopMode]);
 
   useEffect(() => {
     const video = panel.current?.querySelector('video');
@@ -370,6 +395,7 @@ export default function RoomScreen({room, stageNode, screenNode}) {
       const audio = sound && allowAudio && tracks.find(t=>t.kind==='audio' && t.mediaStreamTrack.readyState!=='ended');
       for (const other of tracks) if (other!==track && other!==audio) other.stop();
       session.track = track;
+      setLocalTrack(track);
       session.audio = audio;
       session.audioEnded = () => releaseSound(session);
       if (audio) audio.mediaStreamTrack.addEventListener('ended',session.audioEnded,{once:true});
@@ -405,6 +431,11 @@ export default function RoomScreen({room, stageNode, screenNode}) {
     }
   }
 
+  const desktopScreens = [
+    ...screens.map(screen => ({...screen, local:false})),
+    ...(localTrack ? [{id:'local-screen', name:'You', track:localTrack, audio:null, local:true}] : []),
+  ];
+  const focusedScreen = desktopScreens.find(screen => screen.id === focusedId) || desktopScreens[0];
   const control = supported && <button type="button" className="room-button room-tool-icon screen-start"
     disabled={offline} aria-label="Share screen" title="Share screen" onClick={()=>setOptions(true)}>
     <MonitorUp size={18}/>
@@ -418,7 +449,29 @@ export default function RoomScreen({room, stageNode, screenNode}) {
       </button>}
       {error && <div className="screen-alert" role="alert">{error}<button onClick={()=>setError('')}>Dismiss</button></div>}
     </>,stageNode || document.body)}
-    {active && createPortal(<aside className="screen-view" ref={panel} data-compact={compact} data-top={top} data-popped={popped} aria-label="Room screen share">
+{isDesktopApp && desktopScreens.length > 0 && createPortal(
+      <aside className="screen-view duet-desktop-screens" aria-label="Shared screens">
+        <div className="duet-screen-toolbar">
+          <strong>{desktopScreens.length} screen{desktopScreens.length === 1 ? '' : 's'} sharing</strong>
+          <button type="button" aria-pressed={desktopMode === 'split'} onClick={() => setDesktopMode('split')}>Split view</button>
+          <button type="button" aria-pressed={desktopMode === 'focus'} onClick={() => setDesktopMode('focus')}>Focus</button>
+          <button type="button" aria-pressed={desktopMode === 'hidden'} onClick={() => setDesktopMode(desktopMode === 'hidden' ? 'split' : 'hidden')}>
+            {desktopMode === 'hidden' ? 'Show screens' : 'Hide screens'}
+          </button>
+        </div>
+        <div className="duet-screen-grid" data-mode={desktopMode} data-count={Math.min(desktopScreens.length, 4)}
+          style={{'--duet-screen-columns': desktopScreens.length === 1 ? 1 : 2}}>
+          {desktopScreens.map(screen => <DesktopScreenTile
+            key={screen.id}
+            screen={screen}
+            room={room}
+            focused={desktopMode === 'focus' && focusedScreen?.id === screen.id}
+            onFocus={() => { setFocusedId(screen.id); setDesktopMode('focus'); }}
+            onStop={stop}
+          />)}
+        </div>
+      </aside>, target)}
+    {!isDesktopApp && active && createPortal(<aside className="screen-view" ref={panel} data-compact={compact} data-top={top} data-popped={popped} aria-label="Room screen share">
         <div>
           {screens.length>1 ? <select aria-label="Choose shared screen" value={active.id} onChange={e=>select(e.target.value)}>
             {screens.map(s=><option value={s.id} key={s.id}>{s.name}</option>)}

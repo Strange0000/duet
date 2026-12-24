@@ -19,7 +19,11 @@ import {
   Clock,
   Copy,
   Disc3,
+  House,
+  Headphones,
+  CalendarDays,
   Heart,
+  History,
   ListMusic,
   MicVocal,
   Lock,
@@ -73,6 +77,7 @@ import BackdropPicker from './BackdropPicker';
 import './RoomView.css';
 import './RoomDesktop.css';
 import './RoomGlass.css';
+import { isDesktopApp, notifyDesktop } from '../desktop/desktop.js';
 import { getGlassAppearance, getHomeTheme, getRoomAppearance, saveGlassAppearance, ROOM_APPEARANCE_KEY } from '../utils/appearance';
 
 const THEME_STYLES = THEME_CONFIG;
@@ -698,7 +703,9 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
     if (received.length === 0) return;
     setNotifications((current) => [...received.slice().reverse(), ...current].slice(0, 15));
     if (sameRoom && !chatInView) {
-      setChatToast(received.at(-1));
+      const latest = received.at(-1);
+      void notifyDesktop(`${latest.senderName || 'Someone'} sent a message`, latest.text || 'Open Duet to reply');
+      setChatToast(latest);
       clearTimeout(toastTimerRef.current);
       toastTimerRef.current = setTimeout(() => setChatToast(null), 5000);
     }
@@ -713,6 +720,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
     for (const req of pending) {
       if (!knownPendingJoinIdsRef.current.has(req.id)) {
         knownPendingJoinIdsRef.current.add(req.id);
+        void notifyDesktop(`${req.name || 'Someone'} wants to join`, 'Open Duet to accept or decline');
         setChatToast({ type: 'join_request', ...req });
         if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
         toastTimerRef.current = setTimeout(() => setChatToast(null), 15000);
@@ -734,6 +742,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
           text: `${p.name} joined the room`,
         };
         setNotifications((prev) => [note, ...prev].slice(0, 15));
+        void notifyDesktop('Duet room update', note.text);
         setChatToast(note);
         if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
         toastTimerRef.current = setTimeout(() => setChatToast(null), 5000);
@@ -1462,6 +1471,31 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
       data-appearance={activeAppearance}
       data-glass={glass ? 'on' : 'off'}
     >
+      {isDesktopApp && !docked && (
+        <nav className="duet-desktop-rail" aria-label="Duet desktop navigation">
+          <div className="duet-desktop-logo" aria-hidden="true"><i /><i /><i /><i /></div>
+          {[
+            ['/studio', 'Lobby', House],
+            ['/live', 'Live', Radio],
+            ['/community', 'Community', Users],
+            ['/messages', 'Messages', MessageCircle],
+            ['/friends', 'Friends', Heart],
+            ['/scheduled', 'Scheduled', CalendarDays],
+            ['/tracks', 'Trending', Headphones],
+            ['/history', 'History', History],
+            ['/settings', 'Settings', Settings],
+          ].map(([path, label, Icon]) => (
+            <button key={path} type="button" className={path === '/studio' ? 'active' : undefined}
+              onClick={() => onBrowseDuet ? onBrowseDuet(path) : window.location.assign(path)}>
+              <Icon size={20} aria-hidden="true" /><span>{label}</span>
+            </button>
+          ))}
+          <div className="duet-desktop-rail-spacer" />
+          <button type="button" onClick={() => onBrowseDuet ? onBrowseDuet('/profile') : window.location.assign('/profile')}>
+            <Users size={20} aria-hidden="true" /><span>Profile</span>
+          </button>
+        </nav>
+      )}
       {docked && <div className="room-dock-bar">
         <button className="dock-restore" type="button" onClick={onRestoreRoom}>
           <strong>{roomConnected ? 'Return to room' : 'Reconnecting…'}</strong>

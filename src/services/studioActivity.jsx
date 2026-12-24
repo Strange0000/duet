@@ -5,7 +5,8 @@ import { allowBackground, cancelRead, cancelWarm, warmRead } from './nextScreen'
 import { onAccountProfileSaved } from './accountClient';
 import { afterForeground, foreground } from './startup';
 import { CommunityScope } from './communityScope';
-import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { isDesktopApp, notifyDesktop } from '../desktop/desktop.js';
 import { communityRequest, useCommunityData, useCommunitySession } from './communityClient';
 import { useFeature } from './features';
 
@@ -92,6 +93,31 @@ function ActivityOwner({ children, page }) {
     if (item.type === 'dedication') return friends && dedications;
     return true;
   }) ?? [];
+  const seenActivityIds = useRef(null);
+  useEffect(() => {
+    if (!isDesktopApp) return;
+    const unread = entries.filter(entry => entry.unread);
+    if (seenActivityIds.current === null) {
+      seenActivityIds.current = new Set(unread.map(entry => entry.id));
+      return;
+    }
+    for (const entry of unread) {
+      if (seenActivityIds.current.has(entry.id)) continue;
+      seenActivityIds.current.add(entry.id);
+      if (document.hidden || !document.hasFocus()) {
+        const actor = entry.actor?.name || 'Someone';
+        const text = entry.text || ({
+          roomInvite: 'invited you to a listening room',
+          dedication: 'dedicated a song to you',
+          follow: 'followed you',
+          like: 'liked your post',
+          comment: 'commented on your post',
+          announcement: 'sent an announcement',
+        }[entry.type] || 'sent you an update');
+        void notifyDesktop('Duet', `${actor} ${text}`);
+      }
+    }
+  }, [entries]);
   return <CommunityScope.Provider value={scope}>
     <ActivityContext.Provider value={{ session, resource, entries, requestActivity, inboxChange, drafts }}>{children}</ActivityContext.Provider>
   </CommunityScope.Provider>;

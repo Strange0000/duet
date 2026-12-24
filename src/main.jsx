@@ -60,6 +60,8 @@ import './glass.css';
 import './account.css';
 import './editorial.css';
 import './glass-themes.css';
+import './desktop/desktop.css';
+import { initDesktopExperience, isDesktopApp } from './desktop/desktop.js';
 
 // Cursor-reactive hover fill origin for buttons (pure CSS var update, zero re-renders).
 if (typeof document !== 'undefined') {
@@ -86,7 +88,7 @@ if (Capacitor.isNativePlatform()) {
 
 // The native (Capacitor) app serves bundled assets, so a service worker
 // would only risk serving a stale shell after an app update.
-if ('serviceWorker' in navigator && import.meta.env.PROD && !Capacitor.isNativePlatform()) {
+if ('serviceWorker' in navigator && import.meta.env.PROD && !Capacitor.isNativePlatform() && !isDesktopApp) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('/sw.js').catch(() => {});
   });
@@ -104,6 +106,7 @@ if (legacyEmail || location.hostname === 'duet-music.pages.dev') {
   if (legacyEmail && destination.pathname === '/') destination.pathname = '/studio';
   window.location.replace(destination.href);
 } else {
+  initDesktopExperience();
   ReactDOM.createRoot(document.getElementById('root')).render(
     <React.StrictMode>
       <ErrorBoundary>

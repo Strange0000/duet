@@ -514,7 +514,7 @@ function DuetAppShell() {
     return <>
       <Suspense fallback={<LoadingFallback message="Opening your room…" appearance={homeTheme} />}>
         <RoomView isDemo={false} onLeave={() => window.location.replace('/studio')} appearance={homeTheme}
-          docked={docked} onBrowseDuet={() => move('/studio',true)} onRestoreRoom={returnToRoom}/>
+          docked={docked} onBrowseDuet={(path = '/studio') => move(path,true)} onRestoreRoom={returnToRoom}/>
       </Suspense>
       {docked && <StudioActivity page={page}>{renderDestination()}</StudioActivity>}
       {docked && roomNotice && <div className="dock-warning" role="alert">{roomNotice}
