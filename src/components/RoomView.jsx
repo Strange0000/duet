@@ -714,7 +714,10 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
     setNotifications((current) => [...received.slice().reverse(), ...current].slice(0, 15));
     if (sameRoom && !chatInView) {
       const latest = received.at(-1);
-      void notifyDesktop(`${latest.senderName || 'Someone'} sent a message`, latest.text || 'Open Duet to reply');
+      void notifyDesktop(latest.senderName || 'Someone', latest.text || 'Open Duet to reply', {
+        type: 'chat', avatar: latest.senderAvatar,
+        context: `Room ${roomState.roomCode}`, roomCode: roomState.roomCode, route: `/room/${roomState.roomCode}`,
+      });
       setChatToast(latest);
       clearTimeout(toastTimerRef.current);
       toastTimerRef.current = setTimeout(() => setChatToast(null), 5000);
@@ -730,7 +733,10 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
     for (const req of pending) {
       if (!knownPendingJoinIdsRef.current.has(req.id)) {
         knownPendingJoinIdsRef.current.add(req.id);
-        void notifyDesktop(`${req.name || 'Someone'} wants to join`, 'Open Duet to accept or decline');
+        void notifyDesktop(req.name || 'Someone', 'Wants to join your room — open Duet to accept or decline', {
+          type: 'join_request', avatar: req.avatar,
+          context: `Room ${roomState.roomCode}`, roomCode: roomState.roomCode, route: `/room/${roomState.roomCode}`,
+        });
         setChatToast({ type: 'join_request', ...req });
         if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
         toastTimerRef.current = setTimeout(() => setChatToast(null), 15000);
@@ -752,7 +758,10 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
           text: `${p.name} joined the room`,
         };
         setNotifications((prev) => [note, ...prev].slice(0, 15));
-        void notifyDesktop('Duet room update', note.text);
+        void notifyDesktop(p.name || 'Someone', 'Joined your room', {
+          type: 'join', avatar: p.avatar,
+          context: `Room ${roomState.roomCode}`, roomCode: roomState.roomCode, route: `/room/${roomState.roomCode}`,
+        });
         setChatToast(note);
         if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
         toastTimerRef.current = setTimeout(() => setChatToast(null), 5000);
