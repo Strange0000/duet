@@ -273,3 +273,5 @@ html.duet-desktop body { padding-top: 40px; }
 html.duet-desktop .studio-application { height: calc(100vh - 40px); }
 html.duet-desktop .studio-app-rail { padding-top: 14px; }
 html.duet-desktop .studio-app-brand { display: none !important; }
+/* Titlebar stays visible throughout the app, including karaoke */
+html.duet-desktop .karaoke-stage { top: 40px !important; height: calc(100dvh - 40px) !important; }
