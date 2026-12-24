@@ -1,7 +1,51 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
-import {Volume2, VolumeX, MonitorUp, MonitorOff, Maximize, Minus, PictureInPicture2, ArrowUpDown} from 'lucide-react';
+import {
+  AppWindow,
+  ArrowUpDown,
+  Check,
+  Maximize,
+  Minus,
+  Monitor,
+  MonitorOff,
+  MonitorUp,
+  PanelsTopLeft,
+  PictureInPicture2,
+  Volume2,
+  VolumeX,
+  X,
+} from 'lucide-react';
 import './RoomScreen.css';
+
+const SHARE_SOURCES = [
+  {
+    id: 'tab',
+    label: 'Browser tab',
+    description: 'Best for videos, music & lyrics',
+    badge: 'Audio ready',
+    supportsAudio: true,
+    icon: AppWindow,
+    tip: 'In the next window, pick your tab and enable “Share tab audio”.',
+  },
+  {
+    id: 'window',
+    label: 'App window',
+    description: 'Share one open app cleanly',
+    badge: 'Video only',
+    supportsAudio: false,
+    icon: PanelsTopLeft,
+    tip: 'In the next window, pick the app window you want everyone to see.',
+  },
+  {
+    id: 'screen',
+    label: 'Entire screen',
+    description: 'Show your full display',
+    badge: 'Video only',
+    supportsAudio: false,
+    icon: Monitor,
+    tip: 'In the next window, pick the display you want to share. System audio stays off.',
+  },
+];
 
 function ScreenVideo({track}) {
   const ref = useRef(null);
@@ -15,20 +59,114 @@ function ScreenVideo({track}) {
 
 function ShareOptions({cancel, start}) {
   const dialog = useRef(null);
+  const [source, setSource] = useState('tab');
   const [sound, setSound] = useState(false);
+  const activeSource = SHARE_SOURCES.find(item => item.id === source) || SHARE_SOURCES[0];
+
   useEffect(() => {
     const node = dialog.current;
     if (node.showModal) node.showModal();
     else node.open = true;
     return () => node.close?.();
   }, []);
+
+  function chooseSource(id) {
+    setSource(id);
+    if (id !== 'tab') setSound(false);
+  }
+
+  function toggleSound(checked) {
+    setSound(checked);
+    if (checked) setSource('tab');
+  }
+
   return <dialog className="screen-options" ref={dialog} aria-labelledby="share-title" onCancel={cancel}>
-    <MonitorUp size={28}/>
-    <h2 id="share-title">Share your screen</h2>
-    <p>Everyone connected to room voice can see what you choose. Share only content you have permission to show.</p>
-    <label><input type="checkbox" checked={sound} onChange={e=>setSound(e.target.checked)}/> Include tab audio</label>
-    <p>{sound ? 'Choose a browser tab and allow tab audio in the next window. If unavailable, only video will be shared.' : 'Video only. Your microphone settings stay the same.'}</p>
-    <footer><button onClick={cancel}>Cancel</button><button className="screen-choose" onClick={()=>start(sound)}>Choose screen</button></footer>
+    <header className="screen-options-header">
+      <span className="screen-options-badge" aria-hidden="true"><MonitorUp size={20}/></span>
+      <div className="screen-options-heading">
+        <h2 id="share-title">Share your screen</h2>
+        <p>Visible to everyone connected to room voice.</p>
+      </div>
+      <button type="button" className="screen-options-close" aria-label="Close share options" onClick={cancel}>
+        <X size={18} aria-hidden="true"/>
+      </button>
+    </header>
+
+    <section className="screen-options-section" aria-labelledby="share-source-label">
+      <div className="screen-options-label-row">
+        <span id="share-source-label">What are you sharing?</span>
+        <small>Guides the next picker</small>
+      </div>
+      <div className="screen-source-grid" role="radiogroup" aria-labelledby="share-source-label">
+        {SHARE_SOURCES.map(item => {
+          const Icon = item.icon;
+          const selected = source === item.id;
+          return <button
+            key={item.id}
+            type="button"
+            role="radio"
+            aria-checked={selected}
+            className="screen-source-card"
+            data-selected={selected || undefined}
+            onClick={() => chooseSource(item.id)}
+          >
+            <span className="screen-source-icon" aria-hidden="true"><Icon size={18}/></span>
+            <span className="screen-source-copy">
+              <strong>{item.label}</strong>
+              <small>{item.description}</small>
+            </span>
+            <span className="screen-source-meta">
+              <span className="screen-source-tag" data-audio={item.supportsAudio || undefined}>{item.badge}</span>
+              <span className="screen-source-check" aria-hidden="true">{selected && <Check size={12}/>}</span>
+            </span>
+          </button>;
+        })}
+      </div>
+    </section>
+
+    <section className="screen-options-section" aria-label="Audio sharing">
+      <label className="screen-audio-card" data-enabled={sound || undefined} data-disabled={!activeSource.supportsAudio || undefined}>
+        <span className="screen-audio-icon" aria-hidden="true">
+          {sound ? <Volume2 size={18}/> : <VolumeX size={18}/>}
+        </span>
+        <span className="screen-audio-copy">
+          <strong>Include tab audio</strong>
+          <small>
+            {sound
+              ? 'Streams tab sound in sync. Your mic stays separate.'
+              : activeSource.supportsAudio
+                ? 'Video only right now. Turn on to share tab sound.'
+                : 'Available for browser tab shares only. Window & system audio stay private.'}
+          </small>
+        </span>
+        <span className="screen-toggle-wrap">
+          <input
+            type="checkbox"
+            checked={sound}
+            onChange={e => toggleSound(e.target.checked)}
+            aria-label="Include tab audio"
+          />
+          <span className="screen-toggle-track" aria-hidden="true"><span className="screen-toggle-thumb"/></span>
+        </span>
+      </label>
+    </section>
+
+    <div className="screen-options-summary" role="status">
+      <div className="screen-summary-pills">
+        <span>{activeSource.label}</span>
+        <span>{sound ? 'With tab audio' : 'Video only'}</span>
+        <span>720p · 30fps</span>
+      </div>
+      <p>{sound ? activeSource.tip : activeSource.supportsAudio ? 'Video only. Your microphone settings stay the same.' : activeSource.tip}</p>
+    </div>
+
+    <footer>
+      <button type="button" onClick={cancel}>Cancel</button>
+      <button type="button" className="screen-choose" onClick={() => start(sound)}>
+        <MonitorUp size={16} aria-hidden="true"/>
+        <span>Choose screen</span>
+      </button>
+    </footer>
   </dialog>;
 }
 

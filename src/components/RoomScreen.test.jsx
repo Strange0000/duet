@@ -221,3 +221,29 @@ test('reconnect during audio publication releases both tracks once',async()=>{
   expect(local.unpublishTrack).toHaveBeenCalledTimes(2);
   expect(document.querySelector('.screen-stop')).toBeNull();
 });
+
+test('source guide cards keep window and screen shares video-only and re-select tab when enabling audio',async()=>{
+  await act(async()=>host.querySelector('.screen-start').click());
+  const cards = Array.from(document.querySelectorAll('.screen-source-card'));
+  expect(cards).toHaveLength(3);
+  const checkbox = document.querySelector('.screen-options input');
+  await act(async()=>checkbox.click());
+  expect(checkbox.checked).toBe(true);
+  expect(cards[0].getAttribute('aria-checked')).toBe('true');
+
+  // Selecting App window turns off tab audio automatically.
+  await act(async()=>cards[1].click());
+  expect(cards[1].getAttribute('aria-checked')).toBe('true');
+  expect(checkbox.checked).toBe(false);
+
+  // Turning tab audio back on switches guidance back to Browser tab.
+  await act(async()=>checkbox.click());
+  expect(cards[0].getAttribute('aria-checked')).toBe('true');
+  expect(checkbox.checked).toBe(true);
+
+  // Selecting Entire screen also turns off tab audio.
+  await act(async()=>cards[2].click());
+  expect(cards[2].getAttribute('aria-checked')).toBe('true');
+  expect(checkbox.checked).toBe(false);
+});
+
