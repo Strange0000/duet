@@ -6,6 +6,7 @@ import { accountClient, accountsAvailable, onAccountProfileSaved, requestAccount
 import ListenerProfile, { ListenerAvatar, ListenerDot } from './ListenerProfile';
 import { localPreview } from '../services/apiClient';
 import InstagramLocalAuth from './InstagramLocalAuth';
+import { DESKTOP_AUTH_REDIRECT, isDesktopApp } from '../desktop/desktop.js';
 
 export function consumeAdminReturn() {
   try {
@@ -180,6 +181,21 @@ export default function AccountProfile({ startMode = 'login', page = false, acco
       // In the Android app, redirecting to the WebView origin
       // (https://localhost) is not in Supabase's allowlist, so it fell back
       // to the website. Use a Custom Tab + deep link back into the app.
+      if (isDesktopApp) {
+        // Desktop: open Google in the system browser; Supabase redirects to
+        // duet://auth-callback, handled by the Tauri deep-link listener.
+        // Requires duet://auth-callback in Supabase Redirect URLs allowlist.
+        const result = await auth.signInWithOAuth({
+          provider: 'google',
+          options: { redirectTo: DESKTOP_AUTH_REDIRECT, skipBrowserRedirect: true },
+        });
+        if (result.error) return result;
+        const url = result.data?.url;
+        if (!url) return { error: new Error('Google sign-in is unavailable right now. Try again.') };
+        const { openUrl } = await import('@tauri-apps/plugin-opener');
+        await openUrl(url);
+        return { message: 'Finish signing in with Google in your browser, then you will come back to Duet.' };
+      }
       if (Capacitor.isNativePlatform()) {
         const { startNativeGoogleSignIn } = await import('../services/nativeAuth.js');
         return startNativeGoogleSignIn(auth);
