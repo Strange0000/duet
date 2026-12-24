@@ -3,6 +3,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ListPlus } from 'lucide-react';
 
 import { API_URL } from '../services/apiClient';
+import { parsePlaylistLinkClient } from '../utils/localFeatures';
 
 export async function previewPlaylist(link, onProgress, signal) {
   const response = await fetch(`${API_URL}/api/playlists/preview`, {
@@ -44,6 +45,10 @@ export default function PlaylistImport({ disabled, onAdd, onDone }) {
 
   async function load(event) {
     event.preventDefault();
+    if (!parsePlaylistLinkClient(link)) {
+      setError('That is not a supported playlist link. Paste a public YouTube playlist link (with list= in it) or a Spotify playlist link — YouTube mixes (RD…) cannot be imported.');
+      return;
+    }
     setError('');
     setPreview(null);
     setFailures([]);
@@ -88,7 +93,7 @@ export default function PlaylistImport({ disabled, onAdd, onDone }) {
       <RoomDialogHeading dialog={dialog}>Import playlist</RoomDialogHeading>
       <form onSubmit={load} className="space-y-2">
         <label className="block">
-          Paste a YouTube or Spotify playlist link
+          Paste a YouTube or Spotify playlist link (first 50 songs)
           <input className="mt-1 min-h-12 w-full rounded-lg border border-green-200 px-3" type="url" required value={link}
             onChange={(event) => setLink(event.target.value)} />
         </label>

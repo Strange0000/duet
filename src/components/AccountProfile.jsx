@@ -7,6 +7,7 @@ import ListenerProfile, { ListenerAvatar, ListenerDot } from './ListenerProfile'
 import { localPreview } from '../services/apiClient';
 import InstagramLocalAuth from './InstagramLocalAuth';
 import { DESKTOP_AUTH_REDIRECT, isDesktopApp } from '../desktop/desktop.js';
+import ListeningStats from './ListeningStats';
 
 export function consumeAdminReturn() {
   try {
@@ -363,6 +364,12 @@ export default function AccountProfile({ startMode = 'login', page = false, acco
       )}
       {settings && !session && <a href="/sign-in" className="studio-app-button">Sign in</a>}
       {!settings && !session && !page && <section className="duet-account-card"><ListenerProfile /></section>}
+      {(settings || session) && mode !== 'recovery' && (
+        <section className="duet-account-card" aria-labelledby="duet-listening-stats">
+          <h2 id="duet-listening-stats">Your listening (this device)</h2>
+          <ListeningStats />
+        </section>
+      )}
       {!settings && session && mode !== 'recovery' && (
         account ? <section className="duet-account-card">
           {profileError && <div role="alert">

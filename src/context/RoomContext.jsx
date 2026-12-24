@@ -19,6 +19,7 @@ import { accountSessionToken } from '../services/accountClient';
 import { loadListenerProfile } from '../utils/listenerProfile';
 import { backgroundAudio } from '../utils/backgroundAudio';
 import { ClockSync } from '../utils/clockSync';
+import { VOICE_DUCKING_KEY, readPref, writePref } from '../utils/localFeatures';
 import { computeExpectedPositionMs, computePlaybackSignature, evaluateDriftCorrection, playerHasStarted, resolveNowPlayingDurationSec, resolvePlaybackStatus, shouldReapplyPlayback, shouldReportRealDuration } from '../utils/playbackSync';
 
 export const RoomContext = createContext(null);
@@ -280,9 +281,20 @@ export function RoomProvider({ children }) {
     playerRef.current?.setVolume?.(volumeRef.current * gain * voiceGainRef.current)?.catch?.(() => {});
   }, []);
 
+  // v0.3.7: voice ducking is a persisted per-device preference (default on,
+  // matching the previous always-on behaviour). Turning it off restores
+  // full music volume immediately, even mid-sentence.
+  const [voiceDuckingEnabled, setVoiceDuckingEnabledState] = useState(() => readPref(VOICE_DUCKING_KEY, true));
+  const voiceDuckingEnabledRef = useRef(voiceDuckingEnabled);
   const setVoiceDucking = useCallback((speaking) => {
-    voiceGainRef.current = speaking ? 0.55 : 1;
+    voiceGainRef.current = speaking && voiceDuckingEnabledRef.current ? 0.55 : 1;
     applySleepGain(gainRef.current);
+  }, [applySleepGain]);
+  const setVoiceDuckingEnabled = useCallback((enabled) => {
+    voiceDuckingEnabledRef.current = Boolean(enabled);
+    setVoiceDuckingEnabledState(Boolean(enabled));
+    writePref(VOICE_DUCKING_KEY, Boolean(enabled));
+    if (!enabled) { voiceGainRef.current = 1; applySleepGain(gainRef.current); }
   }, [applySleepGain]);
 
   const changeSleepTimer = useCallback((option) => {
@@ -2101,6 +2113,8 @@ export function RoomProvider({ children }) {
     muted,
     setVolume,
     setVoiceDucking,
+    voiceDuckingEnabled,
+    setVoiceDuckingEnabled,
     sleepTimer,
     locallySleeping,
     changeSleepTimer,

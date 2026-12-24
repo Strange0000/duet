@@ -1,5 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { getSyncedLyrics } from '../services/apiClient';
+import { ROMANISE_KEY, hasRomanisableScript, readPref, romaniseLyrics, writePref } from '../utils/localFeatures';
 import './RoomLyrics.css';
 
 export function dedupeRepeatedStanzas(lines) {
@@ -72,6 +73,7 @@ export default function RoomLyrics({ track, duration, playback, getSyncedPositio
     ? JSON.stringify([title, artist, seconds])
     : null;
   const [result, setResult] = useState(null);
+  const [romanise, setRomanise] = useState(() => readPref(ROMANISE_KEY, false));
   const [playingLine, setPlayingLine] = useState(null);
   const viewport = useRef(null);
   const currentLine = useRef(null);
@@ -137,8 +139,15 @@ export default function RoomLyrics({ track, duration, playback, getSyncedPositio
   if (signature && result?.signature !== signature) return <p className="room-lyrics-status" role="status">Loading lyrics…</p>;
   if (!lines?.some((line) => line.text)) return <p className="room-lyrics-status" role="status">{unavailable}</p>;
 
+  const canRomanise = lines.some((line) => hasRomanisableScript(line.text));
   return (
     <div ref={viewport} className="room-lyrics-scroll" data-started={following} aria-label="Synced lyrics" role="region" tabIndex={0}>
+      {canRomanise && (
+        <button type="button" className="room-button room-lyrics-romanise" aria-pressed={romanise}
+          onClick={() => { setRomanise(!romanise); writePref(ROMANISE_KEY, !romanise); }}>
+          {romanise ? 'Show original lyrics' : 'Romanise lyrics (A–Z)'}
+        </button>
+      )}
       <ol className="room-lyrics-lines">
         {lines.map(({ timeMs, text }, lineIndex) => (
           <li
@@ -148,7 +157,7 @@ export default function RoomLyrics({ track, duration, playback, getSyncedPositio
             data-past={lineIndex < index || undefined}
             aria-hidden={!text || undefined}
           >
-            {text || '\u00a0'}
+            {text ? (romanise ? romaniseLyrics(text) : text) : '\u00a0'}
           </li>
         ))}
       </ol>
