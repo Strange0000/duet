@@ -6,9 +6,9 @@ export const isDesktopApp = import.meta.env.VITE_DUET_DESKTOP === '1'
 
 // Fallback only — the real version comes from Tauri (getVersion) so the
 // settings panel / error log never drift from the installed build.
-export let DESKTOP_VERSION = '0.3.4';
+export let DESKTOP_VERSION = '0.3.5';
 export const DESKTOP_AUTH_REDIRECT = 'duet://auth-callback';
-export const publicOrigin = isDesktopApp ? 'https://duet-music-app.pages.dev' : window.location.origin;
+export const publicOrigin = isDesktopApp || typeof window === 'undefined' ? 'https://duet-music-app.pages.dev' : window.location.origin;
 
 let desktopVersionPromise = null;
 export function getDesktopVersion() {
@@ -38,17 +38,57 @@ async function installNotificationClick(plugin) {
   if (notificationClickReady || typeof plugin.onAction !== 'function') return;
   notificationClickReady = true;
   try {
-    await plugin.onAction(async () => {
+    await plugin.onAction(async (notification) => {
       try {
         const { getCurrentWindow } = await import('@tauri-apps/api/window');
         const win = getCurrentWindow();
         await win.show(); await win.unminimize(); await win.setFocus();
+        const route = notification?.extra?.route;
+        if (typeof route === 'string' && route.startsWith('/') && route !== window.location.pathname) {
+          spaNavigate(route);
+        }
       } catch { /* browser preview */ }
     });
   } catch { /* older plugin */ }
 }
 
-export async function notifyDesktop(title, body) {
+// Rich Windows toast payload. Tauri plugin-notification Options support
+// title/body/largeBody/summary/group/icon/extra; on Windows the toast
+// shows title + body (largeBody expands in Notification Centre), the app
+// icon, and `icon` when it resolves. Avatar URLs are passed as icon and
+// we retry without it if the platform rejects a remote icon, so a bad
+// avatar never loses the notification itself.
+const NOTIFICATION_LABELS = {
+  dm: 'Direct message', chat: 'Room chat', roomInvite: 'Room invite',
+  invite: 'Room invite', follow: 'New follower', join: 'Joined your room',
+  join_request: 'Join request', dedication: 'Song dedication',
+  like: 'Post liked', comment: 'New comment', announcement: 'Announcement',
+  update: 'Update available', test: 'Test',
+};
+
+export function buildNotificationPayload(title, body, opts = {}) {
+  const type = typeof opts.type === 'string' && opts.type ? opts.type : 'duet';
+  const label = opts.label || NOTIFICATION_LABELS[type] || 'Duet';
+  const cleanTitle = String(title || 'Duet').slice(0, 120);
+  const cleanBody = String(body || '').slice(0, 240);
+  const detailLines = [label, opts.context, cleanBody].filter(Boolean);
+  const payload = {
+    title: cleanTitle,
+    body: cleanBody || label,
+    largeBody: detailLines.join('\n'),
+    summary: label,
+    group: `duet-${type}`,
+    extra: { type, route: opts.route || null, roomCode: opts.roomCode || null },
+  };
+  const avatar = opts.avatar || opts.image || opts.icon;
+  if (typeof avatar === 'string' && /^https:\/\//.test(avatar)) {
+    payload.icon = avatar;
+    payload.largeIcon = avatar;
+  }
+  return payload;
+}
+
+export async function notifyDesktop(title, body, opts = {}) {
   if (!isDesktopApp || !desktopNotificationsEnabled()) return false;
   try {
     const plugin = await import('@tauri-apps/plugin-notification');
@@ -63,7 +103,14 @@ export async function notifyDesktop(title, body) {
       }
     }
     if (!notificationPermission) return false;
-    plugin.sendNotification({ title, body });
+    const payload = buildNotificationPayload(title, body, opts);
+    try {
+      plugin.sendNotification(payload);
+    } catch {
+      // Remote avatar icon rejected by platform: resend plain.
+      const { icon, largeIcon, ...plain } = payload;
+      plugin.sendNotification(plain);
+    }
     return true;
   } catch {
     return false;
@@ -144,7 +191,7 @@ function installNotifyListener() {
     const body = typeof detail === 'string' ? detail
       : (typeof detail.body === 'string' ? detail.body
         : (typeof detail.message === 'string' ? detail.message : ''));
-    void notifyDesktop(title, body);
+    void notifyDesktop(title, body, detail && typeof detail === 'object' ? detail : {});
   });
 }
 
@@ -866,7 +913,7 @@ export function openDesktopSettings() {
     if (!act) return;
     if (act === 'close') closeSettings();
     if (act === 'test-notif') {
-      const ok = await notifyDesktop('Duet test notification', 'Notifications are working. Click to open Duet.');
+      const ok = await notifyDesktop('Duet test notification', 'Notifications are working. Click to open Duet.', { type: 'test', context: 'Windows notification panel', route: '/studio' });
       status.textContent = ok ? 'Test notification sent — check Windows notifications.' : 'Could not send. Check Windows notification permission for Duet.';
     }
     if (act === 'check-update') {

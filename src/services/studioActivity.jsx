@@ -119,7 +119,13 @@ function ActivityOwner({ children, page }) {
           comment: 'commented on your post',
           announcement: 'sent an announcement',
         }[entry.type] || 'sent you an update');
-        void notifyDesktop('Duet', `${actor} ${text}`);
+        void notifyDesktop(actor, text, {
+          type: entry.type || 'activity',
+          avatar: entry.actor?.avatar,
+          roomCode: entry.roomCode || null,
+          context: entry.roomCode ? `Room ${entry.roomCode}` : (entry.actor?.handle ? `@${entry.actor.handle}` : null),
+          route: entry.type === 'roomInvite' && entry.roomCode ? `/room/${entry.roomCode}` : '/notifications',
+        });
       }
     }
   }, [entries, resource.data, session?.user?.id]);
@@ -145,13 +151,16 @@ function ActivityOwner({ children, page }) {
     for (const thread of fresh) seenMessageIds.current.add(thread.last.id);
     if (!fresh.length || (!document.hidden && document.hasFocus())) return;
     if (fresh.length > 2) {
-      void notifyDesktop('Duet messages', `${fresh.length} new messages waiting for you`);
+      void notifyDesktop('Duet messages', `${fresh.length} new messages waiting for you`, { type: 'dm', route: '/messages' });
       return;
     }
     for (const thread of fresh) {
       const name = thread.peer?.name || 'Someone';
       const text = String(thread.last.text || 'Sent you a message');
-      void notifyDesktop(name, text.length > 120 ? `${text.slice(0, 117)}…` : text);
+      void notifyDesktop(name, text.length > 120 ? `${text.slice(0, 117)}…` : text, {
+        type: 'dm', avatar: thread.peer?.avatar,
+        context: thread.peer?.handle ? `@${thread.peer.handle}` : null, route: '/messages',
+      });
     }
   }, [inboxThreads, session?.user?.id]);
   return <CommunityScope.Provider value={scope}>
