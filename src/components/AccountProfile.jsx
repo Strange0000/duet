@@ -120,6 +120,11 @@ export default function AccountProfile({ startMode = 'login', page = false, acco
 
   useEffect(() => {
     if (!token) return;
+    // Instant profile: show last cached copy immediately, refresh in background.
+    try {
+      const cached = JSON.parse(localStorage.getItem('duet-profile-cache-' + id) || 'null');
+      if (cached?.profile) setProfile({ ...cached, id });
+    } catch { /* no cache */ }
     const controller = new AbortController();
     setProfileError('');
     requestAccount(token, 'profile', { signal: controller.signal }).then((result) => {
@@ -129,6 +134,7 @@ export default function AccountProfile({ startMode = 'login', page = false, acco
         return;
       }
       setProfile({ ...result, id });
+      try { localStorage.setItem('duet-profile-cache-' + id, JSON.stringify(result)); } catch { /* storage full */ }
     }).catch((error) => {
       if (!controller.signal.aborted && identity.current === id) setProfileError(error.message);
     });

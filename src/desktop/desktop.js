@@ -139,7 +139,12 @@ function installDockDrag() {
   new MutationObserver(scan).observe(document.body, { childList: true, subtree: true });
 }
 
+function warmBackend() {
+  try { fetch('https://duet-backend-x9tm.onrender.com/health', { mode: 'no-cors' }).catch(() => {}); } catch { /* offline */ }
+}
+
 export function initDesktopExperience() {
+  warmBackend();
   if (!isDesktopApp || typeof document === 'undefined') return;
   document.documentElement.classList.add('duet-desktop');
   installTitlebar();
