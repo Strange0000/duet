@@ -2016,13 +2016,13 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
               {!isDemo && isHost && (
                 <section className="room-settings-section" aria-labelledby="room-visibility-settings">
                   <h2 id="room-visibility-settings">Room visibility</h2>
-                  <p className="text-sm">Public rooms appear in Live now. Your join approval setting still applies.</p>
+                  <p className="text-sm">Rooms appear in Live rooms automatically. Turn this off to unlist — your invite link and code still work.</p>
                   <RoomSwitch
-                    checked={roomState?.settings?.isPublic === true}
+                    checked={roomState?.settings?.isPublic !== false}
                     disabled={!roomConnected}
                     onChange={(enabled) => sendCommand('room:settings', { isPublic: enabled })}
                   >
-                    List room in Live now
+                    Show in Live rooms
                   </RoomSwitch>
                 </section>
               )}
