@@ -149,6 +149,8 @@ export function initDesktopExperience() {
   document.documentElement.classList.add('duet-desktop');
   installTitlebar();
   installDockDrag();
+  import('@tauri-apps/api/event').then(({ listen }) =>
+    listen('duet-end-room', () => window.dispatchEvent(new Event('duet-end-room')))).catch(() => {});
   installErrorLog();
   void installDeepLinks();
   void installWindowMemory();
