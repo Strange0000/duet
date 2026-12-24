@@ -476,3 +476,133 @@ html.duet-desktop .studio-profile-menu { display: none !important; }
   background: rgba(124,58,140,.25); color: #f3e8f7; font-size: .82rem; cursor: pointer;
 }
 .duet-search-chip:hover { background: rgba(155,93,229,.45); }
+
+/* ---- v0.3.2 polish: seamless titlebar seam + rail profile always visible ----
+   Root causes: (1) the bar under the titlebar (studio toolbar / room header)
+   carried a border, an inset top highlight (liquid rim) and a background
+   that did not match the titlebar's bottom colour, drawing a hard line at
+   y=40px; both bars also stuck to top:0, sliding under the titlebar.
+   (2) .studio-application's min-height:100svh overrode its
+   height:calc(100vh - 40px), and the studio rail sized itself to the full
+   viewport, so the profile footer sat ~40px below the fold; the room rail
+   spanned the full height under the titlebar with 52px top padding and its
+   fixed-size buttons overflowed at the 680px minimum window height. */
+html.duet-desktop { --duet-titlebar-h: 40px; }
+html.duet-desktop body { padding-top: var(--duet-titlebar-h) !important; }
+html.duet-desktop .duet-titlebar {
+  height: var(--duet-titlebar-h) !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  outline: none !important;
+  /* Bottom edge is a flat #21172c; the bars below start from that colour. */
+  background: linear-gradient(180deg, #241833 0%, #21172c 100%) !important;
+}
+/* No border, rim highlight or shadow on the first bar under the titlebar,
+   and it sticks below the titlebar instead of sliding underneath it. */
+html.duet-desktop #root :is(.studio-app-toolbar, .room-header, .home-header) {
+  top: var(--duet-titlebar-h) !important;
+  border-top: 0 !important;
+  border-bottom: 0 !important;
+  box-shadow: none !important;
+}
+/* Studio (dark): titlebar colour at the top, fading out so the purple
+   mesh gradient shows through at the toolbar's bottom edge. */
+html.duet-desktop #root .studio-application[data-theme="dark"] .studio-app-toolbar {
+  background: linear-gradient(180deg, #21172c 0%, rgba(33,23,44,.52) 62%, rgba(33,23,44,0) 100%) !important;
+}
+/* Room (dark): titlebar colour at the top, easing into the room canvas. */
+html.duet-desktop #root .studio-room[data-appearance="dark"] .room-header {
+  background: linear-gradient(180deg, #21172c 0%, rgba(30,21,40,.88) 55%, rgba(24,20,28,.66) 100%) !important;
+}
+/* Page shells fill only the space below the titlebar (kills the 100svh
+   min-height that pushed everything 40px past the bottom of the window). */
+html.duet-desktop #root .studio-application {
+  height: calc(100dvh - var(--duet-titlebar-h)) !important;
+  min-height: calc(100dvh - var(--duet-titlebar-h)) !important;
+}
+html.duet-desktop #root .studio-room:not([data-docked="true"]) {
+  min-height: calc(100dvh - var(--duet-titlebar-h)) !important;
+}
+html.duet-desktop #root .studio-room[data-compact="false"]:not([data-docked="true"]) {
+  height: calc(100dvh - var(--duet-titlebar-h)) !important;
+}
+
+/* Studio rail: exactly the height below titlebar + toolbar, profile
+   footer pinned inside it, internal scroll only if truly needed. */
+html.duet-desktop #root .studio-application[data-sidebar-open] .studio-app-rail {
+  top: calc(var(--duet-titlebar-h) + 4.1rem) !important;
+  height: calc(100dvh - var(--duet-titlebar-h) - 4.1rem) !important;
+  min-height: 0 !important;
+  max-height: calc(100dvh - var(--duet-titlebar-h) - 4.1rem) !important;
+  padding-bottom: 12px !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  scrollbar-width: thin;
+  box-sizing: border-box;
+}
+html.duet-desktop #root .studio-app-rail > nav,
+html.duet-desktop #root .studio-app-rail .studio-rail-footer { flex: none; }
+html.duet-desktop #root .studio-app-rail .studio-rail-footer {
+  margin-top: auto !important;
+  margin-bottom: 0 !important;
+}
+html.duet-desktop #root .studio-app-rail .studio-rail-profile-chip {
+  margin: 0 !important;
+  flex: none;
+}
+
+/* Room rail (76px): starts below the titlebar instead of running under it
+   (no more 52px top padding), height is viewport minus titlebar, top
+   colour matches the titlebar's bottom edge so no seam segment shows. */
+html.duet-desktop .duet-desktop-rail {
+  top: var(--duet-titlebar-h) !important;
+  bottom: auto !important;
+  height: calc(100dvh - var(--duet-titlebar-h)) !important;
+  max-height: calc(100dvh - var(--duet-titlebar-h)) !important;
+  padding: 12px 10px 12px !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  scrollbar-width: none;
+  box-sizing: border-box;
+  background: linear-gradient(180deg, #21172c 0, rgba(45,29,61,.92) 64px, rgba(27,18,38,.94) 100%) !important;
+}
+html.duet-desktop .duet-desktop-rail::-webkit-scrollbar { display: none; }
+html.duet-desktop .duet-desktop-rail > button { flex: none; }
+html.duet-desktop .duet-desktop-rail-spacer { flex: 1 1 auto; min-height: 0; }
+html.duet-desktop .duet-desktop-rail > button:last-child {
+  margin-top: 0 !important;
+  margin-bottom: 0 !important;
+}
+
+/* Short windows (680px minimum height included): compact both rails so
+   every item, profile included, fits without scrolling. Room rail content
+   drops from ~651px to ~566px of the 640px available; studio rail from
+   ~658px to ~532px of the ~574px available. */
+@media (max-height: 780px) {
+  html.duet-desktop .duet-desktop-rail { gap: 4px; padding: 10px 10px 10px !important; }
+  html.duet-desktop .duet-desktop-logo {
+    width: 38px; height: 38px; margin-bottom: 4px !important; flex: none;
+  }
+  html.duet-desktop .duet-desktop-rail button { min-height: 46px; }
+  html.duet-desktop #root .studio-application[data-sidebar-open] .studio-app-rail {
+    gap: 4px;
+    padding-top: 10px !important;
+  }
+  html.duet-desktop #root .studio-application[data-sidebar-open] .studio-app-rail nav a {
+    min-height: 34px !important;
+    padding-block: 2px !important;
+  }
+  html.duet-desktop #root .studio-application[data-sidebar-open] .studio-app-rail nav + nav {
+    margin-top: 4px;
+    padding-top: 6px;
+  }
+  html.duet-desktop #root .studio-app-rail .studio-rail-profile-chip {
+    min-height: 40px !important;
+    padding-block: 4px !important;
+  }
+  html.duet-desktop #root .studio-app-rail a .studio-rail-avatar {
+    width: 30px !important;
+    height: 30px !important;
+    flex: 0 0 30px !important;
+  }
+}

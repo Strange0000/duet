@@ -6,7 +6,7 @@ export const isDesktopApp = import.meta.env.VITE_DUET_DESKTOP === '1'
 
 // Fallback only — the real version comes from Tauri (getVersion) so the
 // settings panel / error log never drift from the installed build.
-export let DESKTOP_VERSION = '0.3.1';
+export let DESKTOP_VERSION = '0.3.2';
 export const DESKTOP_AUTH_REDIRECT = 'duet://auth-callback';
 export const publicOrigin = isDesktopApp ? 'https://duet-music-app.pages.dev' : window.location.origin;
 
@@ -93,6 +93,24 @@ async function currentWindow() {
   return getCurrentWindow();
 }
 
+// Duet starts maximized by default (tauri.conf.json + installWindowMemory).
+// This flag is set only when the user explicitly unmaximizes (titlebar
+// button, double-click drag area, OS unmaximize/drag), and cleared when
+// they maximize again — it is the only saved state that overrides the
+// maximized default on the next launch.
+const UNMAXIMIZED_KEY = 'duet-window-unmaximized';
+
+function userExplicitlyUnmaximized() {
+  try { return localStorage.getItem(UNMAXIMIZED_KEY) === '1'; } catch { return false; }
+}
+
+function recordExplicitUnmaximized(unmaximized) {
+  try {
+    if (unmaximized) localStorage.setItem(UNMAXIMIZED_KEY, '1');
+    else localStorage.removeItem(UNMAXIMIZED_KEY);
+  } catch { /* storage unavailable */ }
+}
+
 function installTitlebar() {
   if (document.querySelector('.duet-titlebar')) return;
   const bar = document.createElement('div');
@@ -122,7 +140,12 @@ function installTitlebar() {
     try {
       const win = await currentWindow();
       if (action === 'minimize') await win.minimize();
-      if (action === 'maximize') await win.toggleMaximize();
+      if (action === 'maximize') {
+        await win.toggleMaximize();
+        // Remember an explicit unmaximize so the next launch respects it
+        // instead of forcing the maximized default again.
+        try { recordExplicitUnmaximized(!(await win.isMaximized())); } catch { /* ignore */ }
+      }
       if (action === 'close') {
         // Hide to tray directly instead of close(): close() depends on the
         // Rust CloseRequested handler intercepting it, and if that event is
@@ -509,27 +532,40 @@ async function installWindowMemory() {
     const { getCurrentWindow, PhysicalSize, PhysicalPosition } = await import('@tauri-apps/api/window');
     const win = getCurrentWindow();
     const saved = readJson('duet-window-state');
-    if (saved?.width >= 600 && saved?.height >= 400) {
-      // Clamp the restored geometry to the available screen area so a
-      // window saved on a bigger/second monitor never opens off-screen.
-      // screen.avail* is in CSS pixels; saved sizes are physical pixels.
-      let scale = 1;
-      try { scale = await win.scaleFactor() || 1; } catch { /* ignore */ }
-      const availWidth = Math.max(320, Math.round((window.screen?.availWidth || 1280) * scale));
-      const availHeight = Math.max(320, Math.round((window.screen?.availHeight || 800) * scale));
-      const width = Math.min(Math.max(Math.round(saved.width), Math.min(900, availWidth)), availWidth);
-      const height = Math.min(Math.max(Math.round(saved.height), Math.min(600, availHeight)), availHeight);
-      await win.setSize(new PhysicalSize(width, height)).catch(() => {});
-      if (Number.isFinite(saved.x) && Number.isFinite(saved.y)) {
-        const x = Math.min(Math.max(0, Math.round(saved.x)), Math.max(0, availWidth - width));
-        const y = Math.min(Math.max(0, Math.round(saved.y)), Math.max(0, availHeight - height));
-        await win.setPosition(new PhysicalPosition(x, y)).catch(() => {});
+    // Maximized by default: tauri.conf.json creates the main window
+    // maximized, and we re-assert it here in case the shell/OS restored it
+    // normal. The one exception is an explicit user unmaximize from a
+    // previous session (UNMAXIMIZED_KEY) — only then are the saved bounds
+    // restored. Legacy saved state without the flag (from before the
+    // maximized default) does not count as an explicit choice.
+    // This runs while the main window is still hidden behind the splash,
+    // so neither path flashes. Listeners are registered afterwards, so
+    // these programmatic changes never record themselves as user choices.
+    if (userExplicitlyUnmaximized()) {
+      try {
+        if (await win.isMaximized()) await win.unmaximize();
+      } catch { /* ignore */ }
+      if (saved?.width >= 600 && saved?.height >= 400) {
+        // Clamp the restored geometry to the available screen area so a
+        // window saved on a bigger/second monitor never opens off-screen.
+        // screen.avail* is in CSS pixels; saved sizes are physical pixels.
+        let scale = 1;
+        try { scale = await win.scaleFactor() || 1; } catch { /* ignore */ }
+        const availWidth = Math.max(320, Math.round((window.screen?.availWidth || 1280) * scale));
+        const availHeight = Math.max(320, Math.round((window.screen?.availHeight || 800) * scale));
+        const width = Math.min(Math.max(Math.round(saved.width), Math.min(900, availWidth)), availWidth);
+        const height = Math.min(Math.max(Math.round(saved.height), Math.min(600, availHeight)), availHeight);
+        await win.setSize(new PhysicalSize(width, height)).catch(() => {});
+        if (Number.isFinite(saved.x) && Number.isFinite(saved.y)) {
+          const x = Math.min(Math.max(0, Math.round(saved.x)), Math.max(0, availWidth - width));
+          const y = Math.min(Math.max(0, Math.round(saved.y)), Math.max(0, availHeight - height));
+          await win.setPosition(new PhysicalPosition(x, y)).catch(() => {});
+        }
       }
-      if (saved.maximized) {
-        try {
-          if (!(await win.isMaximized())) await win.toggleMaximize();
-        } catch { /* ignore */ }
-      }
+    } else {
+      try {
+        if (!(await win.isMaximized())) await win.maximize();
+      } catch { /* ignore */ }
     }
     let timer;
     const save = async () => {
@@ -538,11 +574,17 @@ async function installWindowMemory() {
         try {
           if (await win.isMinimized()) return;
           if (await win.isMaximized()) {
-            // Keep the last normal bounds; only record the maximized flag.
+            // Maximized again: clear any explicit-unmaximize choice and
+            // keep the last normal bounds for a future restore-down.
+            recordExplicitUnmaximized(false);
             const previous = readJson('duet-window-state', {});
             localStorage.setItem('duet-window-state', JSON.stringify({ ...previous, maximized: true }));
             return;
           }
+          // Not maximized after startup restore: the user explicitly
+          // unmaximized (button, double-click, OS drag/shortcut), so
+          // remember that choice for the next launch.
+          recordExplicitUnmaximized(true);
           // Save the INNER size: setSize() sets the inner size, so saving
           // outerSize() made the window grow by the frame size on every
           // restart. Position is still the outer position.
