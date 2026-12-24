@@ -15,6 +15,41 @@ const SHORTCUTS = [
   },
 ];
 
+const SONG_SEARCH_LABELS = [
+  'Search songs or paste a YouTube link',
+  'Search JioSaavn',
+  'Search Audius',
+];
+const songSearchSelector = SONG_SEARCH_LABELS
+  .map((label) => `.duet-room input[aria-label="${label}"]`).join(', ');
+
+function debounce(fn, ms) {
+  let timer = null;
+  return () => {
+    clearTimeout(timer);
+    timer = setTimeout(fn, ms);
+  };
+}
+
+function isVisible(el) {
+  return Boolean(el && el.getClientRects().length);
+}
+
+// KaraokeStage sets data-karaoke on <html> and renders .karaoke-stage; it
+// owns Space/M/etc. itself, so quickWins must not double-fire shortcuts.
+function karaokeOpen() {
+  return document.documentElement.hasAttribute('data-karaoke')
+    || isVisible(document.querySelector('.karaoke-stage'));
+}
+
+// Any open modal/dialog or settings overlay owns the keyboard; shortcuts
+// (except Escape, which we never intercept) must not act behind it.
+function modalOpen() {
+  return [...document.querySelectorAll(
+    '[role="dialog"], dialog[open], .room-settings, .stage-audio-backdrop, .room-voice-popover:not([hidden])',
+  )].some(isVisible);
+}
+
 function isTyping(target) {
   return Boolean(target?.closest?.('input, textarea, select, [contenteditable="true"], [contenteditable=""]'));
 }
@@ -28,9 +63,7 @@ function clickByLabel(labels) {
 }
 
 function focusAddSearch() {
-  const findInput = () => document.querySelector(
-    'input[aria-label^="Search songs"], input[aria-label^="Search All"], input[aria-label^="Search YouTube"], input[aria-label^="Search JioSaavn"], input[aria-label^="Search Audius"]',
-  );
+  const findInput = () => document.querySelector(songSearchSelector);
   const existing = findInput();
   if (existing) { existing.focus(); existing.select?.(); return true; }
   // Open the Add tab first, then focus once React renders the input.
@@ -52,6 +85,8 @@ function focusAddSearch() {
 function installShortcuts() {
   document.addEventListener('keydown', (event) => {
     if (event.repeat || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (event.key === 'Escape') return; // dialogs/karaoke handle Escape themselves
+    if (karaokeOpen() || modalOpen()) return;
     if (isTyping(event.target)) return;
     if (!document.querySelector('.duet-room')) return; // room only
     const key = event.key === ' ' ? ' ' : event.key.toLowerCase();
@@ -77,7 +112,7 @@ function installShortcuts() {
     }
   };
   applyHints();
-  new MutationObserver(applyHints).observe(document.body, { childList: true, subtree: true });
+  new MutationObserver(debounce(applyHints, 150)).observe(document.body, { childList: true, subtree: true });
 }
 
 function installOfflineBanner() {
@@ -136,11 +171,15 @@ function setInputValue(input, value) {
 }
 
 function installSearchChips() {
-  let saveTimer = null;
   const scan = () => {
-    const input = document.querySelector('input[aria-label^="Search songs"], input[aria-label^="Search "]');
-    if (!input || input.dataset.duetChips) return;
+    // Only the room song-search input (exact aria-labels, scoped to
+    // .duet-room) — never "Search friends", "Search settings", etc.
+    document.querySelectorAll(songSearchSelector).forEach(attachChips);
+  };
+  const attachChips = (input) => {
+    if (input.dataset.duetChips) return;
     input.dataset.duetChips = '1';
+    let saveTimer = null;
 
     const box = document.createElement('div');
     box.className = 'duet-search-chips';
@@ -179,7 +218,7 @@ function installSearchChips() {
     render();
   };
   scan();
-  new MutationObserver(scan).observe(document.body, { childList: true, subtree: true });
+  new MutationObserver(debounce(scan, 150)).observe(document.body, { childList: true, subtree: true });
 }
 
 export function initQuickWins() {

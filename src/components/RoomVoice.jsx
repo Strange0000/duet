@@ -142,19 +142,60 @@ function loadVoicePrefs() {
 }
 
 // Speaker chime test + mic level/record test. Works on web and desktop.
-function AudioTest({ micId, outputId }) {
+// All timers, tracks, contexts and playback are tracked and torn down on
+// unmount and on panel close (active=false) — previously the 3s mic-test
+// timeout kept the mic live and called setState after the panel closed.
+function AudioTest({ micId, outputId, active = true }) {
   const [level, setLevel] = useState(0);
   const [testing, setTesting] = useState('');
   const [note, setNote] = useState('');
-  const cleanup = useRef(null);
+  const resources = useRef({ timers: new Set(), stream: null, ctx: null, raf: 0, recorder: null, audio: null, url: null });
+  const generation = useRef(0);
 
-  useEffect(() => () => cleanup.current?.(), []);
+  function stopAll() {
+    generation.current += 1;
+    const r = resources.current;
+    r.timers.forEach((timer) => clearTimeout(timer));
+    r.timers.clear();
+    cancelAnimationFrame(r.raf);
+    if (r.recorder && r.recorder.state !== 'inactive') {
+      r.recorder.onstop = null;
+      r.recorder.ondataavailable = null;
+      try { r.recorder.stop(); } catch { /* already stopped */ }
+    }
+    r.recorder = null;
+    r.stream?.getTracks().forEach((track) => track.stop());
+    r.stream = null;
+    if (r.ctx) void r.ctx.close().catch(() => {});
+    r.ctx = null;
+    if (r.audio) { r.audio.onended = null; r.audio.pause(); r.audio = null; }
+    if (r.url) { URL.revokeObjectURL(r.url); r.url = null; }
+  }
+
+  // Unmount and panel-close teardown.
+  useEffect(() => () => stopAll(), []);
+  useEffect(() => {
+    if (!active) { stopAll(); setLevel(0); setTesting(''); }
+  }, [active]);
+
+  function later(fn, ms) {
+    const timer = setTimeout(() => {
+      resources.current.timers.delete(timer);
+      fn();
+    }, ms);
+    resources.current.timers.add(timer);
+    return timer;
+  }
 
   async function testSpeaker() {
+    stopAll();
+    const gen = generation.current;
     setNote('');
     try {
       const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      resources.current.ctx = ctx;
       if (outputId && typeof ctx.setSinkId === 'function') await ctx.setSinkId(outputId).catch(() => {});
+      if (gen !== generation.current) return;
       const notes = [523.25, 659.25, 783.99];
       notes.forEach((freq, i) => {
         const osc = ctx.createOscillator();
@@ -168,72 +209,97 @@ function AudioTest({ micId, outputId }) {
         osc.stop(ctx.currentTime + i * 0.18 + 0.36);
       });
       setNote('Playing test chime on the selected speaker…');
-      setTimeout(() => void ctx.close().catch(() => {}), 1200);
-    } catch { setNote('Could not play the test sound. Check speaker permission/device.'); }
+      later(() => {
+        if (resources.current.ctx === ctx) resources.current.ctx = null;
+        void ctx.close().catch(() => {});
+      }, 1200);
+    } catch { if (gen === generation.current) setNote('Could not play the test sound. Check speaker permission/device.'); }
   }
 
   async function testMic() {
     if (testing) return;
+    stopAll();
+    const gen = generation.current;
     setTesting('mic');
     setNote('Speak now — recording 3 seconds…');
+    let stream;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
+      stream = await navigator.mediaDevices.getUserMedia({
         audio: micId ? { deviceId: { exact: micId } } : true,
       });
-      const ctx = new (window.AudioContext || window.webkitAudioContext)();
-      const analyser = ctx.createAnalyser();
-      analyser.fftSize = 512;
-      ctx.createMediaStreamSource(stream).connect(analyser);
-      const data = new Uint8Array(analyser.frequencyBinCount);
-      let raf;
-      const tick = () => {
-        analyser.getByteTimeDomainData(data);
-        let peak = 0;
-        data.forEach((v) => { peak = Math.max(peak, Math.abs(v - 128) / 128); });
-        setLevel(Math.min(1, peak * 1.6));
-        raf = requestAnimationFrame(tick);
-      };
-      tick();
-      const recorder = typeof MediaRecorder !== 'undefined' ? new MediaRecorder(stream) : null;
-      const chunks = [];
-      if (recorder) {
-        recorder.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
-        recorder.start();
-      }
-      cleanup.current = () => {
-        cancelAnimationFrame(raf);
-        stream.getTracks().forEach((t) => t.stop());
-        void ctx.close().catch(() => {});
-      };
-      setTimeout(() => {
-        cancelAnimationFrame(raf);
-        setLevel(0);
-        const finish = () => {
-          stream.getTracks().forEach((t) => t.stop());
-          void ctx.close().catch(() => {});
-          setTesting('');
-        };
-        if (recorder && recorder.state !== 'inactive') {
-          recorder.onstop = () => {
-            const url = URL.createObjectURL(new Blob(chunks, { type: recorder.mimeType || 'audio/webm' }));
-            const audio = new Audio(url);
-            if (outputId && typeof audio.setSinkId === 'function') void audio.setSinkId(outputId).catch(() => {});
-            setNote('Playing back your mic test…');
-            audio.onended = () => { URL.revokeObjectURL(url); setNote('Mic test done. That is how friends hear you.'); };
-            void audio.play().catch(() => setNote('Recorded, but playback was blocked.'));
-            finish();
-          };
-          recorder.stop();
-        } else {
-          setNote('Mic level test done.');
-          finish();
-        }
-      }, 3000);
     } catch {
-      setTesting('');
-      setLevel(0);
-      setNote('Microphone test failed. Allow mic permission and check the selected mic.');
+      if (gen === generation.current) {
+        setTesting('');
+        setLevel(0);
+        setNote('Microphone test failed. Allow mic permission and check the selected mic.');
+      }
+      return;
     }
+    // Panel closed / unmounted while permission was pending: release the mic.
+    if (gen !== generation.current) {
+      stream.getTracks().forEach((track) => track.stop());
+      return;
+    }
+    const r = resources.current;
+    r.stream = stream;
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    r.ctx = ctx;
+    const analyser = ctx.createAnalyser();
+    analyser.fftSize = 512;
+    ctx.createMediaStreamSource(stream).connect(analyser);
+    const data = new Uint8Array(analyser.frequencyBinCount);
+    const tick = () => {
+      if (gen !== generation.current) return;
+      analyser.getByteTimeDomainData(data);
+      let peak = 0;
+      data.forEach((v) => { peak = Math.max(peak, Math.abs(v - 128) / 128); });
+      setLevel(Math.min(1, peak * 1.6));
+      r.raf = requestAnimationFrame(tick);
+    };
+    tick();
+    const recorder = typeof MediaRecorder !== 'undefined' ? new MediaRecorder(stream) : null;
+    const chunks = [];
+    r.recorder = recorder;
+    if (recorder) {
+      recorder.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+      recorder.start();
+    }
+    later(() => {
+      if (gen !== generation.current) return;
+      cancelAnimationFrame(r.raf);
+      setLevel(0);
+      const finish = () => {
+        stream.getTracks().forEach((track) => track.stop());
+        if (r.stream === stream) r.stream = null;
+        if (r.ctx === ctx) r.ctx = null;
+        void ctx.close().catch(() => {});
+        setTesting('');
+      };
+      if (recorder && recorder.state !== 'inactive') {
+        recorder.onstop = () => {
+          if (gen !== generation.current) return;
+          r.recorder = null;
+          const url = URL.createObjectURL(new Blob(chunks, { type: recorder.mimeType || 'audio/webm' }));
+          const audio = new Audio(url);
+          r.url = url;
+          r.audio = audio;
+          if (outputId && typeof audio.setSinkId === 'function') void audio.setSinkId(outputId).catch(() => {});
+          setNote('Playing back your mic test…');
+          audio.onended = () => {
+            URL.revokeObjectURL(url);
+            if (r.url === url) r.url = null;
+            if (r.audio === audio) r.audio = null;
+            setNote('Mic test done. That is how friends hear you.');
+          };
+          void audio.play().catch(() => { if (gen === generation.current) setNote('Recorded, but playback was blocked.'); });
+          finish();
+        };
+        recorder.stop();
+      } else {
+        setNote('Mic level test done.');
+        finish();
+      }
+    }, 3000);
   }
 
   return <div className="room-voice-card room-voice-test">
@@ -657,8 +723,8 @@ export default function RoomVoice({ session, participants, onDucking, onMicState
       setFeedback('Speaker & mic choices saved. They will apply next time you join voice.');
     } catch { setFeedback('Could not save choices on this device.'); }
   };
-  const renderAudioTools = () => room && <>
-    <AudioTest micId={selectedMic} outputId={getAudioPrefs().outputId} />
+  const renderAudioTools = (active = true) => room && <>
+    <AudioTest micId={selectedMic} outputId={getAudioPrefs().outputId} active={active} />
     <button type="button" className="room-button room-voice-save" onClick={saveVoicePrefs}>Save speaker &amp; mic choices</button>
   </>;
 
@@ -862,7 +928,7 @@ export default function RoomVoice({ session, participants, onDucking, onMicState
         </div>}
         {room && asking && <VoiceOutput room={room} previousOutput={previousOutput} boosted={boosted} onBoost={handleBoost} />}
         {room && micDevices.length > 0 && renderMicCard(`${panelId}-mic`)}
-        {renderAudioTools()}
+        {renderAudioTools(asking)}
         {voiceDetails}
         {room && <button type="button" className="room-button room-voice-leave" data-tone="danger" onClick={() => { leftVoice.current = true; resetVoice(); }}>
           <PhoneOff size={15} aria-hidden="true" /> Leave Voice

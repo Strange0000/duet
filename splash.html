@@ -22,6 +22,15 @@
   .bar { width: 220px; height: 6px; border-radius: 99px; background: rgba(255,255,255,.14); overflow: hidden; opacity: 0; transition: opacity .3s; }
   .bar.on { opacity: 1; }
   .bar i { display: block; height: 100%; width: 0%; border-radius: 99px; background: linear-gradient(90deg,#8f5fa9,#d8709e); transition: width .25s ease; }
+  #open-anyway {
+    font: inherit; font-size: 13px; font-weight: 700; color: #f5eef7;
+    background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.28);
+    border-radius: 99px; padding: 9px 20px; cursor: pointer;
+    opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .3s, background .2s;
+  }
+  #open-anyway.on { opacity: 1; visibility: visible; pointer-events: auto; }
+  #open-anyway.on:hover:not(:disabled) { background: rgba(255,255,255,.16); }
+  #open-anyway:disabled { opacity: .45; cursor: default; }
 </style>
 </head>
 <body>
@@ -29,6 +38,7 @@
   <h1>Duet</h1>
   <p id="status">Checking for updates…</p>
   <div class="bar" id="bar"><i id="fill"></i></div>
+  <button id="open-anyway" type="button">Open Duet anyway</button>
   <script type="module" src="/src/splash.js"></script>
 </body>
 </html>

@@ -17,7 +17,9 @@ html.duet-desktop .room-lobby-person {
     border-color .24s ease, box-shadow .26s ease, filter .24s ease, color .24s ease;
 }
 html.duet-desktop button:hover:not(:disabled) {
-  transform: translate(var(--duet-tx), calc(-2px + var(--duet-ty))) scale(1.03);
+  /* Fixed lift only: translating by cursor-derived vars moved the button
+     under the pointer, fired pointerout, reset, and oscillated (flicker). */
+  transform: translateY(-2px) scale(1.03);
   filter: brightness(1.12) saturate(1.12);
   box-shadow: 0 12px 28px rgba(0,0,0,.34), 0 0 0 1px rgba(255,255,255,.18),
     0 0 24px rgba(216,112,158,.28);
@@ -252,21 +254,24 @@ html.duet-desktop dialog button:hover svg { animation: none; }
 /* Custom Duet titlebar (replaces the Windows title bar) */
 html.duet-desktop body { padding-top: 40px; }
 .duet-titlebar {
-  position: fixed; inset: 0 0 auto 0; height: 40px; z-index: 9999;
+  position: fixed; inset: 0 0 auto 0; height: 40px; z-index: 100000;
+  pointer-events: auto;
   display: flex; align-items: stretch; justify-content: space-between;
   background: linear-gradient(90deg, #21172c, #2d1d3d); color: #f5eef7;
   font: 600 13px Manrope, system-ui, sans-serif; user-select: none;
   border-bottom: 1px solid rgba(255,255,255,.08);
 }
-.duet-titlebar-drag { flex: 1; display: flex; align-items: center; gap: 10px; padding: 0 14px; }
+.duet-titlebar-drag { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 0 14px; cursor: grab; }
+.duet-titlebar-drag:active { cursor: grabbing; }
 .duet-titlebar-logo { display: inline-flex; align-items: flex-end; gap: 2.5px; height: 18px; pointer-events: none; }
 .duet-titlebar-logo i { width: 4px; border-radius: 3px; background: linear-gradient(180deg,#dcb2e8,#8f5fa9); }
 .duet-titlebar-logo i:nth-child(1){height:8px}.duet-titlebar-logo i:nth-child(2){height:16px}
 .duet-titlebar-logo i:nth-child(3){height:12px}.duet-titlebar-logo i:nth-child(4){height:6px;background:#d8709e}
-.duet-titlebar-controls { display: flex; }
+.duet-titlebar-controls { display: flex; flex: none; position: relative; z-index: 2; pointer-events: auto; }
 .duet-titlebar-controls button {
   width: 46px; border: 0; background: transparent; color: #f5eef7;
   font-size: 15px; cursor: pointer; transform: none !important; box-shadow: none !important;
+  pointer-events: auto; position: relative; z-index: 2;
 }
 .duet-titlebar-controls button:hover { background: rgba(255,255,255,.12); }
 .duet-titlebar-controls button[data-action="close"]:hover { background: #c42b1c; color: #fff; }
@@ -299,11 +304,32 @@ html.duet-desktop body { padding-top: 40px; }
 html.duet-desktop .studio-application { margin-top: 0 !important; }
 html.duet-desktop .room-wordmark { display: none !important; }
 html.duet-desktop .room-dock-bar {
-  position: fixed !important; z-index: 10001 !important; cursor: grab;
-  touch-action: none; max-width: min(560px, calc(100vw - 24px));
+  position: relative; cursor: grab; touch-action: none;
+  /* Left grip zone: the ::before dots are the drag handle affordance. */
+  padding-left: 30px !important;
+}
+html.duet-desktop .room-dock-bar::before {
+  content: ""; position: absolute; left: 9px; top: 50%; transform: translateY(-50%);
+  width: 12px; height: 22px; pointer-events: none; opacity: .75;
+  background-image: radial-gradient(circle, #dcb2e8 1.6px, transparent 1.7px);
+  background-size: 6px 6px; background-position: center;
 }
 html.duet-desktop .room-dock-bar:active { cursor: grabbing; }
 html.duet-desktop .room-dock-bar button { cursor: pointer; }
+/* Standalone bar (no .studio-room container): fixed + movable itself. */
+html.duet-desktop .room-dock-bar[data-duet-standalone="true"] {
+  position: fixed !important; z-index: 10001 !important;
+  max-width: min(560px, calc(100vw - 24px));
+}
+html.duet-desktop .room-dock-bar[data-duet-standalone="true"][data-duet-dock-moved="true"] {
+  left: var(--duet-dock-x) !important; top: var(--duet-dock-y) !important;
+  right: auto !important; bottom: auto !important;
+}
+/* Docked room container moved by dragging its bar. */
+html.duet-desktop #root .studio-room[data-docked="true"][data-duet-dock-moved="true"] {
+  left: var(--duet-dock-x) !important; top: var(--duet-dock-y) !important;
+  right: auto !important; bottom: auto !important;
+}
 
 /* ---- v0.3.0: plum/lavender glass left rail (both rail variants) ---- */
 html.duet-desktop .duet-desktop-rail,
@@ -359,7 +385,7 @@ html.duet-desktop #root .studio-app-rail h2 { color: #bfa8cf !important; }
 }
 
 /* Desktop settings panel + last-room banner */
-.duet-settings-overlay { position: fixed; inset: 0; z-index: 10002; display: grid; place-items: center;
+.duet-settings-overlay { position: fixed; inset: 0; z-index: 100050; display: grid; place-items: center;
   background: rgba(14,8,22,.58); backdrop-filter: blur(8px); }
 .duet-settings-panel { width: min(430px, calc(100vw - 32px)); border-radius: 22px; padding: 22px;
   color: #f5eef7; background: linear-gradient(160deg, #34234a, #21172c);
@@ -378,6 +404,8 @@ html.duet-desktop #root .studio-app-rail h2 { color: #bfa8cf !important; }
 .duet-settings-actions button { min-height: 44px; border-radius: 13px; cursor: pointer; color: #fff;
   border: 1px solid rgba(220,178,232,.3); background: rgba(143,95,169,.35); font: inherit; font-weight: 700; }
 .duet-settings-actions button:hover { background: rgba(166,120,194,.5); }
+.duet-settings-actions button:disabled { opacity: .55; cursor: wait; }
+.duet-settings-row input:disabled { opacity: .45; cursor: wait; }
 .duet-settings-status { min-height: 20px; color: #dcb2e8; margin: 14px 0 0; font-size: 14px; }
 .duet-last-room { position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%); z-index: 10001;
   display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 18px;
@@ -433,8 +461,9 @@ html.duet-desktop .studio-profile-menu { display: none !important; }
 .duet-empty-eq i:nth-child(4) { height: 34px; animation-delay: .45s; }
 @media (prefers-reduced-motion: reduce) { .duet-empty-eq i { animation: none; } }
 .duet-offline-banner {
-  position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%);
-  z-index: 10002; padding: 11px 20px; border-radius: 999px;
+  /* Above the dock bar (bottom ~18px + ~64px tall, z-index 10001). */
+  position: fixed; left: 50%; bottom: 104px; transform: translateX(-50%);
+  z-index: 100030; padding: 11px 20px; border-radius: 999px;
   background: linear-gradient(120deg, #4a235a, #7c3a8c); color: #f5eef7;
   border: 1px solid rgba(220,178,232,.4); box-shadow: 0 14px 36px rgba(0,0,0,.45);
   font: 600 .9rem system-ui, sans-serif; pointer-events: none;

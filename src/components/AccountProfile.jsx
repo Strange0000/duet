@@ -27,6 +27,9 @@ function initialProfile(user) {
   return { name: typeof name === 'string' && name !== user.email ? name.trim().slice(0, 32) : '', color: 'purple' };
 }
 
+const PROFILE_CACHE_TTL_MS = 10 * 60 * 1000;
+const LOAD_TIMEOUT_MS = 12000;
+
 export default function AccountProfile({ startMode = 'login', page = false, accountReturn = null, settings = false }) {
   const [session, setSession] = useState(null);
   const [loaded, setLoaded] = useState(!accountsAvailable);
@@ -39,12 +42,17 @@ export default function AccountProfile({ startMode = 'login', page = false, acco
   const [confirmationEmail, setConfirmationEmail] = useState('');
   const [notice, setNotice] = useState(accountReturn?.error || '');
   const [profileError, setProfileError] = useState('');
+  const [profileLoading, setProfileLoading] = useState(false);
+  const [authTimedOut, setAuthTimedOut] = useState(false);
   const [retry, setRetry] = useState(0);
   const identity = useRef(null);
   const blockStoredSession = useRef(Boolean(accountReturn?.error));
   const acceptedReturn = useRef(false);
   const redirecting = useRef(false);
+  const tokenRef = useRef(null);
+  const loadedRef = useRef(!accountsAvailable);
   const token = session?.access_token;
+  tokenRef.current = token;
   const id = session?.user.id;
   const account = profile?.id === id ? profile : null;
 
@@ -63,8 +71,9 @@ export default function AccountProfile({ startMode = 'login', page = false, acco
 
   useEffect(() => {
     if (!page || !session || !account?.profile || mode === 'recovery' || redirecting.current) return;
-    redirecting.current = true;
     const destination = consumeAdminReturn() ?? accountReturn?.destination ?? '/studio';
+    if (destination === window.location.pathname) return;
+    redirecting.current = true;
     window.location.replace(destination);
   }, [page, session, account?.profile, mode, accountReturn]);
 
@@ -77,6 +86,8 @@ export default function AccountProfile({ startMode = 'login', page = false, acco
       setNotice('');
     }
     setSession(next);
+    setAuthTimedOut(false);
+    loadedRef.current = true;
     setLoaded(true);
   }
 
@@ -84,8 +95,21 @@ export default function AccountProfile({ startMode = 'login', page = false, acco
     if (!accountsAvailable) return;
     let active = true;
     let subscription;
+    // Root cause of the stuck "Loading your profile…": `loaded` was only set
+    // from onAuthStateChange / accountClient() rejection, so a hung Supabase
+    // session restore (desktop deep-link, cold network) left it false
+    // forever. Always resolve within 12s with an error/retry path; a late
+    // session still lands via showSession and clears the notice.
+    const loadTimer = setTimeout(() => {
+      if (!active || loadedRef.current) return;
+      loadedRef.current = true;
+      setLoaded(true);
+      setAuthTimedOut(true);
+      setNotice('Loading your account took too long. Check your connection and try again.');
+    }, LOAD_TIMEOUT_MS);
     function rejectReturn() {
       blockStoredSession.current = true;
+      loadedRef.current = true;
       setLoaded(true);
       setMode('login');
       setNotice('This sign-in link didn’t work. Try signing in again.');
@@ -100,7 +124,7 @@ export default function AccountProfile({ startMode = 'login', page = false, acco
       }
       if (!active) return;
       subscription = auth.onAuthStateChange((event, next) => {
-        if (blockStoredSession.current) { setLoaded(true); return; }
+        if (blockStoredSession.current) { loadedRef.current = true; setLoaded(true); return; }
         if (accountReturn && !acceptedReturn.current) {
           if (!next || (accountReturn.incomingToken && next.access_token !== accountReturn.incomingToken)) {
             rejectReturn();
@@ -113,33 +137,55 @@ export default function AccountProfile({ startMode = 'login', page = false, acco
         showSession(next);
       }).data.subscription;
     }).catch(() => {
-      if (active) { setLoaded(true); setNotice('Sign-in is unavailable right now.'); }
-    });
-    return () => { active = false; subscription?.unsubscribe(); };
+      if (active) { loadedRef.current = true; setLoaded(true); setNotice('Sign-in is unavailable right now.'); }
+    }).finally(() => { if (loadedRef.current) clearTimeout(loadTimer); });
+    return () => { active = false; clearTimeout(loadTimer); subscription?.unsubscribe(); };
   }, [accountReturn]);
 
+  // Keyed by account id + retry only, NOT by token: Supabase fires
+  // TOKEN_REFRESHED with a new token string for the same account, and the
+  // old [token, id, retry] deps re-ran this effect each time — resetting the
+  // profile to the cached copy and refetching (visible glitch/loop). The
+  // freshest token is read from tokenRef at fetch time.
   useEffect(() => {
-    if (!token) return;
-    // Instant profile: show last cached copy immediately, refresh in background.
+    if (!id) return undefined;
+    let active = true;
+    // Instant profile: show this account's cached copy (10min TTL) at once,
+    // refresh in background. Legacy unwrapped entries have no timestamp and
+    // are treated as expired.
     try {
-      const cached = JSON.parse(localStorage.getItem('duet-profile-cache-' + id) || 'null');
-      if (cached?.profile) setProfile({ ...cached, id });
+      const wrapper = JSON.parse(localStorage.getItem('duet-profile-cache-' + id) || 'null');
+      const fresh = wrapper && typeof wrapper.t === 'number'
+        && Date.now() - wrapper.t < PROFILE_CACHE_TTL_MS ? wrapper.result : null;
+      if (fresh?.profile) setProfile((old) => (old?.id === id ? old : { ...fresh, id }));
+      else if (wrapper) localStorage.removeItem('duet-profile-cache-' + id);
     } catch { /* no cache */ }
     const controller = new AbortController();
+    let timedOut = false;
+    const timer = setTimeout(() => { timedOut = true; controller.abort(); }, LOAD_TIMEOUT_MS);
     setProfileError('');
-    requestAccount(token, 'profile', { signal: controller.signal }).then((result) => {
-      if (controller.signal.aborted || identity.current !== id) return;
+    setProfileLoading(true);
+    requestAccount(tokenRef.current, 'profile', { signal: controller.signal }).then((result) => {
+      if (!active || identity.current !== id) return;
       if (result.accountId && result.accountId !== id) {
         setProfileError('Your sign-in changed. Reload this page to continue.');
         return;
       }
       setProfile({ ...result, id });
-      try { localStorage.setItem('duet-profile-cache-' + id, JSON.stringify(result)); } catch { /* storage full */ }
+      try {
+        localStorage.setItem('duet-profile-cache-' + id, JSON.stringify({ t: Date.now(), result }));
+      } catch { /* storage full */ }
     }).catch((error) => {
-      if (!controller.signal.aborted && identity.current === id) setProfileError(error.message);
+      if (!active || identity.current !== id) return;
+      setProfileError(timedOut
+        ? 'Loading your profile took too long. Check your connection and try again.'
+        : error.message);
+    }).finally(() => {
+      clearTimeout(timer);
+      if (active && identity.current === id) setProfileLoading(false);
     });
-    return () => controller.abort();
-  }, [token, id, retry]);
+    return () => { active = false; clearTimeout(timer); controller.abort(); };
+  }, [id, retry]);
 
   useEffect(() => id ? onAccountProfileSaved((accountId) => {
     if (accountId === id) setRetry((attempt) => attempt + 1);
@@ -312,10 +358,17 @@ export default function AccountProfile({ startMode = 'login', page = false, acco
           })}>{busy ? 'Logging out…' : 'Log out'}</button>
       </div>}
       {notice && <p role="status">{notice}</p>}
+      {authTimedOut && !session && loaded && accountsAvailable && (
+        <button type="button" onClick={() => window.location.reload()}>Try again</button>
+      )}
       {settings && !session && <a href="/sign-in" className="studio-app-button">Sign in</a>}
       {!settings && !session && !page && <section className="duet-account-card"><ListenerProfile /></section>}
       {!settings && session && mode !== 'recovery' && (
         account ? <section className="duet-account-card">
+          {profileError && <div role="alert">
+            <p>{profileError}</p>
+            <button type="button" onClick={() => setRetry((attempt) => attempt + 1)}>Try again</button>
+          </div>}
           <ListenerProfile key={id} initial={account.profile ?? initialProfile(session.user)} saveOnDevice={false}
             onboarding={!account.profile} onboardingId={id} canUpload={account.canUpload}
             onSave={async (next, picture) => {
@@ -330,7 +383,13 @@ export default function AccountProfile({ startMode = 'login', page = false, acco
             <button type="button" onClick={() => setRetry((attempt) => attempt + 1)}>Try again</button>
             {page && <a href="/studio">Continue to the listening lobby</a>}
           </div>
-          : <p role="status">Loading your listener profile…</p>
+          : profileLoading
+            ? <p role="status">Loading your listener profile…</p>
+            : <div role="alert">
+              <p>{profileError || 'Your profile could not be loaded.'}</p>
+              <button type="button" onClick={() => setRetry((attempt) => attempt + 1)}>Try again</button>
+              {page && <a href="/studio">Continue to the listening lobby</a>}
+            </div>
       )}
     </div>
   );
