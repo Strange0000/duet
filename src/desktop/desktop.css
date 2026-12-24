@@ -408,3 +408,42 @@ html.duet-desktop .duet-desktop-logo { margin: 0 auto 10px !important; flex: non
 /* Profile lives in bottom rail only; hide duplicate header avatar */
 html.duet-desktop .studio-profile-menu { display: none !important; }
 .duet-account-logout { display:flex; justify-content:flex-start; margin-top:18px; }
+
+/* Pre-merge quick wins: empty states, offline banner, search chips (web + desktop) */
+.duet-empty-state {
+  display: grid; justify-items: center; gap: 8px; text-align: center;
+  padding: 28px 20px; border-radius: 20px;
+  background: linear-gradient(160deg, rgba(124,58,140,.28), rgba(52,24,74,.35));
+  border: 1px solid rgba(220,178,232,.22); color: #f3e8f7;
+}
+.duet-empty-state strong { font-size: 1.05rem; }
+.duet-empty-state p { margin: 0; color: #cdbfd0; font-size: .9rem; max-width: 34ch; }
+.duet-empty-icon {
+  display: grid; place-items: center; width: 56px; height: 56px; border-radius: 18px;
+  background: linear-gradient(145deg, #9b5de5, #d8709e); color: #fff;
+}
+.duet-empty-eq { display: inline-flex; align-items: flex-end; gap: 4px; height: 34px; }
+.duet-empty-eq i {
+  width: 6px; border-radius: 3px; background: linear-gradient(180deg, #dcb2e8, #d8709e);
+  animation: duet-logo-dance .8s ease-in-out infinite alternate; transform-origin: bottom;
+}
+.duet-empty-eq i:nth-child(1) { height: 18px; }
+.duet-empty-eq i:nth-child(2) { height: 30px; animation-delay: .15s; }
+.duet-empty-eq i:nth-child(3) { height: 22px; animation-delay: .3s; }
+.duet-empty-eq i:nth-child(4) { height: 34px; animation-delay: .45s; }
+@media (prefers-reduced-motion: reduce) { .duet-empty-eq i { animation: none; } }
+.duet-offline-banner {
+  position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%);
+  z-index: 10002; padding: 11px 20px; border-radius: 999px;
+  background: linear-gradient(120deg, #4a235a, #7c3a8c); color: #f5eef7;
+  border: 1px solid rgba(220,178,232,.4); box-shadow: 0 14px 36px rgba(0,0,0,.45);
+  font: 600 .9rem system-ui, sans-serif; pointer-events: none;
+}
+.duet-search-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+.duet-search-chips[hidden] { display: none; }
+.duet-search-chips-label { width: 100%; font-size: .72rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #b9a3c4; }
+.duet-search-chip {
+  border: 1px solid rgba(220,178,232,.3); border-radius: 999px; padding: 6px 12px;
+  background: rgba(124,58,140,.25); color: #f3e8f7; font-size: .82rem; cursor: pointer;
+}
+.duet-search-chip:hover { background: rgba(155,93,229,.45); }

@@ -21,10 +21,18 @@ export async function searchMusicBackend(query, signal) {
   return res.json();
 }
 
-export async function getSyncedLyrics({ title, artist, duration }, signal) {
+export async function getSyncedLyrics({ title, artist, duration, id }, signal) {
+  const cacheKey = 'duet-lyrics-v1:' + (id || [title, artist, duration].join('|').toLowerCase());
+  try {
+    const cached = localStorage.getItem(cacheKey);
+    if (cached) return cached;
+  } catch { /* storage unavailable */ }
   const query = new URLSearchParams({ title, artist, duration: String(duration) });
   const response = await fetch(`${API_URL}/api/lyrics?${query}`, { signal });
   if (!response.ok) return null;
   const { lrc } = await response.json();
+  if (lrc) {
+    try { localStorage.setItem(cacheKey, lrc); } catch { /* storage full: skip cache */ }
+  }
   return lrc;
 }

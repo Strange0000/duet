@@ -62,6 +62,7 @@ import './editorial.css';
 import './glass-themes.css';
 import './desktop/desktop.css';
 import { initDesktopExperience, isDesktopApp } from './desktop/desktop.js';
+import { initQuickWins } from './quickWins.js';
 
 // Cursor-reactive hover fill origin for buttons (pure CSS var update, zero re-renders).
 if (typeof document !== 'undefined') {
@@ -107,6 +108,7 @@ if (legacyEmail || location.hostname === 'duet-music.pages.dev') {
   window.location.replace(destination.href);
 } else {
   initDesktopExperience();
+  initQuickWins();
   ReactDOM.createRoot(document.getElementById('root')).render(
     <React.StrictMode>
       <ErrorBoundary>
