@@ -82,3 +82,5 @@ Real photos from Pexels (free license, attribution appreciated):
 - In your pocket (phone + earbuds): https://www.pexels.com/photo/9653903/
 - On your desktop (headphones at computer): https://www.pexels.com/photo/6892892/
 - Laptop + headphones: https://www.pexels.com/photo/3846434/
+- Windows download card (smiling at laptop, headphones): https://www.pexels.com/photo/5908770/
+- Android download card (outdoors, phone + earbuds): https://www.pexels.com/photo/7129210/

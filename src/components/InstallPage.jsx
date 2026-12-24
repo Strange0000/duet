@@ -6,6 +6,7 @@ import { install_landing, install_quick_wins } from '../assets-install-b.js';
 // Real photography via Pexels (free license) — sources in assets-install-f/g.js
 import { photo_friends, photo_karaoke, photo_commute } from '../assets-install-f.js';
 import { photo_desktop, photo_friends2, photo_laptop } from '../assets-install-g.js';
+import { card_windows, card_android } from '../assets-install-h.js';
 
 // Same-origin downloads: installers are fetched into public/downloads at
 // website build time (scripts/fetch-downloads.mjs), so users never see GitHub.
@@ -57,7 +58,7 @@ function DownloadCard({ kind }) {
   const windows = kind === 'windows';
   return (
     <article className="install-download" data-kind={kind}>
-      <img src={windows ? photo_desktop : photo_commute} alt={windows ? 'Duet on a Windows desktop' : 'Listening with Duet on Android'} />
+      <img src={windows ? card_windows : card_android} alt={windows ? 'Duet on a Windows desktop' : 'Listening with Duet on Android'} />
       <div className="install-download-body">
         <p className="install-platform">{windows ? <Monitor size={18} /> : <Smartphone size={18} />} {windows ? 'Windows' : 'Android'}</p>
         <h3>{windows ? 'Duet for Windows' : 'Duet for Android'}</h3>
