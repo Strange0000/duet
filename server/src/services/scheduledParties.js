@@ -43,7 +43,7 @@ export function createScheduledParties({ prisma, persistence, config = env, send
     publicKey,
     async create(store, key, { title, note, startsAt }) {
       if (startsAt <= new Date()) throw new Error('Choose a time in the future.');
-      const created = store.createRoom({ name: 'Host' }, { deferSave: true });
+      const created = store.createRoom({ name: 'Host', isPublic: false }, { deferSave: true });
       const { room } = created;
       room.name = title;
       room.settings.scheduledStartAtMs = startsAt.getTime();

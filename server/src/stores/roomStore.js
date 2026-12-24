@@ -192,7 +192,7 @@ export class RoomStore {
         hostGraceTimer: null,
         roomVersion: record.roomVersion,
         processedCommands: new Set(record.processedCommands),
-        settings: { isPublic: false, ...record.settings },
+        settings: { isPublic: true, ...record.settings },
         currentDjId: record.members.some((member) => member.id === record.currentDjId) ? record.currentDjId : null,
         djOffer: null,
         skipVotes: new Set(),
@@ -380,7 +380,7 @@ export class RoomStore {
     };
   }
 
-  createRoom({ name = 'Host', roomName, requireApproval = false, source = 'youtube', initialTracks = [], avatar = null, color = listenerColors[0], isPublic = false } = {}, { deferSave = false } = {}) {
+  createRoom({ name = 'Host', roomName, requireApproval = false, source = 'youtube', initialTracks = [], avatar = null, color = listenerColors[0], isPublic = true } = {}, { deferSave = false } = {}) {
     const code = generateSecureRoomCode((c) => this.rooms.has(c));
     const now = this._now();
     const participantId = generateId('usr');
