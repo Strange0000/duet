@@ -267,7 +267,9 @@ export default function KaraokeStage({
       analyser.smoothingTimeConstant = 0.72;
       source.connect(analyser);
 
-      // Prepare optional synthesized reverb echo path (muted until echoOn === true)
+      // Prepare optional synthesized reverb echo path (muted until echoOn === true).
+      // Use a compressor/limiter before destination and keep dryGain off to prevent
+      // clipping and latency comb-filtering in headphones.
       const convolver = ctx.createConvolver();
       convolver.buffer = createReverbImpulse(ctx);
       const wetGain = ctx.createGain();
@@ -277,8 +279,18 @@ export default function KaraokeStage({
       source.connect(dryGain);
       source.connect(convolver);
       convolver.connect(wetGain);
-      dryGain.connect(ctx.destination);
-      wetGain.connect(ctx.destination);
+      if (typeof ctx.createDynamicsCompressor === 'function') {
+        const limiter = ctx.createDynamicsCompressor();
+        if (limiter.threshold) limiter.threshold.value = -8;
+        if (limiter.knee) limiter.knee.value = 12;
+        if (limiter.ratio) limiter.ratio.value = 6;
+        dryGain.connect(limiter);
+        wetGain.connect(limiter);
+        limiter.connect(ctx.destination);
+      } else {
+        dryGain.connect(ctx.destination);
+        wetGain.connect(ctx.destination);
+      }
 
       const data = new Uint8Array(analyser.frequencyBinCount);
       let lastUpdate = 0;
@@ -319,8 +331,8 @@ export default function KaraokeStage({
     const { ctx, wetGain, dryGain } = micRef.current;
     if (ctx && wetGain && dryGain) {
       if (next && ctx.state === 'suspended') ctx.resume().catch(() => {});
-      wetGain.gain.setTargetAtTime(next ? 0.34 : 0, ctx.currentTime, 0.04);
-      dryGain.gain.setTargetAtTime(next ? 0.22 : 0, ctx.currentTime, 0.04);
+      wetGain.gain.setTargetAtTime(next ? 0.28 : 0, ctx.currentTime, 0.04);
+      dryGain.gain.setTargetAtTime(0, ctx.currentTime, 0.04);
     }
     setEchoOn(next);
   }
@@ -822,7 +834,7 @@ export default function KaraokeStage({
       top: Math.max(0, targetTop),
       behavior: 'smooth',
     });
-    const timer = window.setTimeout(() => { programmaticScrollRef.current = false; }, 450);
+    const timer = window.setTimeout(() => { programmaticScrollRef.current = false; }, 950);
     return () => window.clearTimeout(timer);
   }, [open, autoScrollPaused, currentIdx, fontScale, lines.length]);
 

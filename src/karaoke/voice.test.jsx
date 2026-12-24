@@ -4,15 +4,33 @@ import {createRoot} from 'react-dom/client';
 import {test, expect, vi} from 'vitest';
 import RoomVoice from '../components/RoomVoice';
 
-const fake = vi.hoisted(()=>({events:{}, publish:vi.fn(),start:vi.fn()}));
+const fake = vi.hoisted(()=>({events:{}, publish:vi.fn(), start:vi.fn(), restart:vi.fn(), pub:null}));
 vi.mock('../components/VoiceAudio',()=>({default:()=>null}));
 vi.mock('livekit-client',()=>({
   RoomEvent:{ActiveSpeakersChanged:'speakers',Disconnected:'disconnect',AudioPlaybackStatusChanged:'audio'},
   Room:class {
     on(name,cb){ fake.events[name]=cb; }
-    localParticipant={isMicrophoneEnabled:false,async setMicrophoneEnabled(value){
-      fake.publish(value); this.isMicrophoneEnabled=value;
-    }};
+    localParticipant={
+      isMicrophoneEnabled:false,
+      getTrackPublication(){ return fake.pub; },
+      async setMicrophoneEnabled(value, opts){
+        fake.publish(value, opts);
+        this.isMicrophoneEnabled=value;
+        if (value && !fake.pub) {
+          fake.pub = {
+            source: 'microphone',
+            isMuted: false,
+            track: {
+              restartTrack: fake.restart,
+              mediaStreamTrack: {
+                label: 'Built-in Array Microphone',
+                getSettings: () => ({ deviceId: opts?.deviceId || 'builtin', sampleRate: 48000, channelCount: 1, echoCancellation: opts?.echoCancellation, noiseSuppression: opts?.noiseSuppression, autoGainControl: opts?.autoGainControl }),
+              },
+            },
+          };
+        }
+      },
+    };
     canPlaybackAudio=false;
     async startAudio(){this.canPlaybackAudio=true;fake.start();}
     async connect(){}
@@ -20,6 +38,10 @@ vi.mock('livekit-client',()=>({
   },
 }));
 test('Karaoke keeps backing volume, enables guest audio and requires an explicit tap to sing',async()=>{
+  fake.pub = null;
+  fake.publish.mockClear();
+  fake.start.mockClear();
+  fake.restart.mockClear();
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);
   vi.stubGlobal('fetch',vi.fn(async()=>Response.json({url:'local',token:'fixture'})));
   const host=document.createElement('div'), stage=document.createElement('div');
@@ -45,8 +67,58 @@ test('Karaoke keeps backing volume, enables guest audio and requires an explicit
     await act(async()=>fake.events.speakers([{identity:'a'},{identity:'b'}]));
     expect(duck).toHaveBeenLastCalledWith(false);
     await render(false);
-    expect(fake.publish).toHaveBeenLastCalledWith(false);
+    expect(fake.publish).toHaveBeenLastCalledWith(false, undefined);
     expect(duck).toHaveBeenLastCalledWith(true);
     expect(fetch).toHaveBeenCalledTimes(1);
   } finally {await act(async()=>root.unmount());vi.unstubAllGlobals();}
+});
+
+test('toggling Headphones mode restarts the live mic track and Bluetooth default auto-selects built-in mic',async()=>{
+  fake.pub = null;
+  fake.publish.mockClear();
+  fake.restart.mockClear();
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);
+  vi.stubGlobal('fetch',vi.fn(async()=>Response.json({url:'local',token:'fixture'})));
+  const originalDevices = navigator.mediaDevices;
+  Object.defineProperty(navigator, 'mediaDevices', {
+    configurable: true,
+    value: {
+      enumerateDevices: vi.fn(async () => [
+        { kind: 'audioinput', deviceId: 'default', label: 'Headset (AirPods Hands-Free AG Audio)' },
+        { kind: 'audioinput', deviceId: 'bt-1', label: 'Headset (AirPods Hands-Free AG Audio)' },
+        { kind: 'audioinput', deviceId: 'builtin-1', label: 'Microphone Array (Realtek Internal)' },
+      ]),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    },
+  });
+  const host=document.createElement('div'), stage=document.createElement('div');
+  const root=createRoot(host);
+  try {
+    await act(async()=>{
+      root.render(<RoomVoice session={{sessionToken:'fixture',roomCode:'demo'}} participants={[]}
+        onDucking={()=>{}} onMicState={()=>{}} stageNode={stage} karaoke/>);
+    });
+    await vi.waitFor(()=>expect(stage.querySelector('.stage-live-mic')).toBeTruthy());
+    await act(async()=>stage.querySelector('.stage-live-mic').click());
+    expect(fake.publish).toHaveBeenCalledWith(true, expect.objectContaining({
+      deviceId: 'builtin-1',
+      echoCancellation: true,
+      noiseSuppression: false,
+      autoGainControl: false,
+    }));
+
+    // Toggling Headphones mode while unmuted must call restartTrack with echoCancellation: false.
+    await act(async()=>stage.querySelector('.stage-vocal-mode').click());
+    expect(fake.restart).toHaveBeenCalledWith(expect.objectContaining({
+      deviceId: 'builtin-1',
+      echoCancellation: false,
+      noiseSuppression: false,
+      autoGainControl: false,
+    }));
+  } finally {
+    await act(async()=>root.unmount());
+    Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: originalDevices });
+    vi.unstubAllGlobals();
+  }
 });
