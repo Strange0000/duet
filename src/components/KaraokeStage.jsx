@@ -248,7 +248,7 @@ export default function KaraokeStage({
     let stream, ctx;
     try {
       stream = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+        audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: false },
       });
       if (pendingMic.current !== request) {
         stream.getTracks().forEach(t => t.stop());
@@ -875,8 +875,13 @@ export default function KaraokeStage({
         <Recorder key={trackKey} impulse={createReverbImpulse} roomPlaying={playing || instPlaying}
           close={() => setRecordOpen(false)} />
       </React.Suspense>}
-      <StageLight title={title} art={track?.coverImage ? coverArt(track.coverImage,480) : null}
-        position={usingInstControls ? instCurrentSec*1000 : framePos}/>
+      <StageLight
+        title={title}
+        art={track?.coverImage ? coverArt(track.coverImage, 480) : null}
+        position={usingInstControls ? instCurrentSec * 1000 : framePos}
+        playing={controlPlaying}
+        micEnergy={micOn ? micEnergy : 0}
+      />
       {/* Living blurred album art backdrop */}
       {track?.coverImage && (
         <img className="karaoke-backdrop-art" src={coverArt(track.coverImage, 480)} alt="" aria-hidden="true" />
@@ -1020,29 +1025,39 @@ export default function KaraokeStage({
             {notice}
             {onRecover && <button type="button" onClick={onRecover}>Reload player</button>}
           </div>}
-          {voiceSlot ? <div ref={voiceSlot} className="stage-voice-slot" /> : <small>Room voice unavailable</small>}
-          {onMusicVolume && <div className="stage-music">
-            <button type="button" title="Restore backing volume" onClick={() => { enableAudio?.(); onMusicVolume(.8); }}>
-              <Volume2 size={15}/>{musicVolume > 0 ? 'Music ' + Math.round(musicVolume*100) + '%' : 'Unmute music'}
-            </button>
-            <input type="range" aria-label="Backing music volume" value={Math.round(musicVolume*100)}
-              onChange={e=>onMusicVolume(Number(e.target.value)/100)} min="0" max="100"/>
-          </div>}
-          {!playing && track && (host && canControl && onTogglePlay
-            ? <button type="button" className="stage-start" onClick={onTogglePlay}>Play backing for all</button>
-            : <span>Waiting for host playback</span>)}
-          {enableAudio && <button type="button" onClick={enableAudio}>Enable sound</button>}
-          {host ? <>
-            <button type="button" disabled={!canControl || queue.length < 2} onClick={() => onStep(-1)} aria-label="Previous song">&lsaquo;</button>
-            <select aria-label="Choose karaoke song" disabled={!canControl || !queue.length}
-              value={selectedId ?? ''} onChange={e => onChoose(e.target.value)}>
-              {!selectedId && <option value="">Add songs in the room</option>}
-              {queue.map(q => <option key={q.queueItemId} value={q.queueItemId}>{q.track.title} / {q.track.artist}</option>)}
-            </select>
-            <button type="button" disabled={!canControl || queue.length < 2} onClick={() => onStep(1)} aria-label="Next song">&rsaquo;</button>
-            {onBrowse && <button type="button" onClick={onBrowse} disabled={!canControl}>Add song</button>}
-            <button type="button" onClick={onEnd} disabled={!canControl}>End for all</button>
-          </> : <span>Following the host</span>}
+          <div className="stage-bar-group stage-bar-voice">
+            {voiceSlot ? <div ref={voiceSlot} className="stage-voice-slot" /> : <small>Room voice unavailable</small>}
+            {onMusicVolume && <div className="stage-music">
+              <button type="button" title="Restore backing volume" onClick={() => { enableAudio?.(); onMusicVolume(.8); }}>
+                <Volume2 size={15}/><span>{musicVolume > 0 ? 'Music ' + Math.round(musicVolume*100) + '%' : 'Unmute'}</span>
+              </button>
+              <input type="range" aria-label="Backing music volume" value={Math.round(musicVolume*100)}
+                onChange={e=>onMusicVolume(Number(e.target.value)/100)} min="0" max="100"/>
+            </div>}
+            {enableAudio && <button type="button" className="stage-enable-audio" onClick={enableAudio}>Enable sound</button>}
+          </div>
+
+          <div className="stage-bar-group stage-bar-song">
+            {!playing && track && (host && canControl && onTogglePlay
+              ? <button type="button" className="stage-start" onClick={onTogglePlay}>Play backing</button>
+              : <span className="stage-waiting-label">Waiting for host</span>)}
+            {host ? <>
+              <button type="button" className="stage-step-btn" disabled={!canControl || queue.length < 2} onClick={() => onStep(-1)} aria-label="Previous song">&lsaquo;</button>
+              <select aria-label="Choose karaoke song" disabled={!canControl || !queue.length}
+                value={selectedId ?? ''} onChange={e => onChoose(e.target.value)}>
+                {!selectedId && <option value="">Add songs in the room</option>}
+                {queue.map(q => <option key={q.queueItemId} value={q.queueItemId}>{q.track.title} / {q.track.artist}</option>)}
+              </select>
+              <button type="button" className="stage-step-btn" disabled={!canControl || queue.length < 2} onClick={() => onStep(1)} aria-label="Next song">&rsaquo;</button>
+            </> : <span className="stage-waiting-label">Following the host</span>}
+          </div>
+
+          {host && (
+            <div className="stage-bar-group stage-bar-actions">
+              {onBrowse && <button type="button" className="stage-add-btn" onClick={onBrowse} disabled={!canControl}>Add song</button>}
+              <button type="button" className="stage-end-btn" onClick={onEnd} disabled={!canControl}>End for all</button>
+            </div>
+          )}
         </div>
       )}
 
