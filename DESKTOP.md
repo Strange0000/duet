@@ -53,3 +53,32 @@ The NSIS `.exe` and MSI are written under
   This is a WebView2/Tauri platform label; there is no supported Tauri
   API to rename it. Sharing itself is unaffected. Documented limitation.
 - Code signing skipped (paid certificate); SmartScreen may warn.
+
+## Website downloads (Install page)
+
+Users download from the Duet website itself, never GitHub:
+`/downloads/Duet-Setup.exe` and `/downloads/Duet.apk` (same-origin).
+
+- `scripts/fetch-downloads.mjs` runs at the start of `npm run build` and
+  fetches the latest Windows installer (via the updater `latest.json`) and
+  the latest APK release asset into `public/downloads/` (gitignored — the
+  binary is never committed).
+- Cloudflare Pages serves files up to 25 MiB; the installer (~15 MB) and
+  APK (~9 MB) fit. If the installer ever exceeds 25 MiB, move downloads to
+  Cloudflare R2 and point the Install page there instead.
+- Fail-soft locally (offline builds still work); strict in CI/Pages
+  (`CF_PAGES`/`CI`/`DUET_DOWNLOADS_STRICT=1`) so a missing installer fails
+  the deploy loudly instead of shipping a dead download button.
+- Each new release: publish the GitHub release as usual, then redeploy the
+  website — the build picks up the new installer automatically. The desktop
+  auto-updater still uses GitHub `latest.json` internally; users never see it.
+- Android: publish the APK as a release asset and the next website build
+  serves it at `/downloads/Duet.apk` automatically.
+
+## Install page photography
+Real photos from Pexels (free license, attribution appreciated):
+- Friends listening: https://www.pexels.com/photo/7283531/ and https://www.pexels.com/photo/7283528/
+- Karaoke: https://www.pexels.com/photo/9008830/
+- In your pocket (phone + earbuds): https://www.pexels.com/photo/9653903/
+- On your desktop (headphones at computer): https://www.pexels.com/photo/6892892/
+- Laptop + headphones: https://www.pexels.com/photo/3846434/

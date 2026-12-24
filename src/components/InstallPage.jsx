@@ -1,20 +1,26 @@
 import React, { useEffect, useRef } from 'react';
-import { ArrowRight, Bell, Download, Grab, LogIn, Monitor, PictureInPicture2, ShieldCheck, Smartphone, AppWindow, Zap } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Bell, Download, Grab, LogIn, Monitor, PictureInPicture2, ShieldCheck, Smartphone, AppWindow, Zap } from 'lucide-react';
 import './InstallPage.css';
 import { install_room, install_studio } from '../assets-install-a.js';
 import { install_landing, install_quick_wins } from '../assets-install-b.js';
+// Real photography via Pexels (free license) — sources in assets-install-f/g.js
+import { photo_friends, photo_karaoke, photo_commute } from '../assets-install-f.js';
+import { photo_desktop, photo_friends2, photo_laptop } from '../assets-install-g.js';
 
-const WINDOWS_URL = 'https://github.com/Strange0000/duet/releases/latest/download/Duet_0.3.0_x64-setup.exe';
+// Same-origin downloads: installers are fetched into public/downloads at
+// website build time (scripts/fetch-downloads.mjs), so users never see GitHub.
+const WINDOWS_URL = '/downloads/Duet-Setup.exe';
+const ANDROID_URL = '/downloads/Duet.apk';
 const RELEASES_URL = 'https://github.com/Strange0000/duet/releases/latest';
 const isAndroid = /Android/i.test(navigator.userAgent || '');
 
 const pins = [
-  { img: install_room, title: 'The room, full screen', text: 'Queue, lyrics and your people — one calm three-column stage.', tall: true },
-  { img: '/home/twilight/hero-listener.webp', title: 'Same song. Same second.', text: 'You on Windows, them on Android. Still together.' },
-  { img: install_studio, title: 'Your lobby', text: 'Live rooms, friends and trending tracks the moment you open.' },
-  { img: '/home/twilight/feature-karaoke.webp', title: 'Karaoke nights', text: 'Synced lyrics with a stage that fills the screen.', tall: true },
-  { img: install_landing, title: 'A front door worth opening', text: 'Sign in once. Duet remembers you, your window and your last room.' },
-  { img: install_quick_wins, title: 'Fast, even when the server naps', text: 'Cached profile, friends and lyrics show instantly.' },
+  { img: photo_friends, title: 'Same song. Same second.', text: 'You on Windows, them on Android. Still together.' },
+  { img: photo_karaoke, title: 'Karaoke nights', text: 'Synced lyrics with a stage that fills the screen.' },
+  { img: photo_commute, title: 'In your pocket', text: 'Rooms, background playback and your people — anywhere.' },
+  { img: install_room, title: 'The room, full screen', text: 'Queue, lyrics and your people — one calm three-column stage.' },
+  { img: photo_friends2, title: 'Your people, live', text: 'Live rooms, friends and trending tracks the moment you open.' },
+  { img: photo_desktop, title: 'On your desktop', text: 'Notifications, tray and a floating mini-player while you work.' },
 ];
 
 const features = [
@@ -28,7 +34,7 @@ const features = [
 
 const faqs = [
   ['Windows says “unknown publisher”. Is Duet safe?', 'Yes. That SmartScreen note appears because the installer is not code-signed yet. Click “More info”, then “Run anyway”. Duet installs per-user and updates itself after that.'],
-  ['Android asks about “unknown apps”. What do I tap?', 'The APK comes directly from Duet’s GitHub releases, not the Play Store. Allow install from your browser once, install Duet, then you can turn the permission back off.'],
+  ['Android asks about “unknown apps”. What do I tap?', 'The APK comes directly from this website, not the Play Store. Allow install from your browser once, install Duet, then you can turn the permission back off.'],
   ['How do updates work?', 'Windows: open Duet and the small splash checks, downloads and restarts into the new version automatically. Android: download the newer APK over the old one — your sign-in stays.'],
   ['What do I need to run it?', 'Windows 10/11 64-bit, or Android 8+. A free account or guest mode, and internet for rooms. YouTube playback is free; Spotify audio needs Premium.'],
 ];
@@ -51,7 +57,7 @@ function DownloadCard({ kind }) {
   const windows = kind === 'windows';
   return (
     <article className="install-download" data-kind={kind}>
-      <img src={windows ? install_room : '/home/twilight/hero-listener.webp'} alt={windows ? 'Duet room on Windows' : 'Listening with Duet on Android'} />
+      <img src={windows ? photo_desktop : photo_commute} alt={windows ? 'Duet on a Windows desktop' : 'Listening with Duet on Android'} />
       <div className="install-download-body">
         <p className="install-platform">{windows ? <Monitor size={18} /> : <Smartphone size={18} />} {windows ? 'Windows' : 'Android'}</p>
         <h3>{windows ? 'Duet for Windows' : 'Duet for Android'}</h3>
@@ -63,12 +69,12 @@ function DownloadCard({ kind }) {
           <li>{windows ? 'Run it — install over any older Duet, no uninstall needed' : 'Allow install from browser once, then open the APK'}</li>
           <li>Sign in or continue as guest, start a room</li>
         </ol>
-        <a className="install-cta" href={windows ? WINDOWS_URL : RELEASES_URL}>
+        <a className="install-cta" href={windows ? WINDOWS_URL : ANDROID_URL}>
           <Download size={19} /> {windows ? 'Download for Windows' : 'Get the Android APK'}
         </a>
         <small>{windows
-          ? <>v0.3.0 · Windows 10/11 · <a href={RELEASES_URL}>all releases</a></>
-          : <>Latest APK on the <a href={RELEASES_URL}>releases page</a> — a direct APK link lands here once Android releases are published there.</>}</small>
+          ? <>Windows 10/11 · direct download from Duet · <a href={RELEASES_URL}>all releases</a></>
+          : <>Android 8+ · direct APK download from Duet</>}</small>
       </div>
     </article>
   );
@@ -79,9 +85,8 @@ export default function InstallPage() {
   return (
     <main className="install-page">
       <header className="install-header">
+        <a href="/" className="install-back"><ArrowLeft size={18} /> Back</a>
         <a href="/" className="install-brand"><img src="/duet-icon.svg" alt="" width="32" height="32" />Duet</a>
-        <nav><a href="/how-it-works">How it works</a><a href="/features">Room features</a><a href="/studio">Studio</a></nav>
-        <a className="install-pill" href="#download">Install</a>
       </header>
 
       <section className="install-hero">
@@ -96,7 +101,7 @@ export default function InstallPage() {
           <small><ShieldCheck size={15} /> Free · Guest mode · No card, ever</small>
         </div>
         <div className="install-masonry install-hero-pins" aria-label="Duet app previews">
-          {pins.map((pin, i) => (
+          {pins.slice(0, 6).map((pin, i) => (
             <figure key={pin.title} className={`install-pin ${pin.tall ? 'is-tall' : ''}`} style={{ '--d': `${i * 0.7}s` }}>
               <img src={pin.img} alt="" loading={i > 2 ? 'lazy' : undefined} />
               <figcaption><strong>{pin.title}</strong><span>{pin.text}</span></figcaption>
@@ -148,14 +153,14 @@ export default function InstallPage() {
         <h2>Your next song is already playing somewhere.</h2>
         <p>Install Duet and be there for the same second.</p>
         <div className="install-hero-actions">
-          <a className="install-cta" href={isAndroid ? RELEASES_URL : WINDOWS_URL}><Download size={19} /> {isAndroid ? 'Get the Android APK' : 'Download for Windows'}</a>
+          <a className="install-cta" href={isAndroid ? ANDROID_URL : WINDOWS_URL}><Download size={19} /> {isAndroid ? 'Get the Android APK' : 'Download for Windows'}</a>
           <a className="install-ghost" href="/studio">Continue on web <ArrowRight size={17} /></a>
         </div>
       </section>
 
       <div className="install-sticky-bar">
         <span><strong>Duet</strong> free for {isAndroid ? 'Android' : 'Windows'}</span>
-        <a href={isAndroid ? RELEASES_URL : WINDOWS_URL}>Install</a>
+        <a href={isAndroid ? ANDROID_URL : WINDOWS_URL}>Install</a>
       </div>
     </main>
   );

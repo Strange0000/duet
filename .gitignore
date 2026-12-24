@@ -24,3 +24,6 @@ Thumbs.db
 # IDE / Editor
 .vscode/
 .idea/
+
+# Installers fetched at website build time (scripts/fetch-downloads.mjs)
+public/downloads/
