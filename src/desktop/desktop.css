@@ -247,3 +247,49 @@ html.duet-desktop .screen-source-card:active {
   box-shadow: none;
 }
 html.duet-desktop dialog button:hover svg { animation: none; }
+
+
+/* Custom Duet titlebar (replaces the Windows title bar) */
+html.duet-desktop body { padding-top: 40px; }
+.duet-titlebar {
+  position: fixed; inset: 0 0 auto 0; height: 40px; z-index: 9999;
+  display: flex; align-items: stretch; justify-content: space-between;
+  background: linear-gradient(90deg, #21172c, #2d1d3d); color: #f5eef7;
+  font: 600 13px Manrope, system-ui, sans-serif; user-select: none;
+  border-bottom: 1px solid rgba(255,255,255,.08);
+}
+.duet-titlebar-drag { flex: 1; display: flex; align-items: center; gap: 10px; padding: 0 14px; }
+.duet-titlebar-logo { display: inline-flex; align-items: flex-end; gap: 2.5px; height: 18px; pointer-events: none; }
+.duet-titlebar-logo i { width: 4px; border-radius: 3px; background: linear-gradient(180deg,#dcb2e8,#8f5fa9); }
+.duet-titlebar-logo i:nth-child(1){height:8px}.duet-titlebar-logo i:nth-child(2){height:16px}
+.duet-titlebar-logo i:nth-child(3){height:12px}.duet-titlebar-logo i:nth-child(4){height:6px;background:#d8709e}
+.duet-titlebar-controls { display: flex; }
+.duet-titlebar-controls button {
+  width: 46px; border: 0; background: transparent; color: #f5eef7;
+  font-size: 15px; cursor: pointer; transform: none !important; box-shadow: none !important;
+}
+.duet-titlebar-controls button:hover { background: rgba(255,255,255,.12); }
+.duet-titlebar-controls button[data-action="close"]:hover { background: #c42b1c; color: #fff; }
+html.duet-desktop .studio-application { height: calc(100vh - 40px); }
+html.duet-desktop .studio-app-rail { padding-top: 14px; }
+html.duet-desktop .studio-app-brand { display: none !important; }
+/* Titlebar stays visible throughout the app, including karaoke */
+html.duet-desktop .karaoke-stage { top: 40px !important; height: calc(100dvh - 40px) !important; }
+
+.duet-titlebar-brand {
+  display: inline-flex; align-items: center; gap: 9px; border: 0; background: transparent;
+  color: #f5eef7; font: inherit; cursor: pointer; padding: 4px 8px; border-radius: 10px;
+  transform: none !important; box-shadow: none !important;
+}
+.duet-titlebar-brand:hover { background: rgba(255,255,255,.10); }
+.duet-titlebar-brand strong { font-size: 15px; letter-spacing: .2px; }
+.duet-titlebar-tag { color: #cdbfd0; font-weight: 500; }
+.duet-titlebar-logo i { animation: duet-logo-dance .8s ease-in-out infinite alternate; transform-origin: bottom; }
+.duet-titlebar-logo i:nth-child(2) { animation-delay: .15s; }
+.duet-titlebar-logo i:nth-child(3) { animation-delay: .3s; }
+.duet-titlebar-logo i:nth-child(4) { animation-delay: .45s; }
+.duet-titlebar-brand:hover .duet-titlebar-logo i { animation-duration: .32s; }
+@keyframes duet-logo-dance { from { transform: scaleY(.45); } to { transform: scaleY(1.18); } }
+@media (prefers-reduced-motion: reduce) { .duet-titlebar-logo i { animation: none; } }
+html.duet-desktop #root .studio-app-brand,
+html.duet-desktop #root .studio-app-site-link { display: none !important; }
