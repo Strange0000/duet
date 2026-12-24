@@ -68,7 +68,7 @@ export function initDesktopExperience() {
 
   document.addEventListener('click', (event) => {
     const button = event.target.closest?.('button');
-    if (!button || button.disabled) return;
+    if (!button || button.disabled || button.closest('.room-desktop-tabs')) return;
     if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       button.animate([
         { transform: 'translateY(1px) scale(.96)' },
