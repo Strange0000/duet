@@ -506,6 +506,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
   const [notifications, setNotifications] = useState([]);
   const [showMetrics, setShowMetrics] = useState(false);
   const [showSessionSummary, setShowSessionSummary] = useState(false);
+  const leavingRef = useRef(false);
   const [showSpotifyModal, setShowSpotifyModal] = useState(false);
   const chatTypingTimerRef = useRef(null);
   const chatNotificationHistoryRef = useRef(null);
@@ -907,12 +908,34 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
   };
 
   const confirmLeave = async () => {
+    // Idempotent: the session-summary button and the tray duet-end-room
+    // event can both fire; only the first ends the room.
+    if (leavingRef.current) return;
+    leavingRef.current = true;
+    // Clear every overlay first so no session summary / invite / menu can
+    // stick over the Lobby after navigation.
     setShowSessionSummary(false);
-    try { localStorage.removeItem('duet-now-playing'); } catch { }
+    setShareInvite(null);
+    setShowNotifications(false);
+    setShowMetrics(false);
+    setShowSpotifyModal(false);
+    setChatToast(null);
     if (!isDemo) {
-      await leaveRoom();
+      try {
+        localStorage.removeItem('duet-now-playing');
+        localStorage.removeItem('duet-last-room');
+        localStorage.removeItem('duet_last_room');
+      } catch { /* storage unavailable */ }
     }
-    onLeave();
+    // Navigate to the Lobby immediately, without waiting for the
+    // room:leave ack: awaiting it first let resetRoom() clear roomState
+    // while the URL was still /room/<code>, which rendered the landing
+    // page and looked stuck there (for up to the 5s ack timeout, or
+    // forever if leaving threw). The leave still completes in the
+    // background; App hides this room view as soon as onLeave runs.
+    const leaving = isDemo ? null : leaveRoom().catch(() => {});
+    onLeave?.();
+    await leaving;
   };
 
   const handleSourceSwitch = async (nextSource) => {
