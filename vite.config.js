@@ -28,7 +28,7 @@ export default defineConfig({
   }],
   build: {
     rollupOptions: {
-      input: { main: 'index.html', splash: 'splash.html' },
+      input: { main: 'index.html', splash: 'splash.html', pip: 'pip.html' },
       output: {
         manualChunks(id) {
           if (id.includes('node_modules/livekit-client')) return 'vendor-livekit';

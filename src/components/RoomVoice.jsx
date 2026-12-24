@@ -135,6 +135,122 @@ function isLowQualityBtMic(info) {
   return Boolean(info.sampleRate && info.sampleRate <= 16000);
 }
 
+
+const VOICE_PREFS_KEY = 'duet.voicePrefs.v1';
+function loadVoicePrefs() {
+  try { return JSON.parse(localStorage.getItem(VOICE_PREFS_KEY) || '{}') || {}; } catch { return {}; }
+}
+
+// Speaker chime test + mic level/record test. Works on web and desktop.
+function AudioTest({ micId, outputId }) {
+  const [level, setLevel] = useState(0);
+  const [testing, setTesting] = useState('');
+  const [note, setNote] = useState('');
+  const cleanup = useRef(null);
+
+  useEffect(() => () => cleanup.current?.(), []);
+
+  async function testSpeaker() {
+    setNote('');
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      if (outputId && typeof ctx.setSinkId === 'function') await ctx.setSinkId(outputId).catch(() => {});
+      const notes = [523.25, 659.25, 783.99];
+      notes.forEach((freq, i) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(0.0001, ctx.currentTime + i * 0.18);
+        gain.gain.exponentialRampToValueAtTime(0.18, ctx.currentTime + i * 0.18 + 0.03);
+        gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + i * 0.18 + 0.32);
+        osc.connect(gain).connect(ctx.destination);
+        osc.start(ctx.currentTime + i * 0.18);
+        osc.stop(ctx.currentTime + i * 0.18 + 0.36);
+      });
+      setNote('Playing test chime on the selected speaker…');
+      setTimeout(() => void ctx.close().catch(() => {}), 1200);
+    } catch { setNote('Could not play the test sound. Check speaker permission/device.'); }
+  }
+
+  async function testMic() {
+    if (testing) return;
+    setTesting('mic');
+    setNote('Speak now — recording 3 seconds…');
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: micId ? { deviceId: { exact: micId } } : true,
+      });
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 512;
+      ctx.createMediaStreamSource(stream).connect(analyser);
+      const data = new Uint8Array(analyser.frequencyBinCount);
+      let raf;
+      const tick = () => {
+        analyser.getByteTimeDomainData(data);
+        let peak = 0;
+        data.forEach((v) => { peak = Math.max(peak, Math.abs(v - 128) / 128); });
+        setLevel(Math.min(1, peak * 1.6));
+        raf = requestAnimationFrame(tick);
+      };
+      tick();
+      const recorder = typeof MediaRecorder !== 'undefined' ? new MediaRecorder(stream) : null;
+      const chunks = [];
+      if (recorder) {
+        recorder.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+        recorder.start();
+      }
+      cleanup.current = () => {
+        cancelAnimationFrame(raf);
+        stream.getTracks().forEach((t) => t.stop());
+        void ctx.close().catch(() => {});
+      };
+      setTimeout(() => {
+        cancelAnimationFrame(raf);
+        setLevel(0);
+        const finish = () => {
+          stream.getTracks().forEach((t) => t.stop());
+          void ctx.close().catch(() => {});
+          setTesting('');
+        };
+        if (recorder && recorder.state !== 'inactive') {
+          recorder.onstop = () => {
+            const url = URL.createObjectURL(new Blob(chunks, { type: recorder.mimeType || 'audio/webm' }));
+            const audio = new Audio(url);
+            if (outputId && typeof audio.setSinkId === 'function') void audio.setSinkId(outputId).catch(() => {});
+            setNote('Playing back your mic test…');
+            audio.onended = () => { URL.revokeObjectURL(url); setNote('Mic test done. That is how friends hear you.'); };
+            void audio.play().catch(() => setNote('Recorded, but playback was blocked.'));
+            finish();
+          };
+          recorder.stop();
+        } else {
+          setNote('Mic level test done.');
+          finish();
+        }
+      }, 3000);
+    } catch {
+      setTesting('');
+      setLevel(0);
+      setNote('Microphone test failed. Allow mic permission and check the selected mic.');
+    }
+  }
+
+  return <div className="room-voice-card room-voice-test">
+    <div className="room-voice-card-head"><h3>Test speaker &amp; mic</h3></div>
+    <div className="room-voice-toggle-row">
+      <button type="button" className="room-button" onClick={() => void testSpeaker()}>Test speaker</button>
+      <button type="button" className="room-button" disabled={testing === 'mic'} onClick={() => void testMic()}>
+        {testing === 'mic' ? 'Recording…' : 'Test mic'}
+      </button>
+    </div>
+    <div className="room-voice-level" aria-label="Microphone level">
+      <i style={{ width: `${Math.round(level * 100)}%` }} />
+    </div>
+    {note && <p className="room-voice-note" role="status">{note}</p>}
+  </div>;
+}
+
 export default function RoomVoice({ session, participants, onDucking, onMicState, screenNode, dockNode, stageNode, karaoke = false, connected = true }) {
   const roomRef = useRef(null);
   const stageMic = useRef(null);
@@ -152,14 +268,14 @@ export default function RoomVoice({ session, participants, onDucking, onMicState
   const activeAttempt = useRef(null);
   const leftVoice = useRef(false);
   const [room, setRoom] = useState(null);
-  const [boosted, setBoosted] = useState(false);
+  const [boosted, setBoosted] = useState(() => Boolean(loadVoicePrefs().boosted));
   const [muted, setMuted] = useState(true);
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState(false);
   const [stageAudioOpen, setStageAudioOpen] = useState(false);
   const [speakers, setSpeakers] = useState([]);
   const [feedback, setFeedback] = useState('');
-  const [rawVocal, setRawVocal] = useState(false);
+  const [rawVocal, setRawVocal] = useState(() => Boolean(loadVoicePrefs().headphones));
   const [micDevices, setMicDevices] = useState([]);
   const [selectedMic, setSelectedMic] = useState(() => getAudioPrefs().micId || '');
   const [activeMicInfo, setActiveMicInfo] = useState(null);
@@ -531,6 +647,21 @@ export default function RoomVoice({ session, participants, onDucking, onMicState
     } catch { setFeedback('Tap Enable voice audio, then try again.'); }
   };
 
+  const saveVoicePrefs = () => {
+    try {
+      localStorage.setItem(VOICE_PREFS_KEY, JSON.stringify({
+        micId: selectedMic, outputId: getAudioPrefs().outputId,
+        boosted, headphones: rawVocal, savedAt: Date.now(),
+      }));
+      setPreferredMicId(selectedMic);
+      setFeedback('Speaker & mic choices saved. They will apply next time you join voice.');
+    } catch { setFeedback('Could not save choices on this device.'); }
+  };
+  const renderAudioTools = () => room && <>
+    <AudioTest micId={selectedMic} outputId={getAudioPrefs().outputId} />
+    <button type="button" className="room-button room-voice-save" onClick={saveVoicePrefs}>Save speaker &amp; mic choices</button>
+  </>;
+
   const renderMicCard = (selectId) => room && (
     <div className="room-voice-mic-picker room-voice-card">
       <div className="room-voice-card-head">
@@ -692,6 +823,7 @@ export default function RoomVoice({ session, participants, onDucking, onMicState
               selectLabel="Audio output device"
             />
             {renderMicCard(`${stagePanelId}-mic`)}
+            {renderAudioTools()}
             {feedback && <p className="room-voice-feedback" role="status">{feedback}</p>}
             {renderDiag()}
           </div>
@@ -730,6 +862,7 @@ export default function RoomVoice({ session, participants, onDucking, onMicState
         </div>}
         {room && asking && <VoiceOutput room={room} previousOutput={previousOutput} boosted={boosted} onBoost={handleBoost} />}
         {room && micDevices.length > 0 && renderMicCard(`${panelId}-mic`)}
+        {renderAudioTools()}
         {voiceDetails}
         {room && <button type="button" className="room-button room-voice-leave" data-tone="danger" onClick={() => { leftVoice.current = true; resetVoice(); }}>
           <PhoneOff size={15} aria-hidden="true" /> Leave Voice
