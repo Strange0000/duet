@@ -291,3 +291,5 @@ html.duet-desktop .karaoke-stage { top: 40px !important; height: calc(100dvh - 4
 .duet-titlebar-brand:hover .duet-titlebar-logo i { animation-duration: .32s; }
 @keyframes duet-logo-dance { from { transform: scaleY(.45); } to { transform: scaleY(1.18); } }
 @media (prefers-reduced-motion: reduce) { .duet-titlebar-logo i { animation: none; } }
+html.duet-desktop #root .studio-app-brand,
+html.duet-desktop #root .studio-app-site-link { display: none !important; }
