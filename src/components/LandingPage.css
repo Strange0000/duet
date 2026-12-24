@@ -1386,3 +1386,11 @@
   .duet-home-studio .home-hero .home-hero-controls { display: block; }
   .duet-home-studio .home-hero h1 { font-size: clamp(2.7rem, 4.15vw, 5rem); }
 }
+
+.home-nav a.home-install-link{background:linear-gradient(135deg,#a86fd6,#7c3fa8);color:#fff;padding:9px 20px;border-radius:999px;font-weight:800;box-shadow:0 8px 22px #7c3fa866}
+.home-nav a.home-install-link:hover{color:#fff;transform:translateY(-1px)}
+@media (max-width:699px){
+  .home-nav{display:flex}
+  .home-nav a{display:none}
+  .home-nav a.home-install-link{display:inline-flex;padding:8px 18px}
+}

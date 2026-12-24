@@ -447,3 +447,5 @@ html.duet-desktop .studio-profile-menu { display: none !important; }
   background: rgba(124,58,140,.25); color: #f3e8f7; font-size: .82rem; cursor: pointer;
 }
 .duet-search-chip:hover { background: rgba(155,93,229,.45); }
+html.duet-desktop .duet-install-nav,
+html.duet-desktop a[href="/install"] { display: none !important; }
