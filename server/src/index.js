@@ -83,6 +83,30 @@ export function createApp({ store: customStore, persistence, getLyrics, history,
     message: { error: 'Too many requests. Try again in a minute.' },
   });
   app.use('/api/', apiLimiter);
+
+  // S6: expensive unauthenticated endpoints get stricter per-IP quotas on
+  // top of the global 120/min limiter, so one client cannot burn the
+  // YouTube/lyrics provider quota or grow media storage at global-limit rate.
+  const strictLimiter = (windowMs, max, message) => rateLimit({
+    windowMs, max, standardHeaders: true, legacyHeaders: false, message: { error: message },
+  });
+  // Playlist preview fans out to YouTube/Spotify per call: 10 per 15 minutes.
+  const playlistPreviewLimiter = strictLimiter(15 * 60 * 1000, 10, 'Too many playlist previews. Try again in a few minutes.');
+  // Search + YouTube lookup/resolve share one quota: 30 per minute.
+  const searchLimiter = strictLimiter(60 * 1000, 30, 'Too many searches. Try again in a minute.');
+  // Lyrics lookups hit an external provider + DB cache: 30 per minute.
+  const lyricsLimiter = strictLimiter(60 * 1000, 30, 'Too many lyrics requests. Try again in a minute.');
+  // Uploads (avatar, room MP3) are already size-capped in their handlers
+  // (2 MB avatar / 10 MB MP3 / community video limit); cap frequency too:
+  // 20 per hour per IP. Community posts already carry their own 20/min
+  // limiter in community.js, so they are not double-limited here.
+  const uploadLimiter = strictLimiter(60 * 60 * 1000, 20, 'Too many uploads. Try again later.');
+  app.put('/api/account/avatar', uploadLimiter);
+  app.use('/api/rooms', (req, res, next) => (
+    req.method === 'POST' && /^\/[^/]+\/audio\/?$/.test(req.path)
+      ? uploadLimiter(req, res, next)
+      : next()
+  ));
   const sweepAudio = installRoomAudio(app, store);
   const flags = featureFlags(communityDb);
   app.get('/api/features', async (_req, res) => {
@@ -234,7 +258,7 @@ export function createApp({ store: customStore, persistence, getLyrics, history,
     return res.status(204).end();
   }));
 
-  app.post('/api/playlists/preview', async (req, res) => {
+  app.post('/api/playlists/preview', playlistPreviewLimiter, async (req, res) => {
     const link = typeof req.body?.link === 'string' && req.body.link.length <= 2048
       ? parsePlaylistLink(req.body.link.trim()) : null;
     if (!link) return res.status(400).json({ error: 'Paste a YouTube or Spotify playlist link.' });
@@ -285,7 +309,7 @@ export function createApp({ store: customStore, persistence, getLyrics, history,
     }
   });
 
-  app.get('/api/lyrics', async (req, res) => {
+  app.get('/api/lyrics', lyricsLimiter, async (req, res) => {
     const query = lyricsQuery.safeParse(req.query);
     if (!query.success) {
       return res.status(400).json({ error: 'A title, artist and duration in seconds are required.' });
@@ -299,7 +323,7 @@ export function createApp({ store: customStore, persistence, getLyrics, history,
     }
   });
 
-  app.get('/api/search', async (req, res) => {
+  app.get('/api/search', searchLimiter, async (req, res) => {
     const q = String(req.query.q || '').trim();
     if (!q || q.length > 200) {
       return res.status(400).json({ error: 'Query parameter q (1–200 chars) is required' });
@@ -312,7 +336,7 @@ export function createApp({ store: customStore, persistence, getLyrics, history,
     }
   });
 
-  app.get('/api/youtube/video', async (req, res) => {
+  app.get('/api/youtube/video', searchLimiter, async (req, res) => {
     const input = String(req.query.url || req.query.id || '').trim();
     if (!input || input.length > 200) {
       return res.status(400).json({ error: 'YouTube url or id parameter is required' });
@@ -332,7 +356,7 @@ export function createApp({ store: customStore, persistence, getLyrics, history,
   // matching embeddable YouTube video. When no YOUTUBE_API_KEY is configured
   // this honestly returns { item: null, configured: false } — no scraping,
   // no fabricated video IDs.
-  app.get('/api/youtube/resolve', async (req, res) => {
+  app.get('/api/youtube/resolve', searchLimiter, async (req, res) => {
     const title = String(req.query.title || '').trim();
     const artist = String(req.query.artist || '').trim();
     if (!title || title.length > 200 || artist.length > 200) {
