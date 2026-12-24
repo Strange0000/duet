@@ -272,3 +272,4 @@ html.duet-desktop body { padding-top: 40px; }
 .duet-titlebar-controls button[data-action="close"]:hover { background: #c42b1c; color: #fff; }
 html.duet-desktop .studio-application { height: calc(100vh - 40px); }
 html.duet-desktop .studio-app-rail { padding-top: 14px; }
+html.duet-desktop .studio-app-brand { display: none !important; }
