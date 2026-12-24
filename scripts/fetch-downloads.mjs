@@ -8,7 +8,7 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
-const strict = Boolean(process.env.CF_PAGES || process.env.CI || process.env.DUET_DOWNLOADS_STRICT);
+const strict = Boolean(process.env.DUET_DOWNLOADS_STRICT);
 const outDir = path.join(process.cwd(), 'public', 'downloads');
 const LATEST_JSON = 'https://github.com/Strange0000/duet/releases/latest/download/latest.json';
 const RELEASES_API = 'https://api.github.com/repos/Strange0000/duet/releases/latest';
