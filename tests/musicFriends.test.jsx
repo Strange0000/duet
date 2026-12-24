@@ -10,6 +10,7 @@ const song = { title: 'City', artist: 'M83', youtubeId: 'dX3k_QDnzHE' };
 vi.mock('../src/services/communityClient', () => ({
   communityRequest: vi.fn(async () => ({})),
   useCommunitySession: () => ({ access_token: 'test' }),
+  useCommunitySessionLoad: () => ({ error: '', retry: null }),
   useCommunityData: path => ({ refresh: vi.fn(), data: path === '/friends' ? { friends: [peer] } :
     path.startsWith('/taste/') ? { peer, score: 80, mix: [song], genres: ['Pop'], tracks: [], artists: [] } :
       { items: [{ id: 'one', sender: peer, song, note: 'Hello', startSec: 32, deliverAt: new Date().toISOString() }] } }),

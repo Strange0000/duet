@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Bookmark, Check, Disc3, Headphones, Send, Users, X } from 'lucide-react';
-import { communityRequest, useCommunityData, useCommunitySession } from '../services/communityClient';
+import { communityRequest, useCommunityData, useCommunitySession, useCommunitySessionLoad } from '../services/communityClient';
+import { LoadMore, mergePage } from './LoadMore';
 import { useFeature } from '../services/features';
 import { CommunityAvatar, profilePath, SongPicker } from './CommunityPage';
 import './MusicFriends.css';
@@ -83,18 +84,22 @@ function Comparison({ handle, friend, token, onStart, messaging }) {
 function Mail({ view, token, friends, onStart, id }) {
   const { data, error, refresh } = useCommunityData('/dedications?view=' + view + (id ? '&id=' + encodeURIComponent(id) : ''), token, { pollMs: 15000 });
   const [failure, setFailure] = useState('');
+  const [extra, setExtra] = useState([]);
+  const [extraHasMore, setExtraHasMore] = useState(null);
   async function save(item) {
     try {
       await communityRequest('/dedications/' + item.id, token, { method: 'PUT', body: { saved: !item.saved } });
+      setExtra((previous) => previous.map((entry) => entry.id === item.id ? { ...entry, saved: !item.saved } : entry));
       refresh();
     } catch (e) { setFailure(e.message); }
   }
   if (!data) return <p role="status">{error || 'Loading songs…'}</p>;
+  const items = mergePage(data.items, extra, (item) => item.id);
   return <div className="mf-mail">
     {id && <a href="/friends?view=received">All received songs</a>}
     {failure && <p role="alert">{failure}</p>}
-    {!data.items.length && <p>{view === 'saved' ? 'Save a dedication to keep it here.' : 'No dedications here yet.'}</p>}
-    {data.items.map(item => {
+    {!items.length && <p>{view === 'saved' ? 'Save a dedication to keep it here.' : 'No dedications here yet.'}</p>}
+    {items.map(item => {
       const peer = item.sender || item.recipient;
       const scheduled = new Date(item.deliverAt) > new Date();
       return <article key={item.id}>
@@ -106,6 +111,12 @@ function Mail({ view, token, friends, onStart, id }) {
           {item.sender && <button aria-pressed={item.saved} onClick={() => save(item)}><Bookmark size={16} fill={item.saved ? 'currentColor' : 'none'}/>{item.saved ? 'Saved' : 'Save to memories'}</button>}</footer>
       </article>;
     })}
+    <LoadMore hasMore={extraHasMore ?? data.hasMore} label="Load more songs" onLoad={async () => {
+      const offset = data.items.length + extra.length;
+      const page = await communityRequest('/dedications?view=' + view + '&offset=' + offset + '&limit=50', token);
+      setExtra((previous) => mergePage(previous, page.items, (item) => item.id));
+      setExtraHasMore(page.hasMore);
+    }} />
   </div>;
 }
 
@@ -113,32 +124,45 @@ function Requests({ token, onAccept }) {
   const { data, error, refresh } = useCommunityData('/friends/requests', token, { pollMs: 15000 });
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState('');
+  const [extra, setExtra] = useState([]);
+  const [extraHasMore, setExtraHasMore] = useState(null);
   async function accept(handle) {
     setBusy(true);
     setFailure('');
     try {
       await communityRequest('/profiles/' + encodeURIComponent(handle) + '/follow', token,
         { method: 'PUT', body: { action: 'follow' } });
+      setExtra((previous) => previous.filter((person) => person.handle !== handle));
       refresh();
       onAccept();
     } catch (e) { setFailure(e.message); }
     finally { setBusy(false); }
   }
   if (error) return <p role="alert">{error}</p>;
-  if (!data?.requests?.length) return null;
+  const requests = mergePage(data?.requests ?? [], extra, (person) => person.handle);
+  if (!requests.length) return null;
   return <section className="mf-requests">
     <h3>Friend requests</h3>
     <p>These listeners follow you. Follow back to become friends.</p>
     {failure && <p role="alert">{failure}</p>}
-    <ul>{data.requests.map(person => <li key={person.handle}>
+    <ul>{requests.map(person => <li key={person.handle}>
       <a href={profilePath(person.handle)}>{person.name} · @{person.username || person.handle}</a>
       <button className="studio-app-button" disabled={busy} onClick={() => accept(person.handle)}>Follow back</button>
     </li>)}</ul>
+    <LoadMore hasMore={extraHasMore ?? data.hasMore} label="Load more requests" onLoad={async () => {
+      const offset = data.requests.length + extra.length;
+      const page = await communityRequest('/friends/requests?offset=' + offset + '&limit=100', token);
+      setExtra((previous) => mergePage(previous, page.requests, (person) => person.handle));
+      setExtraHasMore(page.hasMore);
+    }} />
   </section>;
 }
 
 export default function MusicFriends({ onStart }) {
   const session = useCommunitySession();
+  const sessionLoad = useCommunitySessionLoad();
+  const [extraFriends, setExtraFriends] = useState([]);
+  const [extraFriendsHasMore, setExtraFriendsHasMore] = useState(null);
   const token = session?.access_token;
   const messaging = useFeature('dedications');
   const live = useFeature('live');
@@ -147,12 +171,15 @@ export default function MusicFriends({ onStart }) {
   const view = messaging && tabs.some(([key]) => key === params.get('view')) ? params.get('view') : 'friends';
   const [selected, select] = useState(params.get('with'));
   const { data, error, refresh } = useCommunityData(token ? '/friends' : null, token, { pollMs: 15000 });
-  const friends = (data?.friends || []).map(f => live ? f : { ...f, room: null }).sort((a,b) => Number(!!b.room) - Number(!!a.room));
+  const friends = mergePage(data?.friends || [], extraFriends, (f) => f.handle).map(f => live ? f : { ...f, room: null }).sort((a,b) => Number(!!b.room) - Number(!!a.room));
   const handle = selected || friends[0]?.handle;
   const friend = friends.find(f => f.handle === handle);
   return <main className="social-page mf-page">
     <header><h1>Friends</h1>{feed && <a href="/community">Explore community</a>}</header>
-    {!token ? session === undefined ? <p>Loading…</p> : <p><a href="/sign-in">Sign in</a> to listen with your friends.</p> : <>
+    {!token ? session === undefined ? <p>Loading…</p>
+        : sessionLoad.error ? <div role="alert"><p>{sessionLoad.error}</p>
+            <button type="button" onClick={() => sessionLoad.retry?.()}>Retry loading account</button></div>
+        : <p><a href="/sign-in">Sign in</a> to listen with your friends.</p> : <>
       {messaging && <nav aria-label="Friends sections">{tabs.map(([key,label]) => <a key={key} aria-current={view === key ? 'page' : undefined} href={'/friends?view=' + key}>{label}</a>)}</nav>}
       {error && <p role="alert">{error}</p>}
       {view !== 'friends' ? <Mail {...{ view, token, friends, onStart }} id={params.get('id')}/> :
@@ -177,6 +204,12 @@ export default function MusicFriends({ onStart }) {
             </button>
             {f.room && (f.room.full ? <small>Full</small> : <a href={'/room/' + f.room.roomCode}>{f.room.requireApproval ? 'Ask to join' : 'Join'}</a>)}
           </li>)}</ul>
+          <LoadMore hasMore={extraFriendsHasMore ?? data?.hasMore} label="Load more friends" onLoad={async () => {
+            const offset = (data?.friends.length ?? 0) + extraFriends.length;
+            const page = await communityRequest('/friends?offset=' + offset + '&limit=100', token);
+            setExtraFriends((previous) => mergePage(previous, page.friends, (f) => f.handle));
+            setExtraFriendsHasMore(page.hasMore);
+          }} />
         </section>
         {handle && <Comparison key={handle} {...{ handle, friend, token, onStart, messaging }}/>}
       </div>}

@@ -3,6 +3,7 @@ import { readInbox } from './inboxRead.js';
 import { readFeed } from './feedRead.js';
 import { timed } from './readTiming.js';
 import { registerMusicFriends } from './musicFriends.js';
+import { pageResult, parsePage } from './pagination.js';
 import { featureFlags } from './featureFlags.js';
 import express from 'express';
 import rateLimit from 'express-rate-limit';
@@ -159,25 +160,33 @@ export function createCommunity(prisma, accounts, liveRooms = () => [], isRoomMe
     const target = await byHandle(name, { userId: true });
     if (!target) return res.status(404).json({ error: 'This profile could not be found.' });
     if (kind === 'rooms') {
+      const page = parsePage(req.query, 50);
+      if (!page) return res.sendStatus(400);
       const owned = viewer?.userId === target.userId;
       const publicRooms = new Map((await flags.enabled('live') ? liveRooms() : []).map((room) => [room.roomCode, room]));
-      const rooms = await prisma.communityHostedRoom.findMany({
+      const found = await prisma.communityHostedRoom.findMany({
         where: { hostId: target.userId, ...(!owned && { code: { in: [...publicRooms.keys()] } }) },
-        orderBy: { createdAt: 'desc' }, take: 50,
+        orderBy: [{ createdAt: 'desc' }, { code: 'desc' }], skip: page.offset, take: page.limit + 1,
       });
+      const { rows: rooms, hasMore } = pageResult(found, page);
       return res.json({ rooms: rooms.map(({ code, name, createdAt }) => ({
         name: publicRooms.get(code)?.roomName ?? name, createdAt, code: publicRooms.has(code) ? code : null,
-      })) });
+      })), hasMore, offset: page.offset, limit: page.limit });
     }
     if (kind !== 'followers' && kind !== 'following') return res.sendStatus(404);
+    const page = parsePage(req.query, 100);
+    if (!page) return res.sendStatus(400);
     const isFollowers = kind === 'followers';
     const person = isFollowers ? 'follower' : 'target';
-    const follows = await prisma.profileFollow.findMany({
+    const found = await prisma.profileFollow.findMany({
       where: { [isFollowers ? 'targetId' : 'followerId']: target.userId },
       select: { [person]: { select: authorFields(viewer) } },
-      orderBy: { createdAt: 'desc' }, take: 100,
+      orderBy: [{ createdAt: 'desc' }, { followerId: 'desc' }, { targetId: 'desc' }],
+      skip: page.offset, take: page.limit + 1,
     });
-    res.json({ profiles: follows.map((entry) => authorSummary(entry[person])) });
+    const { rows: follows, hasMore } = pageResult(found, page);
+    res.json({ profiles: follows.map((entry) => authorSummary(entry[person])),
+      hasMore, offset: page.offset, limit: page.limit });
   }));
 
   router.put('/profiles/:handle/follow', limit, signedIn, flags.guard('friends'), handle(async (req, res) => {
@@ -204,16 +213,21 @@ export function createCommunity(prisma, accounts, liveRooms = () => [], isRoomMe
   const messagePeer = (handle) => byHandle(handle, { userId: true, ...publicFields });
 
   router.get('/inbox', signedIn, handle(async (req, res) => {
+    const page = parsePage(req.query, 50);
+    if (!page) return res.sendStatus(400);
     const viewerId = req.viewer.userId;
-    const fast = await optimized('DUET_SQL_INBOX', () => timed(req, 'inbox', () => readInbox(prisma, viewerId)));
-    if (fast) return res.json({ threads: fast });
+    // One extra thread beyond the page proves hasMore without a count query.
+    const window = page.offset + page.limit + 1;
+    const fast = await optimized('DUET_SQL_INBOX', () => timed(req, 'inbox', () => readInbox(prisma, viewerId, window)));
+    if (fast) return res.json({ threads: fast.slice(page.offset, page.offset + page.limit),
+      hasMore: fast.length > page.offset + page.limit, offset: page.offset, limit: page.limit });
     const [sent, received, unread] = await timed(req, 'inbox', () => Promise.all([
       prisma.communityMessage.findMany({
-        where: { senderId: viewerId }, distinct: ['recipientId'], orderBy: latest, take: 50,
+        where: { senderId: viewerId }, distinct: ['recipientId'], orderBy: latest, take: window,
         select: { ...messageFields, recipientId: true, recipient: { select: publicFields } },
       }),
       prisma.communityMessage.findMany({
-        where: { recipientId: viewerId }, distinct: ['senderId'], orderBy: latest, take: 50,
+        where: { recipientId: viewerId }, distinct: ['senderId'], orderBy: latest, take: window,
         select: { ...messageFields, sender: { select: publicFields } },
       }),
       prisma.communityMessage.groupBy({
@@ -229,21 +243,28 @@ export function createCommunity(prisma, accounts, liveRooms = () => [], isRoomMe
         peer, last: messageSummary(message, viewerId), unread: unreadFrom.has(sender ? message.senderId : recipientId),
       });
     }
-    res.json({ threads: [...threads.values()].slice(0, 50) });
+    const all = [...threads.values()];
+    res.json({ threads: all.slice(page.offset, page.offset + page.limit),
+      hasMore: all.length > page.offset + page.limit, offset: page.offset, limit: page.limit });
   }));
 
   router.get('/inbox/:handle', signedIn, handle(async (req, res) => {
     const target = await messagePeer(req.params.handle);
     const viewerId = req.viewer.userId;
     if (!target || target.userId === viewerId) return res.status(404).json({ error: 'This listener could not be found.' });
+    const page = parsePage(req.query, 50);
+    if (!page) return res.sendStatus(400);
     const { userId, ...peer } = target;
-    const messages = await timed(req, 'messages', () => prisma.communityMessage.findMany({
-      where: messagePair(viewerId, userId), select: messageFields, orderBy: latest, take: 50,
+    const found = await timed(req, 'messages', () => prisma.communityMessage.findMany({
+      where: messagePair(viewerId, userId), select: messageFields, orderBy: latest,
+      skip: page.offset, take: page.limit + 1,
     }));
-    const following = messages.length || await prisma.profileFollow.findUnique({
+    const { rows: messages, hasMore } = pageResult(found, page);
+    const following = messages.length || page.offset > 0 || await prisma.profileFollow.findUnique({
       where: { followerId_targetId: { followerId: viewerId, targetId: userId } }, select: { followerId: true },
     });
-    res.json({ peer, messages: messages.reverse().map((message) => messageSummary(message, viewerId)), canSend: Boolean(following) });
+    res.json({ peer, messages: messages.reverse().map((message) => messageSummary(message, viewerId)),
+      canSend: Boolean(following), hasMore, offset: page.offset, limit: page.limit });
   }));
 
   router.post('/inbox/:handle', limit, signedIn, handle(async (req, res) => {
@@ -313,28 +334,34 @@ export function createCommunity(prisma, accounts, liveRooms = () => [], isRoomMe
   }));
 
   router.get('/activity', signedIn, handle(async (req, res) => {
+    const page = parsePage(req.query, 50);
+    if (!page) return res.sendStatus(400);
+    // Merged from six sources: each must supply enough rows to fill the
+    // requested window. Bounded at 1001 rows/source; deeper offsets return
+    // an empty page rather than scanning unbounded history.
+    const window = Math.min(page.offset + page.limit + 1, 1001);
     const userId = req.viewer.userId;
     const switches = await flags.read();
     const [profile, follows, likes, comments, invites, dedications] = await Promise.all([
       prisma.accountProfile.findUnique({ where: { userId }, select: { activitySeenAt: true, activityClearedAt: true } }),
       switches.friends === false ? [] : prisma.profileFollow.findMany({
-        where: { targetId: userId }, orderBy: { createdAt: 'desc' }, take: 30,
+        where: { targetId: userId }, orderBy: { createdAt: 'desc' }, take: window,
         select: { createdAt: true, follower: { select: publicFields } },
       }),
       switches.community === false ? [] : prisma.communityLike.findMany({
-        where: { post: { authorId: userId, hidden: false }, userId: { not: userId } }, orderBy: { createdAt: 'desc' }, take: 30,
+        where: { post: { authorId: userId, hidden: false }, userId: { not: userId } }, orderBy: { createdAt: 'desc' }, take: window,
         select: { createdAt: true, postId: true, userId: true },
       }),
       switches.community === false ? [] : prisma.communityComment.findMany({
-        where: { post: { authorId: userId, hidden: false }, authorId: { not: userId } }, orderBy: latest, take: 30,
+        where: { post: { authorId: userId, hidden: false }, authorId: { not: userId } }, orderBy: latest, take: window,
         select: { id: true, text: true, createdAt: true, postId: true, author: { select: publicFields } },
       }),
       switches.invites === false ? [] : prisma.roomInvite.findMany({
-        where: { recipientId: userId }, orderBy: { createdAt: 'desc' }, take: 30,
+        where: { recipientId: userId }, orderBy: { createdAt: 'desc' }, take: window,
         select: { roomCode: true, createdAt: true, sender: { select: publicFields } },
       }),
       switches.friends === false || switches.dedications === false ? [] : prisma.songDedication.findMany({
-        where: { recipientId: userId, deliverAt: { lte: new Date() } }, orderBy: { deliverAt: 'desc' }, take: 30,
+        where: { recipientId: userId, deliverAt: { lte: new Date() } }, orderBy: { deliverAt: 'desc' }, take: window,
         select: { id: true, deliverAt: true, sender: { select: publicFields } },
       }),
     ]);
@@ -355,8 +382,10 @@ export function createCommunity(prisma, accounts, liveRooms = () => [], isRoomMe
       })),
       ...comments.map(({ author, ...comment }) => ({ ...comment, type: 'comment', actor: author })),
     ].filter(entry => !profile?.activityClearedAt || entry.createdAt > profile.activityClearedAt)
-      .sort((a, b) => b.createdAt - a.createdAt).slice(0, 50);
-    res.json({ entries: entries.map((entry) => ({ ...entry, unread: !profile?.activitySeenAt || entry.createdAt > profile.activitySeenAt })) });
+      .sort((a, b) => b.createdAt - a.createdAt || String(b.id).localeCompare(String(a.id)));
+    const slice = entries.slice(page.offset, page.offset + page.limit);
+    res.json({ entries: slice.map((entry) => ({ ...entry, unread: !profile?.activitySeenAt || entry.createdAt > profile.activitySeenAt })),
+      hasMore: entries.length > page.offset + page.limit, offset: page.offset, limit: page.limit });
   }));
 
   router.delete('/activity', signedIn, handle(async (req, res) => {
@@ -456,8 +485,12 @@ export function createCommunity(prisma, accounts, liveRooms = () => [], isRoomMe
       res.json(result);
       return;
     }
-    const records = await prisma.communityPost.findMany({ where, orderBy: latest, select: postFields(viewer), take: 50 });
-    res.json({ posts: records.map(showPost) });
+    const page = parsePage(req.query, 50);
+    if (!page) return res.sendStatus(400);
+    const found = await prisma.communityPost.findMany({ where, orderBy: latest, select: postFields(viewer),
+      skip: page.offset, take: page.limit + 1 });
+    const { rows: records, hasMore } = pageResult(found, page);
+    res.json({ posts: records.map(showPost), hasMore, offset: page.offset, limit: page.limit });
   }));
 
   router.use('/posts/:id', handle(async (req, res, next) => {
@@ -571,11 +604,14 @@ export function createCommunity(prisma, accounts, liveRooms = () => [], isRoomMe
   }));
 
   router.get('/posts/:id/comments', handle(async (req, res) => {
-    const comments = await prisma.communityComment.findMany({
-      where: { postId: req.params.id }, orderBy: latest, take: 50,
-      select: { id: true, text: true, author: { select: publicFields } },
+    const page = parsePage(req.query, 50);
+    if (!page) return res.sendStatus(400);
+    const found = await prisma.communityComment.findMany({
+      where: { postId: req.params.id }, orderBy: latest, skip: page.offset, take: page.limit + 1,
+      select: { id: true, text: true, createdAt: true, author: { select: publicFields } },
     });
-    res.json({ comments });
+    const { rows: comments, hasMore } = pageResult(found, page);
+    res.json({ comments, hasMore, offset: page.offset, limit: page.limit });
   }));
 
   router.post('/posts/:id/comments', limit, signedIn, flags.guard('posting'), canPublish, handle(async (req, res) => {

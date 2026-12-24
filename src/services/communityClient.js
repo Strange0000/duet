@@ -2,7 +2,7 @@ import { adoptWarm } from './nextScreen';
 import { scopedRead } from './scopedRead';
 import { pollSignal, visiblePoll } from './visiblePoll';
 import { CommunityScope, remember } from './communityScope';
-import { useContext, useEffect, useMemo, useState } from 'react';
+import { useContext, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { accountClient, accountsAvailable, mayHaveSession } from './accountClient';
 import { API_URL } from './apiClient';
 
@@ -97,33 +97,92 @@ function installSignOutPurge() {
   }
 }
 
+// Session-load failure is kept apart from "signed out" (M9): a hung or
+// failed Supabase restore used to leave screens loading forever, then
+// masquerade as a guest. The load state lives in a tiny external store so
+// screens under CommunityScope (whose session comes from the scope owner)
+// can still show a distinct error + retry.
+export const SESSION_LOAD_TIMEOUT_MS = 12000;
+let sessionLoad = { error: '', retry: null };
+const sessionLoadListeners = new Set();
+function setSessionLoad(next) {
+  if (sessionLoad.error === next.error && sessionLoad.retry === next.retry) return;
+  sessionLoad = next;
+  for (const listener of sessionLoadListeners) listener();
+}
+export function useCommunitySessionLoad() {
+  return useSyncExternalStore(
+    (listener) => { sessionLoadListeners.add(listener); return () => sessionLoadListeners.delete(listener); },
+    () => sessionLoad,
+    () => sessionLoad,
+  );
+}
+
 export function useCommunitySession({ deferGuest = false } = {}) {
   const scope = useContext(CommunityScope);
   const [session, setSession] = useState(() => accountsAvailable ? undefined : null);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => { installSignOutPurge(); }, []);
   useEffect(() => {
     if (scope || !accountsAvailable) return;
     let active = true;
     let subscription;
+    let settled = false;
+    let timer;
+    function succeed(next) {
+      if (!active) return;
+      settled = true;
+      clearTimeout(timer);
+      setSessionLoad({ error: '', retry: null });
+      setSession(next);
+    }
+    function fail(message) {
+      if (!active || settled) return;
+      settled = true;
+      clearTimeout(timer);
+      // Resolve as no-session so nothing loads forever, but keep the
+      // failure visible (and retryable) instead of posing as signed out.
+      // A late auth callback still lands via succeed() and clears this.
+      setSession(null);
+      setSessionLoad({
+        error: message,
+        retry: () => {
+          if (!active) return;
+          setSessionLoad({ error: '', retry: null });
+          setSession(undefined);
+          setAttempt((value) => value + 1);
+        },
+      });
+    }
     function subscribe() {
       if (deferGuest && !mayHaveSession()) {
+        settled = true;
+        setSessionLoad({ error: '', retry: null });
         setSession(null);
         window.addEventListener('storage', subscribe);
         return;
       }
       window.removeEventListener('storage', subscribe);
+      settled = false;
+      clearTimeout(timer);
+      timer = setTimeout(
+        () => fail('Loading your account took too long. Check your connection and try again.'),
+        SESSION_LOAD_TIMEOUT_MS,
+      );
       accountClient().then(({ auth }) => {
         if (!active) return;
-        subscription = auth.onAuthStateChange((_event, session) => setSession(session)).data.subscription;
-      }).catch(() => { if (active) setSession(null); });
+        subscription?.unsubscribe();
+        subscription = auth.onAuthStateChange((_event, next) => succeed(next)).data.subscription;
+      }).catch(() => fail('Sign-in is unavailable right now. Check your connection and try again.'));
     }
     subscribe();
     return () => {
       active = false;
+      clearTimeout(timer);
       window.removeEventListener('storage', subscribe);
       subscription?.unsubscribe();
     };
-  }, [deferGuest, scope]);
+  }, [deferGuest, scope, attempt]);
   return scope ? scope.session : session;
 }
 

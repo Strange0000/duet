@@ -2,8 +2,9 @@ import { useFeature } from '../services/features';
 import React, { useEffect, useRef, useState } from 'react';
 import { Bookmark, Disc3, FileEdit, Grid3X3, MessageCircle, Plus, Settings, Trash2, X } from 'lucide-react';
 import { accountClient, accountsAvailable, requestAccount, saveAccountProfile } from '../services/accountClient';
-import { communityPhoto, useCommunityData, useCommunitySession } from '../services/communityClient';
-import { CommunityAvatar, FollowControl, Posts, postLink, profilePath, ShareControl } from './CommunityPage';
+import { communityPhoto, communityRequest, useCommunityData, useCommunitySession, useCommunitySessionLoad } from '../services/communityClient';
+import { LoadMore, mergePage } from './LoadMore';
+import { CommunityAvatar, FollowControl, MorePosts, Posts, postLink, profilePath, ShareControl } from './CommunityPage';
 import ListenerProfile, { ListenerAvatar } from './ListenerProfile';
 import { loadLocalCollection, loadListenerProfile, saveLocalCollection, saveListenerProfile } from '../utils/listenerProfile';
 import './Community.css';
@@ -24,6 +25,15 @@ function PeopleDialog({ handle, kind, token, close }) {
           <a className="social-person" href={profilePath(profile.handle)}><CommunityAvatar profile={profile} />
           <span><strong>{profile.name}</strong><small>@{profile.username || profile.handle}</small></span></a>
         </li>)}</ul> : <p>{kind === 'followers' ? 'No followers yet.' : 'This listener hasn’t followed anyone yet.'}</p>}
+    {result.data?.hasMore && <LoadMore hasMore label={'Load more ' + kind} onLoad={async () => {
+      const offset = result.data.profiles.length;
+      const page = await communityRequest('/profiles/' + encodeURIComponent(handle) + '/' + kind
+        + '?offset=' + offset + '&limit=100', token);
+      result.update((previous) => ({
+        profiles: mergePage(previous.profiles, page.profiles, (profile) => profile.handle),
+        hasMore: page.hasMore,
+      }));
+    }} />}
   </dialog>;
 }
 
@@ -40,7 +50,7 @@ function ProfileContent({ handle, viewer, token, onListen }) {
   const own = viewer?.handle === handle;
   const ownSummary = own && viewer.counts ? viewer : null;
   const resource = useCommunityData(ownSummary ? null : path, token);
-  const posts = useCommunityData(tab === 'posts' ? '/posts?author=' + encodeURIComponent(handle) : null, token);
+  const posts = useCommunityData(tab === 'posts' ? '/posts?author=' + encodeURIComponent(handle) + '&pageSize=50' : null, token);
   const [savedPages, setSavedPages] = useState(['']);
   const saved = useCommunityData(own && tab === 'saved' ? '/saved' + savedPages.at(-1) : null, token);
   const hosted = useCommunityData(tab === 'rooms' ? path + '/rooms' : null, token);
@@ -103,6 +113,8 @@ function ProfileContent({ handle, viewer, token, onListen }) {
       </ul> : <Posts resource={posts} viewer={viewer} token={token} onListen={onListen}
         showFollow={false} empty={<div className="social-empty"><p>No posts yet.</p>
           {own && <a className="studio-app-button" href="/community">Create a post</a>}</div>} />}
+      {posts.data?.hasMore && <MorePosts key={handle} resource={posts}
+        path={'/posts?author=' + encodeURIComponent(handle)} token={token} />}
     </>}
     {tab === 'rooms' && <section className="social-empty" aria-label="Rooms hosted">
       {hosted.error ? <p role="alert">{hosted.error} <button type="button" onClick={hosted.refresh}>Retry</button></p>
@@ -112,6 +124,11 @@ function ProfileContent({ handle, viewer, token, onListen }) {
             {room.code && <a className="studio-app-button" href={'/room/' + encodeURIComponent(room.code)}>Join room</a>}
           </li>)}</ul>
         : <p>{own ? 'You haven’t hosted a room yet.' : 'No public rooms are live right now.'}</p>}
+      {hosted.data?.hasMore && <LoadMore hasMore label="Load more rooms" onLoad={async () => {
+        const offset = hosted.data.rooms.length;
+        const page = await communityRequest(path + '/rooms?offset=' + offset + '&limit=50', token);
+        hosted.update((previous) => ({ rooms: previous.rooms.concat(page.rooms), hasMore: page.hasMore }));
+      }} />}
     </section>}
     {tab === 'about' && <section className="social-empty" aria-label="About">
       <h2>About {profile.name}</h2>
@@ -327,6 +344,7 @@ function GuestProfile({ unavailable }) {
 
 export default function CommunityProfile({ handle, edit, onListen }) {
   const session = useCommunitySession();
+  const sessionLoad = useCommunitySessionLoad();
   const token = session?.access_token;
   const account = useCommunityData(token && !edit ? '/me' : null, token);
   const [editable, setEditable] = useState(null);
@@ -344,6 +362,12 @@ export default function CommunityProfile({ handle, edit, onListen }) {
     return () => controller.abort();
   }, [edit, token, attempt]);
 
+  if (!handle && session === null && sessionLoad.error) {
+    return <main className="social-page"><h1>Profile</h1><div className="social-empty" role="alert">
+      <p>{sessionLoad.error}</p>
+      <button type="button" onClick={() => sessionLoad.retry?.()}>Retry loading account</button>
+    </div></main>;
+  }
   if (!handle && session === null) {
     if (!edit) return <GuestProfile unavailable={!accountsAvailable} />;
     return <main className="social-page profile-editor-page"><h1>Edit profile</h1><section className="social-card social-edit">

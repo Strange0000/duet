@@ -8,7 +8,10 @@ import { INITIAL_TRACKS } from '../data/mockTracks';
 import { TRENDING_TRACKS } from '../data/trendingTracks';
 import { coverArt } from '../utils/coverArt';
 import { searchMusicBackend } from '../services/apiClient';
-import { communityPhoto, communityRequest, shareCommunityPath, useCommunityData, useCommunitySession } from '../services/communityClient';
+import { communityPhoto, communityRequest, shareCommunityPath, useCommunityData, useCommunitySession, useCommunitySessionLoad } from '../services/communityClient';
+import { LoadMore, mergePage } from './LoadMore';
+import { MOOD_FILTERS, matchesMood } from '../services/moodFilter';
+export { MOOD_FILTERS, matchesMood };
 import { CommunityAvatar, profilePath, postLink } from './CommunityIdentity';
 export { CommunityAvatar, profilePath, postLink };
 import './Community.css';
@@ -148,12 +151,20 @@ function CommunityPost({ post, token, viewer, onFollow, onUpdate, onDelete, onLi
         : !comments.data ? <p role="status">Loading comments…</p> : comments.data.comments.length
           ? <ul>{comments.data.comments.map((entry) => <li key={entry.id}><a href={profilePath(entry.author.handle)}>{entry.author.name}</a><p>{entry.text}</p></li>)}</ul>
           : <p>No comments yet.</p>}
+      {comments.data?.hasMore && <LoadMore hasMore label="Load more comments" onLoad={async () => {
+        const offset = comments.data.comments.length;
+        const page = await communityRequest(postPath(post.id) + '/comments?offset=' + offset + '&limit=50', token);
+        comments.update((previous) => ({
+          comments: mergePage(previous.comments, page.comments, (entry) => entry.id),
+          hasMore: page.hasMore,
+        }));
+      }} />}
       {postingEnabled && (viewer ? <form onSubmit={(event) => {
         event.preventDefault();
         if (!comment.trim() || busy) return;
         void run('comment', async () => {
           const { comment: entry } = await communityRequest(postPath(post.id) + '/comments', token, { method: 'POST', body: { text: comment } });
-          comments.update((previous) => ({ comments: [entry, ...previous.comments] }));
+          comments.update((previous) => ({ ...previous, comments: [entry, ...previous.comments] }));
           onUpdate({ ...post, commentCount: post.commentCount + 1 });
           setComment('');
         });
@@ -312,7 +323,7 @@ function Composer({ viewer, token, onPost, draftRef }) {
   </section>;
 }
 
-function MorePosts({ resource, path, token }) {
+export function MorePosts({ resource, path, token }) {
   const sentinel = useRef(null);
   const request = useRef(null);
   const [busy, setBusy] = useState(false);
@@ -380,12 +391,12 @@ export function Posts({ resource, token, viewer, onListen, empty, onFollow, show
 }
 
 const tabs = [['for-you', 'For you'], ['following', 'Following'], ['events', 'Events']];
-const MOOD_FILTERS = ['All vibes', 'Late night', 'Vinyl spins', 'Indie', 'Synthwave', 'Acoustic'];
 
 export default function CommunityPage({ onListen }) {
   const enabled = useDestinationEnabled();
   const messages = useFeature('messages');
   const session = useCommunitySession();
+  const sessionLoad = useCommunitySessionLoad();
   const token = session?.access_token;
   const view = React.useContext(CommunityScope)?.view;
   const [tab, setTab] = useState(() => view?.tab || 'for-you');
@@ -426,6 +437,10 @@ export default function CommunityPage({ onListen }) {
     return () => window.removeEventListener('scroll', save);
   }, [view, shared, searchOpen]);
   const quickTracks = (TRENDING_TRACKS?.length ? TRENDING_TRACKS : INITIAL_TRACKS).slice(0, 4);
+  const moodActive = activeMood !== 'All vibes' && !shared && !searchOpen && tab !== 'events';
+  const visiblePosts = moodActive && posts.data
+    ? { ...posts, data: { ...posts.data, posts: posts.data.posts.filter((post) => matchesMood(post, activeMood)) } }
+    : posts;
 
   return <main className="social-page community-layout community-redesigned">
     <div className="community-stream">
@@ -442,6 +457,10 @@ export default function CommunityPage({ onListen }) {
           </div>}
       </header>
 
+      {!session && sessionLoad.error && <div className="social-empty" role="alert">
+        <p>{sessionLoad.error}</p>
+        <button type="button" onClick={() => sessionLoad.retry?.()}>Retry loading account</button>
+      </div>}
       {!shared && !searchOpen && (
         <div className="community-mood-strip" role="group" aria-label="Filter vibe">
           {MOOD_FILTERS.map((mood) => (
@@ -496,9 +515,16 @@ export default function CommunityPage({ onListen }) {
       </>}
       {posted && <p className="social-notice" role="status">Post published.</p>}
       {!shared && tab === 'events' ? <p className="social-empty">Find upcoming listening parties in <a className="home-link" href="/scheduled">Scheduled rooms</a>.</p>
-        : <Posts resource={posts} token={token} viewer={viewer.data?.profile} onListen={onListen}
+        : <Posts resource={visiblePosts} token={token} viewer={viewer.data?.profile} onListen={onListen}
           onFollow={(_handle, state) => { if (state.muted || tab === 'following') posts.refresh(); }}
-          empty={<div className="social-empty community-empty-cta duet-empty-state">
+          empty={moodActive ? <div className="social-empty community-empty-cta duet-empty-state">
+            <Disc3 size={28} aria-hidden="true" />
+            <div>
+              <strong>No {activeMood} posts loaded yet</strong>
+              <p>{posts.data?.hasMore ? 'Load more posts to keep looking for this vibe.' : 'Nothing in this feed matches this vibe yet.'}</p>
+            </div>
+            <button type="button" onClick={() => setActiveMood('All vibes')}>Show all vibes</button>
+          </div> : <div className="social-empty community-empty-cta duet-empty-state">
             <Disc3 size={28} aria-hidden="true" />
             <div>
               <strong>{tab === 'following' ? 'No posts from people you follow yet' : 'Start the listening thread'}</strong>

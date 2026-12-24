@@ -1,5 +1,5 @@
 import { hashHistoryKey, summarizeRecap } from './listeningHistory.js';
-import { createScheduledParties } from './scheduledParties.js';
+import { createScheduledParties, PARTY_JOIN_WINDOW_MS, PARTY_LIST_LIMIT } from './scheduledParties.js';
 
 export function createPreviewHistory() {
   const devices = new Map();
@@ -45,7 +45,11 @@ export function createPreviewParties() {
     const { title, note, startsAt } = row.party;
     const remaining = startsAt.getTime() - Date.now();
     const reminded = Boolean(key && row.reminders.has(hashHistoryKey(key)));
-    return { roomId: code, title, note, startsAt, joinOpen: remaining <= 0, reminded,
+    const expiresAt = row.room.emptySinceMs == null ? null
+      : new Date(row.room.emptySinceMs + PARTY_JOIN_WINDOW_MS);
+    const expired = Boolean(expiresAt && Date.now() >= expiresAt);
+    return { roomId: code, title, note, startsAt, expiresAt, expired,
+      joinOpen: remaining <= 0 && !expired, reminded,
       everJoined: row.room.emptySinceMs !== startsAt.getTime(),
       reminder: reminded && Math.abs(remaining) <= 900000
         ? (remaining > 0 ? 'Your listening party starts soon.' : 'Your listening party is starting now.') : null };
@@ -53,8 +57,12 @@ export function createPreviewParties() {
   return {
     create, publicKey: null,
     async list(key) {
+      const cutoff = Date.now() - PARTY_JOIN_WINDOW_MS;
       return [...rows.keys()].filter(code => rows.get(code).devices.has(hashHistoryKey(key)))
-        .map(code => view(code, key)).sort((a, b) => a.startsAt - b.startsAt);
+        .map(code => view(code, key))
+        .filter(party => !party.expired && party.startsAt.getTime() >= cutoff)
+        .sort((a, b) => a.startsAt - b.startsAt)
+        .slice(0, PARTY_LIST_LIMIT);
     },
     async byCode(code, key) { return view(code, key); },
     async invite(code, key) { rows.get(code)?.devices.add(hashHistoryKey(key)); },

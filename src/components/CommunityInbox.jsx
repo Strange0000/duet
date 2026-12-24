@@ -4,7 +4,8 @@ import { useStudioActivity } from '../services/studioActivity';
 import { useFeature } from '../services/features';
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Headphones, MessageCircle, RefreshCw, Search, Send, X } from 'lucide-react';
-import { communityRequest, useCommunityData, useCommunitySession } from '../services/communityClient';
+import { communityRequest, useCommunityData, useCommunitySession, useCommunitySessionLoad } from '../services/communityClient';
+import { LoadMore, mergePage } from './LoadMore';
 import { CommunityAvatar, postLink, profilePath } from './CommunityIdentity';
 import './Community.css';
 
@@ -44,12 +45,20 @@ function Thread({ handle, token, change }) {
   const list = useRef(null);
   const followBottom = useRef(true);
   const messages = resource.data?.messages;
+  // Older pages live apart from the polled latest page so a poll refresh
+  // cannot drop them; merging dedupes by id.
+  const [older, setOlder] = useState([]);
+  const [olderHasMore, setOlderHasMore] = useState(null);
+  const allMessages = messages
+    ? mergePage(older, messages, (message) => message.id)
+      .sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt) || a.id.localeCompare(b.id))
+    : messages;
   useScreenReady('thread', path, Boolean(messages));
   useEffect(() => {
     const element = list.current;
     if (element && followBottom.current) element.scrollTop = element.scrollHeight;
   }, [messages?.at(-1)?.id, sending]);
-  const lastUnread = messages?.findLast((message) => !message.mine && !message.readAt)?.id;
+  const lastUnread = allMessages?.findLast((message) => !message.mine && !message.readAt)?.id;
 
   useEffect(() => {
     if (!lastUnread) return;
@@ -79,7 +88,7 @@ function Thread({ handle, token, change }) {
     try {
       const { message } = await communityRequest(path, token, { method: 'POST', body: { text: draft } });
       resource.update(current => current.messages.some(item => item.id === message.id)
-        ? current : { ...current, messages: [...current.messages, message].slice(-50) });
+        ? current : { ...current, messages: [...current.messages, message] });
     } catch (failure) {
       if (!drafts?.has(path)) edit(draft);
       setError(failure.message);
@@ -100,15 +109,20 @@ function Thread({ handle, token, change }) {
         <RefreshCw size={16} aria-hidden="true" />
       </button>
     </header>
-    {messages.length || sending ? <ol ref={list} className="social-thread-messages" aria-label="Messages"
+    <LoadMore hasMore={olderHasMore ?? resource.data.hasMore} label="Load older messages" onLoad={async () => {
+      const page = await communityRequest(path + '?offset=' + allMessages.length + '&limit=50', token);
+      setOlder((previous) => mergePage(page.messages, previous, (message) => message.id));
+      setOlderHasMore(page.hasMore);
+    }} />
+    {allMessages.length || sending ? <ol ref={list} className="social-thread-messages" aria-label="Messages"
       onScroll={event => {
         const el = event.currentTarget;
         followBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 64;
       }}>
-      {messages.map((message) => <li key={message.id} data-mine={message.mine}>
+      {allMessages.map((message) => <li key={message.id} data-mine={message.mine}>
         <p>{message.text}</p><time dateTime={message.createdAt}>{formatDate.format(new Date(message.createdAt))}</time>
       </li>)}
-      {sending && !messages.slice(messages.findIndex(m => m.id === sending.previous) + 1)
+      {sending && !allMessages.slice(allMessages.findIndex(m => m.id === sending.previous) + 1)
         .some(m => m.mine && m.text === sending.text) && (
         <li data-mine="true" aria-busy="true"><p>{sending.text}</p><small role="status">Sending…</small></li>
       )}
@@ -189,8 +203,10 @@ function InboxList({ token, activeHandle, change }) {
   const resource = useCommunityData('/inbox', token, { pollMs: 15_000, change });
   useScreenReady('inbox', token, Boolean(resource.data));
   const [filter, setFilter] = useState('');
+  const [extra, setExtra] = useState([]);
+  const [extraHasMore, setExtraHasMore] = useState(null);
   if (!resource.data) return resource.error ? <ServiceStatus resource={resource} hasToken /> : <InboxPlaceholder />;
-  const { threads } = resource.data;
+  const threads = mergePage(resource.data.threads, extra, (thread) => thread.peer.handle);
   const term = filter.trim().toLowerCase();
   const visible = term
     ? threads.filter(({ peer, last }) => peer.name.toLowerCase().includes(term) || (last.text || '').toLowerCase().includes(term))
@@ -229,23 +245,45 @@ function InboxList({ token, activeHandle, change }) {
       <p>{term ? 'No conversations match your filter.' : 'No conversations yet.'}</p>
       {feed ? <a className="studio-app-button" href="/community">Find listeners</a> : <p>Use Search friends to start a conversation.</p>}
     </div>}
+    <LoadMore hasMore={extraHasMore ?? resource.data.hasMore} label="Load more conversations" onLoad={async () => {
+      const page = await communityRequest('/inbox?offset=' + threads.length + '&limit=50', token);
+      setExtra((previous) => mergePage(previous, page.threads, (thread) => thread.peer.handle));
+      setExtraHasMore(page.hasMore);
+    }} />
   </div>;
 }
 
 function Activity({ token, entries, resource }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [extra, setExtra] = useState([]);
+  const [extraHasMore, setExtraHasMore] = useState(null);
+  const feed = useFeature('community');
+  const friends = useFeature('friends');
+  const invites = useFeature('invites');
+  const dedications = useFeature('dedications');
+  // Same feature filtering studioActivity applies to the first page.
+  const visibleExtra = extra.filter((item) => {
+    if (item.postId) return feed;
+    if (item.type === 'roomInvite') return invites;
+    if (item.type === 'follow') return friends;
+    if (item.type === 'dedication') return friends && dedications;
+    return true;
+  });
+  const allEntries = mergePage(entries, visibleExtra, (entry) => entry.id);
   // /activity returns { entries } (see studioActivity/server), not a thread's
   // { peer, messages } — guarding on the latter left this stuck on Loading….
   if (!Array.isArray(resource.data?.entries)) return <ServiceStatus resource={resource} hasToken />;
 
   async function changeActivity(clear) {
-    const through = entries[0]?.createdAt;
+    const through = allEntries[0]?.createdAt;
     if (!through || busy) return;
     setBusy(true);
     setError('');
     try {
       await communityRequest(clear ? '/activity' : '/activity/read', token, { method: clear ? 'DELETE' : 'PUT', body: { through } });
+      if (clear) { setExtra([]); setExtraHasMore(false); }
+      else setExtra((previous) => previous.map((entry) => ({ ...entry, unread: false })));
       resource.refresh();
     } catch (failure) { setError(failure.message); }
     finally { setBusy(false); }
@@ -253,13 +291,13 @@ function Activity({ token, entries, resource }) {
 
   return <>
     <div className="social-inbox-toolbar">
-      {entries.some((entry) => entry.unread) && <button type="button" onClick={() => changeActivity(false)} disabled={busy}>Mark all as read</button>}
-      <button type="button" disabled={!entries.length || busy} onClick={() => changeActivity(true)}>Clear notifications</button>
+      {allEntries.some((entry) => entry.unread) && <button type="button" onClick={() => changeActivity(false)} disabled={busy}>Mark all as read</button>}
+      <button type="button" disabled={!allEntries.length || busy} onClick={() => changeActivity(true)}>Clear notifications</button>
       <button type="button" onClick={resource.refresh} disabled={busy}>Refresh</button>
     </div>
     {error && <p role="alert">{error}</p>}
-    {entries.length ? <ul className="social-inbox-list">
-      {entries.map(({ id, actor, type, text, createdAt, postId, roomCode, unread }) => <li key={id}>
+    {allEntries.length ? <ul className="social-inbox-list">
+      {allEntries.map(({ id, actor, type, text, createdAt, postId, roomCode, unread }) => <li key={id}>
         <a className="social-inbox-row" href={type === 'dedication' ? '/friends?view=received&id=' + encodeURIComponent(id) : type === 'announcement' ? '/studio' : type === 'roomInvite' ? '/room/' + encodeURIComponent(roomCode) : postId ? postLink(postId) : profilePath(actor.handle)} data-unread={unread}>
           <CommunityAvatar profile={actor} />
           <span><span><strong>{actor.name}</strong> {activityText[type]}</span>{text && <span>{text}</span>}
@@ -269,13 +307,24 @@ function Activity({ token, entries, resource }) {
         </a>
       </li>)}
     </ul> : <p className="social-empty">You’re all caught up.</p>}
+    <LoadMore hasMore={extraHasMore ?? resource.data.hasMore} label="Load more notifications" onLoad={async () => {
+      const offset = (resource.data.entries?.length ?? 0) + extra.length;
+      const page = await communityRequest('/activity?offset=' + offset + '&limit=50', token);
+      setExtra((previous) => mergePage(previous, page.entries, (entry) => entry.id));
+      setExtraHasMore(page.hasMore);
+    }} />
   </>;
 }
 
 export function NotificationList() {
   const { session, resource, entries, requestActivity } = useStudioActivity();
+  const sessionLoad = useCommunitySessionLoad();
   useEffect(() => { requestActivity?.(true); }, [requestActivity]);
   if (session === undefined) return <p role="status">Loading…</p>;
+  if (!session && sessionLoad.error) return <div className="social-empty" role="alert">
+    <p>{sessionLoad.error}</p>
+    <button type="button" onClick={() => sessionLoad.retry?.()}>Retry loading account</button>
+  </div>;
   if (!session) return <p><a href="/sign-in">Sign in</a> to see your notifications.</p>;
   return <Activity key={session.user.id} token={session.access_token} resource={resource} entries={entries} />;
 }
@@ -285,6 +334,7 @@ export default function CommunityInbox({ activity }) {
   const messages = useFeature('messages');
   const dedications = useFeature('dedications');
   const session = useCommunitySession();
+  const sessionLoad = useCommunitySessionLoad();
   const change = useStudioActivity()?.inboxChange ?? 0;
   const handle = activity ? null : new URLSearchParams(location.search).get('to');
   const title = activity ? 'Notifications' : 'Messages';
@@ -306,6 +356,10 @@ export default function CommunityInbox({ activity }) {
     </header>
 
     {session === undefined ? <InboxPlaceholder />
+      : !session && sessionLoad.error ? <div className="social-empty" role="alert">
+          <p>{sessionLoad.error}</p>
+          <button type="button" onClick={() => sessionLoad.retry?.()}>Retry loading account</button>
+        </div>
       : !session ? <div className="social-empty chat-signed-out">
           <MessageCircle size={28} aria-hidden="true" />
           <div>
