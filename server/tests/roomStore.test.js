@@ -608,4 +608,99 @@ describe('RoomStore unit tests', () => {
     expect(approved.approved).toBe(true);
     expect(store.serializeRoom(approved.room).participants).toHaveLength(2);
   });
+  it('M1: demoted ex-host gets guest grace and the slot frees up', async () => {
+    const shortStore = new RoomStore({ ttlMs: 60000, maxParticipants: 2, hostGraceMs: 30, guestGraceMs: 60 });
+    const host = shortStore.createRoom({ name: 'Host', initialTracks: [sampleTrack] });
+    const guest = shortStore.joinRoom({ roomCode: host.room.code, name: 'Guest' });
+    shortStore.attachSocket(host.room.code, guest.participantId, 'guest-sock');
+    shortStore.markDisconnected(host.room.code, host.participantId);
+    await new Promise((r) => setTimeout(r, 80));
+    // Guest promoted; ex-host is a disconnected guest, not yet removed.
+    expect(host.room.participants.get(guest.participantId).role).toBe('host');
+    expect(host.room.participants.get(host.participantId)?.role).toBe('guest');
+    await new Promise((r) => setTimeout(r, 140));
+    expect(host.room.participants.has(host.participantId)).toBe(false);
+    expect(shortStore.getParticipantBySessionToken(host.room.code, host.sessionToken)).toBeNull();
+    const replacement = shortStore.joinRoom({ roomCode: host.room.code, name: 'NewGuest' });
+    expect(replacement.error).toBeUndefined();
+    expect(replacement.role).toBe('guest');
+  });
+
+  it('M1: ex-host reconnecting within guest grace keeps the slot', async () => {
+    const shortStore = new RoomStore({ ttlMs: 60000, maxParticipants: 2, hostGraceMs: 30, guestGraceMs: 5000 });
+    const host = shortStore.createRoom({ name: 'Host', initialTracks: [sampleTrack] });
+    const guest = shortStore.joinRoom({ roomCode: host.room.code, name: 'Guest' });
+    shortStore.attachSocket(host.room.code, guest.participantId, 'guest-sock');
+    shortStore.markDisconnected(host.room.code, host.participantId);
+    await new Promise((r) => setTimeout(r, 80));
+    const rec = shortStore.reconnect({ roomCode: host.room.code, sessionToken: host.sessionToken });
+    expect(rec.error).toBeUndefined();
+    expect(rec.role).toBe('guest');
+    expect(host.room.participants.get(host.participantId).guestGraceTimer).toBeNull();
+  });
+
+  it('M2: DJ disconnect returns transport to host and auto-advance follows host', () => {
+    const host = store.createRoom({ name: 'Host', initialTracks: [sampleTrack, secondTrack] });
+    const guest = store.joinRoom({ roomCode: host.room.code, name: 'Guest' });
+    host.room.currentDjId = guest.participantId;
+    store.play(host.room.code, guest.participantId, {});
+    expect(store.pause(host.room.code, host.participantId, {}).code).toBe('UNAUTHORIZED');
+    store.markDisconnected(host.room.code, guest.participantId);
+    expect(host.room.currentDjId).toBeNull();
+    expect(store.pause(host.room.code, host.participantId, {}).error).toBeUndefined();
+    store.play(host.room.code, host.participantId, { positionMs: 239000 });
+    const version = host.room.playback.trackVersion;
+    const ended = store.updatePlayerStatus(host.room.code, host.participantId, { endedTrackVersion: version });
+    expect(ended.autoAdvanced).toBe(true);
+    expect(host.room.playback.trackId).toBe('trk-2');
+  });
+
+  it('M6: player status stamps positionReportedAtMs in serialized state', () => {
+    const host = store.createRoom({ name: 'Host', initialTracks: [sampleTrack] });
+    const before = Date.now();
+    store.updatePlayerStatus(host.room.code, host.participantId, { reportedPositionMs: 42000 });
+    const me = store.serializeRoom(host.room).participants[0];
+    expect(me.reportedPositionMs).toBe(42000);
+    expect(me.positionReportedAtMs).toBeGreaterThanOrEqual(before);
+  });
+
+  it('S2: markDisconnected from a stale socket is ignored', () => {
+    const host = store.createRoom({ name: 'Host', initialTracks: [sampleTrack] });
+    store.attachSocket(host.room.code, host.participantId, 'new-sock');
+    expect(store.markDisconnected(host.room.code, host.participantId, null, null, { socketId: 'old-sock' })).toBeNull();
+    expect(host.room.participants.get(host.participantId).connected).toBe(true);
+    expect(store.markDisconnected(host.room.code, host.participantId, null, null, { socketId: 'new-sock' })).not.toBeNull();
+    expect(host.room.participants.get(host.participantId).connected).toBe(false);
+  });
+
+  it('S3: abandoned private room is not inherited; public room is claimable', async () => {
+    const persistence = { save() {}, remove() {} };
+    const privStore = new RoomStore({ ttlMs: 60000, maxParticipants: 2, hostGraceMs: 20, guestGraceMs: 20, persistence });
+    const priv = privStore.createRoom({ name: 'Host', requireApproval: true, isPublic: false });
+    privStore.markDisconnected(priv.room.code, priv.participantId);
+    await new Promise((r) => setTimeout(r, 70));
+    expect(privStore.hasHost(priv.room)).toBe(false);
+    expect(privStore.joinRoom({ roomCode: priv.room.code, name: 'Intruder' }).code).toBe('HOST_GONE');
+    expect(privStore.requestJoin({ roomCode: priv.room.code, name: 'Intruder', socketId: 's1' }).code).toBe('HOST_GONE');
+
+    const pubStore = new RoomStore({ ttlMs: 60000, maxParticipants: 2, hostGraceMs: 20, guestGraceMs: 20, persistence });
+    const pub = pubStore.createRoom({ name: 'Host', isPublic: true });
+    pubStore.markDisconnected(pub.room.code, pub.participantId);
+    await new Promise((r) => setTimeout(r, 70));
+    const claimed = pubStore.joinRoom({ roomCode: pub.room.code, name: 'Next' });
+    expect(claimed.error).toBeUndefined();
+    expect(claimed.role).toBe('host');
+  });
+
+  it('S7: pending join requests are capped and expire', async () => {
+    const capped = new RoomStore({ ttlMs: 60000, maxParticipants: 6, maxPendingJoins: 2, pendingJoinTtlMs: 60 });
+    const host = capped.createRoom({ name: 'Host', requireApproval: true });
+    expect(capped.requestJoin({ roomCode: host.room.code, name: 'A', socketId: 'a' }).request).toBeTruthy();
+    expect(capped.requestJoin({ roomCode: host.room.code, name: 'B', socketId: 'b' }).request).toBeTruthy();
+    expect(capped.requestJoin({ roomCode: host.room.code, name: 'C', socketId: 'c' }).code).toBe('JOIN_QUEUE_FULL');
+    await new Promise((r) => setTimeout(r, 120));
+    expect(capped.serializeRoom(host.room).pendingJoins).toHaveLength(0);
+    expect(capped.requestJoin({ roomCode: host.room.code, name: 'C', socketId: 'c' }).request).toBeTruthy();
+  });
+
 });

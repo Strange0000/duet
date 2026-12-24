@@ -1025,8 +1025,9 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
 
   // m2: Remove from queue with a brief confirmation.
   const handleRemoveTrack = async (queueItemId) => {
-    await sendCommand('queue:remove', { queueItemId });
-    showToast('Removed from queue');
+    const res = await sendCommand('queue:remove', { queueItemId });
+    // M4: only confirm when the server actually applied the removal.
+    if (res?.ok) showToast('Removed from queue');
   };
 
   // N-06: scrubber drag is debounced — the slider follows the drag
@@ -1166,17 +1167,32 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
       }
       const addRes = await sendCommand('queue:add', { track: matched.track });
       if (addRes?.ok && addRes.state?.queue?.length) {
-        const foundItem = addRes.state.queue.find((item) => item.id === matched.track.id) || addRes.state.queue.at(-1);
-        if (foundItem?.queueItemId) {
-          const resumeMs = Math.max(0, Math.round((currentSec || 0) * 1000));
-          await sendCommand('queue:select', { queueItemId: foundItem.queueItemId });
-          await sendCommand('player:play', { positionMs: resumeMs });
+        // M3: queue items carry queueItemId + a nested track — the ack's
+        // addedItem is authoritative; already-in-queue matches by track id.
+        // Never fall back to an unrelated (last) queue item.
+        const foundItem =
+          (addRes.addedItem?.queueItemId
+            ? addRes.state.queue.find((item) => item.queueItemId === addRes.addedItem.queueItemId)
+            : null) ||
+          addRes.state.queue.find((item) => item.track?.id === matched.track.id);
+        if (!foundItem?.queueItemId) {
+          showToast('Could not switch format — the matched song was not added.');
+          return;
         }
+        const resumeMs = Math.max(0, Math.round((currentSec || 0) * 1000));
+        const selectRes = await sendCommand('queue:select', { queueItemId: foundItem.queueItemId });
+        if (!selectRes?.ok) {
+          showToast('Could not switch format — please try again.');
+          return;
+        }
+        await sendCommand('player:play', { positionMs: resumeMs });
         showToast(
           matched.source === 'youtube'
             ? `Switched to YouTube video for "${currentTrack.title}"`
             : `Switched to free ${matched.source === 'saavn' ? 'JioSaavn' : 'Audius'} audio`
         );
+      } else if (addRes && !addRes.ok) {
+        showToast('Could not switch format — please try again.');
       }
     } finally {
       setSmartSwitching(false);
