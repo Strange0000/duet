@@ -4,13 +4,15 @@
 export const isDesktopApp = import.meta.env.VITE_DUET_DESKTOP === '1'
   || (typeof window !== 'undefined' && Boolean(window.__TAURI_INTERNALS__ || window.__TAURI__));
 
-let notificationPermission;
+export const publicOrigin = isDesktopApp ? 'https://duet-music-app.pages.dev' : window.location.origin;
+
+let notificationPermission; // undefined = unknown, true/false = final answer
 
 export async function notifyDesktop(title, body) {
   if (!isDesktopApp) return false;
   try {
     const plugin = await import('@tauri-apps/plugin-notification');
-    if (!notificationPermission) {
+    if (notificationPermission === undefined) {
       notificationPermission = await plugin.isPermissionGranted();
       if (!notificationPermission) {
         notificationPermission = (await plugin.requestPermission()) === 'granted';

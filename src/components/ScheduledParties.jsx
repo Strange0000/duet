@@ -3,6 +3,7 @@ import { useFeature } from '../services/features';
 import React, { useEffect, useRef, useState } from 'react';
 import { partyLocalTime, partyPushSubscription, requestParties } from '../services/partyClient';
 import { getHomeTheme } from '../utils/appearance';
+import { publicOrigin } from '../desktop/desktop.js';
 
 const button = 'inline-flex min-h-12 items-center rounded-xl border border-green-200 px-4 font-bold text-green-900 disabled:opacity-50';
 const input = 'block min-h-12 w-full rounded-xl border border-green-200 px-3';
@@ -109,7 +110,7 @@ function saveCalendar(party) {
   const stamp = (date) => new Date(date).toISOString().replace(/[-:]|\.\d{3}/g, '');
   const content = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Duet//Listening party//EN', 'BEGIN:VEVENT',
     `UID:${party.roomId}@duet-music-app.pages.dev`, `DTSTAMP:${stamp(Date.now())}`, `DTSTART:${stamp(party.startsAt)}`,
-    `SUMMARY:${escape(party.title)}`, `URL:${location.origin}/party/${party.roomId}`, 'END:VEVENT', 'END:VCALENDAR', ''].join('\r\n');
+    `SUMMARY:${escape(party.title)}`, `URL:${publicOrigin}/party/${party.roomId}`, 'END:VEVENT', 'END:VCALENDAR', ''].join('\r\n');
   const url = URL.createObjectURL(new Blob([content], { type: 'text/calendar;charset=utf-8' }));
   Object.assign(document.createElement('a'), { href: url, download: 'duet-party.ics' }).click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
@@ -187,7 +188,7 @@ function PartyPlanner() {
       <label className="block">Note (optional)<textarea className={input} name="note" maxLength={280} /></label>
       <button type="submit" data-tone="primary" disabled={busy} aria-busy={busy}>{busy ? 'Planning…' : 'Plan party'}</button>
     {created && <button type="button" className={button} onClick={async () => {
-      const url = `${location.origin}/party/${created.roomId}`;
+      const url = `${publicOrigin}/party/${created.roomId}`;
       try {
         if (navigator.share) await navigator.share({ title: created.title, url });
         else { await navigator.clipboard.writeText(url); setFeedback('Invite link copied.'); }

@@ -64,7 +64,7 @@ function Thread({ handle, token, change }) {
     return () => document.removeEventListener('visibilitychange', markVisible);
   }, [messages, lastUnread, path, token]);
 
-  if (!resource.data) return <ServiceStatus resource={resource} hasToken />;
+  if (!resource.data?.peer || !Array.isArray(resource.data.messages)) return <ServiceStatus resource={resource} hasToken />;
   const { peer, canSend } = resource.data;
 
   async function send(event) {
@@ -235,7 +235,7 @@ function InboxList({ token, activeHandle, change }) {
 function Activity({ token, entries, resource }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  if (!resource.data) return <ServiceStatus resource={resource} hasToken />;
+  if (!resource.data?.peer || !Array.isArray(resource.data.messages)) return <ServiceStatus resource={resource} hasToken />;
 
   async function changeActivity(clear) {
     const through = entries[0]?.createdAt;
