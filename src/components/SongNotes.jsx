@@ -1,6 +1,6 @@
 import RoomDialogHeading from './RoomDialogHeading';
 import { ListenerDot } from './ListenerProfile';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { formatTime } from '../data/mockTracks';
 import { getSocket } from '../services/socketClient';
 
@@ -137,4 +137,17 @@ export function SongNoteForm({ dialog, session, version, second }) {
     </form>
     <form method="dialog"><button className="room-button min-h-12">Cancel</button></form>
   </dialog>;
+}
+
+export function SongNoteComposer({ session, version, getSecond }) {
+  const dialog = useRef(null);
+  const [second, setSecond] = useState(0);
+  if (!session) return null;
+  return <>
+    <button type="button" className="room-button min-h-12" onClick={() => {
+      setSecond(Math.max(0, getSecond?.() || 0));
+      dialog.current?.showModal?.();
+    }}>Add note at this moment</button>
+    <SongNoteForm dialog={dialog} session={session} version={version} second={second} />
+  </>;
 }

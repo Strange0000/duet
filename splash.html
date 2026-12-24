@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Duet</title>
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body {
+    font-family: Manrope, system-ui, sans-serif; color: #f5eef7;
+    background: radial-gradient(120% 120% at 50% 0%, #3a2749 0%, #21172c 55%, #17101f 100%);
+    height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px;
+    user-select: none; overflow: hidden;
+  }
+  .logo { display: flex; align-items: flex-end; gap: 5px; height: 64px; }
+  .logo i { width: 9px; border-radius: 6px; background: linear-gradient(180deg,#dcb2e8,#8f5fa9); animation: dance .7s ease-in-out infinite alternate; }
+  .logo i:nth-child(1){height:26px}.logo i:nth-child(2){height:52px;animation-delay:.12s}
+  .logo i:nth-child(3){height:38px;animation-delay:.24s}.logo i:nth-child(4){height:18px;background:#d8709e;animation-delay:.36s}
+  @keyframes dance { from { transform: scaleY(.55);} to { transform: scaleY(1.15);} }
+  h1 { font-size: 26px; font-weight: 800; letter-spacing: .2px; }
+  #status { font-size: 14px; color: #cdbfd0; min-height: 20px; text-align: center; padding: 0 28px; }
+  .bar { width: 220px; height: 6px; border-radius: 99px; background: rgba(255,255,255,.14); overflow: hidden; opacity: 0; transition: opacity .3s; }
+  .bar.on { opacity: 1; }
+  .bar i { display: block; height: 100%; width: 0%; border-radius: 99px; background: linear-gradient(90deg,#8f5fa9,#d8709e); transition: width .25s ease; }
+</style>
+</head>
+<body>
+  <div class="logo" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+  <h1>Duet</h1>
+  <p id="status">Checking for updates…</p>
+  <div class="bar" id="bar"><i id="fill"></i></div>
+  <script type="module" src="/src/splash.js"></script>
+</body>
+</html>

@@ -2,9 +2,17 @@ name: Duet Windows desktop
 
 on:
   workflow_dispatch:
+    inputs:
+      release:
+        description: Publish a GitHub Release for auto-update
+        type: boolean
+        default: false
   push:
     branches:
       - feat/windows-tauri-desktop-design
+
+permissions:
+  contents: write
 
 jobs:
   build-windows:
@@ -17,11 +25,10 @@ jobs:
           cache: npm
       - uses: dtolnay/rust-toolchain@stable
       - name: Install frontend dependencies
-        run: npm ci
+        run: npm install
       - name: Build Duet Windows installer
         env:
-          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
         run: npm run desktop:build
       - name: Upload installer
         uses: actions/upload-artifact@v4
@@ -31,3 +38,26 @@ jobs:
             src-tauri/target/release/bundle/nsis/*.exe
             src-tauri/target/release/bundle/msi/*.msi
           if-no-files-found: error
+      - name: Publish update release
+        if: ${{ inputs.release }}
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version = (Get-Content package.json | ConvertFrom-Json).version
+          $nsis = Get-ChildItem src-tauri/target/release/bundle/nsis/*.nsis.zip | Select-Object -First 1
+          $sig = Get-Content "$($nsis.FullName).sig" -Raw
+          $latest = @{
+            version = $version
+            notes = "Duet desktop $version"
+            pub_date = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
+            platforms = @{
+              "windows-x86_64" = @{
+                signature = $sig.Trim()
+                url = "https://github.com/Strange0000/duet/releases/download/v$version/$($nsis.Name)"
+              }
+            }
+          } | ConvertTo-Json -Depth 5
+          Set-Content latest.json $latest
+          $exe = Get-ChildItem src-tauri/target/release/bundle/nsis/*.exe | Select-Object -First 1
+          gh release create "v$version" $exe.FullName $nsis.FullName "$($nsis.FullName).sig" latest.json --title "Duet desktop v$version" --notes "Duet Windows desktop v$version with auto-update." --target $env:GITHUB_SHA
