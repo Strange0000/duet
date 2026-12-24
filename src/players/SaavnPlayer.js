@@ -1,4 +1,5 @@
 import { BasePlayer } from './BasePlayer.js';
+import { applySinkId, getAudioPrefs, subscribeAudioPrefs } from '../utils/audioDevices.js';
 
 const trialApi = 'https://saavn.sumit.co/api';
 
@@ -98,6 +99,10 @@ export class RoomAudioPlayer extends BasePlayer {
     this.source = source;
     this.audio = new Audio();
     this.audio.preload = 'metadata';
+    void applySinkId(this.audio, getAudioPrefs().outputId);
+    this._unsubOutput = subscribeAudioPrefs(({ outputId }) => {
+      void applySinkId(this.audio, outputId);
+    });
     this.audio.onended = () => { this.change('ended'); callbacks.onEnded?.(); };
     this.audio.onplaying = () => this.change('playing');
     this.audio.onwaiting = () => this.change('buffering');
@@ -156,6 +161,8 @@ export class RoomAudioPlayer extends BasePlayer {
   async setMuted(muted) { this.audio.muted = muted; }
   getCapabilities() { return { ...super.getCapabilities(), canSeek: true, canReportPosition: true, backgroundPlayback: true }; }
   async destroy() {
+    this._unsubOutput?.();
+    this._unsubOutput = null;
     this.request?.abort();
     this.id = null;
     this.audio.onended = this.audio.onplaying = this.audio.onwaiting = this.audio.onerror = null;

@@ -8,7 +8,7 @@ export default function VoiceAudio({ room, boosted }) {
   return <RoomContext.Provider value={room}>
     <div hidden>
       {microphones.filter(ref => !ref.participant.isLocal).map(ref =>
-        <AudioTrack key={ref.publication.trackSid} trackRef={ref} volume={boosted ? 1.6 : 1} />
+        <AudioTrack key={ref.publication.trackSid} trackRef={ref} volume={boosted ? 1.2 : 1} />
       )}
     </div>
     <StartAudio className="room-button min-h-12" label="Enable voice audio" />

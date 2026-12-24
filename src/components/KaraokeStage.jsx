@@ -5,6 +5,7 @@ import {
   Download,
   ExternalLink,
   Flame,
+  Headphones,
   HelpCircle,
   ListMusic,
   Mic,
@@ -14,6 +15,7 @@ import {
   Pause,
   Play,
   Plus,
+  RefreshCw,
   RotateCcw,
   Share2,
   SkipForward,
@@ -30,6 +32,15 @@ import { coverArt } from '../utils/coverArt';
 import { renderLyricPoster } from '../utils/lyricPoster';
 import { fetchInstrumentalVersions, INSTRUMENTAL_TYPES } from '../services/instrumentalApi';
 import { getSyncedLyrics } from '../services/apiClient';
+import {
+  applySinkId,
+  formatMicOptionLabel,
+  formatOutputOptionLabel,
+  setPreferredMicId,
+  setPreferredOutputId,
+  useAudioDevices,
+  useAudioPrefs,
+} from '../utils/audioDevices';
 import { StageLight, sharePoster } from '../karaoke/StageLight';
 import { timedWords } from '../karaoke/pitch';
 import { parseLrc } from './RoomLyrics';
@@ -172,6 +183,11 @@ export default function KaraokeStage({
   const [micEnergy, setMicEnergy] = useState(0);
   const [echoOn, setEchoOn] = useState(false);
   const [micError, setMicError] = useState('');
+  const [audioMenuOpen, setAudioMenuOpen] = useState(false);
+  const audioMenuRef = useRef(null);
+  const audioBtnRef = useRef(null);
+  const { micId: prefMicId, outputId: prefOutputId } = useAudioPrefs();
+  const { inputs: soloInputs, outputs: soloOutputs, refresh: refreshSoloDevices, canSetMediaSink, canSetCtxSink, canPickOutput } = useAudioDevices(!shared && (open || audioMenuOpen), micOn);
 
   // Phase 3: Chorus Reactions & Confetti + Pass-the-Mic Spotlight Queue
   const [bursts, setBursts] = useState([]);
@@ -217,6 +233,31 @@ export default function KaraokeStage({
   const signature = !privateTrack && title && artist ? JSON.stringify([title, artist, seconds]) : null;
   const playing = playback?.playbackState === 'playing';
 
+  useEffect(() => {
+    void applySinkId(micRef.current.ctx, prefOutputId);
+    void applySinkId(instAudioRef.current, prefOutputId);
+  }, [prefOutputId]);
+
+  useEffect(() => {
+    if (!audioMenuOpen) return;
+    const onOutside = (e) => {
+      if (!audioMenuRef.current?.contains(e.target) && !audioBtnRef.current?.contains(e.target)) {
+        setAudioMenuOpen(false);
+      }
+    };
+    const onEsc = (e) => {
+      if (e.key !== 'Escape') return;
+      setAudioMenuOpen(false);
+      audioBtnRef.current?.focus();
+    };
+    document.addEventListener('pointerdown', onOutside);
+    document.addEventListener('keydown', onEsc);
+    return () => {
+      document.removeEventListener('pointerdown', onOutside);
+      document.removeEventListener('keydown', onEsc);
+    };
+  }, [audioMenuOpen]);
+
   function stopMic() {
     pendingMic.current = null;
     const state = micRef.current;
@@ -231,12 +272,13 @@ export default function KaraokeStage({
     setMicEnergy(0);
   }
 
-  async function toggleMic() {
+  async function toggleMic(overrideMicId = undefined) {
     if (recordOpen || shared) return;
-    if (micOn) {
+    if (micOn && overrideMicId === undefined) {
       stopMic();
       return;
     }
+    if (micOn) stopMic();
     setMicError('');
     if (!navigator?.mediaDevices?.getUserMedia) {
       setMicError('Microphone not available in this browser.');
@@ -247,8 +289,14 @@ export default function KaraokeStage({
     pendingMic.current = request;
     let stream, ctx;
     try {
+      const targetMic = overrideMicId !== undefined ? overrideMicId : prefMicId;
       stream = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: false },
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: false,
+          autoGainControl: false,
+          ...(targetMic ? { deviceId: { ideal: targetMic } } : {}),
+        },
       });
       if (pendingMic.current !== request) {
         stream.getTracks().forEach(t => t.stop());
@@ -261,13 +309,16 @@ export default function KaraokeStage({
         return;
       }
       ctx = new AudioCtx();
+      void applySinkId(ctx, prefOutputId);
       const source = ctx.createMediaStreamSource(stream);
       const analyser = ctx.createAnalyser();
       analyser.fftSize = 256;
       analyser.smoothingTimeConstant = 0.72;
       source.connect(analyser);
 
-      // Prepare optional synthesized reverb echo path (muted until echoOn === true)
+      // Prepare optional synthesized reverb echo path (muted until echoOn === true).
+      // Use a compressor/limiter before destination and keep dryGain off to prevent
+      // clipping and latency comb-filtering in headphones.
       const convolver = ctx.createConvolver();
       convolver.buffer = createReverbImpulse(ctx);
       const wetGain = ctx.createGain();
@@ -277,8 +328,18 @@ export default function KaraokeStage({
       source.connect(dryGain);
       source.connect(convolver);
       convolver.connect(wetGain);
-      dryGain.connect(ctx.destination);
-      wetGain.connect(ctx.destination);
+      if (typeof ctx.createDynamicsCompressor === 'function') {
+        const limiter = ctx.createDynamicsCompressor();
+        if (limiter.threshold) limiter.threshold.value = -8;
+        if (limiter.knee) limiter.knee.value = 12;
+        if (limiter.ratio) limiter.ratio.value = 6;
+        dryGain.connect(limiter);
+        wetGain.connect(limiter);
+        limiter.connect(ctx.destination);
+      } else {
+        dryGain.connect(ctx.destination);
+        wetGain.connect(ctx.destination);
+      }
 
       const data = new Uint8Array(analyser.frequencyBinCount);
       let lastUpdate = 0;
@@ -319,8 +380,8 @@ export default function KaraokeStage({
     const { ctx, wetGain, dryGain } = micRef.current;
     if (ctx && wetGain && dryGain) {
       if (next && ctx.state === 'suspended') ctx.resume().catch(() => {});
-      wetGain.gain.setTargetAtTime(next ? 0.34 : 0, ctx.currentTime, 0.04);
-      dryGain.gain.setTargetAtTime(next ? 0.22 : 0, ctx.currentTime, 0.04);
+      wetGain.gain.setTargetAtTime(next ? 0.28 : 0, ctx.currentTime, 0.04);
+      dryGain.gain.setTargetAtTime(0, ctx.currentTime, 0.04);
     }
     setEchoOn(next);
   }
@@ -466,6 +527,7 @@ export default function KaraokeStage({
     stopInstAudio({ resumeRoom: false });
     try {
       const audio = new Audio(item.previewUrl);
+      void applySinkId(audio, prefOutputId);
       audio.volume = mode === 'stage' ? 0.85 : 0.72;
       audio.loop = mode === 'stage';
       audio.playbackRate = instRate;
@@ -822,7 +884,7 @@ export default function KaraokeStage({
       top: Math.max(0, targetTop),
       behavior: 'smooth',
     });
-    const timer = window.setTimeout(() => { programmaticScrollRef.current = false; }, 450);
+    const timer = window.setTimeout(() => { programmaticScrollRef.current = false; }, 950);
     return () => window.clearTimeout(timer);
   }, [open, autoScrollPaused, currentIdx, fontScale, lines.length]);
 
@@ -1117,6 +1179,98 @@ export default function KaraokeStage({
               <span>{activeInst.typeLabel}</span>
               <Square size={10} fill="currentColor" aria-hidden="true" />
             </button>
+          )}
+          {!shared && (
+            <div className="stage-audio-wrap">
+              <button
+                ref={audioBtnRef}
+                type="button"
+                className="karaoke-mini-pill stage-audio-btn"
+                aria-expanded={audioMenuOpen}
+                aria-label="Switch audio output and microphone source"
+                onClick={() => {
+                  setAudioMenuOpen(v => {
+                    const next = !v;
+                    if (next) void refreshSoloDevices();
+                    return next;
+                  });
+                }}
+              >
+                <Headphones size={13} aria-hidden="true" />
+                <span>Audio</span>
+              </button>
+              {audioMenuOpen && (
+                <div ref={audioMenuRef} className="stage-audio-popover" role="dialog" aria-label="Audio output and microphone sources">
+                  <div className="stage-audio-head">
+                    <strong>Audio &amp; Mic sources</strong>
+                    <button type="button" className="stage-audio-close" aria-label="Close audio sources" onClick={() => setAudioMenuOpen(false)}>
+                      <X size={15} aria-hidden="true" />
+                    </button>
+                  </div>
+                  <div className="room-voice-mic-picker">
+                    <div className="room-voice-picker-head">
+                      <label htmlFor="solo-karaoke-mic">Microphone input</label>
+                      <button type="button" className="room-voice-refresh" aria-label="Refresh audio devices" onClick={() => void refreshSoloDevices()}>
+                        <RefreshCw size={13} aria-hidden="true" />
+                        <span>Refresh</span>
+                      </button>
+                    </div>
+                    {soloInputs.length > 0 ? (
+                      <select
+                        id="solo-karaoke-mic"
+                        aria-label="Microphone input device"
+                        value={prefMicId}
+                        onChange={(e) => {
+                          const next = e.target.value;
+                          setPreferredMicId(next);
+                          if (micOn) void toggleMic(next);
+                        }}
+                      >
+                        <option value="">Default microphone</option>
+                        {soloInputs.map((d, i) => (
+                          <option key={d.deviceId} value={d.deviceId}>{formatMicOptionLabel(d, i)}</option>
+                        ))}
+                      </select>
+                    ) : (
+                      <small>Turn on Mic meter or allow permission, then tap Refresh.</small>
+                    )}
+                    <small>Bluetooth headphones sounding muffled? Pick your built-in mic so music stays crisp stereo.</small>
+                  </div>
+                  <div className="room-voice-output">
+                    <h3><Volume2 size={16} aria-hidden="true" /> Audio output</h3>
+                    {soloOutputs.length > 0 && (canSetMediaSink || canSetCtxSink) ? (
+                      <select
+                        aria-label="Audio output device"
+                        value={prefOutputId}
+                        onChange={(e) => setPreferredOutputId(e.target.value)}
+                      >
+                        <option value="">Device default</option>
+                        {soloOutputs.map((d, i) => (
+                          <option key={d.deviceId} value={d.deviceId}>{formatOutputOptionLabel(d, i)}</option>
+                        ))}
+                      </select>
+                    ) : (
+                      !canPickOutput && <small>Use your device’s audio controls to change output speakers or headphones.</small>
+                    )}
+                    {canPickOutput && (
+                      <button
+                        type="button"
+                        className="room-button"
+                        onClick={async () => {
+                          try {
+                            const device = await navigator.mediaDevices.selectAudioOutput();
+                            if (device?.deviceId) setPreferredOutputId(device.deviceId);
+                            void refreshSoloDevices();
+                          } catch { /* User dismissed picker. */ }
+                        }}
+                      >
+                        Choose audio output
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
           )}
           {!shared && <button
             type="button"
