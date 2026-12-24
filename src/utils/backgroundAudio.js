@@ -150,6 +150,25 @@ class BackgroundAudioManager {
     }
   }
 
+  // Single MediaSession owner (RoomContext drives this): leaving a room
+  // must clear handlers, metadata, position and playback state together,
+  // or the OS keeps showing/controlling the dead room's song.
+  clearMediaSession() {
+    this.handlers = {};
+    this.isPlaying = false;
+    if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
+    for (const action of ['play', 'pause', 'previoustrack', 'nexttrack', 'seekto']) {
+      try {
+        navigator.mediaSession.setActionHandler(action, null);
+      } catch {
+        // Ignore
+      }
+    }
+    try { navigator.mediaSession.metadata = null; } catch { /* ignore */ }
+    try { navigator.mediaSession.playbackState = 'none'; } catch { /* ignore */ }
+    this.clearPosition();
+  }
+
   destroy() {
     this.isPlaying = false;
     if (this.audioEl) {
@@ -161,15 +180,7 @@ class BackgroundAudioManager {
       }
       this.audioEl = null;
     }
-    if (typeof navigator !== 'undefined' && 'mediaSession' in navigator) {
-      for (const action of ['play', 'pause', 'previoustrack', 'nexttrack', 'seekto']) {
-        try {
-          navigator.mediaSession.setActionHandler(action, null);
-        } catch {
-          // Ignore
-        }
-      }
-    }
+    this.clearMediaSession();
   }
 }
 

@@ -1986,9 +1986,15 @@ export function RoomProvider({ children }) {
     if (socket.connected && adoptedRef.current) socket.emit('voice:mic-state', { on });
   }, []);
 
-  // Wire OS lock-screen / MediaSession controls & visibility re-sync for background playback
+  // Wire OS lock-screen / MediaSession controls & visibility re-sync for
+  // background playback. This is the ONLY MediaSession owner (RoomView no
+  // longer installs its own handlers/metadata); no room = no session, so
+  // leaving clears the OS controls instead of leaving stale metadata.
   useEffect(() => {
-    if (!roomState) return;
+    if (!roomState) {
+      backgroundAudio.clearMediaSession();
+      return;
+    }
     const canControl =
       session?.role === 'host' || (!roomState.karaoke && Boolean(roomState?.settings?.allowGuestControl));
 
@@ -1996,6 +2002,9 @@ export function RoomProvider({ children }) {
     const canControlPlayback = roomState.currentDjId ? isDj : canControl;
 
     backgroundAudio.setActionHandlers({
+      // Guest rule: without transport control, media keys are a no-op
+      // (except waking from the local sleep timer). Pausing/playing only
+      // the local player desynced the guest from the room.
       onPlay: () => {
         if (sleepingRef.current) return resumeLocalPlayback();
         if (canControlPlayback) {
@@ -2003,15 +2012,11 @@ export function RoomProvider({ children }) {
             positionMs: syncMetrics.reportedPositionMs || 0,
             scheduleLeadMs: getPlaybackLeadMs(),
           });
-        } else {
-          playerRef.current?.play().catch(() => {});
         }
       },
       onPause: () => {
         if (canControlPlayback) {
           sendCommand('player:pause', { positionMs: syncMetrics.reportedPositionMs || 0 });
-        } else {
-          playerRef.current?.pause().catch(() => {});
         }
       },
       onPrevious: () => {
@@ -2036,6 +2041,10 @@ export function RoomProvider({ children }) {
   ]);
 
   useEffect(() => {
+    if (!roomState?.roomCode) {
+      backgroundAudio.clearMediaSession();
+      return;
+    }
     backgroundAudio.clearPosition();
     backgroundAudio.updateMetadata(currentTrack);
     if (roomState?.roomCode) {
