@@ -1,5 +1,6 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
+import {applySinkId, useAudioPrefs} from '../utils/audioDevices';
 import {
   AppWindow,
   ArrowUpDown,
@@ -182,12 +183,19 @@ function ShareOptions({cancel, start}) {
 function ScreenSound({track, room, muted, setMuted}) {
   const ref = useRef(null);
   const [blocked,setBlocked] = useState(false);
+  const { outputId } = useAudioPrefs();
+
+  useEffect(()=>{
+    if (muted || !ref.current) return;
+    void applySinkId(ref.current, outputId);
+  },[muted, outputId]);
 
   useEffect(()=>{
     if (muted) return;
     const el = ref.current;
     let disposed = false;
     track.attach(el);
+    void applySinkId(el, outputId);
     el.play()?.catch(()=>{ if (!disposed) setBlocked(true); });
     return ()=>{ disposed=true; track.detach(el); };
   },[track,muted]);

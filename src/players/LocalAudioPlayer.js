@@ -1,4 +1,5 @@
 import { BasePlayer } from './BasePlayer.js';
+import { applySinkId, getAudioPrefs, subscribeAudioPrefs } from '../utils/audioDevices.js';
 
 /**
  * Deterministic Web Audio API fixture player for local synchronization testing
@@ -17,6 +18,9 @@ export class LocalAudioPlayer extends BasePlayer {
     this.track = null;
     this.volume = 0.85;
     this.muted = false;
+    this._unsubOutput = subscribeAudioPrefs(({ outputId }) => {
+      void applySinkId(this.audioCtx, outputId);
+    });
   }
 
   getCapabilities() {
@@ -36,6 +40,7 @@ export class LocalAudioPlayer extends BasePlayer {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (AudioCtx) {
         this.audioCtx = new AudioCtx();
+        void applySinkId(this.audioCtx, getAudioPrefs().outputId);
         this.gainNode = this.audioCtx.createGain();
         this._applyVolumeToGain();
         this.gainNode.connect(this.audioCtx.destination);
@@ -183,6 +188,8 @@ export class LocalAudioPlayer extends BasePlayer {
   }
 
   async destroy() {
+    this._unsubOutput?.();
+    this._unsubOutput = null;
     this._stopLoop();
     if (this.audioCtx && this.audioCtx.state !== 'closed') {
       try {

@@ -4,12 +4,14 @@ import {createRoot} from 'react-dom/client';
 import {test, expect, vi} from 'vitest';
 import RoomVoice from '../components/RoomVoice';
 
-const fake = vi.hoisted(()=>({events:{}, publish:vi.fn(), start:vi.fn(), restart:vi.fn(), pub:null}));
+const fake = vi.hoisted(()=>({events:{}, publish:vi.fn(), start:vi.fn(), restart:vi.fn(), switchOutput:vi.fn(async()=>true), pub:null}));
 vi.mock('../components/VoiceAudio',()=>({default:()=>null}));
 vi.mock('livekit-client',()=>({
   RoomEvent:{ActiveSpeakersChanged:'speakers',Disconnected:'disconnect',AudioPlaybackStatusChanged:'audio'},
   Room:class {
+    constructor(options){ this.options = options; }
     on(name,cb){ fake.events[name]=cb; }
+    switchActiveDevice = fake.switchOutput;
     localParticipant={
       isMicrophoneEnabled:false,
       getTrackPublication(){ return fake.pub; },
@@ -119,6 +121,70 @@ test('toggling Headphones mode restarts the live mic track and Bluetooth default
   } finally {
     await act(async()=>root.unmount());
     Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: originalDevices });
+    vi.unstubAllGlobals();
+  }
+});
+
+test('stage Audio popover switches both microphone input and audio output device and syncs global prefs', async () => {
+  const { getAudioPrefs, setPreferredMicId, setPreferredOutputId } = await import('../utils/audioDevices');
+  setPreferredMicId('');
+  setPreferredOutputId('');
+  fake.pub = null;
+  fake.publish.mockClear();
+  fake.restart.mockClear();
+  fake.switchOutput.mockClear();
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ url: 'local', token: 'fixture' })));
+  const originalDevices = navigator.mediaDevices;
+  const originalAudioCtx = window.AudioContext;
+  window.AudioContext = class { setSinkId() {} };
+  Object.defineProperty(navigator, 'mediaDevices', {
+    configurable: true,
+    value: {
+      enumerateDevices: vi.fn(async () => [
+        { kind: 'audioinput', deviceId: 'usb-mic', label: 'Blue Yeti USB Microphone' },
+        { kind: 'audioinput', deviceId: 'builtin-1', label: 'Built-in Array Microphone' },
+        { kind: 'audiooutput', deviceId: 'speakers', label: 'Built-in Speakers' },
+        { kind: 'audiooutput', deviceId: 'bt-out', label: 'Sony WH-1000XM5 (Bluetooth)' },
+      ]),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    },
+  });
+  const host = document.createElement('div');
+  const stage = document.createElement('div');
+  const root = createRoot(host);
+  try {
+    await act(async () => {
+      root.render(<RoomVoice session={{ sessionToken: 'fixture', roomCode: 'demo' }} participants={[]}
+        onDucking={() => {}} onMicState={() => {}} stageNode={stage} karaoke />);
+    });
+    await vi.waitFor(() => expect(stage.querySelector('.stage-audio-btn')).toBeTruthy());
+    await act(async () => stage.querySelector('.stage-audio-btn').click());
+    const popover = stage.querySelector('.stage-audio-popover');
+    expect(popover).toBeTruthy();
+
+    await act(async () => stage.querySelector('.stage-live-mic').click());
+    const micSelect = popover.querySelector('[aria-label="Microphone input device"]');
+    const outSelect = popover.querySelector('[aria-label="Audio output device"]');
+    expect(micSelect).toBeTruthy();
+    expect(outSelect).toBeTruthy();
+
+    micSelect.value = 'usb-mic';
+    await act(async () => micSelect.dispatchEvent(new Event('change', { bubbles: true })));
+    expect(fake.restart).toHaveBeenCalledWith(expect.objectContaining({ deviceId: 'usb-mic' }));
+    expect(getAudioPrefs().micId).toBe('usb-mic');
+
+    outSelect.value = 'bt-out';
+    await act(async () => outSelect.dispatchEvent(new Event('change', { bubbles: true })));
+    expect(fake.switchOutput).toHaveBeenCalledWith('audiooutput', 'bt-out');
+    expect(getAudioPrefs().outputId).toBe('bt-out');
+  } finally {
+    await act(async () => root.unmount());
+    Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: originalDevices });
+    window.AudioContext = originalAudioCtx;
+    setPreferredMicId('');
+    setPreferredOutputId('');
     vi.unstubAllGlobals();
   }
 });
