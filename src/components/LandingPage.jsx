@@ -19,7 +19,7 @@ import { getGlassAppearance } from '../utils/appearance';
 import LiveRooms from './LiveRooms';
 import GuestAccountReminder from './GuestAccountReminder';
 import StudioShell, { useStudioAppearance } from './StudioShell';
-import { FeatureMarquee, ScrollProgressBar, SyncScopeCanvas, VinylSyncCanvas } from './DuetMotion';
+import { ScrollProgressBar, SyncScopeCanvas, VinylSyncCanvas } from './DuetMotion';
 import { previousMonth, requestHistory, requestRecap } from '../services/historyClient';
 import { communityPhoto, useCommunityData, useCommunitySession } from '../services/communityClient';
 import { loadListenerProfile } from '../utils/listenerProfile';
@@ -813,7 +813,6 @@ export default function LandingPage({
             <a className="studio-guest-link" href="/studio">Continue as a guest <ArrowRight size={18} aria-hidden="true" /></a>
           </div>
         </section>}
-        {landing && <FeatureMarquee />}
 
         {studio && <section className="studio-lobby" aria-labelledby="studio-lobby-title">
           <LobbyWelcome>

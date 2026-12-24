@@ -72,4 +72,16 @@
 }
 @media(max-width:520px){.install-how ol{grid-template-columns:1fr}.install-download>img{height:200px}}
 @media(prefers-reduced-motion:reduce){.install-page *{animation:none!important;transition:none!important}.install-reveal{opacity:1;transform:none}}
-.home-install-link{background:#8a4fb8;color:#fff!important;padding:9px 20px;border-radius:999px;font-weight:800;text-decoration:none;box-shadow:0 8px 22px #7c3fa866}
+.home-install-link{display:inline-flex;align-items:center;background:#7c3fa8;color:#fff!important;padding:8px 18px;border-radius:999px;font-weight:700;line-height:1;text-decoration:none;box-shadow:none}
+
+/* Light mode — matches landing light lavender */
+.install-page[data-theme="light"]{color-scheme:light;--lav:#7c3fa8;--rose:#b0527d;--ink:#2a1735;--mut:#6b5a78;background:#f6f1fb}
+.install-page[data-theme="light"] .install-header{background:#f6f1fbd9;border-bottom-color:#7c3fa81f}
+.install-page[data-theme="light"] .install-back,.install-page[data-theme="light"] .install-ghost{border-color:#7c3fa833;background:#ffffff99}
+.install-page[data-theme="light"] .install-back:hover,.install-page[data-theme="light"] .install-ghost:hover{background:#fff}
+.install-page[data-theme="light"] .install-pin,.install-page[data-theme="light"] .install-download,.install-page[data-theme="light"] .install-feature,.install-page[data-theme="light"] .install-how li,.install-page[data-theme="light"] .install-faqs details{background:#fff;border-color:#7c3fa81f;box-shadow:0 10px 30px #7c3fa814}
+.install-page[data-theme="light"] .install-pin:hover,.install-page[data-theme="light"] .install-download:hover{box-shadow:0 20px 44px #7c3fa826}
+.install-page[data-theme="light"] .install-feature:hover{background:#fdfaff}
+.install-page[data-theme="light"] .install-final{background:#efe4f7}
+.install-page[data-theme="light"] .install-how li span{color:#fff}
+.install-page[data-theme="light"] .install-sticky-bar{background:#ffffffeb;border-color:#7c3fa826;box-shadow:0 18px 44px #7c3fa82e;color:var(--ink)}

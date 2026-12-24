@@ -7,6 +7,7 @@ import { install_landing, install_quick_wins } from '../assets-install-b.js';
 import { photo_friends, photo_karaoke, photo_commute } from '../assets-install-f.js';
 import { photo_desktop, photo_friends2, photo_laptop } from '../assets-install-g.js';
 import { card_windows, card_android } from '../assets-install-h.js';
+import { getHomeTheme } from '../utils/appearance';
 
 // Same-origin downloads: installers are fetched into public/downloads at
 // website build time (scripts/fetch-downloads.mjs), so users never see GitHub.
@@ -81,10 +82,10 @@ function DownloadCard({ kind }) {
   );
 }
 
-export default function InstallPage() {
+export default function InstallPage({ appearance = getHomeTheme() }) {
   const order = isAndroid ? ['android', 'windows'] : ['windows', 'android'];
   return (
-    <main className="install-page">
+    <main className="install-page" data-theme={appearance}>
       <header className="install-header">
         <a href="/" className="install-back"><ArrowLeft size={18} /> Back</a>
         <a href="/" className="install-brand"><img src="/duet-icon.svg" alt="" width="32" height="32" />Duet</a>
