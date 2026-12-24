@@ -76,7 +76,8 @@ html.duet-desktop .studio-app-site-link { display: none !important; }
   }
   html.duet-desktop .room-player { padding: 18px !important; }
   html.duet-desktop .room-track-title { font-family: Georgia, "Times New Roman", serif !important; font-size: 31px !important; }
-  html.duet-desktop .room-desktop-tabs button:hover { transform: translateY(-2px) scale(1.04); }
+  html.duet-desktop .room-desktop-tabs button:hover,
+  html.duet-desktop .room-desktop-tabs button:active { transform: none; box-shadow: none; filter: brightness(1.12); }
   html.duet-desktop .room-queue-row:hover {
     transform: translateX(4px) scale(1.01);
     box-shadow: 0 14px 32px rgba(0,0,0,.32), 0 0 22px rgba(216,112,158,.18);
