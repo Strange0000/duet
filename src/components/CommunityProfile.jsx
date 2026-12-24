@@ -369,19 +369,6 @@ export default function CommunityProfile({ handle, edit, onListen }) {
           }} />
       </section> : editError ? <p role="alert">{editError} <button type="button" onClick={() => setAttempt((value) => value + 1)}>Retry</button></p>
         : <p role="status">Loading profile settings…</p>}
-      {available && <div className="social-signout">
-        <button type="button" data-tone="danger" disabled={signingOut} onClick={async () => {
-          setSigningOut(true);
-          setEditError('');
-          try {
-            const { auth } = await accountClient();
-            const { error } = await auth.signOut({ scope: 'local' });
-            if (error) throw error;
-            window.location.replace('/');
-          } catch (error) { setEditError(error.message); setSigningOut(false); }
-        }}>{signingOut ? 'Signing out…' : 'Sign out'}</button>
-        {editError && <p role="alert">{editError}</p>}
-      </div>}
     </main>;
   }
   if (!handle && !profile) return <main className="social-page">
