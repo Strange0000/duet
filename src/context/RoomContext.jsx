@@ -281,7 +281,7 @@ export function RoomProvider({ children }) {
   }, []);
 
   const setVoiceDucking = useCallback((speaking) => {
-    voiceGainRef.current = speaking ? 0.3 : 1;
+    voiceGainRef.current = speaking ? 0.55 : 1;
     applySleepGain(gainRef.current);
   }, [applySleepGain]);
 
