@@ -297,20 +297,13 @@ export default function AccountProfile({ startMode = 'login', page = false, acco
       {page && !accountsAvailable && localPreview && (
         <InstagramLocalAuth startMode={startMode} destination={accountReturn?.destination ?? '/studio'} />
       )}
-      {session && (settings || account?.profile) && mode !== 'recovery' && <div className="duet-account-card">
-        <div className="duet-account-identity">
-          <ListenerAvatar avatar={account?.profile?.avatar} />
-          <div>
-            <p><ListenerDot color={account?.profile?.color} /><strong>{account?.profile?.name || initialProfile(session.user).name || 'Listener'}</strong></p>
-            <p>{account?.email ?? session.user.email}</p>
-          </div>
-        </div>
+      {session && (settings || account?.profile) && mode !== 'recovery' && <div className="duet-account-logout">
         <button type="button" data-tone="danger" disabled={busy} aria-busy={busy}
           onClick={() => run(async (auth) => {
             const result = await auth.signOut({ scope: 'local' });
             if (!result.error) window.location.replace('/');
             return result;
-          })}>{busy ? 'Signing out…' : 'Sign out'}</button>
+          })}>{busy ? 'Logging out…' : 'Log out'}</button>
       </div>}
       {notice && <p role="status">{notice}</p>}
       {settings && !session && <a href="/sign-in" className="studio-app-button">Sign in</a>}

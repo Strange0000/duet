@@ -407,3 +407,4 @@ html.duet-desktop .duet-desktop-rail { padding-top: 52px !important; }
 html.duet-desktop .duet-desktop-logo { margin: 0 auto 10px !important; flex: none; }
 /* Profile lives in bottom rail only; hide duplicate header avatar */
 html.duet-desktop .studio-profile-menu { display: none !important; }
+.duet-account-logout { display:flex; justify-content:flex-start; margin-top:18px; }
