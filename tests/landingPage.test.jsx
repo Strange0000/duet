@@ -12,14 +12,12 @@ it('puts the interactive sync preview on its own page and lets the listener play
   try {
     act(() => root.render(<LandingPage page="sync" />));
     const film = container.querySelector('.home-listening-film');
-    expect(film.querySelector('video').getAttribute('poster')).toBe('/home/listening-film.jpg');
+    expect(film.querySelector('canvas.home-motion-canvas')).not.toBeNull();
+    expect(film.querySelector('img.home-motion-bg').getAttribute('src')).toBe('/home/motion-backdrop.webp');
     expect(film.querySelector('.home-film-title').textContent).toContain('Midnight City');
-    const player = film.querySelector('video');
-    for (const [time, title] of [[8, 'Instant Crush'], [16, 'Resonance'], [0, 'Midnight City']]) {
-      act(() => {
-        player.currentTime = time;
-        player.dispatchEvent(new Event('timeupdate'));
-      });
+    const tabs = film.querySelectorAll('.home-film-dot');
+    for (const [idx, title] of [[1, 'Instant Crush'], [2, 'Resonance'], [0, 'Midnight City']]) {
+      act(() => { tabs[idx].click(); });
       expect(film.querySelectorAll('.home-film-title')).toHaveLength(1);
       expect(film.querySelector('.home-film-title').textContent).toContain(title);
     }

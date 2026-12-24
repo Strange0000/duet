@@ -963,7 +963,7 @@ body {
   overflow: hidden;
   box-shadow: 0 24px 60px -22px rgb(6 2 12 / 76%), inset 0 1px 0 rgb(255 255 255 / 12%);
 }
-#root .duet-studio-home .home-listening-film::after {
+#root .duet-studio-home .home-listening-film:not(.home-motion-stage)::after {
   content: '';
   position: absolute;
   inset: 0;
@@ -976,8 +976,8 @@ body {
 #root .duet-studio-home .home-listening-film video {
   filter: brightness(0.84) contrast(1.06) saturate(1.1);
 }
-#root .duet-studio-home .home-listening-film :is(.home-film-title, button) {
-  z-index: 2;
+#root .duet-studio-home .home-listening-film :is(.home-film-title, .home-film-sync, .home-film-dots, button) {
+  z-index: 3;
 }
 
 /* ==========================================================================
