@@ -89,6 +89,25 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
     };
   };
   const participantLimiters = new Map(); // participantId -> Map<kind, limiter>
+  // S5: per-participant token bucket covering every member socket event, so
+  // no single listener can flood the room with unthrottled events. Burst
+  // 240, sustained 4/s (player:status alone reports ~1/s; typing adds
+  // 0.5/s). Specific tighter limiters (chat/seek/typing/…) still apply.
+  const participantBuckets = new Map(); // participantId -> { tokens, updatedAtMs }
+  const checkParticipantBucket = (participantId) => {
+    const now = Date.now();
+    let bucket = participantBuckets.get(participantId);
+    if (!bucket) {
+      if (participantBuckets.size > 5000) participantBuckets.delete(participantBuckets.keys().next().value);
+      bucket = { tokens: 240, updatedAtMs: now };
+      participantBuckets.set(participantId, bucket);
+    }
+    bucket.tokens = Math.min(240, bucket.tokens + ((now - bucket.updatedAtMs) / 1000) * 4);
+    bucket.updatedAtMs = now;
+    if (bucket.tokens < 1) return false;
+    bucket.tokens -= 1;
+    return true;
+  };
   // E-18: IP-level rate limiters for pre-membership events (room:create,
   // room:join) so a reconnect does not reset the limiter.
   const ipLimiterMap = new Map(); // IP -> { join, create }
@@ -142,6 +161,10 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
       ipLimiters = {
         join: createSlidingWindowLimiter(15),
         create: createSlidingWindowLimiter(10),
+        // S5: sync:ping is unauthenticated; clock sync needs a small burst
+        // per measurement, not an unbounded echo service.
+        ping: createSlidingWindowLimiter(60),
+        reconnect: createSlidingWindowLimiter(60),
       };
       ipLimiterMap.set(clientIp, ipLimiters);
     }
@@ -190,11 +213,84 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
         reply(ack, { ok: false, code: 'UNAUTHORIZED', error: 'Participant not found' });
         return null;
       }
+      // S5: every member event draws from the participant's token bucket.
+      if (!checkParticipantBucket(participantId)) {
+        reply(ack, { ok: false, code: 'RATE_LIMITED', error: 'Too many actions. Please wait a moment.' });
+        return null;
+      }
       return { room, participant };
+    };
+
+    const handleDisconnect = (roomCode, participantId, checkVotes = true, socketId = undefined) => {
+      const trackVersion = store.getRoom(roomCode)?.playback.trackVersion;
+      // E-01: on host grace expiry, auto-promote guest and broadcast the
+      // updated state (including the role change) so the guest's UI updates.
+      const emitGraceExpiredState = (expiredRoom) => {
+        const serialized = store.serializeRoom(expiredRoom);
+        io.to(expiredRoom.code).emit('room:state', serialized);
+        io.to(expiredRoom.code).emit('playback:state', serialized.playback);
+        // E-01: notify the new host (promoted guest) about the role change.
+        io.to(expiredRoom.code).emit('host:promoted', {
+          reason: 'The host disconnected. You are now the host.',
+        });
+      };
+      const room = store.markDisconnected(
+        roomCode,
+        participantId,
+        emitGraceExpiredState,
+        // N-15: when a disconnected guest is removed after the grace period,
+        // broadcast the updated room state so the host sees the freed slot.
+        (removedRoom) => {
+          io.to(removedRoom.code).emit('room:state', store.serializeRoom(removedRoom));
+        },
+        { checkVotes, socketId }
+      );
+
+      if (room) {
+        if (room.playback.trackVersion !== trackVersion) {
+          io.to(roomCode).emit('playback:state', room.playback);
+          emitRoomState(room);
+        }
+        // I-05: transient socket disconnects (refresh, network switch) reconnect
+        // within 1-2s. We delay emitting connection:status { connected: false } by 2s;
+        // if room:reconnect or room:join lands within this window, the timer is
+        // cancelled and the partner's presence indicator never flashes disconnected.
+        const disconnectKey = `${roomCode}:${participantId}`;
+        clearDisconnectTimer(roomCode, participantId);
+        const timer = setTimeout(() => {
+          disconnectPresenceTimers.delete(disconnectKey);
+          io.to(roomCode).emit('connection:status', {
+            participantId,
+            connected: false,
+          });
+          const curRoom = store.getRoom(roomCode);
+          if (curRoom) emitRoomState(curRoom);
+        }, 2000);
+        timer.unref?.();
+        disconnectPresenceTimers.set(disconnectKey, timer);
+      }
+    };
+
+    // S1: binding a socket to a (new) room/participant first leaves the old
+    // room's broadcast group and starts the old participant's disconnect
+    // grace — otherwise the socket keeps receiving the old room's state,
+    // chat and playback. S2: the old participant is only disconnected if
+    // this socket is still the one attached to them.
+    const bindSocketToRoom = (sock, roomCode, participantId) => {
+      const oldCode = sock.data.roomCode;
+      const oldId = sock.data.participantId;
+      if (oldCode && (oldCode !== roomCode || oldId !== participantId)) {
+        sock.leave(oldCode);
+        if (oldId) handleDisconnect(oldCode, oldId, true, sock.id);
+      }
+      sock.data.roomCode = roomCode;
+      sock.data.participantId = participantId;
+      sock.join(roomCode);
     };
 
     // ——— Clock Synchronization ———
     socket.on('sync:ping', (raw, ack) => {
+      if (!ipLimiters.ping()) return rateLimited(ack, 'clock sync pings');
       const v = validate(syncPingSchema, raw);
       if (!v.ok) return reply(ack, { ok: false, error: v.error });
 
@@ -259,12 +355,10 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
           return;
         }
       }
-      socket.data.roomCode = created.room.code;
-      socket.data.participantId = created.participantId;
-      socket.join(created.room.code);
       // N-04: attach the host's socket at creation so the participant has a
       // socketId from the start (previously null until a later join/reconnect).
       store.attachSocket(created.room.code, created.participantId, socket.id);
+      bindSocketToRoom(socket, created.room.code, created.participantId);
 
       const serialized = store.serializeRoom(created.room);
       const result = {
@@ -336,9 +430,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
 
       store.attachSocket(joined.room.code, joined.participantId, socket.id);
       clearDisconnectTimer(joined.room.code, joined.participantId);
-      socket.data.roomCode = joined.room.code;
-      socket.data.participantId = joined.participantId;
-      socket.join(joined.room.code);
+      bindSocketToRoom(socket, joined.room.code, joined.participantId);
 
       const serialized = store.serializeRoom(joined.room);
       const result = {
@@ -415,10 +507,8 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
       if (res.approved && res.joined) {
         if (guestSocket) {
           store.attachSocket(res.room.code, res.joined.participantId, guestSocket.id);
-          guestSocket.data.roomCode = res.room.code;
-          guestSocket.data.participantId = res.joined.participantId;
+          bindSocketToRoom(guestSocket, res.room.code, res.joined.participantId);
           guestSocket.data.approvedJoinRequestId = v.data.requestId;
-          guestSocket.join(res.room.code);
         }
         const serialized = store.serializeRoom(res.room);
         const result = {
@@ -451,6 +541,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
     });
 
     socket.on('room:reconnect', (raw, ack) => {
+      if (!ipLimiters.reconnect()) return rateLimited(ack, 'reconnect attempts');
       const v = validate(reconnectRoomSchema, raw);
       if (!v.ok) return reply(ack, { ok: false, error: v.error });
 
@@ -461,9 +552,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
 
       store.attachSocket(rec.room.code, rec.participantId, socket.id);
       clearDisconnectTimer(rec.room.code, rec.participantId);
-      socket.data.roomCode = rec.room.code;
-      socket.data.participantId = rec.participantId;
-      socket.join(rec.room.code);
+      bindSocketToRoom(socket, rec.room.code, rec.participantId);
 
       const serialized = store.serializeRoom(rec.room);
       const result = {
@@ -525,8 +614,8 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
         v.data.expectedRoomVersion
       );
       if (res.error) return reply(ack, { ok: false, code: res.code, error: res.error });
-      emitRoomState(res.room);
-      reply(ack, { ok: true, state: store.serializeRoom(res.room) });
+      if (!res.skipped) emitRoomState(res.room);
+      reply(ack, { ok: true, state: store.serializeRoom(res.room), skipped: res.skipped });
     });
 
     socket.on('room:settings', (raw, ack) => {
@@ -537,8 +626,8 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
 
       const res = store.updateSettings(ctx.room.code, ctx.participant.id, v.data);
       if (res.error) return reply(ack, { ok: false, code: res.code, error: res.error });
-      emitRoomState(res.room);
-      reply(ack, { ok: true, state: store.serializeRoom(res.room) });
+      if (!res.skipped) emitRoomState(res.room);
+      reply(ack, { ok: true, state: store.serializeRoom(res.room), skipped: res.skipped });
     });
 
     // ——— Participant Updates ———
@@ -580,7 +669,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
         participant: serialized.participants.find((p) => p.id === ctx.participant.id),
       });
       emitRoomState(res.room);
-      reply(ack, { ok: true, state: serialized });
+      reply(ack, { ok: true, state: serialized, skipped: res.skipped });
     });
 
     socket.on('voice:mic-state', (payload, ack) => {
@@ -673,7 +762,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
       const state = store.serializeRoom(result.room);
       if (result.skipped) io.to(ctx.room.code).emit('playback:state', state.playback);
       emitRoomState(result.room);
-      reply(ack, { ok: true, state });
+      reply(ack, { ok: true, state, skipped: result.skipped });
     });
 
     const stageLimit = createSlidingWindowLimiter(90);
@@ -738,9 +827,10 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
     socket.on('player:seek', (raw, ack) => {
       const ctx = requireMembership(ack);
       if (!ctx) return;
-      // N-06: scrubber drags can spam seeks — 10/min per participant (N-12:
-      // server-level limiter, survives reconnects).
-      if (!checkParticipantLimit(ctx.participant.id, 'seek', 10)) {
+      // N-06/M5: scrubber drags can spam seeks — 60/min per participant
+      // (debounced client sends at most ~4/s in a drag; keyboard seeks are
+      // one per press). Server-level limiter, survives reconnects (N-12).
+      if (!checkParticipantLimit(ctx.participant.id, 'seek', 60)) {
         return rateLimited(ack, 'seeks');
       }
       const v = validate(playerSeekSchema, raw);
@@ -774,7 +864,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
         });
         emitRoomState(res.room);
       }
-      reply(ack, { ok: true, state: serialized });
+      reply(ack, { ok: true, state: serialized, skipped: res.skipped });
     });
 
     socket.on('player:previous', (raw, ack) => {
@@ -794,7 +884,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
         });
         emitRoomState(res.room);
       }
-      reply(ack, { ok: true, state: serialized });
+      reply(ack, { ok: true, state: serialized, skipped: res.skipped });
     });
 
     // ——— Queue Management ———
@@ -820,6 +910,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
         ok: true,
         state: serialized,
         addedItem: res.addedItem,
+        skipped: res.skipped,
         ...(res.alreadyInQueue ? { alreadyInQueue: true } : {}),
       });
     });
@@ -849,7 +940,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
       if (result.error) return reply(ack, { ok: false, code: result.code, error: result.error });
 
       if (!result.skipped) emitRoomState(result.room);
-      reply(ack, { ok: true, state: store.serializeRoom(result.room) });
+      reply(ack, { ok: true, state: store.serializeRoom(result.room), skipped: result.skipped });
     });
 
     socket.on('queue:remove', (raw, ack) => {
@@ -870,7 +961,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
         io.to(ctx.room.code).emit('playback:state', serialized.playback);
         emitRoomState(res.room);
       }
-      reply(ack, { ok: true, state: serialized });
+      reply(ack, { ok: true, state: serialized, skipped: res.skipped });
     });
 
     socket.on('queue:reorder', (raw, ack) => {
@@ -890,7 +981,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
         });
         emitRoomState(res.room);
       }
-      reply(ack, { ok: true, state: serialized });
+      reply(ack, { ok: true, state: serialized, skipped: res.skipped });
     });
 
     socket.on('queue:select', (raw, ack) => {
@@ -911,16 +1002,17 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
         });
         emitRoomState(res.room);
       }
-      reply(ack, { ok: true, state: serialized });
+      reply(ack, { ok: true, state: serialized, skipped: res.skipped });
     });
 
     // ——— Typing Indicators ———
     socket.on('chat:typing', (_raw, ack) => {
       const ctx = requireMembership(ack);
       if (!ctx) return;
-      // N-11: typing indicators are rate-limited (10/min per participant,
-      // server-level limiter so reconnects do not reset it — N-12).
-      if (!checkParticipantLimit(ctx.participant.id, 'typing', 10)) {
+      // N-11/M5: typing indicators are rate-limited at 40/min per
+      // participant — above the client's once-per-2s (30/min) send rate so
+      // normal typing never trips it. Server-level limiter (N-12).
+      if (!checkParticipantLimit(ctx.participant.id, 'typing', 40)) {
         return rateLimited(ack, 'typing indicators');
       }
       socket.to(ctx.room.code).emit('chat:typing', {
@@ -949,7 +1041,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
         io.to(ctx.room.code).emit('playback:state', serialized.playback);
         emitRoomState(res.room);
       }
-      reply(ack, { ok: true, state: serialized });
+      reply(ack, { ok: true, state: serialized, skipped: res.skipped });
     });
 
     // ——— Social Features (Chat & Live Reactions) ———
@@ -1021,55 +1113,6 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
       });
     });
 
-    const handleDisconnect = (roomCode, participantId, checkVotes = true) => {
-      const trackVersion = store.getRoom(roomCode)?.playback.trackVersion;
-      // E-01: on host grace expiry, auto-promote guest and broadcast the
-      // updated state (including the role change) so the guest's UI updates.
-      const emitGraceExpiredState = (expiredRoom) => {
-        const serialized = store.serializeRoom(expiredRoom);
-        io.to(expiredRoom.code).emit('room:state', serialized);
-        io.to(expiredRoom.code).emit('playback:state', serialized.playback);
-        // E-01: notify the new host (promoted guest) about the role change.
-        io.to(expiredRoom.code).emit('host:promoted', {
-          reason: 'The host disconnected. You are now the host.',
-        });
-      };
-      const room = store.markDisconnected(
-        roomCode,
-        participantId,
-        emitGraceExpiredState,
-        // N-15: when a disconnected guest is removed after the grace period,
-        // broadcast the updated room state so the host sees the freed slot.
-        (removedRoom) => {
-          io.to(removedRoom.code).emit('room:state', store.serializeRoom(removedRoom));
-        },
-        { checkVotes }
-      );
-
-      if (room) {
-        if (room.playback.trackVersion !== trackVersion) {
-          io.to(roomCode).emit('playback:state', room.playback);
-          emitRoomState(room);
-        }
-        // I-05: transient socket disconnects (refresh, network switch) reconnect
-        // within 1-2s. We delay emitting connection:status { connected: false } by 2s;
-        // if room:reconnect or room:join lands within this window, the timer is
-        // cancelled and the partner's presence indicator never flashes disconnected.
-        const disconnectKey = `${roomCode}:${participantId}`;
-        clearDisconnectTimer(roomCode, participantId);
-        const timer = setTimeout(() => {
-          disconnectPresenceTimers.delete(disconnectKey);
-          io.to(roomCode).emit('connection:status', {
-            participantId,
-            connected: false,
-          });
-          const curRoom = store.getRoom(roomCode);
-          if (curRoom) emitRoomState(curRoom);
-        }, 2000);
-        timer.unref?.();
-        disconnectPresenceTimers.set(disconnectKey, timer);
-      }
-    };
 
     // E-01/I-04: send a leave signal when the tab closes. The browser fires
     // `beforeunload`/`pagehide` and Socket.IO may send a close frame.
@@ -1079,7 +1122,9 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
     socket.on('room:tab-close', (_raw, ack) => {
       const { roomCode, participantId } = socket.data;
       if (!roomCode || !participantId) return reply(ack, { ok: true });
-      handleDisconnect(roomCode, participantId);
+      // S2: only the socket currently attached to the participant may
+      // disconnect them; a stale duplicate tab closing must not.
+      handleDisconnect(roomCode, participantId, true, socket.id);
       reply(ack, { ok: true });
       try {
         socket.disconnect(true);
@@ -1098,7 +1143,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
       const { roomCode, participantId } = socket.data;
       if (!roomCode || !participantId) return;
 
-      handleDisconnect(roomCode, participantId, reason !== 'server shutting down');
+      handleDisconnect(roomCode, participantId, reason !== 'server shutting down', socket.id);
     });
   });
 }

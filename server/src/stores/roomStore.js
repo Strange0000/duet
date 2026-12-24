@@ -5,6 +5,8 @@ const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const MAX_QUEUE_SIZE = 100;
 const MAX_CHAT_MESSAGES = 100;
 const MAX_COMMAND_HISTORY = 250;
+const MAX_PENDING_JOINS = 10;
+const PENDING_JOIN_TTL_MS = 5 * 60 * 1000;
 
 export function generateSecureRoomCode(existingCheck) {
   for (let attempt = 0; attempt < 20; attempt++) {
@@ -46,7 +48,7 @@ function compareQueueVotes(first, second) {
 }
 
 export class RoomStore {
-  constructor({ ttlMs = 86400000, maxParticipants = 2, hostGraceMs = 30000, guestGraceMs = 60000, persistence, history } = {}) {
+  constructor({ ttlMs = 86400000, maxParticipants = 2, hostGraceMs = 30000, guestGraceMs = 60000, persistence, history, maxPendingJoins = MAX_PENDING_JOINS, pendingJoinTtlMs = PENDING_JOIN_TTL_MS } = {}) {
     this.persistence = persistence;
     this.history = history;
     this.rooms = new Map();
@@ -55,6 +57,8 @@ export class RoomStore {
     this.maxParticipants = maxParticipants;
     this.hostGraceMs = hostGraceMs;
     this.guestGraceMs = guestGraceMs;
+    this.maxPendingJoins = maxPendingJoins;
+    this.pendingJoinTtlMs = pendingJoinTtlMs;
   }
 
   _now() {
@@ -125,6 +129,54 @@ export class RoomStore {
       }
     }
     if (removedVote) this._sortQueueByVotes(room);
+  }
+
+  // M1: a disconnected guest (including a demoted ex-host) is removed after
+  // the guest grace period so the slot frees up. Reconnect/attach/rejoin
+  // clear the timer. The callback is remembered on the room so timers
+  // scheduled later (e.g. at host-grace expiry) can still broadcast.
+  _scheduleGuestRemoval(room, participant, onGuestRemoved) {
+    if (onGuestRemoved) room.onGuestRemoved = onGuestRemoved;
+    if (!participant || participant.connected || participant.role !== 'guest' || participant.guestGraceTimer) return;
+    const participantId = participant.id;
+    participant.guestGraceTimer = setTimeout(() => {
+      participant.guestGraceTimer = null;
+      const current = this.getRoom(room.code);
+      if (!current) return;
+      const guest = current.participants.get(participantId);
+      if (!guest || guest.connected || guest.role !== 'guest') return;
+      this.tokenIndex.delete(guest.sessionHash);
+      current.participants.delete(participantId);
+      this._removeParticipantState(current, participantId);
+      this._bumpVersion(current);
+      current.onGuestRemoved?.(current);
+    }, this.guestGraceMs);
+    participant.guestGraceTimer.unref?.();
+  }
+
+  // S7: pending join requests expire; prune lazily wherever they are read.
+  _prunePendingJoins(room) {
+    if (!room.pendingJoins?.size) return 0;
+    const cutoff = this._now() - this.pendingJoinTtlMs;
+    let removed = 0;
+    for (const [id, request] of room.pendingJoins) {
+      if (request.requestedAtMs <= cutoff) {
+        room.pendingJoins.delete(id);
+        removed += 1;
+        this.onPendingClosed?.(room.code, request);
+      }
+    }
+    return removed;
+  }
+
+  // S3 (safe choice): only a public, no-approval room may be claimed by the
+  // next joiner once the host is gone. A private / approval room with no
+  // host is closed to new joiners (returning participants keep their token
+  // reclaim path); nobody inherits host by merely holding the room code.
+  _hostlessJoinError(room) {
+    if (this.hasHost(room)) return null;
+    if (room.settings.isPublic === true && !room.settings.requireApproval) return null;
+    return { error: 'The host has left this private room.', code: 'HOST_GONE' };
   }
 
   _deriveLifecycleState(room) {
@@ -243,6 +295,7 @@ export class RoomStore {
           ready: false,
           buffering: false,
           reportedPositionMs: 0,
+          positionReportedAtMs: 0,
           driftMs: 0,
         });
         this.tokenIndex.set(member.sessionHash, { roomCode: room.code, participantId: member.id });
@@ -319,7 +372,12 @@ export class RoomStore {
         if (existing) return this.selectQueueItem(room.code, person.id, { queueItemId: existing.queueItemId, commandId });
         return this.addToQueue(room.code, person.id, { track, playNow: true, commandId });
       }
-      if (action === 'stop') room.karaoke = null;
+      if (action === 'stop') {
+        room.karaoke = null;
+        // M2: a DJ who disconnected during karaoke does not regain a
+        // transport lock over the room afterwards.
+        if (room.currentDjId && !room.participants.get(room.currentDjId)?.connected) room.currentDjId = null;
+      }
       else {
         if (!stage.order.includes(singerId)) return { error: 'Singer is no longer connected.' };
         const index = stage.order.indexOf(singerId);
@@ -331,6 +389,7 @@ export class RoomStore {
   }
 
   serializeRoom(room) {
+    this._prunePendingJoins(room);
     const participants = Array.from(room.participants.values()).map((p) => ({
       id: p.id,
       name: p.name,
@@ -343,6 +402,7 @@ export class RoomStore {
       buffering: p.buffering,
       micOn: p.connected && p.micOn === true,
       reportedPositionMs: p.reportedPositionMs,
+      positionReportedAtMs: p.positionReportedAtMs ?? 0,
       driftMs: p.driftMs,
       joinedAtMs: p.joinedAtMs,
     }));
@@ -441,6 +501,7 @@ export class RoomStore {
             ready: false,
             buffering: false,
             reportedPositionMs: 0,
+            positionReportedAtMs: 0,
             driftMs: 0,
             joinedAtMs: now,
           },
@@ -522,6 +583,9 @@ export class RoomStore {
     if (room.settings.scheduledStartAtMs > this._now()) {
       return { error: 'This listening party has not started yet.', code: 'PARTY_NOT_STARTED' };
     }
+    const hostless = this._hostlessJoinError(room);
+    if (hostless) return hostless;
+    this._prunePendingJoins(room);
     name = cleanListenerName(name) || 'Guest';
     // A display name is not an identity. A disconnected socket loses its pending request.
     for (const existing of room.pendingJoins.values()) {
@@ -529,6 +593,10 @@ export class RoomStore {
     }
     if (color && !this.availableListenerColors(room).includes(color)) {
       return { error: 'That colour is taken. Pick another one.', code: 'COLOR_TAKEN' };
+    }
+    // S7: cap the waiting list so join requests cannot grow unbounded.
+    if (room.pendingJoins.size >= this.maxPendingJoins) {
+      return { error: 'Too many people are already waiting to join this room.', code: 'JOIN_QUEUE_FULL' };
     }
     const request = {
       id: generateId('req'),
@@ -547,6 +615,7 @@ export class RoomStore {
   getPendingJoin(roomCode, requestId) {
     const room = this.getRoom(roomCode);
     if (!room) return null;
+    this._prunePendingJoins(room);
     return room.pendingJoins.get(requestId) || null;
   }
 
@@ -576,6 +645,7 @@ export class RoomStore {
     if (!this._canControl(room, p)) {
       return { error: 'Only the host can respond to join requests', code: 'UNAUTHORIZED' };
     }
+    this._prunePendingJoins(room);
     const request = room.pendingJoins.get(requestId);
     if (!request) {
       return { error: 'Join request not found or expired', code: 'NOT_FOUND' };
@@ -650,6 +720,9 @@ export class RoomStore {
     if (room.participants.size >= this.maxParticipants) {
       return { error: `Room is full (maximum ${this.maxParticipants} participants)`, code: 'ROOM_FULL' };
     }
+    // S3: private/approval rooms are never inherited by a code holder.
+    const hostless = this._hostlessJoinError(room);
+    if (hostless) return hostless;
 
     const available = this.availableListenerColors(room);
     if (color && !available.includes(color)) {
@@ -660,9 +733,9 @@ export class RoomStore {
     const now = this._now();
     const participantId = generateId('usr');
     const newSessionToken = generateSessionToken();
-    const role = this.persistence && !this.hasHost(room)
-      ? 'host'
-      : 'guest';
+    // Public no-approval rooms only (see _hostlessJoinError): the next
+    // joiner of an abandoned public room becomes its host.
+    const role = !this.hasHost(room) ? 'host' : 'guest';
 
     room.participants.set(participantId, {
       id: participantId,
@@ -677,6 +750,7 @@ export class RoomStore {
       ready: false,
       buffering: false,
       reportedPositionMs: 0,
+      positionReportedAtMs: 0,
       driftMs: 0,
       joinedAtMs: now,
     });
@@ -753,11 +827,15 @@ export class RoomStore {
     return room;
   }
 
-  markDisconnected(roomCode, participantId, onHostGraceExpired, onGuestRemoved, { restored = false, checkVotes = true } = {}) {
+  markDisconnected(roomCode, participantId, onHostGraceExpired, onGuestRemoved, { restored = false, checkVotes = true, socketId } = {}) {
     const room = this.getRoom(roomCode);
     if (!room) return null;
     const p = room.participants.get(participantId);
     if (!p) return null;
+    // S2: a stale duplicate socket must not disconnect the live participant
+    // who has since re-attached on a newer socket.
+    if (socketId !== undefined && p.socketId !== socketId) return null;
+    if (onGuestRemoved) room.onGuestRemoved = onGuestRemoved;
 
     p.connected = false;
     // A returning singer rejoins at the end instead of interrupting a turn.
@@ -768,6 +846,28 @@ export class RoomStore {
     p.startedTrackVersion = null;
     p.endedPlayback = null;
     if (room.djOffer?.fromId === participantId || room.djOffer?.targetId === participantId) room.djOffer = null;
+    // M2: a disconnected DJ no longer locks transport — control returns to
+    // the host (and song-end auto-advance follows the host again). During
+    // karaoke the DJ role is suspended, so it is kept for afterwards unless
+    // still disconnected when karaoke stops (see updateKaraoke).
+    let djAutoAdvanced = false;
+    if (!room.karaoke && room.currentDjId === participantId) {
+      room.currentDjId = null;
+      // If a connected listener already reported this track ended, advance
+      // now instead of waiting for a report that was gated on the DJ.
+      const version = room.playback.trackVersion;
+      const listenerEnded = room.playback.playbackState === 'playing' &&
+        Array.from(room.participants.values()).some((member) =>
+          member.connected && member.endedPlayback?.version === version &&
+          member.endedPlayback.anchor === room.playback.anchorServerTimeMs);
+      if (listenerEnded) {
+        this._finishHistoryPlay(room, true);
+        if (room.queue.at(-1)?.queueItemId === room.currentQueueItemId) {
+          room.playback.endedQueueTrackVersion = version;
+        }
+        djAutoAdvanced = this._advanceTrackInternal(room, 1).changed;
+      }
+    }
 
     if (p.role === 'host' && !room.hostGraceTimer) {
       room.hostGraceTimer = setTimeout(() => {
@@ -790,6 +890,11 @@ export class RoomStore {
             this.tokenIndex.delete(host.sessionHash);
             current.participants.delete(host.id);
             this._removeParticipantState(current, host.id);
+          } else if (guest) {
+            // M1: the demoted ex-host is now a disconnected guest — give
+            // them the normal guest grace timer instead of a ghost slot
+            // that blocks joins forever. Reconnecting in time cancels it.
+            this._scheduleGuestRemoval(current, host);
           }
 
           // Keep playback going when a connected DJ still has control.
@@ -811,24 +916,9 @@ export class RoomStore {
     // N-15: guests get a grace timer too (60s). If they have not reconnected
     // when it fires, remove them and free their tokenIndex entry so the 2nd
     // slot opens up again. The host is never removed this way.
-    if (p.role === 'guest' && !p.guestGraceTimer) {
-      p.guestGraceTimer = setTimeout(() => {
-        p.guestGraceTimer = null;
-        const current = this.getRoom(room.code);
-        if (!current) return;
-        const guest = current.participants.get(participantId);
-        if (!guest || guest.connected) return;
-        this.tokenIndex.delete(guest.sessionHash);
-        current.participants.delete(participantId);
-        this._removeParticipantState(current, participantId);
-        this._bumpVersion(current);
-        if (onGuestRemoved) onGuestRemoved(current);
-      }, this.guestGraceMs);
-      // Don't let a pending guest-removal timer hold the process open.
-      p.guestGraceTimer.unref?.();
-    }
+    this._scheduleGuestRemoval(room, p, onGuestRemoved);
 
-    if (!restored && (!checkVotes || !this._advanceIfVotePassed(room))) this._bumpVersion(room);
+    if (!restored && !djAutoAdvanced && (!checkVotes || !this._advanceIfVotePassed(room))) this._bumpVersion(room);
     return room;
   }
 
@@ -1010,7 +1100,11 @@ export class RoomStore {
 
     if (typeof status.ready === 'boolean') p.ready = status.ready;
     if (typeof status.buffering === 'boolean') p.buffering = status.buffering;
-    if (typeof status.reportedPositionMs === 'number') p.reportedPositionMs = status.reportedPositionMs;
+    if (typeof status.reportedPositionMs === 'number') {
+      p.reportedPositionMs = status.reportedPositionMs;
+      // M6: clients age-compensate peer positions from this timestamp.
+      p.positionReportedAtMs = this._now();
+    }
     if (typeof status.driftMs === 'number') p.driftMs = status.driftMs;
 
     const driver = Array.from(room.participants.values()).find((member) =>
@@ -1213,6 +1307,7 @@ export class RoomStore {
     if (autoPlay) this._countPlayedTrack(room);
     for (const p of room.participants.values()) {
       p.reportedPositionMs = 0;
+      p.positionReportedAtMs = 0;
       p.driftMs = 0;
     }
   }

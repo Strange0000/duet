@@ -392,14 +392,14 @@ describe('Duet Backend HTTP & Socket.IO Integration', () => {
       expect(created.ok).toBe(true);
 
       let lastSeek = null;
-      for (let i = 0; i < 11; i++) {
+      for (let i = 0; i < 61; i++) {
         lastSeek = await emitAck(hostSocket, 'player:seek', { positionMs: 1000 + i });
       }
       expect(lastSeek.ok).toBe(false);
       expect(lastSeek.code).toBe('RATE_LIMITED');
 
       let lastTyping = null;
-      for (let i = 0; i < 11; i++) {
+      for (let i = 0; i < 41; i++) {
         lastTyping = await emitAck(hostSocket, 'chat:typing', {});
       }
       expect(lastTyping.ok).toBe(false);
