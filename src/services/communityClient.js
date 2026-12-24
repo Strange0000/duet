@@ -54,7 +54,13 @@ export async function communityRequest(path, token, { method = 'GET', body, sign
 export function useCommunityData(path, token, { pollMs, change } = {}) {
   const scope = useContext(CommunityScope);
   const cache = scope?.session?.access_token === token ? scope?.cache : null;
-  const [result, setResult] = useState(null);
+  const [result, setResult] = useState(() => {
+    // Instant screen: last cached copy shows immediately, refresh in background.
+    try {
+      const cached = JSON.parse(localStorage.getItem('duet-cache-' + path) || 'null');
+      return cached ? { path, token, revision: 0, data: cached } : null;
+    } catch { return null; }
+  });
   const [revision, setRevision] = useState(0);
   const latest = useMemo(() => ({ active: true }), [path, token]);
   useEffect(() => { latest.active = true; return () => { latest.active = false; }; }, [latest]);
@@ -79,6 +85,7 @@ export function useCommunityData(path, token, { pollMs, change } = {}) {
       return read.then((data) => {
         if (controller.signal.aborted || version !== changes.version) return;
         remember(cache, path, data);
+        try { localStorage.setItem('duet-cache-' + path, JSON.stringify(data)); } catch { /* storage full */ }
         setResult({ path, token, revision, data });
       }).catch((error) => {
         if (controller.signal.aborted || version !== changes.version) return;

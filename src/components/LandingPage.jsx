@@ -9,6 +9,7 @@ import {
   Bell, CalendarDays, ChartNoAxesCombined, LockKeyhole, LockKeyholeOpen, Ticket, History, MessageCircle, Settings, UserRound, Moon, Pause, Play, Radio, RotateCcw, Sun, Users, Youtube,
 } from 'lucide-react';
 import { INITIAL_TRACKS, formatTime } from '../data/mockTracks';
+import { heroManImage } from '../assets-hero-man.js';
 import { TRENDING_CHART, TRENDING_TRACKS } from '../data/trendingTracks';
 import { curatedTrendingFallback, fetchLiveTrendingSongs, TRENDING_REGIONS } from '../services/trendingApi';
 import { cleanTrackTitle } from '../utils/trackTitle';
@@ -791,7 +792,7 @@ export default function LandingPage({
         {landing && <section className="studio-hero home-shell" aria-labelledby="home-headline">
           <VinylSyncCanvas paused={sleevePaused} />
           <div className="sleeve-pair" aria-hidden="true" data-paused={sleevePaused}>
-            <img className="sleeve-crowd" src="/home/twilight/hero-vinyl.webp" alt="" />
+            <img className="sleeve-crowd" src={heroManImage} alt="" />
             <div className="record-sleeve"><span className="sleeve-vinyl" /><img className="studio-hero-photo" src="/home/twilight/hero-listener.webp" width="800" height="800" fetchPriority="high" alt="" /></div>
           </div>
           <button type="button" className="sleeve-motion" aria-label={sleevePaused ? 'Play record animation' : 'Pause record animation'} onClick={() => setSleevePaused(!sleevePaused)}>

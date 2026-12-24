@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Bookmark, Check, Disc3, Headphones, Send, X } from 'lucide-react';
+import { Bookmark, Check, Disc3, Headphones, Send, Users, X } from 'lucide-react';
 import { communityRequest, useCommunityData, useCommunitySession } from '../services/communityClient';
 import { useFeature } from '../services/features';
 import { CommunityAvatar, profilePath, SongPicker } from './CommunityPage';
@@ -160,7 +160,15 @@ export default function MusicFriends({ onStart }) {
         <section><Requests token={token} onAccept={refresh}/><h3>Friend activity</h3>
           <p>Follow each other to connect.{live && ' In a public room, open Share invite and choose Show in Friends.'}</p>
           {!data && !error && <p role="status">Loading friends…</p>}
-          {data && !friends.length && (feed ? <a href="/community">Find your first friend</a> : <p>Use Search to find someone by @username and follow them.</p>)}
+          {data && !friends.length && (
+            <div className="duet-empty-state">
+              <span className="duet-empty-icon" aria-hidden="true"><Users size={26} /></span>
+              <strong>No friends here yet</strong>
+              <p>Follow each other to see what friends are playing and join their rooms.</p>
+              {feed ? <a className="studio-app-button" data-variant="primary" href="/community">Find your first friend</a>
+                : <p>Use Search to find someone by @username and follow them.</p>}
+            </div>
+          )}
           <ul>{friends.map(f => <li key={f.handle}>
             <button aria-pressed={handle === f.handle} onClick={() => select(f.handle)}>
               <CommunityAvatar profile={f}/><span><strong>{f.name}</strong>

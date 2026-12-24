@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Duet mini player</title>
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body { font-family: Manrope, system-ui, sans-serif; color: #f5eef7; overflow: hidden;
+    background: linear-gradient(135deg, #2d1d3d, #1b1226); height: 100vh; user-select: none; }
+  .pip { display: flex; align-items: center; gap: 12px; height: 100%; padding: 12px 14px; }
+  .pip img { width: 64px; height: 64px; border-radius: 14px; object-fit: cover; background: #3a2749; }
+  .meta { flex: 1; min-width: 0; }
+  .meta strong { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 15px; }
+  .meta span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #cdbfd0; font-size: 12px; margin-top: 2px; }
+  .controls { display: flex; gap: 6px; }
+  button { width: 38px; height: 38px; border-radius: 50%; border: 1px solid rgba(255,255,255,.18);
+    background: rgba(255,255,255,.08); color: #fff; cursor: pointer; font-size: 14px; }
+  button:hover { background: rgba(220,178,232,.28); }
+  .drag { cursor: grab; }
+</style>
+</head>
+<body>
+  <div class="pip">
+    <img id="art" alt="" />
+    <div class="meta drag" data-tauri-drag-region>
+      <strong id="title">Duet</strong><span id="artist">One song. Same second.</span>
+    </div>
+    <div class="controls">
+      <button id="toggle" type="button" aria-label="Play or pause">⏸</button>
+      <button id="next" type="button" aria-label="Next song">⏭</button>
+      <button id="restore" type="button" aria-label="Open Duet">⤢</button>
+      <button id="hide" type="button" aria-label="Hide mini player">×</button>
+    </div>
+  </div>
+  <script type="module" src="/src/pip.js"></script>
+</body>
+</html>

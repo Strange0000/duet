@@ -293,3 +293,157 @@ html.duet-desktop .karaoke-stage { top: 40px !important; height: calc(100dvh - 4
 @media (prefers-reduced-motion: reduce) { .duet-titlebar-logo i { animation: none; } }
 html.duet-desktop #root .studio-app-brand,
 html.duet-desktop #root .studio-app-site-link { display: none !important; }
+
+/* v0.3.0 fixes: no top gap, no duplicate room wordmark, free dock bar */
+html.duet-desktop body { padding-top: 40px; }
+html.duet-desktop .studio-application { margin-top: 0 !important; }
+html.duet-desktop .room-wordmark { display: none !important; }
+html.duet-desktop .room-dock-bar {
+  position: fixed !important; z-index: 10001 !important; cursor: grab;
+  touch-action: none; max-width: min(560px, calc(100vw - 24px));
+}
+html.duet-desktop .room-dock-bar:active { cursor: grabbing; }
+html.duet-desktop .room-dock-bar button { cursor: pointer; }
+
+/* ---- v0.3.0: plum/lavender glass left rail (both rail variants) ---- */
+html.duet-desktop .duet-desktop-rail,
+html.duet-desktop #root .studio-app-rail {
+  background: linear-gradient(180deg, rgba(45,29,61,.92), rgba(27,18,38,.94)) !important;
+  border-right: 1px solid rgba(220,178,232,.16) !important;
+  backdrop-filter: blur(22px) saturate(1.25);
+  box-shadow: inset -1px 0 0 rgba(255,255,255,.04), 12px 0 34px rgba(10,5,18,.28);
+  color: #e9ddf2 !important;
+}
+html.duet-desktop .duet-desktop-logo {
+  background: linear-gradient(145deg, rgba(143,95,169,.55), rgba(58,39,73,.75)) !important;
+  border: 1px solid rgba(220,178,232,.35) !important;
+  border-radius: 16px !important;
+  box-shadow: 0 10px 24px rgba(20,10,32,.4), inset 0 1px 0 rgba(255,255,255,.18);
+}
+html.duet-desktop .duet-desktop-rail button,
+html.duet-desktop #root .studio-app-rail :is(nav a, .studio-app-site-link, .studio-rail-profile-chip) {
+  background: rgba(255,255,255,.045) !important;
+  border: 1px solid rgba(220,178,232,.13) !important;
+  color: #d9c6e6 !important;
+  border-radius: 16px !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.05);
+  transition: transform .22s cubic-bezier(.22,1,.36,1), background-color .22s ease,
+    color .22s ease, border-color .22s ease, box-shadow .22s ease !important;
+}
+html.duet-desktop .duet-desktop-rail button svg,
+html.duet-desktop #root .studio-app-rail :is(nav a, .studio-rail-profile-chip) svg {
+  color: #dcb2e8 !important;
+}
+html.duet-desktop .duet-desktop-rail button:hover,
+html.duet-desktop #root .studio-app-rail :is(nav a, .studio-rail-profile-chip):hover {
+  background: rgba(220,178,232,.14) !important;
+  border-color: rgba(220,178,232,.34) !important;
+  color: #ffffff !important;
+  transform: translateX(3px) scale(1.04);
+  box-shadow: 0 12px 26px rgba(20,10,32,.38), 0 0 22px rgba(216,112,158,.16);
+}
+html.duet-desktop .duet-desktop-rail button.active,
+html.duet-desktop #root .studio-app-rail :is(nav a[aria-current="page"], nav a.active) {
+  background: linear-gradient(145deg, #a678c2, #79508f 55%, #5d3a73) !important;
+  border-color: rgba(245,238,247,.45) !important;
+  color: #ffffff !important;
+  box-shadow: 0 14px 30px rgba(73,42,102,.5), inset 0 1px 0 rgba(255,255,255,.28),
+    0 0 26px rgba(216,112,158,.22) !important;
+}
+html.duet-desktop .duet-desktop-rail button.active svg,
+html.duet-desktop #root .studio-app-rail nav a[aria-current="page"] svg { color: #ffffff !important; }
+html.duet-desktop #root .studio-app-rail h2 { color: #bfa8cf !important; }
+@media (prefers-reduced-motion: reduce) {
+  html.duet-desktop .duet-desktop-rail button,
+  html.duet-desktop #root .studio-app-rail nav a { transition: none !important; transform: none !important; }
+}
+
+/* Desktop settings panel + last-room banner */
+.duet-settings-overlay { position: fixed; inset: 0; z-index: 10002; display: grid; place-items: center;
+  background: rgba(14,8,22,.58); backdrop-filter: blur(8px); }
+.duet-settings-panel { width: min(430px, calc(100vw - 32px)); border-radius: 22px; padding: 22px;
+  color: #f5eef7; background: linear-gradient(160deg, #34234a, #21172c);
+  border: 1px solid rgba(220,178,232,.28); box-shadow: 0 30px 80px rgba(0,0,0,.5);
+  font-family: Manrope, system-ui, sans-serif; }
+.duet-settings-head { display: flex; align-items: center; justify-content: space-between; }
+.duet-settings-head h2 { margin: 0; font-size: 20px; }
+.duet-settings-head button { width: 34px; height: 34px; border-radius: 50%; border: 1px solid rgba(255,255,255,.18);
+  background: rgba(255,255,255,.07); color: #fff; cursor: pointer; font-size: 17px; }
+.duet-settings-version { color: #cdbfd0; margin: 6px 0 16px; }
+.duet-settings-row { display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  padding: 13px 14px; margin-bottom: 10px; border-radius: 14px; cursor: pointer;
+  background: rgba(255,255,255,.055); border: 1px solid rgba(220,178,232,.16); }
+.duet-settings-row input { width: 20px; height: 20px; accent-color: #a678c2; }
+.duet-settings-actions { display: grid; gap: 9px; margin-top: 14px; }
+.duet-settings-actions button { min-height: 44px; border-radius: 13px; cursor: pointer; color: #fff;
+  border: 1px solid rgba(220,178,232,.3); background: rgba(143,95,169,.35); font: inherit; font-weight: 700; }
+.duet-settings-actions button:hover { background: rgba(166,120,194,.5); }
+.duet-settings-status { min-height: 20px; color: #dcb2e8; margin: 14px 0 0; font-size: 14px; }
+.duet-last-room { position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%); z-index: 10001;
+  display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 18px;
+  color: #f5eef7; background: rgba(45,29,61,.94); border: 1px solid rgba(220,178,232,.32);
+  box-shadow: 0 22px 54px rgba(0,0,0,.45); font-family: Manrope, system-ui, sans-serif; }
+.duet-last-room button { border: 0; border-radius: 11px; padding: 8px 13px; cursor: pointer;
+  background: linear-gradient(145deg, #a678c2, #79508f); color: #fff; font: inherit; font-weight: 800; }
+.duet-last-room button[data-act="dismiss"] { background: rgba(255,255,255,.1); }
+
+/* Seamless titlebar: no seam line, no duplicate landing brand */
+html.duet-desktop .duet-titlebar {
+  border-bottom: 0 !important;
+  background: linear-gradient(180deg, #241833 0%, #21172c 100%) !important;
+  box-shadow: none !important;
+}
+html.duet-desktop .home-header {
+  border-bottom: 0 !important;
+  box-shadow: none !important;
+  background: linear-gradient(180deg, #21172c 0%, rgba(33,23,44,0) 100%) !important;
+}
+html.duet-desktop .home-header .home-brand { display: none !important; }
+html.duet-desktop .home-header-inner { justify-content: flex-end !important; }
+html.duet-desktop .home-nav { margin-inline: auto; }
+/* No marquee ticker in desktop app (website unchanged) */
+html.duet-desktop .duet-marquee { display: none !important; }
+html.duet-desktop .duet-desktop-rail { padding-top: 52px !important; }
+html.duet-desktop .duet-desktop-logo { margin: 0 auto 10px !important; flex: none; }
+/* Profile lives in bottom rail only; hide duplicate header avatar */
+html.duet-desktop .studio-profile-menu { display: none !important; }
+.duet-account-logout { display:flex; justify-content:flex-start; margin-top:18px; }
+
+/* Pre-merge quick wins: empty states, offline banner, search chips (web + desktop) */
+.duet-empty-state {
+  display: grid; justify-items: center; gap: 8px; text-align: center;
+  padding: 28px 20px; border-radius: 20px;
+  background: linear-gradient(160deg, rgba(124,58,140,.28), rgba(52,24,74,.35));
+  border: 1px solid rgba(220,178,232,.22); color: #f3e8f7;
+}
+.duet-empty-state strong { font-size: 1.05rem; }
+.duet-empty-state p { margin: 0; color: #cdbfd0; font-size: .9rem; max-width: 34ch; }
+.duet-empty-icon {
+  display: grid; place-items: center; width: 56px; height: 56px; border-radius: 18px;
+  background: linear-gradient(145deg, #9b5de5, #d8709e); color: #fff;
+}
+.duet-empty-eq { display: inline-flex; align-items: flex-end; gap: 4px; height: 34px; }
+.duet-empty-eq i {
+  width: 6px; border-radius: 3px; background: linear-gradient(180deg, #dcb2e8, #d8709e);
+  animation: duet-logo-dance .8s ease-in-out infinite alternate; transform-origin: bottom;
+}
+.duet-empty-eq i:nth-child(1) { height: 18px; }
+.duet-empty-eq i:nth-child(2) { height: 30px; animation-delay: .15s; }
+.duet-empty-eq i:nth-child(3) { height: 22px; animation-delay: .3s; }
+.duet-empty-eq i:nth-child(4) { height: 34px; animation-delay: .45s; }
+@media (prefers-reduced-motion: reduce) { .duet-empty-eq i { animation: none; } }
+.duet-offline-banner {
+  position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%);
+  z-index: 10002; padding: 11px 20px; border-radius: 999px;
+  background: linear-gradient(120deg, #4a235a, #7c3a8c); color: #f5eef7;
+  border: 1px solid rgba(220,178,232,.4); box-shadow: 0 14px 36px rgba(0,0,0,.45);
+  font: 600 .9rem system-ui, sans-serif; pointer-events: none;
+}
+.duet-search-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+.duet-search-chips[hidden] { display: none; }
+.duet-search-chips-label { width: 100%; font-size: .72rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #b9a3c4; }
+.duet-search-chip {
+  border: 1px solid rgba(220,178,232,.3); border-radius: 999px; padding: 6px 12px;
+  background: rgba(124,58,140,.25); color: #f3e8f7; font-size: .82rem; cursor: pointer;
+}
+.duet-search-chip:hover { background: rgba(155,93,229,.45); }

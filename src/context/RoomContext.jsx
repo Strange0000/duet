@@ -1630,7 +1630,7 @@ export function RoomProvider({ children }) {
   const createRoom = useCallback(async ({
     name = 'Host',
     source = 'youtube',
-    initialTracks = INITIAL_TRACKS.slice(0, 3),
+    initialTracks = [],
     replaySessionId,
     roomName,
     requireApproval,

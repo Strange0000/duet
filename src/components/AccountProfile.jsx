@@ -6,6 +6,7 @@ import { accountClient, accountsAvailable, onAccountProfileSaved, requestAccount
 import ListenerProfile, { ListenerAvatar, ListenerDot } from './ListenerProfile';
 import { localPreview } from '../services/apiClient';
 import InstagramLocalAuth from './InstagramLocalAuth';
+import { DESKTOP_AUTH_REDIRECT, isDesktopApp } from '../desktop/desktop.js';
 
 export function consumeAdminReturn() {
   try {
@@ -119,6 +120,11 @@ export default function AccountProfile({ startMode = 'login', page = false, acco
 
   useEffect(() => {
     if (!token) return;
+    // Instant profile: show last cached copy immediately, refresh in background.
+    try {
+      const cached = JSON.parse(localStorage.getItem('duet-profile-cache-' + id) || 'null');
+      if (cached?.profile) setProfile({ ...cached, id });
+    } catch { /* no cache */ }
     const controller = new AbortController();
     setProfileError('');
     requestAccount(token, 'profile', { signal: controller.signal }).then((result) => {
@@ -128,6 +134,7 @@ export default function AccountProfile({ startMode = 'login', page = false, acco
         return;
       }
       setProfile({ ...result, id });
+      try { localStorage.setItem('duet-profile-cache-' + id, JSON.stringify(result)); } catch { /* storage full */ }
     }).catch((error) => {
       if (!controller.signal.aborted && identity.current === id) setProfileError(error.message);
     });
@@ -180,6 +187,21 @@ export default function AccountProfile({ startMode = 'login', page = false, acco
       // In the Android app, redirecting to the WebView origin
       // (https://localhost) is not in Supabase's allowlist, so it fell back
       // to the website. Use a Custom Tab + deep link back into the app.
+      if (isDesktopApp) {
+        // Desktop: open Google in the system browser; Supabase redirects to
+        // duet://auth-callback, handled by the Tauri deep-link listener.
+        // Requires duet://auth-callback in Supabase Redirect URLs allowlist.
+        const result = await auth.signInWithOAuth({
+          provider: 'google',
+          options: { redirectTo: DESKTOP_AUTH_REDIRECT, skipBrowserRedirect: true },
+        });
+        if (result.error) return result;
+        const url = result.data?.url;
+        if (!url) return { error: new Error('Google sign-in is unavailable right now. Try again.') };
+        const { openUrl } = await import('@tauri-apps/plugin-opener');
+        await openUrl(url);
+        return { message: 'Finish signing in with Google in your browser, then you will come back to Duet.' };
+      }
       if (Capacitor.isNativePlatform()) {
         const { startNativeGoogleSignIn } = await import('../services/nativeAuth.js');
         return startNativeGoogleSignIn(auth);
@@ -281,20 +303,13 @@ export default function AccountProfile({ startMode = 'login', page = false, acco
       {page && !accountsAvailable && localPreview && (
         <InstagramLocalAuth startMode={startMode} destination={accountReturn?.destination ?? '/studio'} />
       )}
-      {session && (settings || account?.profile) && mode !== 'recovery' && <div className="duet-account-card">
-        <div className="duet-account-identity">
-          <ListenerAvatar avatar={account?.profile?.avatar} />
-          <div>
-            <p><ListenerDot color={account?.profile?.color} /><strong>{account?.profile?.name || initialProfile(session.user).name || 'Listener'}</strong></p>
-            <p>{account?.email ?? session.user.email}</p>
-          </div>
-        </div>
+      {session && (settings || account?.profile) && mode !== 'recovery' && <div className="duet-account-logout">
         <button type="button" data-tone="danger" disabled={busy} aria-busy={busy}
           onClick={() => run(async (auth) => {
             const result = await auth.signOut({ scope: 'local' });
             if (!result.error) window.location.replace('/');
             return result;
-          })}>{busy ? 'Signing out…' : 'Sign out'}</button>
+          })}>{busy ? 'Logging out…' : 'Log out'}</button>
       </div>}
       {notice && <p role="status">{notice}</p>}
       {settings && !session && <a href="/sign-in" className="studio-app-button">Sign in</a>}

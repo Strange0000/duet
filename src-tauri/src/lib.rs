@@ -1,4 +1,4 @@
-use tauri::{
+use tauri::{Emitter,
     menu::{Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     Manager, WindowEvent,
@@ -19,6 +19,7 @@ pub fn run() {
             show_main_window(app);
         }))
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_opener::init())
@@ -28,8 +29,9 @@ pub fn run() {
         ))
         .setup(|app| {
             let open = MenuItem::with_id(app, "open", "Open Duet", true, None::<&str>)?;
+            let end_room = MenuItem::with_id(app, "end-room", "End room", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Quit Duet", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&open, &quit])?;
+            let menu = Menu::with_items(app, &[&open, &end_room, &quit])?;
 
             TrayIconBuilder::new()
                 .icon(app.default_window_icon().unwrap().clone())
@@ -38,6 +40,10 @@ pub fn run() {
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app, event| match event.id.as_ref() {
                     "open" => show_main_window(app),
+                    "end-room" => {
+                        show_main_window(app);
+                        let _ = app.emit("duet-end-room", ());
+                    }
                     "quit" => app.exit(0),
                     _ => {}
                 })
