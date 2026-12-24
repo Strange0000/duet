@@ -4,11 +4,30 @@
 export const isDesktopApp = import.meta.env.VITE_DUET_DESKTOP === '1'
   || (typeof window !== 'undefined' && Boolean(window.__TAURI_INTERNALS__ || window.__TAURI__));
 
-export const DESKTOP_VERSION = '0.3.0';
+// Fallback only — the real version comes from Tauri (getVersion) so the
+// settings panel / error log never drift from the installed build.
+export let DESKTOP_VERSION = '0.3.1';
 export const DESKTOP_AUTH_REDIRECT = 'duet://auth-callback';
 export const publicOrigin = isDesktopApp ? 'https://duet-music-app.pages.dev' : window.location.origin;
 
-let notificationPermission; // undefined = unknown, true/false = final answer
+let desktopVersionPromise = null;
+export function getDesktopVersion() {
+  if (!desktopVersionPromise) {
+    desktopVersionPromise = (async () => {
+      if (isDesktopApp) {
+        try {
+          const { getVersion } = await import('@tauri-apps/api/app');
+          const version = await getVersion();
+          if (version) DESKTOP_VERSION = version;
+        } catch { /* keep fallback */ }
+      }
+      return DESKTOP_VERSION;
+    })();
+  }
+  return desktopVersionPromise;
+}
+
+let notificationPermission; // undefined = unknown, true/false = last known answer
 
 export function desktopNotificationsEnabled() {
   try { return localStorage.getItem('duet-desktop-notifications') !== 'off'; } catch { return true; }
@@ -34,7 +53,10 @@ export async function notifyDesktop(title, body) {
   try {
     const plugin = await import('@tauri-apps/plugin-notification');
     void installNotificationClick(plugin);
-    if (notificationPermission === undefined) {
+    // Recheck whenever the cached answer is not a definite "granted": the
+    // user may have enabled notifications in Windows Settings since the
+    // last (denied) check, and a stale `false` must not mute us forever.
+    if (notificationPermission !== true) {
       notificationPermission = await plugin.isPermissionGranted();
       if (!notificationPermission) {
         notificationPermission = (await plugin.requestPermission()) === 'granted';
@@ -66,13 +88,21 @@ function sparkle(x, y, burst = false) {
   }
 }
 
+async function currentWindow() {
+  const { getCurrentWindow } = await import('@tauri-apps/api/window');
+  return getCurrentWindow();
+}
 
 function installTitlebar() {
   if (document.querySelector('.duet-titlebar')) return;
   const bar = document.createElement('div');
   bar.className = 'duet-titlebar';
+  // NOTE: no data-tauri-drag-region. Tauri's injected drag-region handling
+  // swallows mousedown on/inside the region, which made the brand button
+  // (and, when the region overlapped, the window controls) unreliable.
+  // Dragging is started manually below, only from the empty drag area.
   bar.innerHTML = `
-    <div class="duet-titlebar-drag" data-tauri-drag-region>
+    <div class="duet-titlebar-drag">
       <button type="button" class="duet-titlebar-brand" data-action="home" aria-label="Duet home">
         <span class="duet-titlebar-logo" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
         <strong>Duet</strong><span class="duet-titlebar-tag">One song. Same second.</span>
@@ -85,70 +115,215 @@ function installTitlebar() {
       <button type="button" data-action="close" aria-label="Close to tray">×</button>
     </div>`;
   document.body.prepend(bar);
-  bar.addEventListener('click', async (event) => {
-    const action = event.target.closest('button')?.dataset.action;
-    if (!action) return;
+
+  const runWindowAction = async (action) => {
     if (action === 'home') { window.location.assign('/'); return; }
     if (action === 'settings') { openDesktopSettings(); return; }
     try {
-      const { getCurrentWindow } = await import('@tauri-apps/api/window');
-      const win = getCurrentWindow();
+      const win = await currentWindow();
       if (action === 'minimize') await win.minimize();
       if (action === 'maximize') await win.toggleMaximize();
-      if (action === 'close') await win.close();
+      if (action === 'close') {
+        // Hide to tray directly instead of close(): close() depends on the
+        // Rust CloseRequested handler intercepting it, and if that event is
+        // ever not delivered the button appears to do nothing. hide() is
+        // exactly the intended end state (tray Quit really exits).
+        try { await win.hide(); } catch { await win.close(); }
+      }
     } catch { /* browser preview */ }
+  };
+
+  // Direct listeners per button (not delegation) and stop pointerdown from
+  // bubbling into any drag handling, so controls always receive their click.
+  bar.querySelectorAll('button[data-action]').forEach((button) => {
+    button.addEventListener('pointerdown', (event) => event.stopPropagation());
+    button.addEventListener('click', (event) => {
+      event.stopPropagation();
+      void runWindowAction(button.dataset.action);
+    });
+  });
+
+  const dragArea = bar.querySelector('.duet-titlebar-drag');
+  dragArea.addEventListener('pointerdown', async (event) => {
+    if (event.button !== 0 || event.target.closest('button')) return;
+    try { await (await currentWindow()).startDragging(); } catch { /* browser preview */ }
+  });
+  dragArea.addEventListener('dblclick', (event) => {
+    if (event.target.closest('button')) return;
+    void runWindowAction('maximize');
   });
 }
 
+const DOCK_KEY = 'duet-dock-pos';
+
+function dockMoveTarget(bar) {
+  // The dock bar lives inside the fixed .studio-room container (with the
+  // video). Moving only the bar tears it away from the player; move the
+  // whole container when present, otherwise the bar itself.
+  return bar.closest('.studio-room') || bar;
+}
+
+function clampDockPosition(el, x, y) {
+  const width = el.offsetWidth || 0;
+  const height = el.offsetHeight || 0;
+  const maxX = Math.max(8, window.innerWidth - width - 8);
+  const maxY = Math.max(48, window.innerHeight - height - 8);
+  return {
+    x: Math.min(Math.max(8, x), maxX),
+    y: Math.min(Math.max(48, y), maxY),
+  };
+}
+
+function placeDock(el, x, y) {
+  const clamped = clampDockPosition(el, x, y);
+  el.dataset.duetDockMoved = 'true';
+  el.style.setProperty('--duet-dock-x', `${clamped.x}px`);
+  el.style.setProperty('--duet-dock-y', `${clamped.y}px`);
+  return clamped;
+}
+
+function resetDock(el) {
+  delete el.dataset.duetDockMoved;
+  el.style.removeProperty('--duet-dock-x');
+  el.style.removeProperty('--duet-dock-y');
+}
+
+let dockResizeTimer = null;
+function installDockResizeClamp() {
+  if (window.__duetDockResizeClamp) return;
+  window.__duetDockResizeClamp = true;
+  window.addEventListener('resize', () => {
+    clearTimeout(dockResizeTimer);
+    dockResizeTimer = setTimeout(() => {
+      document.querySelectorAll('[data-duet-dock-moved="true"]').forEach((el) => {
+        const rect = el.getBoundingClientRect();
+        placeDock(el, rect.left, rect.top);
+      });
+    }, 120);
+  });
+}
 
 function installDockDrag() {
-  const KEY = 'duet-dock-pos';
+  installDockResizeClamp();
   const apply = (bar) => {
+    const target = dockMoveTarget(bar);
+    bar.dataset.duetStandalone = target === bar ? 'true' : 'false';
     if (bar.dataset.dragReady) return;
     bar.dataset.dragReady = '1';
+    bar.title = bar.title || 'Drag the grip on the left to move the player. Double-click to reset.';
+    // Restore a saved position, clamped into the current viewport (the
+    // window may be smaller than when the position was saved).
     try {
-      const saved = JSON.parse(localStorage.getItem(KEY) || 'null');
-      if (saved) { bar.style.left = saved.x + 'px'; bar.style.top = saved.y + 'px'; bar.style.right = 'auto'; bar.style.bottom = 'auto'; }
+      const saved = JSON.parse(localStorage.getItem(DOCK_KEY) || 'null');
+      if (saved && Number.isFinite(saved.x) && Number.isFinite(saved.y)) {
+        requestAnimationFrame(() => placeDock(dockMoveTarget(bar), saved.x, saved.y));
+      }
     } catch { /* ignore */ }
     let drag = null;
+    const endDrag = (event) => {
+      if (!drag || (event && event.pointerId !== drag.pointerId)) return;
+      const el = drag.el;
+      drag = null;
+      const rect = el.getBoundingClientRect();
+      const clamped = placeDock(el, rect.left, rect.top);
+      try { localStorage.setItem(DOCK_KEY, JSON.stringify(clamped)); } catch { /* ignore */ }
+    };
     bar.addEventListener('pointerdown', (event) => {
-      if (event.target.closest('button')) return;
+      if (event.button !== 0) return;
+      // Grab area: the grip zone on the bar's left edge, or any non-button
+      // part of the bar/title. Buttons keep their normal click behaviour.
       const rect = bar.getBoundingClientRect();
-      drag = { dx: event.clientX - rect.left, dy: event.clientY - rect.top };
-      bar.setPointerCapture(event.pointerId);
+      const inGripZone = event.clientX - rect.left <= 34;
+      if (!inGripZone && event.target.closest('button, a, input, select, textarea')) return;
+      const el = dockMoveTarget(bar);
+      const elRect = el.getBoundingClientRect();
+      drag = { pointerId: event.pointerId, el, dx: event.clientX - elRect.left, dy: event.clientY - elRect.top };
+      try { bar.setPointerCapture(event.pointerId); } catch { /* ignore */ }
+      event.preventDefault();
     });
     bar.addEventListener('pointermove', (event) => {
-      if (!drag) return;
-      const x = Math.min(Math.max(8, event.clientX - drag.dx), window.innerWidth - bar.offsetWidth - 8);
-      const y = Math.min(Math.max(48, event.clientY - drag.dy), window.innerHeight - bar.offsetHeight - 8);
-      bar.style.left = x + 'px'; bar.style.top = y + 'px'; bar.style.right = 'auto'; bar.style.bottom = 'auto';
+      if (!drag || event.pointerId !== drag.pointerId) return;
+      placeDock(drag.el, event.clientX - drag.dx, event.clientY - drag.dy);
     });
-    bar.addEventListener('pointerup', () => {
-      if (!drag) return;
-      drag = null;
-      const rect = bar.getBoundingClientRect();
-      localStorage.setItem(KEY, JSON.stringify({ x: rect.left, y: rect.top }));
-    });
-    bar.addEventListener('dblclick', () => {
-      localStorage.removeItem(KEY);
-      bar.style.left = ''; bar.style.top = ''; bar.style.right = ''; bar.style.bottom = '';
+    bar.addEventListener('pointerup', endDrag);
+    bar.addEventListener('pointercancel', endDrag);
+    bar.addEventListener('dblclick', (event) => {
+      if (event.target.closest('button, a, input, select, textarea')) return;
+      try { localStorage.removeItem(DOCK_KEY); } catch { /* ignore */ }
+      resetDock(dockMoveTarget(bar));
     });
   };
   const scan = () => document.querySelectorAll('.room-dock-bar').forEach(apply);
   scan();
-  new MutationObserver(scan).observe(document.body, { childList: true, subtree: true });
+  // Scoped + debounced: React mutates the DOM constantly (progress, chat,
+  // queue). Only rescan when a dock bar was actually added, coalesced to
+  // one scan per frame — never a full querySelectorAll per mutation.
+  let scanQueued = false;
+  const queueScan = () => {
+    if (scanQueued) return;
+    scanQueued = true;
+    requestAnimationFrame(() => { scanQueued = false; scan(); });
+  };
+  new MutationObserver((mutations) => {
+    for (const mutation of mutations) {
+      for (const node of mutation.addedNodes) {
+        if (node.nodeType === 1
+          && (node.classList?.contains('room-dock-bar') || node.querySelector?.('.room-dock-bar'))) {
+          queueScan();
+          return;
+        }
+      }
+    }
+  }).observe(document.body, { childList: true, subtree: true });
 }
 
 function warmBackend() {
+  if (!isDesktopApp) return;
   try { fetch('https://duet-backend-x9tm.onrender.com/health', { mode: 'no-cors' }).catch(() => {}); } catch { /* offline */ }
 }
 
+/* ---- updates ---- */
+
+let updateCheckInFlight = null;
+async function checkForUpdate() {
+  if (!updateCheckInFlight) {
+    updateCheckInFlight = (async () => {
+      const { check } = await import('@tauri-apps/plugin-updater');
+      return check();
+    })().finally(() => { updateCheckInFlight = null; });
+  }
+  return updateCheckInFlight;
+}
+
+let lastNotifiedUpdateVersion = null;
+function installPeriodicUpdateCheck() {
+  if (!isDesktopApp || window.__duetPeriodicUpdateCheck) return;
+  window.__duetPeriodicUpdateCheck = true;
+  const SIX_HOURS = 6 * 60 * 60 * 1000;
+  setInterval(async () => {
+    try {
+      const update = await checkForUpdate();
+      if (update && update.version !== lastNotifiedUpdateVersion) {
+        lastNotifiedUpdateVersion = update.version;
+        await notifyDesktop(
+          'Duet update available',
+          `Version ${update.version} is ready. Open Desktop settings and choose "Check for updates" to install it.`,
+        );
+      }
+    } catch { /* silent: offline / browser preview */ }
+  }, SIX_HOURS);
+}
+
 export function initDesktopExperience() {
-  warmBackend();
   if (!isDesktopApp || typeof document === 'undefined') return;
+  if (window.__duetDesktopExperience) return;
+  window.__duetDesktopExperience = true;
+  warmBackend();
+  void getDesktopVersion();
   document.documentElement.classList.add('duet-desktop');
   installTitlebar();
   installDockDrag();
+  installPeriodicUpdateCheck();
   import('@tauri-apps/api/event').then(({ listen }) =>
     listen('duet-end-room', () => window.dispatchEvent(new Event('duet-end-room')))).catch(() => {});
   installErrorLog();
@@ -158,28 +333,33 @@ export function initDesktopExperience() {
   installPipWatcher();
   document.body.classList.add('duet-desktop');
 
+  // Hover glow origin only, coalesced to one update per animation frame.
+  // The old version also wrote --duet-tx/--duet-ty translations on every
+  // pointermove event; the button then moved under the cursor, fired
+  // pointerout (resetting the vars), moved back, and oscillated — the
+  // visible "everything glitching" flicker. No translation vars anymore.
+  let hoverFrame = null;
+  let hoverEvent = null;
   document.addEventListener('pointermove', (event) => {
-    const target = event.target.closest?.('button, a, .room-queue-row, .room-lobby-person, .studio-rail nav a');
-    if (target) {
+    hoverEvent = event;
+    if (hoverFrame) return;
+    hoverFrame = requestAnimationFrame(() => {
+      hoverFrame = null;
+      const e = hoverEvent;
+      hoverEvent = null;
+      if (!e) return;
+      const target = e.target.closest?.('button, a, .room-queue-row, .room-lobby-person, .studio-rail nav a');
+      if (!target || target.closest('.duet-titlebar, .duet-settings-overlay, .room-dock-bar')) return;
       const rect = target.getBoundingClientRect();
-      const x = (event.clientX - rect.left) / Math.max(rect.width, 1) - 0.5;
-      const y = (event.clientY - rect.top) / Math.max(rect.height, 1) - 0.5;
-      target.style.setProperty('--duet-mx', `${event.clientX - rect.left}px`);
-      target.style.setProperty('--duet-my', `${event.clientY - rect.top}px`);
-      target.style.setProperty('--duet-tx', `${x * 3}px`);
-      target.style.setProperty('--duet-ty', `${y * 2}px`);
-    }
+      target.style.setProperty('--duet-mx', `${e.clientX - rect.left}px`);
+      target.style.setProperty('--duet-my', `${e.clientY - rect.top}px`);
+    });
   }, { passive: true });
-
-  document.addEventListener('pointerout', (event) => {
-    const target = event.target.closest?.('button, a, .room-queue-row, .room-lobby-person');
-    target?.style.setProperty('--duet-tx', '0px');
-    target?.style.setProperty('--duet-ty', '0px');
-  }, true);
 
   document.addEventListener('click', (event) => {
     const button = event.target.closest?.('button');
-    if (!button || button.disabled || button.closest('.room-desktop-tabs, dialog')) return;
+    if (!button || button.disabled
+      || button.closest('.room-desktop-tabs, dialog, .duet-titlebar, .duet-settings-overlay, .room-dock-bar')) return;
     if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       button.animate([
         { transform: 'translateY(1px) scale(.96)' },
@@ -233,8 +413,7 @@ async function handleDesktopAuthCallback(rawUrl) {
   const hash = new URLSearchParams(url.hash.replace(/^#/, ''));
   const error = query.get('error_code') || hash.get('error_code') || query.get('error') || hash.get('error');
   try {
-    const { getCurrentWindow } = await import('@tauri-apps/api/window');
-    const win = getCurrentWindow();
+    const win = await currentWindow();
     await win.show(); await win.unminimize(); await win.setFocus();
   } catch { /* ignore */ }
   if (error) { window.location.assign(`/?error_code=${encodeURIComponent(error)}`); return true; }
@@ -255,10 +434,71 @@ async function handleDesktopAuthCallback(rawUrl) {
   return true;
 }
 
+const handledDeepLinks = new Set();
+function deepLinkAlreadyHandled(rawUrl) {
+  if (handledDeepLinks.has(rawUrl)) return true;
+  try {
+    const stored = JSON.parse(sessionStorage.getItem('duet-handled-deep-links') || '[]');
+    if (Array.isArray(stored) && stored.includes(rawUrl)) {
+      handledDeepLinks.add(rawUrl);
+      return true;
+    }
+  } catch { /* ignore */ }
+  return false;
+}
+
+function markDeepLinkHandled(rawUrl) {
+  handledDeepLinks.add(rawUrl);
+  try {
+    const stored = JSON.parse(sessionStorage.getItem('duet-handled-deep-links') || '[]');
+    const list = Array.isArray(stored) ? stored : [];
+    if (!list.includes(rawUrl)) list.push(rawUrl);
+    sessionStorage.setItem('duet-handled-deep-links', JSON.stringify(list.slice(-20)));
+  } catch { /* ignore */ }
+}
+
+function waitForSplashDone(timeoutMs = 15000) {
+  // The splash window sets localStorage 'duet-splash-done' when it hands
+  // over to the main window. Processing an auth deep link before that can
+  // navigate a still-hidden main window and lose the session exchange, so
+  // queue until the flag appears — but never wait longer than the timeout.
+  return new Promise((resolve) => {
+    const started = Date.now();
+    const poll = () => {
+      let done = false;
+      try { done = Boolean(localStorage.getItem('duet-splash-done')); } catch { done = true; }
+      if (done || Date.now() - started >= timeoutMs) { resolve(); return; }
+      setTimeout(poll, 250);
+    };
+    poll();
+  });
+}
+
 async function installDeepLinks() {
   try {
     const deepLink = await import('@tauri-apps/plugin-deep-link');
-    const handle = (urls) => { (urls || []).forEach((u) => void handleDesktopAuthCallback(u)); };
+    const queue = [];
+    let flushing = null;
+    const flush = () => {
+      if (flushing) return flushing;
+      flushing = (async () => {
+        await waitForSplashDone();
+        while (queue.length) {
+          const rawUrl = queue.shift();
+          if (deepLinkAlreadyHandled(rawUrl)) continue;
+          markDeepLinkHandled(rawUrl);
+          await handleDesktopAuthCallback(rawUrl);
+        }
+      })().finally(() => { flushing = null; });
+      return flushing;
+    };
+    const handle = (urls) => {
+      (urls || []).forEach((u) => {
+        const rawUrl = String(u);
+        if (!deepLinkAlreadyHandled(rawUrl) && !queue.includes(rawUrl)) queue.push(rawUrl);
+      });
+      if (queue.length) void flush();
+    };
     await deepLink.onOpenUrl(handle);
     handle(await deepLink.getCurrent());
   } catch { /* browser preview / plugin unavailable */ }
@@ -269,10 +509,26 @@ async function installWindowMemory() {
     const { getCurrentWindow, PhysicalSize, PhysicalPosition } = await import('@tauri-apps/api/window');
     const win = getCurrentWindow();
     const saved = readJson('duet-window-state');
-    if (saved?.width >= 900 && saved?.height >= 600) {
-      await win.setSize(new PhysicalSize(saved.width, saved.height)).catch(() => {});
+    if (saved?.width >= 600 && saved?.height >= 400) {
+      // Clamp the restored geometry to the available screen area so a
+      // window saved on a bigger/second monitor never opens off-screen.
+      // screen.avail* is in CSS pixels; saved sizes are physical pixels.
+      let scale = 1;
+      try { scale = await win.scaleFactor() || 1; } catch { /* ignore */ }
+      const availWidth = Math.max(320, Math.round((window.screen?.availWidth || 1280) * scale));
+      const availHeight = Math.max(320, Math.round((window.screen?.availHeight || 800) * scale));
+      const width = Math.min(Math.max(Math.round(saved.width), Math.min(900, availWidth)), availWidth);
+      const height = Math.min(Math.max(Math.round(saved.height), Math.min(600, availHeight)), availHeight);
+      await win.setSize(new PhysicalSize(width, height)).catch(() => {});
       if (Number.isFinite(saved.x) && Number.isFinite(saved.y)) {
-        await win.setPosition(new PhysicalPosition(saved.x, saved.y)).catch(() => {});
+        const x = Math.min(Math.max(0, Math.round(saved.x)), Math.max(0, availWidth - width));
+        const y = Math.min(Math.max(0, Math.round(saved.y)), Math.max(0, availHeight - height));
+        await win.setPosition(new PhysicalPosition(x, y)).catch(() => {});
+      }
+      if (saved.maximized) {
+        try {
+          if (!(await win.isMaximized())) await win.toggleMaximize();
+        } catch { /* ignore */ }
       }
     }
     let timer;
@@ -280,10 +536,21 @@ async function installWindowMemory() {
       clearTimeout(timer);
       timer = setTimeout(async () => {
         try {
-          if (await win.isMinimized() || await win.isMaximized()) return;
-          const size = await win.outerSize();
+          if (await win.isMinimized()) return;
+          if (await win.isMaximized()) {
+            // Keep the last normal bounds; only record the maximized flag.
+            const previous = readJson('duet-window-state', {});
+            localStorage.setItem('duet-window-state', JSON.stringify({ ...previous, maximized: true }));
+            return;
+          }
+          // Save the INNER size: setSize() sets the inner size, so saving
+          // outerSize() made the window grow by the frame size on every
+          // restart. Position is still the outer position.
+          const size = await win.innerSize();
           const pos = await win.outerPosition();
-          localStorage.setItem('duet-window-state', JSON.stringify({ width: size.width, height: size.height, x: pos.x, y: pos.y }));
+          localStorage.setItem('duet-window-state', JSON.stringify({
+            width: size.width, height: size.height, x: pos.x, y: pos.y, maximized: false,
+          }));
         } catch { /* ignore */ }
       }, 400);
     };
@@ -293,28 +560,90 @@ async function installWindowMemory() {
 }
 
 function installLastRoomPrompt() {
-  const last = readJson('duet-last-room');
-  if (!last?.code || !['/', '/studio'].includes(location.pathname)) return;
-  if (Date.now() - (last.at || 0) > 7 * 24 * 3600 * 1000) return;
-  const banner = document.createElement('div');
-  banner.className = 'duet-last-room';
-  banner.innerHTML = `<span>Rejoin your last room <strong>${last.code}</strong>?</span>
-    <button type="button" data-act="rejoin">Rejoin</button>
-    <button type="button" data-act="dismiss" aria-label="Dismiss">×</button>`;
-  document.body.appendChild(banner);
-  banner.addEventListener('click', (event) => {
-    const act = event.target.closest('button')?.dataset.act;
-    if (act === 'rejoin') window.location.assign(`/room/${encodeURIComponent(last.code)}`);
-    if (act === 'dismiss') { localStorage.removeItem('duet-last-room'); banner.remove(); }
-  });
+  let banner = null;
+  let lastPath = null;
+  let checkTimer = null;
+
+  const removeBanner = () => { banner?.remove(); banner = null; };
+
+  const check = () => {
+    const last = readJson('duet-last-room');
+    const eligible = Boolean(last?.code)
+      && ['/', '/studio'].includes(location.pathname)
+      && Date.now() - (last.at || 0) <= 7 * 24 * 3600 * 1000;
+    if (!eligible) { removeBanner(); return; }
+    if (banner?.isConnected && banner.dataset.code === String(last.code)) return;
+    removeBanner();
+    banner = document.createElement('div');
+    banner.className = 'duet-last-room';
+    banner.dataset.code = String(last.code);
+    // Build with textContent — the room code comes from storage and must
+    // never be interpolated into innerHTML.
+    const label = document.createElement('span');
+    label.append('Rejoin your last room ');
+    const code = document.createElement('strong');
+    code.textContent = String(last.code);
+    label.append(code, '?');
+    const rejoin = document.createElement('button');
+    rejoin.type = 'button';
+    rejoin.dataset.act = 'rejoin';
+    rejoin.textContent = 'Rejoin';
+    const dismiss = document.createElement('button');
+    dismiss.type = 'button';
+    dismiss.dataset.act = 'dismiss';
+    dismiss.setAttribute('aria-label', 'Dismiss');
+    dismiss.textContent = '×';
+    banner.append(label, rejoin, dismiss);
+    banner.addEventListener('click', (event) => {
+      const act = event.target.closest('button')?.dataset.act;
+      if (act === 'rejoin') window.location.assign(`/room/${encodeURIComponent(last.code)}`);
+      if (act === 'dismiss') {
+        try { localStorage.removeItem('duet-last-room'); } catch { /* ignore */ }
+        removeBanner();
+      }
+    });
+    document.body.appendChild(banner);
+  };
+
+  const scheduleCheck = () => {
+    clearTimeout(checkTimer);
+    checkTimer = setTimeout(check, 150);
+  };
+
+  check();
+  lastPath = location.pathname;
+  // SPA navigation does not reload the page, so re-check on popstate and
+  // poll the pathname (debounced, only acting when it actually changed).
+  window.addEventListener('popstate', scheduleCheck);
+  window.addEventListener('hashchange', scheduleCheck);
+  setInterval(() => {
+    if (location.pathname !== lastPath) {
+      lastPath = location.pathname;
+      scheduleCheck();
+    }
+  }, 800);
 }
 
 function installPipWatcher() {
   let pipVisible = false;
+  let ticking = false;
+  let modulesPromise = null;
+  const loadModules = () => {
+    // Cache the imports: re-importing two Tauri modules every second was
+    // needless IPC/module churn on the main thread.
+    if (!modulesPromise) {
+      modulesPromise = Promise.all([
+        import('@tauri-apps/api/window'),
+        import('@tauri-apps/api/webviewWindow'),
+      ]);
+    }
+    return modulesPromise;
+  };
   setInterval(async () => {
+    if (ticking) return;
+    ticking = true;
     try {
-      const { getCurrentWindow } = await import('@tauri-apps/api/window');
-      const { WebviewWindow } = await import('@tauri-apps/api/webviewWindow');
+      const [{ getCurrentWindow }, { WebviewWindow }] = await loadModules();
       const minimized = await getCurrentWindow().isMinimized();
       const now = readJson('duet-now-playing');
       const playing = Boolean(now?.playing && Date.now() - (now.at || 0) < 15000);
@@ -322,12 +651,13 @@ function installPipWatcher() {
       if (!pip) return;
       if (minimized && playing && !pipVisible) { await pip.show(); pipVisible = true; }
       if (!minimized && pipVisible) { await pip.hide(); pipVisible = false; }
-    } catch { /* browser preview */ }
+    } catch { /* browser preview */ } finally { ticking = false; }
   }, 1000);
 }
 
 export function openDesktopSettings() {
   document.querySelector('.duet-settings-overlay')?.remove();
+  const previouslyFocused = document.activeElement;
   const overlay = document.createElement('div');
   overlay.className = 'duet-settings-overlay';
   const notifOn = desktopNotificationsEnabled();
@@ -336,24 +666,50 @@ export function openDesktopSettings() {
     <div class="duet-settings-panel" role="dialog" aria-modal="true" aria-label="Desktop settings">
       <div class="duet-settings-head"><h2>Duet desktop settings</h2>
         <button type="button" data-act="close" aria-label="Close settings">×</button></div>
-      <p class="duet-settings-version">Version ${DESKTOP_VERSION}</p>
+      <p class="duet-settings-version">Version …</p>
       <label class="duet-settings-row"><span>Start Duet with Windows</span>
-        <input type="checkbox" data-set="autostart" /></label>
+        <input type="checkbox" data-set="autostart" disabled /></label>
       <label class="duet-settings-row"><span>Windows notifications</span>
         <input type="checkbox" data-set="notifications" ${notifOn ? 'checked' : ''} /></label>
       <div class="duet-settings-actions">
         <button type="button" data-act="test-notif">Send test notification</button>
         <button type="button" data-act="check-update">Check for updates</button>
-        <button type="button" data-act="copy-errors">Copy error report (${errors.length})</button>
+        <button type="button" data-act="copy-errors">Copy error report</button>
       </div>
       <p class="duet-settings-status" role="status"></p>
     </div>`;
   document.body.appendChild(overlay);
   const status = overlay.querySelector('.duet-settings-status');
   const autostartBox = overlay.querySelector('[data-set="autostart"]');
+  const closeButton = overlay.querySelector('[data-act="close"]');
+  const copyErrorsButton = overlay.querySelector('[data-act="copy-errors"]');
+  copyErrorsButton.textContent = `Copy error report (${errors.length})`;
+
+  const closeSettings = () => {
+    document.removeEventListener('keydown', onKeydown, true);
+    overlay.remove();
+    previouslyFocused?.focus?.();
+  };
+  const onKeydown = (event) => {
+    if (event.key === 'Escape') { event.preventDefault(); closeSettings(); }
+  };
+  document.addEventListener('keydown', onKeydown, true);
+  closeButton.focus();
+
+  void getDesktopVersion().then((version) => {
+    const el = overlay.querySelector('.duet-settings-version');
+    if (el) el.textContent = `Version ${version}`;
+  });
+
+  // Disabled until isEnabled() resolves, so a quick toggle can never race
+  // the initial read and get overwritten by it.
   import('@tauri-apps/plugin-autostart')
-    .then(async (plugin) => { autostartBox.checked = await plugin.isEnabled(); })
+    .then(async (plugin) => {
+      autostartBox.checked = await plugin.isEnabled();
+      autostartBox.disabled = false;
+    })
     .catch(() => { autostartBox.disabled = true; });
+
   overlay.addEventListener('change', async (event) => {
     const key = event.target.dataset.set;
     if (key === 'notifications') {
@@ -368,27 +724,53 @@ export function openDesktopSettings() {
       } catch { status.textContent = 'Autostart is only available in the installed app.'; event.target.checked = false; }
     }
   });
+
   overlay.addEventListener('click', async (event) => {
     const act = event.target.closest('button')?.dataset.act;
     if (!act) return;
-    if (act === 'close') overlay.remove();
+    if (act === 'close') closeSettings();
     if (act === 'test-notif') {
       const ok = await notifyDesktop('Duet test notification', 'Notifications are working. Click to open Duet.');
       status.textContent = ok ? 'Test notification sent — check Windows notifications.' : 'Could not send. Check Windows notification permission for Duet.';
     }
     if (act === 'check-update') {
+      const button = event.target.closest('button');
+      button.disabled = true;
       status.textContent = 'Checking for updates…';
       try {
-        const { check } = await import('@tauri-apps/plugin-updater');
-        const update = await check();
-        status.textContent = update ? `Update ${update.version} found. Restart Duet to install it from the splash screen.` : 'You are up to date.';
-      } catch { status.textContent = 'Update check is only available in the installed app.'; }
+        const update = await checkForUpdate();
+        if (!update) {
+          status.textContent = 'You are up to date.';
+          return;
+        }
+        status.textContent = `Update ${update.version} found. Downloading…`;
+        let downloaded = 0;
+        let total = 0;
+        await update.downloadAndInstall((progressEvent) => {
+          if (progressEvent.event === 'Started') total = progressEvent.data.contentLength || 0;
+          if (progressEvent.event === 'Progress') {
+            downloaded += progressEvent.data.chunkLength;
+            status.textContent = total > 0
+              ? `Downloading update ${update.version}… ${Math.min(100, Math.round((downloaded / total) * 100))}%`
+              : `Downloading update ${update.version}…`;
+          }
+          if (progressEvent.event === 'Finished') status.textContent = 'Update installed. Restarting Duet…';
+        });
+        status.textContent = 'Update installed. Restarting Duet…';
+        const { relaunch } = await import('@tauri-apps/plugin-process');
+        await relaunch();
+      } catch (error) {
+        status.textContent = `Update failed: ${error?.message || error || 'update check is only available in the installed app.'}`;
+      } finally {
+        button.disabled = false;
+      }
     }
     if (act === 'copy-errors') {
-      const report = JSON.stringify({ version: DESKTOP_VERSION, at: new Date().toISOString(), errors: readJson('duet-error-log', []) }, null, 2);
+      const version = await getDesktopVersion();
+      const report = JSON.stringify({ version, at: new Date().toISOString(), errors: readJson('duet-error-log', []) }, null, 2);
       try { await navigator.clipboard.writeText(report); status.textContent = 'Error report copied. Paste it to Diana/Sumit to share.'; }
       catch { status.textContent = 'Could not copy automatically.'; }
     }
   });
-  overlay.addEventListener('pointerdown', (event) => { if (event.target === overlay) overlay.remove(); });
+  overlay.addEventListener('pointerdown', (event) => { if (event.target === overlay) closeSettings(); });
 }

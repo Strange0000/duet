@@ -21,18 +21,32 @@ export async function searchMusicBackend(query, signal) {
   return res.json();
 }
 
+const LYRICS_CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
+
 export async function getSyncedLyrics({ title, artist, duration, id }, signal) {
   const cacheKey = 'duet-lyrics-v1:' + (id || [title, artist, duration].join('|').toLowerCase());
   try {
     const cached = localStorage.getItem(cacheKey);
-    if (cached) return cached;
+    if (cached) {
+      let wrapper = null;
+      try { wrapper = JSON.parse(cached); } catch { /* legacy raw LRC below */ }
+      if (wrapper && typeof wrapper.lrc === 'string' && typeof wrapper.t === 'number') {
+        if (Date.now() - wrapper.t < LYRICS_CACHE_TTL_MS) return wrapper.lrc;
+        localStorage.removeItem(cacheKey); // expired: refetch below
+      } else {
+        // Backward compatible: pre-TTL entries stored the raw LRC string.
+        // Serve it once and re-wrap with a timestamp so the TTL starts now.
+        try { localStorage.setItem(cacheKey, JSON.stringify({ t: Date.now(), lrc: cached })); } catch { /* storage full */ }
+        return cached;
+      }
+    }
   } catch { /* storage unavailable */ }
   const query = new URLSearchParams({ title, artist, duration: String(duration) });
   const response = await fetch(`${API_URL}/api/lyrics?${query}`, { signal });
   if (!response.ok) return null;
   const { lrc } = await response.json();
   if (lrc) {
-    try { localStorage.setItem(cacheKey, lrc); } catch { /* storage full: skip cache */ }
+    try { localStorage.setItem(cacheKey, JSON.stringify({ t: Date.now(), lrc })); } catch { /* storage full: skip cache */ }
   }
   return lrc;
 }

@@ -6,9 +6,101 @@ import { useContext, useEffect, useMemo, useState } from 'react';
 import { accountClient, accountsAvailable, mayHaveSession } from './accountClient';
 import { API_URL } from './apiClient';
 
+// --- Persistent community cache -------------------------------------------
+// Keyed by account id (JWT `sub`) so one account's cached feed/inbox/profile
+// is never served to another account on the same device, wrapped with a
+// timestamp and expired after 10 minutes. Entries are deleted on
+// 401/403/404 and purged wholesale on sign-out.
+const COMMUNITY_CACHE_TTL_MS = 10 * 60 * 1000;
+const COMMUNITY_CACHE_PREFIX = 'duet-cache-';
+
+function userIdFromToken(token) {
+  if (!token) return 'guest';
+  try {
+    const payload = token.split('.')[1];
+    if (!payload) return null;
+    const json = atob(payload.replace(/-/g, '+').replace(/_/g, '/'));
+    const sub = JSON.parse(json)?.sub;
+    return typeof sub === 'string' && sub ? sub : null;
+  } catch { return null; }
+}
+
+// Null when a token is present but undecodable: never read/write cache then,
+// rather than risk serving another account's copy.
+function communityCacheKey(path, token) {
+  const userId = userIdFromToken(token);
+  return userId ? `${COMMUNITY_CACHE_PREFIX}${userId}:${path}` : null;
+}
+
+function readCommunityCache(path, token) {
+  const key = communityCacheKey(path, token);
+  try {
+    // Legacy unkeyed entries (duet-cache-<path>) could belong to any account.
+    localStorage.removeItem(COMMUNITY_CACHE_PREFIX + path);
+    if (!key) return null;
+    const wrapper = JSON.parse(localStorage.getItem(key) || 'null');
+    if (!wrapper || typeof wrapper.t !== 'number' || !('data' in wrapper)) return null;
+    if (Date.now() - wrapper.t >= COMMUNITY_CACHE_TTL_MS) {
+      localStorage.removeItem(key);
+      return null;
+    }
+    return wrapper.data;
+  } catch { return null; }
+}
+
+function writeCommunityCache(path, token, data) {
+  const key = communityCacheKey(path, token);
+  if (!key || data == null) return;
+  try { localStorage.setItem(key, JSON.stringify({ t: Date.now(), data })); } catch { /* storage full */ }
+}
+
+function deleteCommunityCache(path, token) {
+  const key = communityCacheKey(path, token);
+  try {
+    localStorage.removeItem(COMMUNITY_CACHE_PREFIX + path);
+    if (key) localStorage.removeItem(key);
+  } catch { /* storage unavailable */ }
+}
+
+export function purgeCommunityCache() {
+  try {
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const key = localStorage.key(i);
+      if (key?.startsWith(COMMUNITY_CACHE_PREFIX)) localStorage.removeItem(key);
+    }
+  } catch { /* storage unavailable */ }
+}
+
+let signOutPurgeInstalled = false;
+let authPurgeInstalled = false;
+function installSignOutPurge() {
+  if (typeof window === 'undefined') return;
+  if (!signOutPurgeInstalled) {
+    signOutPurgeInstalled = true;
+    // Another tab signed out: Supabase removes its auth-token entry.
+    window.addEventListener('storage', (event) => {
+      if (/^sb-.*-auth-token$/.test(event.key || '') && !event.newValue) purgeCommunityCache();
+    });
+  }
+  // This tab signed out. Only load the auth SDK when a session may exist,
+  // so guest pages keep deferring it; retried when a token appears.
+  if (accountsAvailable && !authPurgeInstalled && mayHaveSession()) {
+    authPurgeInstalled = true;
+    accountClient()
+      .then(({ auth }) => auth.onAuthStateChange((event) => {
+        if (event === 'SIGNED_OUT') purgeCommunityCache();
+      }))
+      .catch(() => {
+        authPurgeInstalled = false;
+        /* purge still covered by storage/token-change paths */
+      });
+  }
+}
+
 export function useCommunitySession({ deferGuest = false } = {}) {
   const scope = useContext(CommunityScope);
   const [session, setSession] = useState(() => accountsAvailable ? undefined : null);
+  useEffect(() => { installSignOutPurge(); }, []);
   useEffect(() => {
     if (scope || !accountsAvailable) return;
     let active = true;
@@ -55,12 +147,19 @@ export function useCommunityData(path, token, { pollMs, change } = {}) {
   const scope = useContext(CommunityScope);
   const cache = scope?.session?.access_token === token ? scope?.cache : null;
   const [result, setResult] = useState(() => {
-    // Instant screen: last cached copy shows immediately, refresh in background.
-    try {
-      const cached = JSON.parse(localStorage.getItem('duet-cache-' + path) || 'null');
-      return cached ? { path, token, revision: 0, data: cached } : null;
-    } catch { return null; }
+    // Instant screen: this account's fresh (<10min) cached copy shows
+    // immediately, refresh in background. Never another account's copy.
+    const cached = path ? readCommunityCache(path, token) : null;
+    return cached != null ? { path, token, revision: 0, data: cached } : null;
   });
+  useEffect(() => { installSignOutPurge(); }, [token]);
+  // Token dropped (sign-out in this tab): purge so nothing account-scoped
+  // remains for the next account/guest session.
+  const previousToken = useMemo(() => ({ value: token }), []);
+  useEffect(() => {
+    if (previousToken.value && !token) purgeCommunityCache();
+    previousToken.value = token;
+  }, [token, previousToken]);
   const [revision, setRevision] = useState(0);
   const latest = useMemo(() => ({ active: true }), [path, token]);
   useEffect(() => { latest.active = true; return () => { latest.active = false; }; }, [latest]);
@@ -85,12 +184,12 @@ export function useCommunityData(path, token, { pollMs, change } = {}) {
       return read.then((data) => {
         if (controller.signal.aborted || version !== changes.version) return;
         remember(cache, path, data);
-        try { localStorage.setItem('duet-cache-' + path, JSON.stringify(data)); } catch { /* storage full */ }
+        writeCommunityCache(path, token, data);
         setResult({ path, token, revision, data });
       }).catch((error) => {
         if (controller.signal.aborted || version !== changes.version) return;
         const denied = [401, 403, 404].includes(error.status);
-        if (denied) cache?.delete(path);
+        if (denied) { cache?.delete(path); deleteCommunityCache(path, token); }
         setResult((current) =>
           !denied && pollMs && current?.data && current.path === path && current.token === token && current.revision === revision
             ? current : { path, token, revision, error: error.message });
@@ -120,7 +219,10 @@ export function useCommunityData(path, token, { pollMs, change } = {}) {
       if (current?.data) changes.version++;
       setResult(previous => {
         const existing = previous?.path === path && previous.token === token ? previous.data : current?.data;
-        return existing ? { path, token, revision, data: change(existing) } : previous;
+        if (!existing) return previous;
+        const data = change(existing);
+        writeCommunityCache(path, token, data);
+        return { path, token, revision, data };
       });
     },
   };
