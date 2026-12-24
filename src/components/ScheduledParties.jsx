@@ -45,12 +45,28 @@ function PartyError({ error, retry }) {
 }
 
 const missedAfter = 15 * 60 * 1000;
+const joinWindow = 24 * 60 * 60 * 1000;
+
+// When Join stops working (M11): the server sends expiresAt (24h after the
+// room last emptied, or after the start if never joined). Older servers
+// only send everJoined, so fall back to start + 24h for never-joined rooms.
+export function partyExpiresAtMs(party) {
+  if (party.expiresAt) return Date.parse(party.expiresAt);
+  if (party.everJoined === false) return Date.parse(party.startsAt) + joinWindow;
+  return null;
+}
+export function partyExpired(party, now) {
+  if (party.expired) return true;
+  const expiresAt = partyExpiresAtMs(party);
+  return expiresAt !== null && now >= expiresAt;
+}
 
 function usePartyClock(parties) {
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     const current = Date.now();
-    const transitions = parties.flatMap(({ startsAt }) => [Date.parse(startsAt), Date.parse(startsAt) + missedAfter]);
+    const transitions = parties.flatMap((party) => [Date.parse(party.startsAt),
+      Date.parse(party.startsAt) + missedAfter, partyExpiresAtMs(party)]).filter(Number.isFinite);
     const next = Math.min(...transitions.filter((time) => time > current));
     if (!Number.isFinite(next)) return;
     const timer = setTimeout(() => setNow(Date.now()), Math.min(next - current + 20, 2 ** 30));
@@ -64,14 +80,15 @@ function PartyList({ parties, limit, onPlanAgain }) {
   return <ul className="space-y-3">
     {(limit ? parties.slice(0, limit) : parties).map((party) => {
       const start = Date.parse(party.startsAt);
-      const status = start > now ? 'Upcoming' : party.everJoined === false && now >= start + missedAfter ? 'Missed' : 'Live now';
+      const status = partyExpired(party, now) ? 'Ended'
+        : start > now ? 'Upcoming' : party.everJoined === false && now >= start + missedAfter ? 'Missed' : 'Live now';
       return (
         <li key={party.roomId}>
           <a className="party-list-row" href={`/party/${party.roomId}`}>
             <strong>{party.title}</strong><span>{partyLocalTime(party.startsAt)}</span>
             <small>{status === 'Live now' ? 'Live now — Join' : status}</small>
           </a>
-          {status === 'Missed' && (onPlanAgain
+          {(status === 'Missed' || status === 'Ended') && (onPlanAgain
             ? <button type="button" className={button} onClick={() => onPlanAgain(party.title)}>Plan again</button>
             : <a className={button} href={`/scheduled?title=${encodeURIComponent(party.title)}#plan-party`}>Plan again</a>)}
           {party.reminder && <p role="status">{party.reminder}</p>}
@@ -83,7 +100,11 @@ function PartyList({ parties, limit, onPlanAgain }) {
 
 export function ComingUp() {
   const { data, error, retry } = useParties();
-  const upcoming = data?.parties.filter((party) => Date.parse(party.startsAt) > Date.now() - 24 * 60 * 60 * 1000) ?? [];
+  // Upcoming (plus just-started) only, oldest first (M10): parties from
+  // earlier in the 24h window must not crowd out genuinely upcoming ones.
+  const upcoming = (data?.parties ?? [])
+    .filter((party) => Date.parse(party.startsAt) >= Date.now() - missedAfter && !partyExpired(party, Date.now()))
+    .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));
   return <section className="home-shell home-upcoming" aria-label="Coming Up">
     <h2 className="text-2xl font-bold">Coming Up</h2>
     <a className="inline-flex min-h-12 items-center font-bold" href="/scheduled">Scheduled rooms</a>
@@ -123,16 +144,18 @@ function PartyInvite({ roomId }) {
   const party = data?.party;
   const now = usePartyClock(party ? [party] : []);
   if (!party) return error ? <PartyError error={error} retry={retry} /> : <p role="status">Opening your party invite…</p>;
-  const canJoin = party.joinOpen || Date.parse(party.startsAt) <= now;
+  const expired = partyExpired(party, now);
+  const canJoin = !expired && (party.joinOpen || Date.parse(party.startsAt) <= now);
   return <>
     <h1 className="text-3xl font-bold text-green-900">{party.title}</h1>
     <p>{partyLocalTime(party.startsAt)}</p>
     {party.note && <p>{party.note}</p>}
-    {party.reminder && <p role="status">{party.reminder}</p>}
+    {party.reminder && !expired && <p role="status">{party.reminder}</p>}
+    {expired && <p role="status">This party has ended. <a href={`/scheduled?title=${encodeURIComponent(party.title)}#plan-party`}>Plan it again</a></p>}
     <div className="flex flex-wrap gap-2">
       <button type="button" className={button} disabled={!canJoin} onClick={() => joinParty(roomId)}>Join room</button>
-      <button type="button" className={button} onClick={() => saveCalendar(party)}>Add to calendar</button>
-      {!canJoin && <button type="button" className={button} disabled={working || party.reminded} onClick={async () => {
+      {!expired && <button type="button" className={button} onClick={() => saveCalendar(party)}>Add to calendar</button>}
+      {!canJoin && !expired && <button type="button" className={button} disabled={working || party.reminded} onClick={async () => {
         setWorking(true);
         try {
           const subscription = await partyPushSubscription(data.pushPublicKey).catch(() => null);
@@ -170,7 +193,8 @@ function PartyPlanner() {
       setCreated(result.party);
       setData(current => ({
         ...current,
-        parties: [...(current?.parties ?? []).filter(item => item.roomId !== result.party.roomId), result.party],
+        parties: [...(current?.parties ?? []).filter(item => item.roomId !== result.party.roomId), result.party]
+          .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt)),
       }));
     } catch (failure) { setFeedback(displayError(failure)); }
     finally { setBusy(false); }

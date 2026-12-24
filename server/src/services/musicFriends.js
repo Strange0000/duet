@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 import { z } from 'zod';
+import { pageResult, parsePage } from './pagination.js';
 
 const person = { name: true, username: true, avatar: true, handle: true };
 const key = value => value.trim().normalize('NFKC').toLowerCase();
@@ -70,31 +71,40 @@ export function registerMusicFriends({ router, prisma, store, liveRooms, signedI
   });
   // Duet friendships are mutual follows. A one-way follower can be accepted by following back.
   router.get('/friends/requests', signedIn, handle(async (req, res) => {
+    const page = parsePage(req.query, 100);
+    if (!page) return res.sendStatus(400);
     const id = req.viewer.userId;
-    const requests = await prisma.accountProfile.findMany({
+    const found = await prisma.accountProfile.findMany({
       where: { following: { some: { targetId: id, muted: false } }, followers: { none: { followerId: id } } },
-      select: person, take: 100, orderBy: [{ name: 'asc' }, { handle: 'asc' }],
+      select: person, skip: page.offset, take: page.limit + 1, orderBy: [{ name: 'asc' }, { handle: 'asc' }],
     });
-    res.json({ requests });
+    const { rows: requests, hasMore } = pageResult(found, page);
+    res.json({ requests, hasMore, offset: page.offset, limit: page.limit });
   }));
 
   // The picker needs mutual friends only, never room presence or user IDs.
   router.get('/friends/picker', flags.guard('messages'), signedIn, handle(async (req, res) => {
     const term = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 80) : '';
     const match = { contains: term.replace(/[\\%_]/g, '\\$&'), mode: 'insensitive' };
-    const friends = await prisma.accountProfile.findMany({
+    const page = parsePage(req.query, 100);
+    if (!page) return res.sendStatus(400);
+    const found = await prisma.accountProfile.findMany({
       where: { ...mutual(req.viewer.userId), userId: { not: req.viewer.userId },
         ...(term && { OR: [{ name: match }, { username: match }, { handle: match }] }) },
-      select: person, take: 101, orderBy: [{ name: 'asc' }, { handle: 'asc' }],
+      select: person, skip: page.offset, take: page.limit + 1, orderBy: [{ name: 'asc' }, { handle: 'asc' }],
     });
-    res.json({ friends: friends.slice(0, 100), more: friends.length > 100 });
+    const { rows: friends, hasMore } = pageResult(found, page);
+    res.json({ friends, more: hasMore, hasMore, offset: page.offset, limit: page.limit });
   }));
 
   router.get('/friends', signedIn, handle(async (req, res) => {
-    const friends = await prisma.accountProfile.findMany({
+    const page = parsePage(req.query, 100);
+    if (!page) return res.sendStatus(400);
+    const found = await prisma.accountProfile.findMany({
       where: mutual(req.viewer.userId), select: { ...person, userId: true },
-      take: 100, orderBy: [{ name: 'asc' }, { handle: 'asc' }],
+      skip: page.offset, take: page.limit + 1, orderBy: [{ name: 'asc' }, { handle: 'asc' }],
     });
+    const { rows: friends, hasMore } = pageResult(found, page);
     const activity = new Map();
     if (store && friends.length && await flags.enabled('live')) {
       for (const live of liveRooms()) {
@@ -108,7 +118,8 @@ export function registerMusicFriends({ router, prisma, store, liveRooms, signedI
         }
       }
     }
-    res.json({ friends: friends.map(({ userId, ...profile }) => ({ ...profile, room: activity.get(userId) ?? null })) });
+    res.json({ friends: friends.map(({ userId, ...profile }) => ({ ...profile, room: activity.get(userId) ?? null })),
+      hasMore, offset: page.offset, limit: page.limit });
   }));
 
   router.get('/taste/:handle', signedIn, handle(async (req, res) => {
@@ -158,12 +169,15 @@ export function registerMusicFriends({ router, prisma, store, liveRooms, signedI
     const where = sent ? { senderId: userId } : { recipientId: userId, deliverAt: { lte: new Date() } };
     if (req.query.view === 'saved') where.saved = true;
     if (req.query.id) where.id = String(req.query.id);
-    const items = await prisma.songDedication.findMany({
-      where, orderBy: [{ deliverAt: 'desc' }, { id: 'desc' }], take: 50,
+    const page = parsePage(req.query, 50);
+    if (!page) return res.sendStatus(400);
+    const found = await prisma.songDedication.findMany({
+      where, orderBy: [{ deliverAt: 'desc' }, { id: 'desc' }], skip: page.offset, take: page.limit + 1,
       select: { id: true, song: true, note: true, startSec: true, deliverAt: true,
         ...(sent ? { recipient: { select: person } } : { sender: { select: person }, saved: true }) },
     });
-    res.json({ items });
+    const { rows: items, hasMore } = pageResult(found, page);
+    res.json({ items, hasMore, offset: page.offset, limit: page.limit });
   }));
 
   router.put('/dedications/:id', limit, signedIn, handle(async (req, res) => {

@@ -15,6 +15,7 @@ vi.mock('../src/services/accountClient', () => ({
     return { data: { subscription: { unsubscribe() {} } } };
   } } }),
   requestAccount: auth.request,
+  onAccountProfileSaved: () => () => {},
 }));
 vi.mock('../src/components/CommunityPage', () => ({ CommunityAvatar: () => null, profilePath: () => '/profile' }));
 

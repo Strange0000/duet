@@ -4,6 +4,23 @@ import { env } from '../config/env.js';
 import { hashHistoryKey } from './listeningHistory.js';
 
 const FIFTEEN_MINUTES = 15 * 60 * 1000;
+// A party room is deleted after 24h empty (roomStore expiry); a party that
+// was never joined is empty from its start time, so that is its join window.
+export const PARTY_JOIN_WINDOW_MS = 24 * 60 * 60 * 1000;
+export const PARTY_LIST_LIMIT = 50;
+
+// When joining stops being possible, or null while the room is occupied
+// (emptySince null) and therefore not expiring.
+export function partyExpiresAt(party) {
+  const emptySince = party.room?.emptySince;
+  if (emptySince === null) return null;
+  const base = emptySince ? new Date(emptySince).getTime() : new Date(party.startsAt).getTime();
+  return Number.isFinite(base) ? new Date(base + PARTY_JOIN_WINDOW_MS) : null;
+}
+export function isPartyExpired(party, now = new Date()) {
+  const expiresAt = partyExpiresAt(party);
+  return Boolean(expiresAt && now >= expiresAt);
+}
 const plain = (text) => text.replace(/<[^>]*>/g, '').replace(/[<>\p{Cc}]/gu, '').trim();
 
 export const partyInput = z.object({
@@ -24,10 +41,13 @@ const pushSubscription = z.object({
 
 function publicParty(party, deviceKey, now = new Date()) {
   const reminded = party.reminders?.some((entry) => entry.deviceKey === deviceKey);
+  const expiresAt = partyExpiresAt(party);
+  const expired = Boolean(expiresAt && now >= expiresAt);
   return {
     roomId: party.roomId, title: party.title, note: party.note, startsAt: party.startsAt,
     ...(party.room ? { everJoined: party.room.emptySince?.getTime() !== party.startsAt.getTime() } : {}),
-    joinOpen: party.startsAt <= now, reminded: Boolean(reminded),
+    expiresAt, expired,
+    joinOpen: party.startsAt <= now && !expired, reminded: Boolean(reminded),
     reminder: reminded && (party.reminderStartSent && now - party.startsAt <= FIFTEEN_MINUTES
       ? 'Your listening party is starting now.'
       : party.reminder15Sent && party.startsAt > now && party.startsAt - now <= FIFTEEN_MINUTES
@@ -57,17 +77,26 @@ export function createScheduledParties({ prisma, persistence, config = env, send
       }
       return { party: publicParty({ roomId: room.code, title, note, startsAt, room: { emptySince: startsAt } }), sessionToken: created.sessionToken };
     },
-    async list(key) {
+    async list(key, now = new Date()) {
       const deviceKey = hashHistoryKey(key);
+      // Upcoming parties plus the last 24h (live/missed, still inside the
+      // join window) — never the whole history. Oldest upcoming first,
+      // bounded, so "Coming Up" cannot be crowded out by past parties.
       const parties = await prisma.scheduledParty.findMany({
-        where: { OR: [{ createdBy: deviceKey }, { invitees: { has: deviceKey } }] },
+        where: {
+          startsAt: { gte: new Date(now.getTime() - PARTY_JOIN_WINDOW_MS) },
+          OR: [{ createdBy: deviceKey }, { invitees: { has: deviceKey } }],
+        },
         include: {
           room: { select: { emptySince: true } },
           reminders: { where: { deviceKey }, select: { deviceKey: true } },
         },
-        orderBy: { startsAt: 'asc' },
+        orderBy: [{ startsAt: 'asc' }, { roomId: 'asc' }],
+        take: PARTY_LIST_LIMIT,
       });
-      return parties.map((party) => publicParty(party, deviceKey));
+      return parties
+        .map((party) => publicParty(party, deviceKey, now))
+        .filter((party) => !party.expired);
     },
     async byCode(roomId, key) {
       const deviceKey = key && hashHistoryKey(key);
