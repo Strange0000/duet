@@ -606,3 +606,5 @@ html.duet-desktop .duet-desktop-rail > button:last-child {
     flex: 0 0 30px !important;
   }
 }
+html.duet-desktop .duet-install-nav,
+html.duet-desktop a[href="/install"] { display: none !important; }
