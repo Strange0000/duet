@@ -2,7 +2,7 @@ import { coverArt } from '../utils/coverArt';
 import { useFeature } from '../services/features';
 import ListenerProfile, { ListenerAvatar, ListenerDot } from './ListenerProfile';
 import { listenerColours } from '../utils/listenerProfile';
-import { SongNoteList, SongNotePopups, useSongNotes } from './SongNotes';
+import { SongNoteComposer, SongNoteList, SongNotePopups, useSongNotes } from './SongNotes';
 import ChatSongRequest from './ChatSongRequest';
 import PlaylistImport from './PlaylistImport';
 import RoomVoice from './RoomVoice';
@@ -77,7 +77,7 @@ import BackdropPicker from './BackdropPicker';
 import './RoomView.css';
 import './RoomDesktop.css';
 import './RoomGlass.css';
-import { isDesktopApp, notifyDesktop } from '../desktop/desktop.js';
+import { isDesktopApp, notifyDesktop, publicOrigin } from '../desktop/desktop.js';
 import { getGlassAppearance, getHomeTheme, getRoomAppearance, saveGlassAppearance, ROOM_APPEARANCE_KEY } from '../utils/appearance';
 
 const THEME_STYLES = THEME_CONFIG;
@@ -596,8 +596,8 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
   const canControl = roomConnected && hasRoomControl;
   const djId = isDemo || stage ? null : roomState?.currentDjId;
   const isDj = Boolean(djId && djId === session?.participantId);
-  const showTransport = isDemo || isHost || isDj;
   const canControlPlayback = roomConnected && (djId ? isDj : hasRoomControl);
+  const showTransport = isDemo || canControlPlayback;
   const canAddTracks = isDemo || (roomConnected && (hasRoomControl || Boolean(roomState?.settings?.allowGuestQueue)));
   const showSaavnSearch = !isDemo && roomState?.saavnAvailable !== false &&
     (saavnSearchEnabled || (isHost && roomState?.saavnAvailable === true));
@@ -884,7 +884,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
   };
 
   const handleShareInvite = async () => {
-    const url = `${window.location.origin}/room/${roomCode}`;
+    const url = `${publicOrigin}/room/${roomCode}`;
     const track = currentTrack?.title
       ? ` We’re listening to “${currentTrack.title}”${currentTrack.artist ? ` by ${currentTrack.artist}` : ''}.`
       : '';
@@ -1381,6 +1381,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
         playback={isDemo ? { playbackState: demoPlaying ? 'playing' : 'paused', anchorPositionMs: currentSec * 1000 } : roomState?.playback}
         getSyncedPositionMs={isDemo ? (playback) => playback.anchorPositionMs : getSyncedPositionMs}
       />
+      <SongNoteComposer session={isDemo ? null : session} version={noteVersion} getSecond={() => Math.floor((isDemo ? currentSec * 1000 : getSyncedPositionMs()) / 1000)} />
       <SongNoteList notes={notes} session={session} isHost={isHost} version={noteVersion} />
     </>
   );
@@ -1950,7 +1951,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                     setShowSettings(false);
                     openListenerProfile();
                   }}>Edit listener profile</button>}
-                  <a href="/privacy" target="_blank" rel="noopener noreferrer" className="room-button" aria-label="Privacy (opens in a new tab)">
+                  <a href={isDesktopApp ? "https://duet-music-app.pages.dev/privacy" : "/privacy"} target="_blank" rel="noopener noreferrer" className="room-button" aria-label="Privacy (opens in a new tab)">
                     <Shield size={15} aria-hidden="true" /> Privacy
                   </a>
                   {!isDemo && isHost && (
@@ -2413,7 +2414,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                 <div className="room-source flex flex-col gap-3 border-b border-white/5 pb-4 sm:flex-row sm:items-center sm:justify-between sm:pb-5">
                   <div>
                     <p className="room-source-role text-[11px] font-bold tracking-widest text-zinc-500 uppercase">
-                      Your Phone ({isHost ? 'Host' : 'Guest'})
+                      {isDesktopApp ? 'Your device' : 'Your Phone'} ({isHost ? 'Host' : 'Guest'})
                     </p>
                     <p className="text-sm font-bold text-white">Playback Source</p>
                   </div>
@@ -2508,7 +2509,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                     {isDemo ? (
                       <>
                         <div className="flex items-center gap-2">
-                          <p className="text-sm font-bold text-white">{isHost ? 'Guest Phone (Demo)' : 'Host Phone (Demo)'}</p>
+                          <p className="text-sm font-bold text-white">{isHost ? (isDesktopApp ? 'Guest device (Demo)' : 'Guest Phone (Demo)') : (isDesktopApp ? 'Host device (Demo)' : 'Host Phone (Demo)')}</p>
                           <span className="rounded-full bg-red-500/10 px-2 py-0.5 text-[10px] font-bold text-red-400 uppercase">
                             {demoPartnerSource}
                           </span>
