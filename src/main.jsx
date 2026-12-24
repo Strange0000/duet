@@ -61,6 +61,21 @@ import './account.css';
 import './editorial.css';
 import './glass-themes.css';
 
+// Cursor-reactive hover fill origin for buttons (pure CSS var update, zero re-renders).
+if (typeof document !== 'undefined') {
+  const finePointer = window.matchMedia?.('(hover: hover) and (pointer: fine)');
+  const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+  document.addEventListener('pointermove', (event) => {
+    if (event.pointerType === 'touch' || reducedMotion?.matches || (finePointer && !finePointer.matches)) return;
+    const button = event.target?.closest?.('button, [role="button"]');
+    if (!button || button.disabled || button.getAttribute('aria-disabled') === 'true') return;
+    const rect = button.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    button.style.setProperty('--btn-mx', `${(((event.clientX - rect.left) / rect.width) * 100).toFixed(1)}%`);
+    button.style.setProperty('--btn-my', `${(((event.clientY - rect.top) / rect.height) * 100).toFixed(1)}%`);
+  }, { passive: true });
+}
+
 // Native app: listen for the Google sign-in deep link
 // (in.sumitjaiswal.duet://auth-callback) and store the session it carries.
 if (Capacitor.isNativePlatform()) {

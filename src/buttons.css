@@ -134,5 +134,78 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  #root :is(button, [role="button"]) { transition: none; }
+  #root :is(button, [role="button"]),
+  .stage-audio-popover button { transition: none; }
+}
+
+/* Premium cursor-origin liquid fill hover animation across interactive buttons */
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  #root :is(button, [role="button"]):where(:not(:disabled, [aria-disabled="true"], .karaoke-line-btn, [role="tab"], .studio-app-icon, :has(.studio-alert-count), :has(.karaoke-inst-badge))),
+  .stage-audio-popover button:where(:not(:disabled, [aria-disabled="true"])) {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    transition:
+      background-color 220ms cubic-bezier(0.22, 1, 0.36, 1),
+      border-color 240ms cubic-bezier(0.22, 1, 0.36, 1),
+      color 220ms cubic-bezier(0.22, 1, 0.36, 1),
+      transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+      box-shadow 260ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  #root :is(button, [role="button"]):where(:not(:disabled, [aria-disabled="true"], .karaoke-line-btn, [role="tab"], .studio-app-icon, :has(.studio-alert-count), :has(.karaoke-inst-badge)))::before,
+  .stage-audio-popover button:where(:not(:disabled, [aria-disabled="true"]))::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    pointer-events: none;
+    background:
+      radial-gradient(
+        140px circle at var(--btn-mx, 50%) var(--btn-my, 50%),
+        color-mix(in srgb, var(--button-primary, #e1cce5) 38%, transparent) 0%,
+        color-mix(in srgb, var(--button-color, #fff) 16%, transparent) 55%,
+        transparent 100%
+      ),
+      linear-gradient(
+        135deg,
+        color-mix(in srgb, var(--button-primary, #e1cce5) 20%, transparent),
+        color-mix(in srgb, var(--button-color, #fff) 12%, transparent)
+      );
+    clip-path: circle(0% at var(--btn-mx, 50%) var(--btn-my, 50%));
+    opacity: 0;
+    transition:
+      clip-path 420ms cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 260ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  #root :is(button, [role="button"]):where([data-tone="primary"], .home-primary, .home-demo-play, .room-play, [data-tone="danger"]):where(:not(:disabled, [aria-disabled="true"]))::before {
+    background:
+      radial-gradient(
+        150px circle at var(--btn-mx, 50%) var(--btn-my, 50%),
+        rgb(255 255 255 / 42%) 0%,
+        rgb(255 255 255 / 14%) 62%,
+        transparent 100%
+      ),
+      linear-gradient(120deg, rgb(255 255 255 / 18%), transparent 60%);
+  }
+
+  #root :is(button, [role="button"]):where(:not(:disabled, [aria-disabled="true"], .karaoke-line-btn, [role="tab"], .studio-app-icon, :has(.studio-alert-count), :has(.karaoke-inst-badge))):hover,
+  .stage-audio-popover button:where(:not(:disabled, [aria-disabled="true"])):hover {
+    transform: translateY(-1px);
+    box-shadow: 0 8px 22px -12px color-mix(in srgb, var(--button-primary, #c084fc) 55%, #000);
+  }
+
+  #root :is(button, [role="button"]):where(:not(:disabled, [aria-disabled="true"], .karaoke-line-btn, [role="tab"], .studio-app-icon, :has(.studio-alert-count), :has(.karaoke-inst-badge))):hover::before,
+  .stage-audio-popover button:where(:not(:disabled, [aria-disabled="true"])):hover::before {
+    clip-path: circle(155% at var(--btn-mx, 50%) var(--btn-my, 50%));
+    opacity: 1;
+  }
+
+  #root :is(button, [role="button"]):where(:not(:disabled, [aria-disabled="true"], .karaoke-line-btn, [role="tab"], .studio-app-icon, :has(.studio-alert-count), :has(.karaoke-inst-badge))):active,
+  .stage-audio-popover button:where(:not(:disabled, [aria-disabled="true"])):active {
+    transform: translateY(0) scale(0.985);
+    transition-duration: 90ms;
+  }
 }
