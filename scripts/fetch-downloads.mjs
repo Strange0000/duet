@@ -3,46 +3,126 @@
 // Source of truth stays GitHub Releases (the desktop updater uses it too,
 // invisibly). Cloudflare Pages serves files up to 25 MiB; the Windows
 // installer (~15 MB) and Android APK (~9 MB) fit comfortably.
-// Fail-soft locally (offline dev still builds); strict in CI/Pages builds
-// (CF_PAGES / CI / DUET_DOWNLOADS_STRICT=1) so a broken download fails loudly.
-import { mkdir, writeFile } from 'node:fs/promises';
+//
+// Strictness:
+// - Windows .exe: strict in CI/Pages (CF_PAGES / CI / DUET_DOWNLOADS_STRICT=1)
+//   so a missing/invalid installer fails the deploy instead of shipping a
+//   dead (or HTML-serving) download button. Fail-soft locally only.
+// - Android .apk: strict only under DUET_DOWNLOADS_STRICT=1. Until a *.apk
+//   asset is uploaded to the latest GitHub release, a missing APK must not
+//   break the website deploy — it warns loudly instead. A fetched APK is
+//   always magic-byte validated, so HTML can never be served as Duet.apk.
+// Either way public/downloads/manifest.json records what actually landed
+// ({ windows: bool, android: bool }) so the UI can hide a missing download.
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 
-const strict = Boolean(process.env.DUET_DOWNLOADS_STRICT);
-const outDir = path.join(process.cwd(), 'public', 'downloads');
-const LATEST_JSON = 'https://github.com/Strange0000/duet/releases/latest/download/latest.json';
-const RELEASES_API = 'https://api.github.com/repos/Strange0000/duet/releases/latest';
+const LATEST_JSON = process.env.DUET_LATEST_JSON_URL
+  || 'https://github.com/Strange0000/duet/releases/latest/download/latest.json';
+const RELEASES_API = process.env.DUET_RELEASES_API_URL
+  || 'https://api.github.com/repos/Strange0000/duet/releases/latest';
 
-async function download(url, file) {
+// Magic bytes: Windows executables start "MZ"; an APK is a zip ("PK\x03\x04").
+const MAGIC = {
+  exe: [0x4d, 0x5a],
+  apk: [0x50, 0x4b, 0x03, 0x04],
+};
+
+export function hasMagic(buf, kind) {
+  const magic = MAGIC[kind];
+  return Boolean(magic) && buf.length > magic.length
+    && magic.every((byte, i) => buf[i] === byte);
+}
+
+const enabled = (value) => value !== undefined && !['', '0', 'false'].includes(String(value).toLowerCase());
+
+export function strictness(env = process.env) {
+  const all = enabled(env.DUET_DOWNLOADS_STRICT);
+  return { exe: all || enabled(env.CF_PAGES) || enabled(env.CI), apk: all };
+}
+
+async function download(url, file, kind, outDir) {
   const res = await fetch(url, { redirect: 'follow' });
   if (!res.ok) throw new Error(`${url} -> HTTP ${res.status}`);
   const buf = Buffer.from(await res.arrayBuffer());
+  if (!hasMagic(buf, kind)) {
+    throw new Error(`${file} from ${url} is not a valid ${kind} `
+      + `(${buf.length} bytes, starts ${JSON.stringify(buf.subarray(0, 16).toString('utf8'))}) — refusing to serve it`);
+  }
   await writeFile(path.join(outDir, file), buf);
   console.log(`[downloads] ${file} ${(buf.length / 1048576).toFixed(1)} MB`);
   return buf.length;
 }
 
-async function main() {
+// A previously fetched, still-valid file counts as present (local rebuilds
+// offline); a missing/invalid one does not.
+async function existingValid(file, kind, outDir) {
+  try { return hasMagic(await readFile(path.join(outDir, file)), kind); }
+  catch { return false; }
+}
+
+async function fetchJson(url, headers) {
+  const res = await fetch(url, { redirect: 'follow', headers });
+  if (!res.ok) throw new Error(`${url} -> HTTP ${res.status}`);
+  return res.json();
+}
+
+export async function main(env = process.env) {
+  const strict = strictness(env);
+  const outDir = path.join(process.cwd(), 'public', 'downloads');
   await mkdir(outDir, { recursive: true });
+  const manifest = { windows: false, android: false };
+  const failures = [];
+
   // Windows installer: URL from the updater manifest (always the latest).
-  const manifest = await (await fetch(LATEST_JSON, { redirect: 'follow' })).json();
-  const exeUrl = manifest?.platforms?.['windows-x86_64']?.url;
-  if (!exeUrl) throw new Error('latest.json has no windows-x86_64 url');
-  await download(exeUrl, 'Duet-Setup.exe');
-  console.log(`[downloads] Windows version ${manifest.version}`);
+  try {
+    const latest = await fetchJson(LATEST_JSON);
+    const exeUrl = latest?.platforms?.['windows-x86_64']?.url;
+    if (!exeUrl) throw new Error('latest.json has no windows-x86_64 url');
+    await download(exeUrl, 'Duet-Setup.exe', 'exe', outDir);
+    console.log(`[downloads] Windows version ${latest.version}`);
+    manifest.windows = true;
+  } catch (e) {
+    manifest.windows = await existingValid('Duet-Setup.exe', 'exe', outDir);
+    failures.push({ label: 'Windows installer', error: e, strict: strict.exe, present: manifest.windows });
+  }
 
   // Android APK: latest release asset ending .apk, if one is published.
   try {
-    const rel = await (await fetch(RELEASES_API, { headers: { accept: 'application/vnd.github+json' } })).json();
-    const apk = (rel.assets || []).find((a) => a.name.toLowerCase().endsWith('.apk'));
-    if (apk) await download(apk.browser_download_url, 'Duet.apk');
-    else console.warn('[downloads] No APK asset on latest release yet — Android button will 404 until one is published.');
+    const rel = await fetchJson(RELEASES_API, { accept: 'application/vnd.github+json' });
+    const apk = (rel.assets || []).find((a) => a.name?.toLowerCase().endsWith('.apk'));
+    if (!apk) throw new Error('no *.apk asset on the latest GitHub release — upload one '
+      + '(see DESKTOP.md "Website downloads") or the Android button will 404/serve HTML');
+    await download(apk.browser_download_url, 'Duet.apk', 'apk', outDir);
+    manifest.android = true;
   } catch (e) {
-    console.warn(`[downloads] APK fetch skipped: ${e.message}`);
+    manifest.android = await existingValid('Duet.apk', 'apk', outDir);
+    failures.push({ label: 'Android APK', error: e, strict: strict.apk, present: manifest.android });
   }
+
+  await writeFile(path.join(outDir, 'manifest.json'), JSON.stringify(manifest) + '\n');
+  console.log(`[downloads] manifest.json ${JSON.stringify(manifest)}`);
+
+  let fatal = false;
+  for (const { label, error, strict: isStrict, present } of failures) {
+    if (present) {
+      console.warn(`[downloads] WARNING: ${label} fetch failed (${error.message}); keeping existing valid file.`);
+    } else if (isStrict) {
+      console.error(`[downloads] FAILED: ${label}: ${error.message}`);
+      fatal = true;
+    } else {
+      console.warn(`[downloads] WARNING: ${label} unavailable: ${error.message}`);
+    }
+  }
+  if (fatal) process.exitCode = 1;
+  return manifest;
 }
 
-main().catch((e) => {
-  if (strict) { console.error(`[downloads] FAILED: ${e.message}`); process.exit(1); }
-  console.warn(`[downloads] Skipped (offline/local): ${e.message}`);
-});
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().catch((e) => {
+    // Unexpected failure (e.g. cannot write public/downloads).
+    if (strictness().exe) { console.error(`[downloads] FAILED: ${e.message}`); process.exit(1); }
+    console.warn(`[downloads] Skipped (offline/local): ${e.message}`);
+  });
+}

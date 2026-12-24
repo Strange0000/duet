@@ -94,10 +94,15 @@ function ActivityOwner({ children, page }) {
     return true;
   }) ?? [];
   const seenActivityIds = useRef(null);
+  const activityOwner = useRef(null);
   useEffect(() => {
-    if (!isDesktopApp) return;
+    if (!isDesktopApp || !resource.data) return;
     const unread = entries.filter(entry => entry.unread);
-    if (seenActivityIds.current === null) {
+    // Seed from the first loaded snapshot (never the empty loading state,
+    // which would toast every pre-existing unread item) and reseed when the
+    // signed-in account changes.
+    if (seenActivityIds.current === null || activityOwner.current !== session?.user?.id) {
+      activityOwner.current = session?.user?.id;
       seenActivityIds.current = new Set(unread.map(entry => entry.id));
       return;
     }
@@ -117,7 +122,38 @@ function ActivityOwner({ children, page }) {
         void notifyDesktop('Duet', `${actor} ${text}`);
       }
     }
-  }, [entries]);
+  }, [entries, resource.data, session?.user?.id]);
+  // DM desktop toasts. CommunityInbox only polls /inbox while the messages
+  // page is open, so the tray needs its own desktop-only poll here (web:
+  // path is null, no fetch, behaviour unchanged). visiblePoll slows this to
+  // 60s while hidden in the desktop shell.
+  const inbox = useCommunityData(
+    isDesktopApp && active && token && messages ? '/inbox' : null, token, { pollMs: 30000 });
+  const inboxThreads = inbox.data?.threads;
+  const seenMessageIds = useRef(null);
+  const inboxOwner = useRef(null);
+  useEffect(() => {
+    if (!isDesktopApp || !Array.isArray(inboxThreads)) return;
+    const incoming = inboxThreads.filter(thread =>
+      thread.unread && thread.last && !thread.last.mine && thread.last.id);
+    if (seenMessageIds.current === null || inboxOwner.current !== session?.user?.id) {
+      inboxOwner.current = session?.user?.id;
+      seenMessageIds.current = new Set(incoming.map(thread => thread.last.id));
+      return;
+    }
+    const fresh = incoming.filter(thread => !seenMessageIds.current.has(thread.last.id));
+    for (const thread of fresh) seenMessageIds.current.add(thread.last.id);
+    if (!fresh.length || (!document.hidden && document.hasFocus())) return;
+    if (fresh.length > 2) {
+      void notifyDesktop('Duet messages', `${fresh.length} new messages waiting for you`);
+      return;
+    }
+    for (const thread of fresh) {
+      const name = thread.peer?.name || 'Someone';
+      const text = String(thread.last.text || 'Sent you a message');
+      void notifyDesktop(name, text.length > 120 ? `${text.slice(0, 117)}…` : text);
+    }
+  }, [inboxThreads, session?.user?.id]);
   return <CommunityScope.Provider value={scope}>
     <ActivityContext.Provider value={{ session, resource, entries, requestActivity, inboxChange, drafts }}>{children}</ActivityContext.Provider>
   </CommunityScope.Provider>;

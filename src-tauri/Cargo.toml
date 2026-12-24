@@ -1,6 +1,6 @@
 [package]
 name = "duet-desktop"
-version = "0.3.3"
+version = "0.3.4"
 description = "Duet desktop app — one song, same second"
 authors = ["Sumit Kumar Jaiswal"]
 edition = "2021"

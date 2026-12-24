@@ -235,7 +235,9 @@ function InboxList({ token, activeHandle, change }) {
 function Activity({ token, entries, resource }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  if (!resource.data?.peer || !Array.isArray(resource.data.messages)) return <ServiceStatus resource={resource} hasToken />;
+  // /activity returns { entries } (see studioActivity/server), not a thread's
+  // { peer, messages } — guarding on the latter left this stuck on Loading….
+  if (!Array.isArray(resource.data?.entries)) return <ServiceStatus resource={resource} hasToken />;
 
   async function changeActivity(clear) {
     const through = entries[0]?.createdAt;
