@@ -27,3 +27,12 @@ Thumbs.db
 
 # Installers fetched at website build time (scripts/fetch-downloads.mjs)
 public/downloads/
+
+# Signing keys / certificates — never commit
+*.keystore
+*.jks
+*.pem
+*.key
+*.p12
+*.pfx
+key.properties
