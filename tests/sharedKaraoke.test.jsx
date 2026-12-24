@@ -86,3 +86,52 @@ it('exposes queue selection, passing and end controls to the host', async()=>{
   expect(end).toHaveBeenCalledOnce()
  }finally{await act(async()=>root.unmount())}
 })
+
+it('supports Tap-to-Sync LRC stamping, participant-aware duet legend, and keyboard shortcuts', async () => {
+ const root = createRoot(document.body.appendChild(document.createElement('div')))
+ HTMLElement.prototype.scrollTo = vi.fn()
+ const seek = vi.fn()
+ try {
+  await act(async () => root.render(
+   <KaraokeStage
+    open
+    canControl
+    onSeek={seek}
+    track={{ id: 't1', title: 'Test Song', artist: 'Test Artist', uploadId: 'u1' }}
+    playback={{ playbackState: 'playing', anchorPositionMs: 12340 }}
+    getSyncedPositionMs={(pb) => pb.anchorPositionMs}
+    participants={[{ id: 'a', name: 'Maya' }, { id: 'b', name: 'Leo' }]}
+   />
+  ))
+
+  // Open Paste LRC drawer and test Tap-to-Sync
+  await act(async () => document.querySelector('button[aria-label="Paste custom LRC lyrics"]').click())
+  const area = document.querySelector('textarea')
+  await act(async () => {
+   Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(area, 'First plain line\nSecond plain line')
+   area.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  const tapBtn = Array.from(document.querySelectorAll('button')).find(b => b.textContent === 'Tap-to-Sync')
+  expect(tapBtn).toBeTruthy()
+  await act(async () => tapBtn.click())
+  const stampBtn = document.querySelector('.karaoke-tapsync-stamp')
+  expect(stampBtn).toBeTruthy()
+  await act(async () => stampBtn.click())
+  expect(area.value).toContain('[00:12.34] First plain line')
+  await act(async () => document.querySelector('button[aria-label="Close LRC editor"]').click())
+
+  // Toggle Duet mode via keyboard 'd' and verify participant-aware legend
+  await act(async () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'd', bubbles: true })))
+  const legend = document.querySelector('.karaoke-duet-legend')
+  expect(legend).toBeTruthy()
+  expect(legend.textContent).toContain('Maya')
+  expect(legend.textContent).toContain('Leo')
+
+  // Open keyboard shortcuts popover via '?'
+  await act(async () => window.dispatchEvent(new KeyboardEvent('keydown', { key: '?', bubbles: true })))
+  expect(document.querySelector('.karaoke-shortcuts-popover')).toBeTruthy()
+ } finally {
+  await act(async () => root.unmount())
+ }
+})
+
