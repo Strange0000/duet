@@ -1717,3 +1717,180 @@ html[data-karaoke="true"] .duet-youtube-frame {
 @media(max-height:540px){
   .karaoke-room-controls {max-height:25dvh;overflow:auto}
 }
+
+/* Shortcuts Popover */
+.karaoke-shortcuts-popover {
+  position: fixed;
+  top: 4.75rem;
+  right: clamp(0.75rem, 3vw, 2.25rem);
+  z-index: 92;
+  width: min(calc(100% - 1.5rem), 21rem);
+  padding: 0.95rem 1.05rem;
+  border-radius: 18px;
+  background: rgb(24 16 34 / 94%);
+  border: 1px solid rgb(236 205 245 / 26%);
+  box-shadow: 0 22px 52px -14px rgb(0 0 0 / 78%);
+  backdrop-filter: blur(24px) saturate(185%);
+  -webkit-backdrop-filter: blur(24px) saturate(185%);
+  display: grid;
+  gap: 0.7rem;
+}
+.karaoke-shortcuts-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.45rem;
+}
+.karaoke-shortcuts-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  font-size: 0.8rem;
+  color: rgb(235 218 245 / 88%);
+}
+.karaoke-shortcuts-list kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.65rem;
+  padding: 0.16rem 0.45rem;
+  border-radius: 6px;
+  border: 1px solid rgb(236 205 245 / 28%);
+  background: rgb(255 255 255 / 10%);
+  color: #fff;
+  font-family: ui-monospace, SFMono-Regular, monospace;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+/* Duet Legend & Singing Streak */
+.karaoke-duet-legend {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+.karaoke-streak-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  height: 30px;
+  padding: 0 0.65rem;
+  border-radius: 999px;
+  background: linear-gradient(135deg, rgb(249 115 22 / 28%), rgb(236 72 153 / 28%));
+  border: 1px solid rgb(251 146 60 / 45%);
+  color: #ffedd5;
+  font-size: 0.74rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Auto-scroll resume floating pill */
+#root .karaoke-stage .karaoke-scroll-resume {
+  position: sticky;
+  top: 0.75rem;
+  z-index: 15;
+  display: block;
+  margin: 0 auto 0.5rem;
+  min-height: 36px;
+  padding: 0.35rem 0.95rem;
+  border-radius: 999px;
+  border: 1px solid rgb(236 205 245 / 38%);
+  background: rgb(28 18 42 / 92%);
+  color: #fff;
+  font-size: 0.78rem;
+  font-weight: 700;
+  box-shadow: 0 10px 26px -8px rgb(0 0 0 / 70%);
+  backdrop-filter: blur(16px);
+  cursor: pointer;
+}
+
+/* Next-line countdown cue during instrumental breaks */
+.karaoke-countdown-wrap {
+  display: grid;
+  justify-items: center;
+  gap: 0.5rem;
+}
+.karaoke-next-cue {
+  display: grid;
+  gap: 0.18rem;
+  max-width: 34rem;
+  padding: 0.5rem 0.95rem;
+  border-radius: 14px;
+  background: rgb(255 255 255 / 8%);
+  border: 1px solid rgb(236 205 245 / 20%);
+  text-align: center;
+}
+.karaoke-next-cue span {
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #e9d5ff;
+}
+.karaoke-next-cue strong {
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: #fff;
+}
+
+/* Tap-to-Sync LRC Builder */
+.karaoke-tapsync-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.6rem 0.75rem;
+  border-radius: 12px;
+  background: rgb(139 92 168 / 18%);
+  border: 1px solid rgb(216 180 254 / 32%);
+}
+.karaoke-tapsync-preview {
+  min-width: 0;
+  display: grid;
+  gap: 0.1rem;
+}
+.karaoke-tapsync-preview small {
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: #e9d5ff;
+}
+.karaoke-tapsync-preview strong {
+  font-size: 0.84rem;
+  color: #fff;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#root .karaoke-stage .karaoke-tapsync-stamp {
+  flex: none;
+  min-height: 36px;
+  padding: 0 0.9rem;
+  border-radius: 999px;
+  border: 0;
+  background: linear-gradient(135deg, #9b6ab8 0%, #c05896 100%);
+  color: #fff;
+  font-size: 0.78rem;
+  font-weight: 750;
+  cursor: pointer;
+}
+#root .karaoke-stage .karaoke-tapsync-stamp:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.karaoke-encore-stats {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+@media (max-width: 680px) {
+  .karaoke-shortcuts-btn {
+    display: none;
+  }
+  .karaoke-duet-legend {
+    display: none;
+  }
+}
+

@@ -221,3 +221,58 @@ test('reconnect during audio publication releases both tracks once',async()=>{
   expect(local.unpublishTrack).toHaveBeenCalledTimes(2);
   expect(document.querySelector('.screen-stop')).toBeNull();
 });
+
+test('source guide cards reset audio on switch, keep window video-only, and allow opt-in system audio for Entire screen',async()=>{
+  await act(async()=>host.querySelector('.screen-start').click());
+  const cards = Array.from(document.querySelectorAll('.screen-source-card'));
+  expect(cards).toHaveLength(3);
+  const checkbox = document.querySelector('.screen-options input');
+  await act(async()=>checkbox.click());
+  expect(checkbox.checked).toBe(true);
+  expect(cards[0].getAttribute('aria-checked')).toBe('true');
+
+  // Selecting App window resets audio opt-in to false.
+  await act(async()=>cards[1].click());
+  expect(cards[1].getAttribute('aria-checked')).toBe('true');
+  expect(checkbox.checked).toBe(false);
+
+  // Turning audio on from App window switches back to Browser tab.
+  await act(async()=>checkbox.click());
+  expect(cards[0].getAttribute('aria-checked')).toBe('true');
+  expect(checkbox.checked).toBe(true);
+
+  // Selecting Entire screen resets audio so system audio is always deliberate.
+  await act(async()=>cards[2].click());
+  expect(cards[2].getAttribute('aria-checked')).toBe('true');
+  expect(checkbox.checked).toBe(false);
+
+  // Explicitly enabling audio on Entire screen keeps Entire screen selected with system audio warning.
+  await act(async()=>checkbox.click());
+  expect(cards[2].getAttribute('aria-checked')).toBe('true');
+  expect(checkbox.checked).toBe(true);
+  expect(document.querySelector('.screen-options-summary').getAttribute('data-warning')).toBe('true');
+
+  // Verify monitor audio publishes when explicitly opted in for Entire screen.
+  const audio = soundTrack();
+  track.mediaStreamTrack.getSettings = () => ({ displaySurface: 'monitor' });
+  local.createScreenTracks.mockResolvedValue([track, audio]);
+  await act(async()=>document.querySelector('.screen-choose').click());
+  expect(local.createScreenTracks).toHaveBeenCalledWith(expect.objectContaining({ audio: true, systemAudio: 'include' }));
+  expect(local.publishTrack).toHaveBeenCalledWith(audio, { source: 'screen_share_audio' });
+  expect(document.querySelector('.screen-stop').textContent).toContain('Sharing with sound');
+});
+
+test('window audio is never published even when system audio opt-in is enabled',async()=>{
+  const audio = soundTrack();
+  track.mediaStreamTrack.getSettings = () => ({ displaySurface: 'window' });
+  local.createScreenTracks.mockResolvedValue([track, audio]);
+  await act(async()=>host.querySelector('.screen-start').click());
+  const cards = Array.from(document.querySelectorAll('.screen-source-card'));
+  await act(async()=>cards[2].click());
+  await act(async()=>document.querySelector('.screen-options input').click());
+  await act(async()=>document.querySelector('.screen-choose').click());
+  expect(audio.stop).toHaveBeenCalledOnce();
+  expect(local.publishTrack).toHaveBeenCalledOnce();
+  expect(document.querySelector('.screen-stop').textContent).toContain('Video only');
+});
+

@@ -4,6 +4,8 @@ import {
   ClipboardPaste,
   Download,
   ExternalLink,
+  Flame,
+  HelpCircle,
   ListMusic,
   Mic,
   MicOff,
@@ -158,6 +160,11 @@ export default function KaraokeStage({
   const [offsetMs, setOffsetMs] = useState(0);
   const [fontScale, setFontScale] = useState(1);
   const [framePos, setFramePos] = useState(0);
+  const [autoScrollPaused, setAutoScrollPaused] = useState(false);
+  const programmaticScrollRef = useRef(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [tapSyncActive, setTapSyncActive] = useState(false);
+  const [tapSyncIdx, setTapSyncIdx] = useState(0);
 
   // Phase 2: Live Mic-Energy Analyzer & Optional Reverb Echo
   const [recordOpen, setRecordOpen] = useState(false);
@@ -173,6 +180,7 @@ export default function KaraokeStage({
   const [partOverrides, setPartOverrides] = useState({});
   const [cheerCount, setCheerCount] = useState(0);
   const [peakMic, setPeakMic] = useState(0);
+  const [singingStreak, setSingingStreak] = useState(0);
   const [encoreOpen, setEncoreOpen] = useState(false);
   const [shareHint, setShareHint] = useState('');
   const posterAttempt = useRef(0);
@@ -536,6 +544,10 @@ export default function KaraokeStage({
     setCustomLrc('');
     setPartOverrides({});
     setOffsetMs(0);
+    setAutoScrollPaused(false);
+    setSingingStreak(0);
+    setTapSyncActive(false);
+    setTapSyncIdx(0);
     setInstList([]);
     setActiveInst(null);
     setBackingError('');
@@ -657,7 +669,8 @@ export default function KaraokeStage({
         return;
       }
       if (event.key === 'Escape') {
-        if (posterOpen) setPosterOpen(false);
+        if (shortcutsOpen) setShortcutsOpen(false);
+        else if (posterOpen) setPosterOpen(false);
         else if (encoreOpen) setEncoreOpen(false);
         else if (instOpen) setInstOpen(false);
         else if (pasteOpen) setPasteOpen(false);
@@ -681,6 +694,21 @@ export default function KaraokeStage({
         setOffsetMs((v) => Math.min(10000, v + 500));
       } else if (event.key.toLowerCase() === 'm') {
         void toggleMic();
+      } else if (event.key.toLowerCase() === 'd') {
+        setDuetMode((v) => !v);
+      } else if (event.key.toLowerCase() === 'l') {
+        setPasteOpen((v) => !v);
+        setStageOpen(false);
+      } else if (event.key === '?') {
+        setShortcutsOpen((v) => !v);
+      } else if (event.key === 'ArrowUp' && canControl && onSeek && lines.length) {
+        event.preventDefault();
+        const prevIdx = Math.max(0, currentIdx - 1);
+        onSeek(Math.max(0, (lines[prevIdx].timeMs - offsetMs) / 1000));
+      } else if (event.key === 'ArrowDown' && canControl && onSeek && lines.length) {
+        event.preventDefault();
+        const nextIdx = Math.min(lines.length - 1, currentIdx + 1);
+        onSeek(Math.max(0, (lines[nextIdx].timeMs - offsetMs) / 1000));
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -718,11 +746,55 @@ export default function KaraokeStage({
     return parsed.length ? parsed : null;
   }, [customLrc]);
 
+  const plainSyncLines = useMemo(() => {
+    return customLrc
+      .split(/\r?\n/)
+      .map((line) => line.replace(/^\s*(?:\[\d{1,3}:[0-5]\d(?:\.\d{1,3})?\])+\s*/, '').trim())
+      .filter(Boolean);
+  }, [customLrc]);
+
+  function stampTapSyncLine() {
+    if (!plainSyncLines.length || tapSyncIdx >= plainSyncLines.length) return;
+    const posMs = Math.max(0, usingInstControls ? Math.round(instCurrentSec * 1000) : Math.round(framePos));
+    const mins = String(Math.floor(posMs / 60000)).padStart(2, '0');
+    const secs = String(Math.floor((posMs % 60000) / 1000)).padStart(2, '0');
+    const cs = String(Math.floor((posMs % 1000) / 10)).padStart(2, '0');
+    const stamped = `[${mins}:${secs}.${cs}] ${plainSyncLines[tapSyncIdx]}`;
+    const rawLines = customLrc.split(/\r?\n/);
+    let seen = 0;
+    const nextRaw = rawLines.map((line) => {
+      const stripped = line.replace(/^\s*(?:\[\d{1,3}:[0-5]\d(?:\.\d{1,3})?\])+\s*/, '').trim();
+      if (!stripped) return line;
+      if (seen === tapSyncIdx) {
+        seen += 1;
+        return stamped;
+      }
+      seen += 1;
+      return line;
+    });
+    setCustomLrc(nextRaw.join('\n'));
+    const nextIdx = tapSyncIdx + 1;
+    if (nextIdx >= plainSyncLines.length) {
+      setTapSyncActive(false);
+      setTapSyncIdx(0);
+    } else {
+      setTapSyncIdx(nextIdx);
+    }
+  }
+
   const lines = parsedCustom || (lyricsState.sig === signature ? lyricsState.lines : []);
   const source = parsedCustom ? 'custom' : lyricsState.source;
 
   const adjustedPosMs = Math.max(0, framePos + offsetMs);
   const currentIdx = lines.length ? findActiveLine(lines, adjustedPosMs) : -1;
+
+  useEffect(() => {
+    if (!open || !micOn || !playing) return;
+    if (micEnergy > 0.14) {
+      setSingingStreak((s) => s + 1);
+    }
+  }, [open, micOn, playing, currentIdx, micEnergy > 0.14]);
+
   const activeStart = currentIdx >= 0 ? lines[currentIdx].timeMs : 0;
   const nextStart = currentIdx + 1 < lines.length
     ? lines[currentIdx + 1].timeMs
@@ -741,15 +813,18 @@ export default function KaraokeStage({
   const countdownStep = showCountdown ? Math.max(1, Math.min(3, Math.ceil(msUntilNext / 1000))) : 0;
 
   useEffect(() => {
-    if (!open || !activeLineRef.current || !viewportRef.current) return;
+    if (!open || autoScrollPaused || !activeLineRef.current || !viewportRef.current) return;
     const node = activeLineRef.current;
     const container = viewportRef.current;
     const targetTop = node.offsetTop - Math.max(0, (container.clientHeight - node.offsetHeight) / 2);
+    programmaticScrollRef.current = true;
     container.scrollTo({
       top: Math.max(0, targetTop),
       behavior: 'smooth',
     });
-  }, [open, currentIdx, fontScale, lines.length]);
+    const timer = window.setTimeout(() => { programmaticScrollRef.current = false; }, 450);
+    return () => window.clearTimeout(timer);
+  }, [open, autoScrollPaused, currentIdx, fontScale, lines.length]);
 
   const filteredInstrumentals = useMemo(() => {
     if (instFilter === 'all') return instList;
@@ -902,6 +977,16 @@ export default function KaraokeStage({
             {instList.length > 0 && <b className="karaoke-inst-badge">{instList.length}</b>}
           </button>
           <button
+            type="button"
+            className="karaoke-action-chip karaoke-shortcuts-btn"
+            aria-label="Keyboard shortcuts"
+            aria-expanded={shortcutsOpen}
+            onClick={() => setShortcutsOpen((v) => !v)}
+          >
+            <HelpCircle size={15} aria-hidden="true" />
+            <span>Keys</span>
+          </button>
+          <button
             ref={closeRef}
             type="button"
             className="karaoke-close-btn"
@@ -912,6 +997,23 @@ export default function KaraokeStage({
           </button>
         </div>
       </header>
+      {shortcutsOpen && (
+        <div className="karaoke-shortcuts-popover" role="dialog" aria-label="Karaoke keyboard shortcuts">
+          <div className="karaoke-paste-head">
+            <strong>Keyboard shortcuts</strong>
+            <button type="button" aria-label="Close shortcuts" onClick={() => setShortcutsOpen(false)}><X size={15} /></button>
+          </div>
+          <ul className="karaoke-shortcuts-list">
+            <li><kbd>Space</kbd><span>Play / Pause</span></li>
+            <li><kbd>[</kbd> <kbd>]</kbd><span>Lyric timing −0.5s / +0.5s</span></li>
+            <li><kbd>↑</kbd> <kbd>↓</kbd><span>Jump previous / next line</span></li>
+            <li><kbd>D</kbd><span>Toggle Duet / Solo split</span></li>
+            <li><kbd>M</kbd><span>Toggle Mic meter</span></li>
+            <li><kbd>L</kbd><span>Open LRC &amp; Tap-to-Sync</span></li>
+            <li><kbd>Esc</kbd><span>Close drawer or stage</span></li>
+          </ul>
+        </div>
+      )}
       {shared && (
         <div className="karaoke-room-controls">
           {notice && <div role="status" className="karaoke-room-notice">
@@ -974,7 +1076,21 @@ export default function KaraokeStage({
           </button>
         </div>
 
+        {duetMode && (
+          <div className="karaoke-duet-legend" aria-label="Duet parts legend">
+            <span className="karaoke-part-tag" data-part="host">{baseSingers[0]?.name || PART_LABEL.host}</span>
+            <span className="karaoke-part-tag" data-part="guest">{baseSingers[1]?.name || PART_LABEL.guest}</span>
+            <span className="karaoke-part-tag" data-part="both">{PART_LABEL.both}</span>
+          </div>
+        )}
+
         <div className="karaoke-mic-cluster">
+          {micOn && singingStreak > 0 && (
+            <span className="karaoke-streak-pill" title="Live singing streak">
+              <Flame size={13} aria-hidden="true" />
+              <span>{singingStreak}</span>
+            </span>
+          )}
           {activeInst && instPlaying && (
             <button
               type="button"
@@ -1029,7 +1145,31 @@ export default function KaraokeStage({
         ref={viewportRef}
         className="karaoke-viewport"
         style={{ '--karaoke-scale': fontScale }}
+        onScroll={() => {
+          if (!programmaticScrollRef.current && lines.length && playing) {
+            setAutoScrollPaused(true);
+          }
+        }}
       >
+        {autoScrollPaused && currentIdx >= 0 && (
+          <button
+            type="button"
+            className="karaoke-scroll-resume"
+            onClick={() => {
+              setAutoScrollPaused(false);
+              if (activeLineRef.current && viewportRef.current) {
+                const node = activeLineRef.current;
+                const container = viewportRef.current;
+                const targetTop = node.offsetTop - Math.max(0, (container.clientHeight - node.offsetHeight) / 2);
+                programmaticScrollRef.current = true;
+                container.scrollTo({ top: Math.max(0, targetTop), behavior: 'smooth' });
+                window.setTimeout(() => { programmaticScrollRef.current = false; }, 450);
+              }
+            }}
+          >
+            Resume auto-scroll
+          </button>
+        )}
         {source === 'loading' && !lines.length ? (
           <div className="karaoke-empty">
             <div className="karaoke-spinner" aria-hidden="true" />
@@ -1047,16 +1187,29 @@ export default function KaraokeStage({
         ) : (
           <ol className="karaoke-lines" aria-live="polite">
             {showCountdown && (
-              <li className="karaoke-countdown" aria-hidden="true">
-                {[3, 2, 1].map((n) => (
-                  <span key={n} data-lit={countdownStep >= n} />
-                ))}
+              <li className="karaoke-countdown-wrap" aria-hidden="true">
+                {lines[currentIdx + 1]?.text && (
+                  <div className="karaoke-next-cue">
+                    <span>Up next in {countdownStep}s</span>
+                    <strong>{lines[currentIdx + 1].text}</strong>
+                  </div>
+                )}
+                <div className="karaoke-countdown">
+                  {[3, 2, 1].map((n) => (
+                    <span key={n} data-lit={countdownStep >= n} />
+                  ))}
+                </div>
               </li>
             )}
             {lines.map((line, idx) => {
               const isCurrent = idx === currentIdx;
               const isPast = idx < currentIdx;
               const part = duetMode ? (partOverrides[idx] || assignDuetPart(idx)) : null;
+              const partLabel = part === 'host'
+                ? (baseSingers[0]?.name || PART_LABEL.host)
+                : part === 'guest'
+                  ? (baseSingers[1]?.name || PART_LABEL.guest)
+                  : PART_LABEL[part];
               return (
                 <li
                   key={`${line.timeMs}:${idx}`}
@@ -1072,10 +1225,10 @@ export default function KaraokeStage({
                       type="button"
                       className="karaoke-part-tag"
                       data-part={part}
-                      aria-label={`Part: ${PART_LABEL[part]}. Tap to change singer.`}
+                      aria-label={`Part: ${partLabel}. Tap to change singer.`}
                       onClick={() => cycleLinePart(idx, part)}
                     >
-                      {PART_LABEL[part]}
+                      {partLabel}
                     </button>
                   )}
                   <button
@@ -1285,6 +1438,7 @@ export default function KaraokeStage({
           <div className="karaoke-encore-stats">
             <div><strong>{cheerCount}</strong><small>Cheers</small></div>
             <div><strong>{Math.round(peakMic * 100)}%</strong><small>Peak mic</small></div>
+            <div><strong>{singingStreak}</strong><small>Streak</small></div>
             <div><strong>{Math.max(1, currentIdx + 1)}</strong><small>Lines</small></div>
           </div>
           <div className="karaoke-encore-actions">
@@ -1298,7 +1452,7 @@ export default function KaraokeStage({
         </div>
       )}
 
-      {/* Optional Paste LRC Drawer */}
+      {/* Optional Paste LRC Drawer with Tap-to-Sync Builder */}
       {pasteOpen && (
         <div className="karaoke-paste-drawer" role="region" aria-label="Paste custom LRC lyrics">
           <div className="karaoke-paste-head">
@@ -1307,14 +1461,42 @@ export default function KaraokeStage({
           </div>
           <textarea
             rows={5}
-            placeholder={'[00:00.00] First line\n[00:04.50] Second line'}
+            placeholder={'[00:00.00] First line\n[00:04.50] Second line\n\nOr paste plain lyrics and use Tap-to-Sync!'}
             value={customLrc}
             onChange={(e) => setCustomLrc(e.target.value)}
             aria-label="LRC lyrics text"
           />
+          {tapSyncActive && plainSyncLines.length > 0 && (
+            <div className="karaoke-tapsync-bar" role="region" aria-label="Tap-to-sync controls">
+              <div className="karaoke-tapsync-preview">
+                <small>Line {Math.min(tapSyncIdx + 1, plainSyncLines.length)} of {plainSyncLines.length}</small>
+                <strong>{plainSyncLines[tapSyncIdx] || 'All lines synced!'}</strong>
+              </div>
+              <button
+                type="button"
+                className="karaoke-tapsync-stamp"
+                disabled={tapSyncIdx >= plainSyncLines.length}
+                onClick={stampTapSyncLine}
+              >
+                Stamp line
+              </button>
+            </div>
+          )}
           <div className="karaoke-paste-actions">
+            {plainSyncLines.length > 0 && (
+              <button
+                type="button"
+                aria-pressed={tapSyncActive}
+                onClick={() => {
+                  setTapSyncActive((v) => !v);
+                  setTapSyncIdx(0);
+                }}
+              >
+                {tapSyncActive ? 'Stop sync' : 'Tap-to-Sync'}
+              </button>
+            )}
             {customLrc && (
-              <button type="button" onClick={() => setCustomLrc('')}>Clear</button>
+              <button type="button" onClick={() => { setCustomLrc(''); setTapSyncActive(false); setTapSyncIdx(0); }}>Clear</button>
             )}
             <button type="button" data-primary="true" onClick={() => setPasteOpen(false)}>Done</button>
           </div>

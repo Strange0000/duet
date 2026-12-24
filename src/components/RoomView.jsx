@@ -1449,6 +1449,8 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
   };
 
   const progressPct = durationKnown ? Math.min(100, (displaySec / durationSec) * 100) : 0;
+  const nextUpTrack = nextUp ? queue.find((item) => item.queueItemId === nextUp)?.track : null;
+  const totalQueueSec = queue.reduce((sum, item) => sum + (item.track?.durationSec > 0 ? item.track.durationSec : 0), 0);
 
   return (
     <div
@@ -2181,20 +2183,68 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                         {reactionFloats}
                       </div>
 
-                      {(isDemo || usesSpotify) && (
-                        <div key={currentTrack.id} className="room-track-details w-full flex-1 text-center sm:text-left">
-                          <span className={`room-source-badge mb-2 inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[10px] font-bold tracking-wider uppercase ${
+                      <div key={currentTrack.id} className="room-track-details w-full flex-1 text-center sm:text-left">
+                        <div className="room-track-source-row">
+                          <span className={`room-source-badge inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[10px] font-bold tracking-wider uppercase ${
                             usesSpotify
                               ? 'border-violet-400/35 bg-violet-500/15 text-violet-200'
                               : 'border-violet-500/30 bg-violet-500/15 text-violet-300'
                           }`}>
                             <Volume2 className="h-3 w-3" />{' '}
-                            {isDemo ? 'Demo playback' : 'Spotify Premium'}
+                            {isDemo
+                              ? 'Demo playback'
+                              : usesSpotify
+                                ? 'Spotify Premium'
+                                : { saavn: 'JioSaavn Audio', audius: 'Audius Stream', upload: 'Room Upload' }[mySource] || 'Synced Audio'}
                           </span>
+                          {(isDemo || isHost || stage) && (
+                            <button
+                              type="button"
+                              className="room-karaoke-launch room-player-karaoke-btn"
+                              aria-label="Sing along in Karaoke mode"
+                              disabled={!isDemo && (!roomConnected || (!stage && !isHost))}
+                              onClick={() => {
+                                if (isDemo) setDemoStage(true);
+                                else if (stage) setHiddenStage(null);
+                                else if (isHost) void updateStage('start');
+                              }}
+                            >
+                              <MicVocal size={13} aria-hidden="true" />
+                              <span>{stage ? 'Return to Karaoke' : 'Sing Karaoke'}</span>
+                            </button>
+                          )}
                         </div>
-                      )}
+                        {currentTrack.dedication && (
+                          <p className="mt-2 text-xs text-zinc-400">
+                            Dedicated: <span className="text-rose-200">"{currentTrack.dedication}"</span>
+                          </p>
+                        )}
+                      </div>
                     </div>
                   )}
+                </div>
+              )}
+
+              {nextUpTrack && (
+                <div className="room-up-next" aria-label="Up next in queue">
+                  <div className="room-up-next-info">
+                    {nextUpTrack.coverImage && (
+                      <img src={coverArt(nextUpTrack.coverImage)} alt="" className="room-up-next-thumb" loading="lazy" />
+                    )}
+                    <div className="room-up-next-meta">
+                      <span className="room-up-next-label">Up next</span>
+                      <span className="room-up-next-title" title={`${nextUpTrack.title} — ${nextUpTrack.artist}`}>
+                        {nextUpTrack.title} · {nextUpTrack.artist}
+                      </span>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className="room-button room-up-next-btn"
+                    onClick={() => navigateRoom('queue')}
+                  >
+                    Queue ({queue.length})
+                  </button>
                 </div>
               )}
 
@@ -2464,12 +2514,21 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                   </div>
                 </div>
 
-                {isDemo && (
+                {isDemo ? (
                   <button
                     onClick={switchDemoPartnerSource}
                     className="rounded-full border border-white/10 bg-white/5 px-3.5 py-1.5 text-xs font-semibold text-zinc-300 hover:bg-white/10 cursor-pointer"
                   >
                     Switch Source
+                  </button>
+                ) : !partnerParticipant && (
+                  <button
+                    type="button"
+                    onClick={handleShareInvite}
+                    className="room-button shrink-0 text-xs"
+                  >
+                    <Share2 size={14} aria-hidden="true" />
+                    <span>Invite</span>
                   </button>
                 )}
               </div>
@@ -2497,7 +2556,12 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
               <div className={`room-activity-heading${activeTab === 'queue' ? ' room-queue-heading' : ''}`}>
                 <div>
                   <h2 ref={activityHeadingRef} tabIndex={-1}>{activityTitle}</h2>
-                  {activeTab === 'queue' && <span>{queue.length} {queue.length === 1 ? 'song' : 'songs'}</span>}
+                  {activeTab === 'queue' && (
+                    <span>
+                      {queue.length} {queue.length === 1 ? 'song' : 'songs'}
+                      {totalQueueSec > 0 ? ` · ${formatTime(totalQueueSec)}` : ''}
+                    </span>
+                  )}
                 </div>
                 {activeTab === 'queue' && <div className="room-queue-tools" role="group" aria-label="Queue actions">
                   <button type="button" className="room-button room-queue-tool" aria-label="Add song" title="Add song"
