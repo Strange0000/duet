@@ -1949,16 +1949,43 @@ export function RoomProvider({ children }) {
       await new Promise((resolve) => setTimeout(resolve, 1200));
       res = await attempt();
     }
+    // M4: a stale expectedRoomVersion means a concurrent change (e.g. an
+    // upvote) landed first and this command was NOT applied — the server
+    // ack says ok with skipped:'stale_version'. Retry once against the
+    // fresh version from the ack/broadcast so the command actually lands;
+    // index-based queue:reorder is excluded because its indices may have
+    // shifted under the concurrent change. A second stale result becomes
+    // an honest failure below instead of a false success toast.
+    if (res?.ok && res.skipped === 'stale_version' && event !== 'queue:reorder') {
+      if (res.state?.roomVersion && res.state.roomVersion >= (roomStateRef.current?.roomVersion ?? 0)) {
+        roomStateRef.current = res.state;
+      } else {
+        await new Promise((resolve) => setTimeout(resolve, 200));
+      }
+      res = await attempt();
+    }
+    if (res?.ok && res.skipped === 'stale_version') {
+      res = {
+        ...res,
+        ok: false,
+        code: 'STALE_VERSION',
+        error: 'The room changed at the same moment — please try again.',
+      };
+    }
     if (!res?.ok) {
       // F2: never show the raw lookup error ("Participant not found") — it
       // is a reconnect race, not a statement about the participant. The
       // message stays honest but actionable, and it clears as soon as the
       // next command succeeds (N-17).
-      setRoomError(
-        isMembershipError(res)
-          ? 'Still reconnecting to the room — please try again in a moment.'
-          : res?.error || `Command ${event} failed`,
-      );
+      // M5: a dropped typing indicator is invisible by design — never
+      // surface it as a room error banner for the typer.
+      if (event !== 'chat:typing') {
+        setRoomError(
+          isMembershipError(res)
+            ? 'Still reconnecting to the room — please try again in a moment.'
+            : res?.error || `Command ${event} failed`,
+        );
+      }
     } else {
       // N-17: clear any stale room error on success.
       setRoomError(null);
