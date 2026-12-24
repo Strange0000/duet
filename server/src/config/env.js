@@ -47,9 +47,15 @@ if (!parsed.success) {
 
 const baseOrigins = parsed.data.CLIENT_ORIGIN.split(',').map(value => value.trim()).filter(Boolean);
 const productionOrigins = new Set(['https://duet-music-app.pages.dev', 'https://duet-music.netlify.app', ...baseOrigins]);
-// Origins the Capacitor Android app sends: https://localhost with the
-// configured androidScheme, capacitor://localhost on iOS/default schemes.
-const capacitorOrigins = new Set(['https://localhost', 'capacitor://localhost']);
+// Origins native wrappers send: Capacitor uses https://localhost with the
+// configured androidScheme and capacitor://localhost on iOS/default schemes.
+// Tauri on Windows serves the bundled app from tauri.localhost.
+const nativeAppOrigins = new Set([
+  'https://localhost',
+  'capacitor://localhost',
+  'http://tauri.localhost',
+  'https://tauri.localhost',
+]);
 
 export const env = {
   ...parsed.data,
@@ -58,7 +64,7 @@ export const env = {
     if (!origin) return true;
     // Checked before URL parsing: capacitor:// is a non-special scheme, so
     // new URL(origin).origin is 'null' and would never match the origin.
-    if (capacitorOrigins.has(origin)) return true;
+    if (nativeAppOrigins.has(origin)) return true;
     try {
       const url = new URL(origin);
       if (url.origin !== origin) return false;

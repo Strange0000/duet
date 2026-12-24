@@ -6,6 +6,7 @@ server/node_modules/
 .env
 .env.*
 !.env.example
+!.env.desktop
 server/.env
 server/.env.*
 !server/.env.example
