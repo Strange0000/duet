@@ -685,7 +685,7 @@ function DuetAppShell() {
   }
 
   if (page === '/install') {
-    return <Suspense fallback={<LoadingFallback appearance={homeTheme} />}><InstallPage /></Suspense>;
+    return <Suspense fallback={<LoadingFallback appearance={homeTheme} />}><InstallPage appearance={homeTheme} /></Suspense>;
   }
   if (page === '/admin' || page.startsWith('/admin/')) {
     return <Suspense fallback={<LoadingFallback />}><AdminPage path={page} /></Suspense>;
