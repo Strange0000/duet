@@ -1,0 +1,28 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "description": "Duet main window permissions",
+  "identifier": "main",
+  "permissions": [
+    "core:default",
+    "notification:default",
+    "opener:default",
+    "autostart:default",
+    "updater:default",
+    "process:default",
+    "core:window:allow-show",
+    "core:window:allow-close",
+    "core:window:allow-set-focus",
+    "core:window:allow-minimize",
+    "core:window:allow-toggle-maximize",
+    "core:window:allow-start-dragging",
+    "deep-link:default",
+    "core:window:allow-unminimize",
+    "core:window:allow-hide",
+    "core:window:allow-set-size",
+    "core:window:allow-set-position",
+    "core:window:allow-is-minimized"
+  ],
+  "windows": [
+    "main"
+  ]
+}
