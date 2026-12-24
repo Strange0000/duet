@@ -247,3 +247,26 @@ html.duet-desktop .screen-source-card:active {
   box-shadow: none;
 }
 html.duet-desktop dialog button:hover svg { animation: none; }
+
+
+/* Custom Duet titlebar (replaces the Windows title bar) */
+html.duet-desktop body { padding-top: 40px; }
+.duet-titlebar {
+  position: fixed; inset: 0 0 auto 0; height: 40px; z-index: 9999;
+  display: flex; align-items: stretch; justify-content: space-between;
+  background: linear-gradient(90deg, #21172c, #2d1d3d); color: #f5eef7;
+  font: 600 13px Manrope, system-ui, sans-serif; user-select: none;
+  border-bottom: 1px solid rgba(255,255,255,.08);
+}
+.duet-titlebar-drag { flex: 1; display: flex; align-items: center; gap: 10px; padding: 0 14px; }
+.duet-titlebar-logo { display: inline-flex; align-items: flex-end; gap: 2.5px; height: 18px; pointer-events: none; }
+.duet-titlebar-logo i { width: 4px; border-radius: 3px; background: linear-gradient(180deg,#dcb2e8,#8f5fa9); }
+.duet-titlebar-logo i:nth-child(1){height:8px}.duet-titlebar-logo i:nth-child(2){height:16px}
+.duet-titlebar-logo i:nth-child(3){height:12px}.duet-titlebar-logo i:nth-child(4){height:6px;background:#d8709e}
+.duet-titlebar-controls { display: flex; }
+.duet-titlebar-controls button {
+  width: 46px; border: 0; background: transparent; color: #f5eef7;
+  font-size: 15px; cursor: pointer; transform: none !important; box-shadow: none !important;
+}
+.duet-titlebar-controls button:hover { background: rgba(255,255,255,.12); }
+.duet-titlebar-controls button[data-action="close"]:hover { background: #c42b1c; color: #fff; }

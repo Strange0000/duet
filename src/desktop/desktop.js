@@ -44,9 +44,39 @@ function sparkle(x, y, burst = false) {
   }
 }
 
+
+function installTitlebar() {
+  if (document.querySelector('.duet-titlebar')) return;
+  const bar = document.createElement('div');
+  bar.className = 'duet-titlebar';
+  bar.innerHTML = `
+    <div class="duet-titlebar-drag" data-tauri-drag-region>
+      <span class="duet-titlebar-logo" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+      <span>Duet — One song. Same second.</span>
+    </div>
+    <div class="duet-titlebar-controls">
+      <button type="button" data-action="minimize" aria-label="Minimize">−</button>
+      <button type="button" data-action="maximize" aria-label="Maximize">▢</button>
+      <button type="button" data-action="close" aria-label="Close to tray">×</button>
+    </div>`;
+  document.body.prepend(bar);
+  bar.addEventListener('click', async (event) => {
+    const action = event.target.closest('button')?.dataset.action;
+    if (!action) return;
+    try {
+      const { getCurrentWindow } = await import('@tauri-apps/api/window');
+      const win = getCurrentWindow();
+      if (action === 'minimize') await win.minimize();
+      if (action === 'maximize') await win.toggleMaximize();
+      if (action === 'close') await win.close();
+    } catch { /* browser preview */ }
+  });
+}
+
 export function initDesktopExperience() {
   if (!isDesktopApp || typeof document === 'undefined') return;
   document.documentElement.classList.add('duet-desktop');
+  installTitlebar();
   document.body.classList.add('duet-desktop');
 
   document.addEventListener('pointermove', (event) => {
