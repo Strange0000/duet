@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build && node scripts/public-pages.mjs",
+    "build": "node scripts/fetch-downloads.mjs && vite build && node scripts/public-pages.mjs",
     "preview": "vite preview",
     "test": "vitest run",
     "android:sync": "npm run build && cap sync android",
@@ -14,7 +14,8 @@
     "desktop:build-web": "vite build --mode desktop",
     "desktop:dev": "tauri dev",
     "desktop:build": "tauri build",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "fetch-downloads": "node scripts/fetch-downloads.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^9.2.0",

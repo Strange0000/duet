@@ -92,12 +92,14 @@ const PUBLIC_NAV = [
   ['/tracks', 'Tracks', 'tracks'],
   ['/sync-demo', 'Sync demo', 'sync'],
   ['/how-it-works', 'How it works', 'guide'],
+  ['/install', 'Install', 'install'],
 ];
 const LANDING_NAV = [
   ['#playground', 'Sync demo', 'sync'],
   ['#features', 'How it works', 'guide'],
   ['#room-features', 'Room features', 'features'],
   ['#faq', 'FAQ', 'faq'],
+  ['/install', 'Install', 'install'],
 ];
 const PLAYBACK_SOURCE_KEY = 'duet_studio_source';
 const STUDIO_PATHS = { studio: '/studio', create: '/studio/create', join: '/studio/join', live: '/live', tracks: '/tracks' };
@@ -977,7 +979,7 @@ export default function LandingPage({
         <div className="home-shell home-header-inner">
           <a href="/" className="home-brand" aria-label="Duet home"><img src="/duet-icon.svg" alt="" width="32" height="32" />Duet</a>
           <nav className="home-nav" aria-label="Main navigation">
-            {(landing ? LANDING_NAV : PUBLIC_NAV).filter(([href]) => enabled(href)).map(([href, label, key]) => <a key={key} href={href} aria-current={landing ? (landingSection === key ? 'location' : undefined) : (page === key ? 'page' : undefined)}>{label}</a>)}
+            {(landing ? LANDING_NAV : PUBLIC_NAV).filter(([href]) => enabled(href)).map(([href, label, key]) => <a key={key} href={href} className={key === 'install' ? 'home-install-link' : undefined} aria-current={landing ? (landingSection === key ? 'location' : undefined) : (page === key ? 'page' : undefined)}>{label}</a>)}
           </nav>
           <div className="home-header-actions">
             <a href="/studio" className="home-account-link">Studio</a>

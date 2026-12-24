@@ -18,6 +18,7 @@ const MonthlyRecap = lazy(() => import('./components/MonthlyRecap'));
 const ListeningHistory = lazy(() => import('./components/ListeningHistory'));
 const JoinRequestDialog = lazy(() => import('./components/JoinRequestDialog'));
 const LandingPage = lazy(() => import('./components/LandingPage'));
+const InstallPage = lazy(() => import('./components/InstallPage'));
 const AdminPage = lazy(() => import('./components/AdminPage'));
 const AccountPage = lazy(() => import('./components/AccountPage'));
 import { communityRequest } from './services/communityClient';
@@ -683,6 +684,9 @@ function DuetAppShell() {
     </main>;
   }
 
+  if (page === '/install') {
+    return <Suspense fallback={<LoadingFallback appearance={homeTheme} />}><InstallPage /></Suspense>;
+  }
   if (page === '/admin' || page.startsWith('/admin/')) {
     return <Suspense fallback={<LoadingFallback />}><AdminPage path={page} /></Suspense>;
   }
