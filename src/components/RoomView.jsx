@@ -466,7 +466,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
     document.addEventListener('visibilitychange', update);
     return () => document.removeEventListener('visibilitychange', update);
   }, []);
-  const chatInView = pageVisible && activeTab === 'chat' && (!isMobileLayout || activityInView);
+  const chatInView = !docked && pageVisible && activeTab === 'chat' && (!isMobileLayout || activityInView);
   const [englishOnly, setEnglishOnly] = useState(false);
   const [provider, setProvider] = useState('All');
   const [searchQuery, setSearchQuery] = useState('');
@@ -1329,6 +1329,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
   const [demoStage, setDemoStage] = useState(false);
   const [dockTop,setDockTop] = useState(false);
   const [dockVoice,setDockVoice] = useState(null);
+  const [screenNode, setScreenNode] = useState(null);
   const [stageVoice, setStageVoice] = useState(null);
   const [hiddenStage, setHiddenStage] = useState(null);
   const stageKey = stage ? JSON.stringify([roomState.roomCode, roomState.createdAtMs, stage.sessionId]) : null;
@@ -1646,7 +1647,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
             </button>}
                     {voiceEnabled && !isDemo && session?.sessionToken && setVoiceDucking && (
                       <RoomVoice key={session.roomCode} session={session} participants={roomState?.participants ?? []}
-                        dockNode={dockVoice} stageNode={stageVoice} karaoke={Boolean(stage)} onDucking={setVoiceDucking} onMicState={sendMicState} connected={roomConnected} />
+                        screenNode={screenNode} dockNode={dockVoice} stageNode={stageVoice} karaoke={Boolean(stage)} onDucking={setVoiceDucking} onMicState={sendMicState} connected={roomConnected} />
                     )}
             <div className="room-header-appearance" role="group" aria-label="Room appearance">
               <button
@@ -2131,6 +2132,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                 </button>
               )}
 
+              <div ref={setScreenNode} className="room-share-slot" />
               {/* Player Stage: Visible YouTube IFrame OR Audio-Only Visualizer */}
               {currentTrack && (
                 <div className="room-stage relative mt-6 space-y-5">
@@ -2296,12 +2298,12 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
               <div className="room-volume mt-4 flex items-center gap-3">
                 <button
                   onClick={applyToggleMute}
-                  aria-label={muted ? 'Unmute' : 'Mute'}
-                  title={muted ? 'Unmute' : 'Mute'}
+                  aria-label={muted ? 'Unmute song' : 'Mute song'}
+                  title={muted ? 'Unmute song' : 'Mute song'}
                   className="room-button room-volume-toggle"
                 >
                   {muted ? <VolumeX size={16} aria-hidden="true" /> : <Volume2 size={16} aria-hidden="true" />}
-                  <span className="room-volume-label">{muted ? 'Unmute' : 'Mute'}</span>
+                  <span className="room-volume-label">{muted ? 'Unmute song' : 'Mute song'}</span>
                 </button>
                 <input
                   type="range"
