@@ -1,6 +1,7 @@
 import { useScreenReady } from '../services/useScreenReady';
 import { warmRoomConnection } from '../services/socketClient';
 import { coverArt } from '../utils/coverArt';
+import ListeningFilmMotion from './ListeningFilmMotion';
 import { useDestinationEnabled } from '../services/features';
 import React, { useEffect, useRef, useState } from 'react';
 import {
@@ -219,86 +220,11 @@ function friendlyRoomError(err) {
   return text;
 }
 
-// The film holds one title for each eight-second record sequence.
+// The motion stage holds one title for each eight-second record sequence.
 const FILM_TRACKS = [INITIAL_TRACKS[0], INITIAL_TRACKS[1], INITIAL_TRACKS[4]];
-const filmShot = (time) => Math.min(FILM_TRACKS.length - 1, Math.floor(time / 8));
 
 function ListeningFilm() {
-  const video = useRef(null);
-  const [moving, setMoving] = useState(false);
-  const [shot, setShot] = useState(0);
-
-  const manualPlay = useRef(null);
-
-  useEffect(() => {
-    const preference = window.matchMedia?.('(prefers-reduced-motion: reduce)');
-    const player = video.current;
-    let nearby = !window.IntersectionObserver;
-    const update = () => {
-      if (nearby && !document.hidden && (manualPlay.current ?? !preference?.matches)) {
-        player.play()?.catch(() => {});
-      } else if (!player.paused) {
-        player.pause();
-      }
-    };
-    const observer = window.IntersectionObserver && new IntersectionObserver(([entry]) => {
-      nearby = entry.isIntersecting;
-      update();
-    }, { rootMargin: '160px 0px' });
-    observer?.observe(player);
-    const reset = () => {
-      manualPlay.current = null;
-      update();
-    };
-    update();
-    document.addEventListener('visibilitychange', update);
-    preference?.addEventListener?.('change', reset);
-    return () => {
-      observer?.disconnect();
-      document.removeEventListener('visibilitychange', update);
-      preference?.removeEventListener?.('change', reset);
-    };
-  }, []);
-
-  useEffect(() => {
-    const player = video.current;
-    if (!player?.requestVideoFrameCallback) return;
-    let frame;
-    const update = (_, { mediaTime }) => {
-      setShot(filmShot(mediaTime));
-      frame = player.requestVideoFrameCallback(update);
-    };
-    frame = player.requestVideoFrameCallback(update);
-    return () => player.cancelVideoFrameCallback(frame);
-  }, []);
-
-  const track = FILM_TRACKS[shot];
-
-  return (
-    <figure className="home-listening-film">
-      <video ref={video} muted loop playsInline preload="none" poster="/home/listening-film.jpg"
-        aria-label="A rotating selection of records floats, tilts, and lands on a walnut turntable"
-        onTimeUpdate={({ currentTarget }) => {
-          if (!currentTarget.requestVideoFrameCallback) {
-            setShot(filmShot(currentTarget.currentTime));
-          }
-        }}
-        onPlay={() => setMoving(true)} onPause={() => setMoving(false)}>
-        <source src="/home/listening-film.mp4" type="video/mp4" />
-      </video>
-      <span className="home-film-title">
-        <span>{track.title}</span><small>{track.artist}</small>
-      </span>
-      <button type="button" aria-label={moving ? 'Pause hero film' : 'Play hero film'}
-        onClick={() => {
-          manualPlay.current = !moving;
-          if (moving) video.current.pause();
-          else video.current.play()?.catch(() => {});
-        }}>
-        {moving ? <Pause size={16} /> : <Play size={16} />}
-      </button>
-    </figure>
-  );
+  return <ListeningFilmMotion tracks={FILM_TRACKS} />;
 }
 
 function PlaybackMeter({ playing }) {

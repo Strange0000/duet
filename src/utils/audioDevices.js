@@ -1,7 +1,17 @@
 import { useCallback, useEffect, useState } from 'react';
 
-export const BT_MIC_RE = /hands-free|ag audio|\bhfp\b|headset|bluetooth|airpods|galaxy buds|freebuds|earbuds|wireless/i;
+// Hands-free / HFP profiles drop Bluetooth headsets from stereo A2DP (48 kHz)
+// to muffled mono HFP (8–16 kHz) and cause music cut-outs and crackling.
+export const BT_HFP_RE = /hands-free|ag audio|\bhfp\b|\bhsp\b/i;
+export const BT_MIC_RE = /hands-free|ag audio|\bhfp\b|\bhsp\b|headset|bluetooth|airpods|galaxy buds|freebuds|earbuds|wireless/i;
+export const BT_STEREO_RE = /stereo|a2dp|headphones/i;
 export const BUILTIN_MIC_RE = /internal|built-in|array|macbook|realtek|laptop|integrated|onboard/i;
+
+const PREFS_STORAGE_KEY = 'duet.audioPrefs.v1';
+
+export function isBluetoothHandsFreeLabel(label = '') {
+  return BT_HFP_RE.test(label);
+}
 
 export function isBluetoothMicLabel(label = '') {
   return BT_MIC_RE.test(label);
@@ -13,15 +23,24 @@ export function pickPreferredBuiltInMic(devices = []) {
   return nonBt.find(d => BUILTIN_MIC_RE.test(d.label)) || nonBt[0] || null;
 }
 
+export function pickPreferredStereoOutput(devices = []) {
+  const real = devices.filter(d => d.deviceId && d.deviceId !== 'default' && d.deviceId !== 'communications');
+  const nonHfp = real.filter(d => !isBluetoothHandsFreeLabel(d.label));
+  return nonHfp.find(d => BT_STEREO_RE.test(d.label)) || nonHfp[0] || null;
+}
+
 export function formatMicOptionLabel(device, index = 0) {
   const label = device?.label || `Microphone ${index + 1}`;
+  if (isBluetoothHandsFreeLabel(label)) return `${label} (Muffles music!)`;
   if (isBluetoothMicLabel(label)) return `${label} (Bluetooth · may muffle)`;
   if (BUILTIN_MIC_RE.test(label)) return `${label} (Recommended)`;
   return label;
 }
 
 export function formatOutputOptionLabel(device, index = 0) {
-  const label = device?.label || `Output ${index + 1}`;
+  const label = device?.label || `Speaker ${index + 1}`;
+  if (isBluetoothHandsFreeLabel(label)) return `${label} (Low quality · mono)`;
+  if (BT_STEREO_RE.test(label)) return `${label} (Stereo)`;
   if (isBluetoothMicLabel(label)) return `${label} (Bluetooth)`;
   return label;
 }
@@ -43,7 +62,29 @@ export async function applySinkId(target, deviceId = '') {
   }
 }
 
-const prefs = { micId: '', outputId: '' };
+function loadSavedPrefs() {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return { micId: '', outputId: '' };
+    const raw = window.localStorage.getItem(PREFS_STORAGE_KEY);
+    if (!raw) return { micId: '', outputId: '' };
+    const parsed = JSON.parse(raw);
+    return {
+      micId: typeof parsed?.micId === 'string' ? parsed.micId : '',
+      outputId: typeof parsed?.outputId === 'string' ? parsed.outputId : '',
+    };
+  } catch {
+    return { micId: '', outputId: '' };
+  }
+}
+
+function savePrefs(next) {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return;
+    window.localStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify(next));
+  } catch { /* Storage may be unavailable or full. */ }
+}
+
+const prefs = loadSavedPrefs();
 const listeners = new Set();
 
 function emitPrefs() {
@@ -57,17 +98,25 @@ export function getAudioPrefs() {
   return { ...prefs };
 }
 
-export function setPreferredMicId(micId = '') {
+export function setPreferredMicId(micId = '', { persist = true } = {}) {
   const next = micId || '';
-  if (prefs.micId === next) return;
+  if (prefs.micId === next) {
+    if (persist) savePrefs(prefs);
+    return;
+  }
   prefs.micId = next;
+  if (persist) savePrefs(prefs);
   emitPrefs();
 }
 
-export function setPreferredOutputId(outputId = '') {
+export function setPreferredOutputId(outputId = '', { persist = true } = {}) {
   const next = outputId || '';
-  if (prefs.outputId === next) return;
+  if (prefs.outputId === next) {
+    if (persist) savePrefs(prefs);
+    return;
+  }
   prefs.outputId = next;
+  if (persist) savePrefs(prefs);
   emitPrefs();
 }
 

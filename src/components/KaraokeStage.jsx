@@ -1,11 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
+  AlertTriangle,
   AlignCenter,
   ClipboardPaste,
   Download,
   ExternalLink,
   Flame,
-  Headphones,
   HelpCircle,
   ListMusic,
   Mic,
@@ -36,6 +37,8 @@ import {
   applySinkId,
   formatMicOptionLabel,
   formatOutputOptionLabel,
+  isBluetoothHandsFreeLabel,
+  pickPreferredStereoOutput,
   setPreferredMicId,
   setPreferredOutputId,
   useAudioDevices,
@@ -295,6 +298,8 @@ export default function KaraokeStage({
           echoCancellation: true,
           noiseSuppression: false,
           autoGainControl: false,
+          sampleRate: { ideal: 48000 },
+          channelCount: { ideal: 1 },
           ...(targetMic ? { deviceId: { ideal: targetMic } } : {}),
         },
       });
@@ -1181,96 +1186,115 @@ export default function KaraokeStage({
             </button>
           )}
           {!shared && (
-            <div className="stage-audio-wrap">
-              <button
-                ref={audioBtnRef}
-                type="button"
-                className="karaoke-mini-pill stage-audio-btn"
-                aria-expanded={audioMenuOpen}
-                aria-label="Switch audio output and microphone source"
-                onClick={() => {
-                  setAudioMenuOpen(v => {
-                    const next = !v;
-                    if (next) void refreshSoloDevices();
-                    return next;
-                  });
-                }}
-              >
-                <Headphones size={13} aria-hidden="true" />
-                <span>Audio</span>
-              </button>
-              {audioMenuOpen && (
-                <div ref={audioMenuRef} className="stage-audio-popover" role="dialog" aria-label="Audio output and microphone sources">
-                  <div className="stage-audio-head">
-                    <strong>Audio &amp; Mic sources</strong>
-                    <button type="button" className="stage-audio-close" aria-label="Close audio sources" onClick={() => setAudioMenuOpen(false)}>
-                      <X size={15} aria-hidden="true" />
+            <button
+              ref={audioBtnRef}
+              type="button"
+              className="karaoke-mini-pill stage-audio-btn"
+              aria-expanded={audioMenuOpen}
+              aria-label="Choose speaker and microphone"
+              onClick={() => {
+                setAudioMenuOpen(v => {
+                  const next = !v;
+                  if (next) void refreshSoloDevices();
+                  return next;
+                });
+              }}
+            >
+              <Volume2 size={13} aria-hidden="true" />
+              <span>Speaker &amp; Mic</span>
+            </button>
+          )}
+          {!shared && audioMenuOpen && createPortal(
+            <div
+              className="stage-audio-backdrop"
+              onPointerDown={(e) => { if (e.target === e.currentTarget) setAudioMenuOpen(false); }}
+            >
+              <div ref={audioMenuRef} className="stage-audio-popover" role="dialog" aria-modal="true" aria-label="Speaker and microphone settings">
+                <div className="stage-audio-head">
+                  <div>
+                    <strong>Speaker &amp; Mic</strong>
+                    <span className="room-voice-status" data-state={micOn ? 'live' : 'off'}>{micOn ? 'Mic on' : 'Solo'}</span>
+                  </div>
+                  <button type="button" className="stage-audio-close" aria-label="Close speaker and mic settings" onClick={() => setAudioMenuOpen(false)}>
+                    <X size={16} aria-hidden="true" />
+                  </button>
+                </div>
+                <div className="room-voice-output room-voice-card">
+                  <div className="room-voice-card-head">
+                    <h3><Volume2 size={15} aria-hidden="true" /> Speaker (output)</h3>
+                  </div>
+                  {soloOutputs.length > 0 && (canSetMediaSink || canSetCtxSink) ? (
+                    <select
+                      aria-label="Audio output device"
+                      value={prefOutputId}
+                      onChange={(e) => setPreferredOutputId(e.target.value)}
+                    >
+                      <option value="">System default speaker</option>
+                      {soloOutputs.map((d, i) => (
+                        <option key={d.deviceId} value={d.deviceId}>{formatOutputOptionLabel(d, i)}</option>
+                      ))}
+                    </select>
+                  ) : (
+                    !canPickOutput && <small className="room-voice-note">To switch speakers, use your device’s audio controls.</small>
+                  )}
+                  {(() => {
+                    const selOut = soloOutputs.find(d => d.deviceId === prefOutputId);
+                    const stereoOut = selOut && isBluetoothHandsFreeLabel(selOut.label) ? pickPreferredStereoOutput(soloOutputs) : null;
+                    return stereoOut ? (
+                      <button type="button" className="room-voice-fix-btn" onClick={() => setPreferredOutputId(stereoOut.deviceId)}>
+                        <AlertTriangle size={14} aria-hidden="true" />
+                        <span>Switch to Stereo · {stereoOut.label || 'Headphones'}</span>
+                      </button>
+                    ) : null;
+                  })()}
+                  {canPickOutput && (
+                    <button
+                      type="button"
+                      className="room-button"
+                      onClick={async () => {
+                        try {
+                          const device = await navigator.mediaDevices.selectAudioOutput();
+                          if (device?.deviceId) setPreferredOutputId(device.deviceId);
+                          void refreshSoloDevices();
+                        } catch { /* User dismissed picker. */ }
+                      }}
+                    >
+                      Choose speaker
+                    </button>
+                  )}
+                </div>
+                <div className="room-voice-mic-picker room-voice-card">
+                  <div className="room-voice-card-head">
+                    <label htmlFor="solo-karaoke-mic"><Mic size={15} aria-hidden="true" /> Microphone</label>
+                    <button type="button" className="room-voice-refresh" aria-label="Refresh audio devices" onClick={() => void refreshSoloDevices()}>
+                      <RefreshCw size={12} aria-hidden="true" />
+                      <span>Refresh</span>
                     </button>
                   </div>
-                  <div className="room-voice-mic-picker">
-                    <div className="room-voice-picker-head">
-                      <label htmlFor="solo-karaoke-mic">Microphone input</label>
-                      <button type="button" className="room-voice-refresh" aria-label="Refresh audio devices" onClick={() => void refreshSoloDevices()}>
-                        <RefreshCw size={13} aria-hidden="true" />
-                        <span>Refresh</span>
-                      </button>
-                    </div>
-                    {soloInputs.length > 0 ? (
-                      <select
-                        id="solo-karaoke-mic"
-                        aria-label="Microphone input device"
-                        value={prefMicId}
-                        onChange={(e) => {
-                          const next = e.target.value;
-                          setPreferredMicId(next);
-                          if (micOn) void toggleMic(next);
-                        }}
-                      >
-                        <option value="">Default microphone</option>
-                        {soloInputs.map((d, i) => (
-                          <option key={d.deviceId} value={d.deviceId}>{formatMicOptionLabel(d, i)}</option>
-                        ))}
-                      </select>
-                    ) : (
-                      <small>Turn on Mic meter or allow permission, then tap Refresh.</small>
-                    )}
-                    <small>Bluetooth headphones sounding muffled? Pick your built-in mic so music stays crisp stereo.</small>
-                  </div>
-                  <div className="room-voice-output">
-                    <h3><Volume2 size={16} aria-hidden="true" /> Audio output</h3>
-                    {soloOutputs.length > 0 && (canSetMediaSink || canSetCtxSink) ? (
-                      <select
-                        aria-label="Audio output device"
-                        value={prefOutputId}
-                        onChange={(e) => setPreferredOutputId(e.target.value)}
-                      >
-                        <option value="">Device default</option>
-                        {soloOutputs.map((d, i) => (
-                          <option key={d.deviceId} value={d.deviceId}>{formatOutputOptionLabel(d, i)}</option>
-                        ))}
-                      </select>
-                    ) : (
-                      !canPickOutput && <small>Use your device’s audio controls to change output speakers or headphones.</small>
-                    )}
-                    {canPickOutput && (
-                      <button
-                        type="button"
-                        className="room-button"
-                        onClick={async () => {
-                          try {
-                            const device = await navigator.mediaDevices.selectAudioOutput();
-                            if (device?.deviceId) setPreferredOutputId(device.deviceId);
-                            void refreshSoloDevices();
-                          } catch { /* User dismissed picker. */ }
-                        }}
-                      >
-                        Choose audio output
-                      </button>
-                    )}
-                  </div>
+                  {soloInputs.length > 0 ? (
+                    <select
+                      id="solo-karaoke-mic"
+                      aria-label="Microphone input device"
+                      value={prefMicId}
+                      onChange={(e) => {
+                        const next = e.target.value;
+                        setPreferredMicId(next);
+                        if (micOn) void toggleMic(next);
+                      }}
+                    >
+                      <option value="">Default microphone</option>
+                      {soloInputs.map((d, i) => (
+                        <option key={d.deviceId} value={d.deviceId}>{formatMicOptionLabel(d, i)}</option>
+                      ))}
+                    </select>
+                  ) : (
+                    <small className="room-voice-note">Turn on Mic meter or allow permission, then tap Refresh.</small>
+                  )}
+                  <small className="room-voice-note">With Bluetooth headphones, use your laptop or USB mic so music stays crisp stereo.</small>
                 </div>
-              )}
-            </div>
+              </div>
+            </div>,
+            document.body
           )}
           {!shared && <button
             type="button"
