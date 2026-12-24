@@ -22,7 +22,8 @@ const SHARE_SOURCES = [
     id: 'tab',
     label: 'Browser tab',
     description: 'Best for videos, music & lyrics',
-    badge: 'Audio ready',
+    badge: 'Tab audio',
+    audioMode: 'tab',
     supportsAudio: true,
     icon: AppWindow,
     tip: 'In the next window, pick your tab and enable “Share tab audio”.',
@@ -32,18 +33,20 @@ const SHARE_SOURCES = [
     label: 'App window',
     description: 'Share one open app cleanly',
     badge: 'Video only',
+    audioMode: 'none',
     supportsAudio: false,
     icon: PanelsTopLeft,
-    tip: 'In the next window, pick the app window you want everyone to see.',
+    tip: 'Browsers cannot isolate a single app’s audio. Use a Browser tab or Entire screen for sound.',
   },
   {
     id: 'screen',
     label: 'Entire screen',
     description: 'Show your full display',
-    badge: 'Video only',
-    supportsAudio: false,
+    badge: 'System audio',
+    audioMode: 'system',
+    supportsAudio: true,
     icon: Monitor,
-    tip: 'In the next window, pick the display you want to share. System audio stays off.',
+    tip: 'In the next window, pick your display and check “Share system audio”. Wear headphones or mute Duet tab playback to avoid echo.',
   },
 ];
 
@@ -62,6 +65,7 @@ function ShareOptions({cancel, start}) {
   const [source, setSource] = useState('tab');
   const [sound, setSound] = useState(false);
   const activeSource = SHARE_SOURCES.find(item => item.id === source) || SHARE_SOURCES[0];
+  const systemAudio = activeSource.id === 'screen' && sound;
 
   useEffect(() => {
     const node = dialog.current;
@@ -72,12 +76,13 @@ function ShareOptions({cancel, start}) {
 
   function chooseSource(id) {
     setSource(id);
-    if (id !== 'tab') setSound(false);
+    // Reset audio opt-in when changing source so system audio is always deliberate.
+    setSound(false);
   }
 
   function toggleSound(checked) {
     setSound(checked);
-    if (checked) setSource('tab');
+    if (checked && source === 'window') setSource('tab');
   }
 
   return <dialog className="screen-options" ref={dialog} aria-labelledby="share-title" onCancel={cancel}>
@@ -116,7 +121,7 @@ function ShareOptions({cancel, start}) {
               <small>{item.description}</small>
             </span>
             <span className="screen-source-meta">
-              <span className="screen-source-tag" data-audio={item.supportsAudio || undefined}>{item.badge}</span>
+              <span className="screen-source-tag" data-audio={item.audioMode === 'none' ? undefined : item.audioMode}>{item.badge}</span>
               <span className="screen-source-check" aria-hidden="true">{selected && <Check size={12}/>}</span>
             </span>
           </button>;
@@ -125,18 +130,22 @@ function ShareOptions({cancel, start}) {
     </section>
 
     <section className="screen-options-section" aria-label="Audio sharing">
-      <label className="screen-audio-card" data-enabled={sound || undefined} data-disabled={!activeSource.supportsAudio || undefined}>
+      <label className="screen-audio-card" data-enabled={sound || undefined} data-system={systemAudio || undefined} data-disabled={!activeSource.supportsAudio || undefined}>
         <span className="screen-audio-icon" aria-hidden="true">
           {sound ? <Volume2 size={18}/> : <VolumeX size={18}/>}
         </span>
         <span className="screen-audio-copy">
-          <strong>Include tab audio</strong>
+          <strong>{activeSource.id === 'screen' ? 'Include system audio' : 'Include tab audio'}</strong>
           <small>
-            {sound
-              ? 'Streams tab sound in sync. Your mic stays separate.'
-              : activeSource.supportsAudio
-                ? 'Video only right now. Turn on to share tab sound.'
-                : 'Available for browser tab shares only. Window & system audio stay private.'}
+            {systemAudio
+              ? 'Includes all computer sound (Chrome/Edge). Wear headphones to prevent echo.'
+              : sound
+                ? 'Streams tab sound in sync. Your mic stays separate.'
+                : activeSource.id === 'screen'
+                  ? 'Video only right now. Turn on to share full system audio (Chrome/Edge).'
+                  : activeSource.supportsAudio
+                    ? 'Video only right now. Turn on to share tab sound.'
+                    : 'Not isolated for single app windows. Turn on to switch to Browser tab audio.'}
           </small>
         </span>
         <span className="screen-toggle-wrap">
@@ -144,17 +153,17 @@ function ShareOptions({cancel, start}) {
             type="checkbox"
             checked={sound}
             onChange={e => toggleSound(e.target.checked)}
-            aria-label="Include tab audio"
+            aria-label={activeSource.id === 'screen' ? 'Include system audio' : 'Include tab audio'}
           />
           <span className="screen-toggle-track" aria-hidden="true"><span className="screen-toggle-thumb"/></span>
         </span>
       </label>
     </section>
 
-    <div className="screen-options-summary" role="status">
+    <div className="screen-options-summary" role="status" data-warning={systemAudio || undefined}>
       <div className="screen-summary-pills">
         <span>{activeSource.label}</span>
-        <span>{sound ? 'With tab audio' : 'Video only'}</span>
+        <span>{systemAudio ? 'With system audio' : sound ? 'With tab audio' : 'Video only'}</span>
         <span>720p · 30fps</span>
       </div>
       <p>{sound ? activeSource.tip : activeSource.supportsAudio ? 'Video only. Your microphone settings stay the same.' : activeSource.tip}</p>
@@ -162,7 +171,7 @@ function ShareOptions({cancel, start}) {
 
     <footer>
       <button type="button" onClick={cancel}>Cancel</button>
-      <button type="button" className="screen-choose" onClick={() => start(sound)}>
+      <button type="button" className="screen-choose" onClick={() => start(sound, { allowSystemAudio: systemAudio })}>
         <MonitorUp size={16} aria-hidden="true"/>
         <span>Choose screen</span>
       </button>
@@ -328,7 +337,7 @@ export default function RoomScreen({room, stageNode, screenNode}) {
     };
   },[active?.track,compact,target]);
 
-  async function start(sound) {
+  async function start(sound, { allowSystemAudio = false } = {}) {
     setOptions(false);
     if (current.current || interrupted.current) return;
     const session = {};
@@ -337,7 +346,7 @@ export default function RoomScreen({room, stageNode, screenNode}) {
     setState('choosing');
     try {
       const tracks = await room.localParticipant.createScreenTracks({
-        audio:sound, selfBrowserSurface:'exclude',systemAudio:'exclude',contentHint:'motion',
+        audio:sound, selfBrowserSurface:'exclude',systemAudio:allowSystemAudio ? 'include' : 'exclude',contentHint:'motion',
         resolution:{width:1280,height:720,frameRate:30},
       });
       const track = tracks.find(t=>t.kind==='video');
@@ -346,9 +355,11 @@ export default function RoomScreen({room, stageNode, screenNode}) {
         if (current.current!==session) return;
         throw new Error();
       }
-      // Browser capture hints can be ignored. Never broadcast window or system audio.
-      const tab = track.mediaStreamTrack.getSettings?.().displaySurface === 'browser';
-      const audio = sound && tab && tracks.find(t=>t.kind==='audio' && t.mediaStreamTrack.readyState!=='ended');
+      // Browser capture hints can be ignored. Broadcast tab audio by default,
+      // and monitor/system audio only when explicitly opted in for Entire screen.
+      const surface = track.mediaStreamTrack.getSettings?.().displaySurface;
+      const allowAudio = surface === 'browser' || (allowSystemAudio && surface === 'monitor');
+      const audio = sound && allowAudio && tracks.find(t=>t.kind==='audio' && t.mediaStreamTrack.readyState!=='ended');
       for (const other of tracks) if (other!==track && other!==audio) other.stop();
       session.track = track;
       session.audio = audio;
@@ -371,7 +382,11 @@ export default function RoomScreen({room, stageNode, screenNode}) {
         if (current.current!==session) return;
       }
       setWithSound(Boolean(session.audio));
-      if (sound && !session.audio) setError('Sharing video only. To include sound, share a tab with tab audio enabled.');
+      if (sound && !session.audio) {
+        setError(allowSystemAudio
+          ? 'Sharing video only. Check “Share system audio” in Chrome/Edge when choosing your entire screen.'
+          : 'Sharing video only. To include sound, share a tab with tab audio enabled.');
+      }
       setState('live');
     } catch (e) {
       if (current.current!==session) return;

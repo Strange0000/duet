@@ -186,10 +186,15 @@ button.screen-stop {background:#982846;color:#fff;cursor:pointer;min-height:42px
   color: #cfc4dc;
   white-space: nowrap;
 }
-.screen-source-tag[data-audio="true"] {
+.screen-source-tag[data-audio="tab"] {
   background: rgb(52 211 153 / 16%);
   border: 1px solid rgb(52 211 153 / 34%);
   color: #a7f3d0;
+}
+.screen-source-tag[data-audio="system"] {
+  background: rgb(251 191 36 / 14%);
+  border: 1px solid rgb(251 191 36 / 34%);
+  color: #fde68a;
 }
 .screen-source-check {
   display: grid;
@@ -221,6 +226,10 @@ button.screen-stop {background:#982846;color:#fff;cursor:pointer;min-height:42px
   border-color: rgb(52 211 153 / 44%);
   background: linear-gradient(135deg, rgb(16 185 129 / 15%), rgb(255 255 255 / 4%));
 }
+.screen-options .screen-audio-card[data-system="true"] {
+  border-color: rgb(251 191 36 / 44%);
+  background: linear-gradient(135deg, rgb(245 158 11 / 14%), rgb(255 255 255 / 4%));
+}
 .screen-audio-icon {
   display: grid;
   place-items: center;
@@ -233,6 +242,10 @@ button.screen-stop {background:#982846;color:#fff;cursor:pointer;min-height:42px
 .screen-audio-card[data-enabled="true"] .screen-audio-icon {
   background: rgb(52 211 153 / 22%);
   color: #a7f3d0;
+}
+.screen-audio-card[data-system="true"] .screen-audio-icon {
+  background: rgb(251 191 36 / 20%);
+  color: #fde68a;
 }
 .screen-audio-copy {
   min-width: 0;
@@ -292,6 +305,10 @@ button.screen-stop {background:#982846;color:#fff;cursor:pointer;min-height:42px
   background: #10b981;
   border-color: #34d399;
 }
+.screen-audio-card[data-system="true"] .screen-toggle-wrap input:checked + .screen-toggle-track {
+  background: #d97706;
+  border-color: #fbbf24;
+}
 .screen-toggle-wrap input:checked + .screen-toggle-track .screen-toggle-thumb {
   transform: translateX(18px);
 }
@@ -305,6 +322,10 @@ button.screen-stop {background:#982846;color:#fff;cursor:pointer;min-height:42px
   border-radius: 13px;
   background: rgb(11 8 16 / 52%);
   border: 1px solid rgb(255 255 255 / 8%);
+}
+.screen-options-summary[data-warning="true"] {
+  border-color: rgb(251 191 36 / 36%);
+  background: rgb(245 158 11 / 9%);
 }
 .screen-summary-pills {
   display: flex;
