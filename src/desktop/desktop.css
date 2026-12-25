@@ -679,3 +679,47 @@ html.duet-desktop .duet-desktop-rail {
 html.duet-desktop [data-duet-dragging="true"] {
   transition: none !important; margin: 0 !important; will-change: left, top;
 }
+
+/* v0.3.9: desktop light-mode rail — the dark-rail lavender ink above must
+   not sit on the pale light rail. Dark plum text/icons, deep active pill.
+   Dark mode rules above are untouched. */
+html.duet-desktop #root .studio-application[data-theme="light"] .studio-app-rail {
+  background: linear-gradient(180deg, rgba(250,244,255,.96), rgba(240,226,250,.96)) !important;
+  border-right: 1px solid rgba(93,60,112,.24) !important;
+  box-shadow: inset -1px 0 0 rgba(255,255,255,.6), 12px 0 34px rgba(74,44,95,.14) !important;
+  color: #2a173d !important;
+}
+html.duet-desktop #root .studio-application[data-theme="light"] .studio-app-rail :is(nav a, .studio-app-site-link, .studio-rail-profile-chip) {
+  background: rgba(255,255,255,.55) !important;
+  border-color: rgba(93,60,112,.18) !important;
+  color: #3d2454 !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.7) !important;
+}
+html.duet-desktop #root .studio-application[data-theme="light"] .studio-app-rail :is(nav a, .studio-rail-profile-chip) svg {
+  color: #6d4384 !important;
+}
+html.duet-desktop #root .studio-application[data-theme="light"] .studio-app-rail :is(nav a, .studio-rail-profile-chip):hover {
+  background: rgba(139,92,168,.20) !important;
+  border-color: rgba(109,67,132,.40) !important;
+  color: #241433 !important;
+  box-shadow: 0 10px 22px rgba(74,44,95,.20) !important;
+}
+html.duet-desktop #root .studio-application[data-theme="light"] .studio-app-rail :is(nav a[aria-current="page"], nav a.active) {
+  background: linear-gradient(145deg, #7c4a9e, #5d3a73 60%, #4a2c5f) !important;
+  border-color: rgba(74,44,95,.50) !important;
+  color: #ffffff !important;
+  box-shadow: 0 12px 26px rgba(74,44,95,.45), inset 0 1px 0 rgba(255,255,255,.28) !important;
+}
+html.duet-desktop #root .studio-application[data-theme="light"] .studio-app-rail nav a[aria-current="page"] svg {
+  color: #ffffff !important;
+}
+html.duet-desktop #root .studio-application[data-theme="light"] .studio-app-rail h2 {
+  color: #6b4a82 !important;
+}
+
+/* v0.3.9: desktop titlebar already carries theme/bell/settings, so hide the
+   duplicate bell, backdrop palette and theme icons in the studio/lobby
+   top-right toolbar. Desktop only — website keeps them. */
+html.duet-desktop #root .studio-app-toolbar-actions :is(.studio-notifications, .backdrop-picker, .studio-app-theme) {
+  display: none !important;
+}
