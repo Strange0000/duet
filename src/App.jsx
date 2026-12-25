@@ -626,7 +626,7 @@ function DuetAppShell() {
           docked={docked} onBrowseDuet={(path = '/studio') => move(path,true)} onRestoreRoom={returnToRoom}/>
       </Suspense>
       {docked && <StudioActivity page={page}>{renderDestination()}</StudioActivity>}
-      {docked && roomNotice && <div className="dock-warning" role="alert">{roomNotice}
+      {docked && roomNotice && <div className="dock-warning" role="alert"><p className="dock-warning-text">{roomNotice}</p>
         <button onClick={returnToRoom}>Return to room</button><button onClick={()=>setRoomNotice('')}>Dismiss</button>
       </div>}
     </>;

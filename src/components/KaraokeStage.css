@@ -2274,3 +2274,19 @@ html[data-karaoke="true"] .duet-youtube-frame {
   }
 }
 
+
+/* v0.3.8 mini karaoke: collapsed bottom panel, room visible behind. */
+.karaoke-stage[data-view="mini"] {
+  inset: auto 16px max(16px, env(safe-area-inset-bottom)) auto;
+  width: min(560px, calc(100vw - 32px));
+  height: min(46dvh, 420px);
+  border-radius: 22px;
+  border: 1px solid rgba(220,178,232,.35);
+  box-shadow: 0 24px 70px rgba(8,4,16,.55);
+  transition: inset .28s cubic-bezier(.23,1,.32,1), width .28s, height .28s, border-radius .28s;
+}
+.karaoke-stage[data-view="expanded"] { transition: inset .28s cubic-bezier(.23,1,.32,1), width .28s, height .28s; }
+@media (max-width: 680px) {
+  .karaoke-stage[data-view="mini"] { inset: auto 8px max(8px, env(safe-area-inset-bottom)) 8px; width: auto; height: 52dvh; }
+}
+@media (prefers-reduced-motion: reduce) { .karaoke-stage { transition: none; animation: none; } }
