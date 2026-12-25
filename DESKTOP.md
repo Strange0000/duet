@@ -83,6 +83,8 @@ Users download from the Duet website itself, never GitHub:
 - Each new release: publish the GitHub release as usual, then redeploy the
   website — the build picks up the new installer automatically. The desktop
   auto-updater still uses GitHub `latest.json` internally; users never see it.
+- Current website download: v0.3.7 (redeployed 2026-12-25 so the Install
+  page serves the v0.3.7 Windows installer).
 - Android — REQUIRED upload step: the APK binary is never committed to git.
   Upload it as an asset named `*.apk` (e.g. `Duet.apk`) on the **latest**
   GitHub release (release page → Edit → attach the file, or
