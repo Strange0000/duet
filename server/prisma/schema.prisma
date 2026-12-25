@@ -362,3 +362,16 @@ model SongDedication {
   @@index([recipientId, deliverAt])
   @@index([senderId, deliverAt])
 }
+
+model ErrorReport {
+  id String @id @default(cuid())
+  description String @default("")
+  version String @default("")
+  platform String @default("")
+  page String @default("")
+  errors String @default("[]")
+  screenshot String?
+  status String @default("Open")
+  createdAt DateTime @default(now())
+  @@index([createdAt])
+}
