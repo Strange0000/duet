@@ -6,7 +6,7 @@ export const isDesktopApp = import.meta.env.VITE_DUET_DESKTOP === '1'
 
 // Fallback only — the real version comes from Tauri (getVersion) so the
 // settings panel / error log never drift from the installed build.
-export let DESKTOP_VERSION = '0.3.7';
+export let DESKTOP_VERSION = '0.3.8';
 export const DESKTOP_AUTH_REDIRECT = 'duet://auth-callback';
 export const publicOrigin = isDesktopApp || typeof window === 'undefined' ? 'https://duet-music-app.pages.dev' : window.location.origin;
 
@@ -31,6 +31,45 @@ let notificationPermission; // undefined = unknown, true/false = last known answ
 
 export function desktopNotificationsEnabled() {
   try { return localStorage.getItem('duet-desktop-notifications') !== 'off'; } catch { return true; }
+}
+
+export function notificationSoundEnabled() {
+  try { return localStorage.getItem('duet-notification-sound') !== 'off'; } catch { return true; }
+}
+
+// Duet plum-theme notification chime: a soft equalizer arpeggio
+// (A4 -> C#5 -> E5, sine + faint octave, gentle decay) synthesized with
+// WebAudio so no audio asset ships. Plays alongside the Windows toast
+// (the WebView stays alive in the tray) and for in-app alerts.
+let chimeCtx = null;
+export function playNotificationChime() {
+  if (!notificationSoundEnabled()) return false;
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return false;
+    chimeCtx = chimeCtx || new Ctx();
+    if (chimeCtx.state === 'suspended') void chimeCtx.resume();
+    const notes = [440, 554.37, 659.25];
+    notes.forEach((freq, i) => {
+      const t0 = chimeCtx.currentTime + i * 0.09;
+      const gain = chimeCtx.createGain();
+      gain.gain.setValueAtTime(0, t0);
+      gain.gain.linearRampToValueAtTime(0.16, t0 + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.55);
+      gain.connect(chimeCtx.destination);
+      [freq, freq * 2].forEach((f, j) => {
+        const osc = chimeCtx.createOscillator();
+        osc.type = 'sine';
+        osc.frequency.value = f;
+        const og = chimeCtx.createGain();
+        og.gain.value = j === 0 ? 1 : 0.18;
+        osc.connect(og).connect(gain);
+        osc.start(t0);
+        osc.stop(t0 + 0.6);
+      });
+    });
+    return true;
+  } catch { return false; }
 }
 
 let notificationClickReady = false;
@@ -122,6 +161,7 @@ export async function notifyDesktop(title, body, opts = {}) {
     }
     if (!notificationPermission) return false;
     const payload = buildNotificationPayload(title, body, opts);
+    playNotificationChime();
     try {
       plugin.sendNotification(payload);
     } catch {
@@ -388,6 +428,9 @@ function installDockDrag() {
       if (!drag || (event && event.pointerId !== drag.pointerId)) return;
       const el = drag.el;
       drag = null;
+      delete el.dataset.duetDragging;
+      el.style.removeProperty('width');
+      el.style.removeProperty('min-height');
       const rect = el.getBoundingClientRect();
       const clamped = placeDock(el, rect.left, rect.top);
       try { localStorage.setItem(DOCK_KEY, JSON.stringify(clamped)); } catch { /* ignore */ }
@@ -402,6 +445,11 @@ function installDockDrag() {
       const el = dockMoveTarget(bar);
       const elRect = el.getBoundingClientRect();
       drag = { pointerId: event.pointerId, el, dx: event.clientX - elRect.left, dy: event.clientY - elRect.top };
+      // Freeze the panel's size while dragging so it cannot drop down /
+      // leave a gap when its content reflows mid-drag.
+      el.dataset.duetDragging = 'true';
+      el.style.width = `${elRect.width}px`;
+      el.style.minHeight = `${elRect.height}px`;
       try { bar.setPointerCapture(event.pointerId); } catch { /* ignore */ }
       event.preventDefault();
     });
@@ -1029,8 +1077,11 @@ export function openDesktopSettings() {
         <input type="checkbox" data-set="autostart" disabled /></label>
       <label class="duet-settings-row"><span>Windows notifications</span>
         <input type="checkbox" data-set="notifications" ${notifOn ? 'checked' : ''} /></label>
+      <label class="duet-settings-row"><span>Notification sound (Duet chime)</span>
+        <input type="checkbox" data-set="notif-sound" ${notificationSoundEnabled() ? 'checked' : ''} /></label>
       <div class="duet-settings-actions">
         <button type="button" data-act="test-notif">Send test notification</button>
+        <button type="button" data-act="test-sound">Play chime</button>
         <button type="button" data-act="check-update">Check for updates</button>
         <button type="button" data-act="copy-errors">Copy error report</button>
       </div>
@@ -1078,6 +1129,11 @@ export function openDesktopSettings() {
       localStorage.setItem('duet-desktop-notifications', event.target.checked ? 'on' : 'off');
       status.textContent = event.target.checked ? 'Notifications on.' : 'Notifications off.';
     }
+    if (key === 'notif-sound') {
+      localStorage.setItem('duet-notification-sound', event.target.checked ? 'on' : 'off');
+      status.textContent = event.target.checked ? 'Notification sound on.' : 'Notification sound off.';
+      if (event.target.checked) playNotificationChime();
+    }
     if (key === 'autostart') {
       try {
         const plugin = await import('@tauri-apps/plugin-autostart');
@@ -1094,6 +1150,9 @@ export function openDesktopSettings() {
     if (act === 'test-notif') {
       const ok = await notifyDesktop('Duet test notification', 'Notifications are working. Click to open Duet.', { type: 'test', context: 'Windows notification panel', route: '/studio' });
       status.textContent = ok ? 'Test notification sent — check Windows notifications.' : 'Could not send. Check Windows notification permission for Duet.';
+    }
+    if (act === 'test-sound') {
+      status.textContent = playNotificationChime() ? 'Playing Duet chime…' : 'Sound is off or unavailable.';
     }
     if (act === 'check-update') {
       const button = event.target.closest('button');

@@ -11,7 +11,9 @@ import {
   ListMusic,
   Mic,
   MicOff,
+  Maximize2,
   MicVocal,
+  Minimize2,
   Minus,
   Pause,
   Play,
@@ -177,6 +179,16 @@ export default function KaraokeStage({
   const [autoScrollPaused, setAutoScrollPaused] = useState(false);
   const programmaticScrollRef = useRef(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  // v0.3.8 expand/hide: 'expanded' fullscreen stage or 'mini' bottom panel
+  // (room stays visible). Preference remembered per device.
+  const [viewMode, setViewMode] = useState(() => {
+    try { return localStorage.getItem('duet-karaoke-view') === 'mini' ? 'mini' : 'expanded'; } catch { return 'expanded'; }
+  });
+  const toggleViewMode = () => setViewMode((v) => {
+    const next = v === 'mini' ? 'expanded' : 'mini';
+    try { localStorage.setItem('duet-karaoke-view', next); } catch { /* ignore */ }
+    return next;
+  });
   const [tapSyncActive, setTapSyncActive] = useState(false);
   const [tapSyncIdx, setTapSyncIdx] = useState(0);
 
@@ -742,6 +754,7 @@ export default function KaraokeStage({
         else if (instOpen) setInstOpen(false);
         else if (pasteOpen) setPasteOpen(false);
         else if (stageOpen) setStageOpen(false);
+        else if (viewMode === 'expanded') toggleViewMode();
         else onClose?.();
         return;
       }
@@ -931,9 +944,10 @@ export default function KaraokeStage({
       ref={dialogRef}
       className="karaoke-stage"
       role="dialog"
-      aria-modal="true"
+      aria-modal={viewMode === "expanded"}
       aria-labelledby="karaoke-stage-title"
       data-shared={shared}
+      data-view={viewMode}
       data-playing={playing}
       data-mic={micOn}
       style={{ '--mic-energy': micOn ? micEnergy.toFixed(3) : '0' }}
@@ -1057,6 +1071,17 @@ export default function KaraokeStage({
           >
             <HelpCircle size={15} aria-hidden="true" />
             <span>Keys</span>
+          </button>
+          <button
+            type="button"
+            className="karaoke-action-chip"
+            aria-label={viewMode === 'mini' ? 'Expand karaoke' : 'Hide karaoke to mini panel'}
+            aria-expanded={viewMode === 'expanded'}
+            title={viewMode === 'mini' ? 'Expand karaoke' : 'Mini karaoke (Esc)'}
+            onClick={toggleViewMode}
+          >
+            {viewMode === 'mini' ? <Maximize2 size={15} aria-hidden="true" /> : <Minimize2 size={15} aria-hidden="true" />}
+            <span>{viewMode === 'mini' ? 'Expand' : 'Mini'}</span>
           </button>
           <button
             ref={closeRef}
@@ -1209,7 +1234,7 @@ export default function KaraokeStage({
               className="stage-audio-backdrop"
               onPointerDown={(e) => { if (e.target === e.currentTarget) setAudioMenuOpen(false); }}
             >
-              <div ref={audioMenuRef} className="stage-audio-popover" role="dialog" aria-modal="true" aria-label="Speaker and microphone settings">
+              <div ref={audioMenuRef} className="stage-audio-popover" role="dialog" aria-modal={viewMode === "expanded"} aria-label="Speaker and microphone settings">
                 <div className="stage-audio-head">
                   <div>
                     <strong>Speaker &amp; Mic</strong>
