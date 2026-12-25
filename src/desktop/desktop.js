@@ -6,7 +6,7 @@ export const isDesktopApp = import.meta.env.VITE_DUET_DESKTOP === '1'
 
 // Fallback only — the real version comes from Tauri (getVersion) so the
 // settings panel / error log never drift from the installed build.
-export let DESKTOP_VERSION = '0.3.9';
+export let DESKTOP_VERSION = '0.4.0';
 export const DESKTOP_AUTH_REDIRECT = 'duet://auth-callback';
 export const publicOrigin = isDesktopApp || typeof window === 'undefined' ? 'https://duet-music-app.pages.dev' : window.location.origin;
 
@@ -299,8 +299,21 @@ function installTitlebar() {
       return;
     }
     if (action === 'notifications') {
-      const bell = document.querySelector('.studio-notifications .studio-app-icon');
-      if (bell) bell.click(); else spaNavigate('/notifications');
+      // Always a popup, never the notifications page. Studio pages host
+      // the popover; elsewhere (room/landing) go to the Lobby first —
+      // a live room stays docked — then open the popup there.
+      if (document.querySelector('.studio-notifications')) {
+        document.dispatchEvent(new CustomEvent('duet:open-notifications'));
+      } else {
+        spaNavigate('/studio');
+        let tries = 0;
+        const openWhenReady = () => {
+          if (document.querySelector('.studio-notifications')) {
+            document.dispatchEvent(new CustomEvent('duet:open-notifications'));
+          } else if (++tries < 20) setTimeout(openWhenReady, 150);
+        };
+        setTimeout(openWhenReady, 150);
+      }
       return;
     }
     try {
@@ -1083,7 +1096,7 @@ export function openDesktopSettings() {
         <button type="button" data-act="test-notif">Send test notification</button>
         <button type="button" data-act="test-sound">Play chime</button>
         <button type="button" data-act="check-update">Check for updates</button>
-        <button type="button" data-act="copy-errors">Copy error report</button>
+        <button type="button" data-act="copy-errors">Report a problem</button>
       </div>
       <p class="duet-settings-status" role="status"></p>
     </div>`;
@@ -1092,7 +1105,7 @@ export function openDesktopSettings() {
   const autostartBox = overlay.querySelector('[data-set="autostart"]');
   const closeButton = overlay.querySelector('[data-act="close"]');
   const copyErrorsButton = overlay.querySelector('[data-act="copy-errors"]');
-  copyErrorsButton.textContent = `Copy error report (${errors.length})`;
+  copyErrorsButton.textContent = errors.length ? `Report a problem (${errors.length} errors saved)` : 'Report a problem';
   if (settingsUpdateInFlight) {
     status.textContent = 'An update is already downloading/installing — Duet will restart when it finishes.';
     overlay.querySelector('[data-act="check-update"]').disabled = true;
@@ -1199,12 +1212,126 @@ export function openDesktopSettings() {
         button.disabled = false;
       }
     }
-    if (act === 'copy-errors') {
-      const version = await getDesktopVersion();
-      const report = JSON.stringify({ version, at: new Date().toISOString(), errors: readJson('duet-error-log', []) }, null, 2);
-      try { await navigator.clipboard.writeText(report); status.textContent = 'Error report copied. Paste it to Diana/Sumit to share.'; }
-      catch { status.textContent = 'Could not copy automatically.'; }
-    }
+    if (act === 'copy-errors') openErrorReportDialog();
   });
   overlay.addEventListener('pointerdown', (event) => { if (event.target === overlay) closeSettings(); });
+}
+
+// Traditional in-app error report: describe the problem, optionally attach
+// a screenshot of the crash, Send directly to the Duet backend — no
+// copy-paste to anyone. Copy stays as a fallback inside the dialog.
+export function showDuetToast(message) {
+  document.querySelector('.duet-toast')?.remove();
+  const toast = document.createElement('div');
+  toast.className = 'duet-toast';
+  toast.setAttribute('role', 'status');
+  toast.textContent = message;
+  document.body.appendChild(toast);
+  setTimeout(() => toast.remove(), 4200);
+}
+
+async function compressScreenshot(file) {
+  // Downscale to max 1280px JPEG so the report stays small and fast.
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(1, 1280 / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+  canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+  canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL('image/jpeg', 0.82);
+}
+
+export function openErrorReportDialog() {
+  document.querySelector('.duet-report-overlay')?.remove();
+  const errors = readJson('duet-error-log', []);
+  const overlay = document.createElement('div');
+  overlay.className = 'duet-settings-overlay duet-report-overlay';
+  overlay.innerHTML = `
+    <div class="duet-settings-panel duet-report-panel" role="dialog" aria-modal="true" aria-label="Report a problem">
+      <div class="duet-settings-head"><h2>Report a problem</h2>
+        <button type="button" data-act="close" aria-label="Close report">×</button></div>
+      <label for="duet-report-desc">What happened?</label>
+      <textarea id="duet-report-desc" maxlength="2000" placeholder="Example: The app froze when I joined a room…"></textarea>
+      <label for="duet-report-shot">Screenshot of the crash (optional)</label>
+      <input id="duet-report-shot" type="file" accept="image/png,image/jpeg,image/webp" />
+      <div class="duet-report-preview" hidden>
+        <img alt="Attached screenshot preview" />
+        <button type="button" data-act="remove-shot">Remove screenshot</button>
+      </div>
+      <details class="duet-report-details">
+        <summary>Error details included (${errors.length})</summary>
+        <pre></pre>
+        <button type="button" data-act="copy">Copy report instead</button>
+      </details>
+      <button type="button" class="duet-report-send" data-act="send">Send report</button>
+      <p class="duet-settings-status" role="status"></p>
+    </div>`;
+  document.body.appendChild(overlay);
+  const status = overlay.querySelector('.duet-settings-status');
+  const desc = overlay.querySelector('#duet-report-desc');
+  const fileInput = overlay.querySelector('#duet-report-shot');
+  const preview = overlay.querySelector('.duet-report-preview');
+  const previewImg = preview.querySelector('img');
+  overlay.querySelector('.duet-report-details pre').textContent =
+    errors.length ? JSON.stringify(errors.slice(-5), null, 2) : 'No saved errors — your description and screenshot still help.';
+  let screenshot = null;
+  const close = () => { document.removeEventListener('keydown', onKey, true); overlay.remove(); };
+  const onKey = (e) => { if (e.key === 'Escape') { e.preventDefault(); close(); } };
+  document.addEventListener('keydown', onKey, true);
+  overlay.addEventListener('pointerdown', (e) => { if (e.target === overlay) close(); });
+  desc.focus();
+  fileInput.addEventListener('change', async () => {
+    const file = fileInput.files?.[0];
+    if (!file) return;
+    if (!/^image\/(png|jpeg|webp)$/.test(file.type)) { status.textContent = 'Please attach a PNG, JPG or WebP image.'; fileInput.value = ''; return; }
+    if (file.size > 8 * 1024 * 1024) { status.textContent = 'Screenshot is too large (max 8 MB).'; fileInput.value = ''; return; }
+    try {
+      screenshot = await compressScreenshot(file);
+      previewImg.src = screenshot;
+      preview.hidden = false;
+      status.textContent = 'Screenshot attached.';
+    } catch { status.textContent = 'Could not read that image.'; fileInput.value = ''; }
+  });
+  overlay.addEventListener('click', async (event) => {
+    const act = event.target.closest('button')?.dataset.act;
+    if (!act) return;
+    if (act === 'close') close();
+    if (act === 'remove-shot') { screenshot = null; fileInput.value = ''; preview.hidden = true; previewImg.removeAttribute('src'); }
+    if (act === 'copy') {
+      const version = await getDesktopVersion();
+      const report = JSON.stringify({ version, description: desc.value.trim(), at: new Date().toISOString(), errors }, null, 2);
+      try { await navigator.clipboard.writeText(report); status.textContent = 'Report copied.'; }
+      catch { status.textContent = 'Could not copy automatically.'; }
+    }
+    if (act === 'send') {
+      const button = event.target.closest('button');
+      if (!desc.value.trim() && !errors.length && !screenshot) {
+        status.textContent = 'Write what happened, or attach a screenshot, first.';
+        desc.focus();
+        return;
+      }
+      button.disabled = true;
+      button.textContent = 'Sending…';
+      try {
+        const version = await getDesktopVersion();
+        const apiBase = (import.meta.env.VITE_API_URL || import.meta.env.VITE_SOCKET_URL || '').replace(/\/+$/, '');
+        const response = await fetch(`${apiBase}/api/error-reports`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            version, platform: 'windows-desktop', description: desc.value.trim(),
+            errors: errors.slice(-30), screenshot,
+            page: location.pathname, at: new Date().toISOString(),
+          }),
+        });
+        if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || 'Send failed');
+        close();
+        showDuetToast('Report sent — thank you! ✓');
+      } catch (error) {
+        button.disabled = false;
+        button.textContent = 'Send report';
+        status.textContent = `Could not send (${error?.message || 'network error'}). Check connection, or use “Copy report instead”.`;
+      }
+    }
+  });
 }

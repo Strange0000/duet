@@ -23,6 +23,7 @@ import { featureFlags } from './services/featureFlags.js';
 import { createAdmin } from './services/admin.js';
 import { inboxUpdates } from './services/inboxUpdates.js';
 import { createCommunity } from './services/community.js';
+import { createErrorReports } from './services/errorReports.js';
 import { RoomPersistence } from './stores/roomPersistence.js';
 import { RoomStore } from './stores/roomStore.js';
 import { registerSocketHandlers } from './sockets/registerSocketHandlers.js';
@@ -67,6 +68,10 @@ export function createApp({ store: customStore, persistence, getLyrics, history,
   );
 
   app.use(readTiming);
+  // Error reports carry an optional screenshot, so they get their own
+  // larger JSON parser before the global 64kb one.
+  if (communityDb) app.use('/api/error-reports', createErrorReports(communityDb));
+  else app.use('/api/error-reports', (_req, res) => res.status(503).json({ error: 'Reports are temporarily unavailable.' }));
   app.use(express.json({ limit: '64kb' }));
   app.use('/api', (error, _req, res, next) => {
     if (error.message === 'Origin not allowed by CORS') return res.status(403).json({ error: 'This origin cannot access the Duet API.' });

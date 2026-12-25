@@ -64,8 +64,13 @@ function StudioPopover({ label, icon: Icon, children, count = 0 }) {
   const [open, setOpen] = useState(false);
   useEffect(() => {
     const close = () => setOpen(false);
+    const openPopup = () => setOpen(true);
     document.addEventListener('duet:navigate', close);
-    return () => document.removeEventListener('duet:navigate', close);
+    document.addEventListener('duet:open-notifications', openPopup);
+    return () => {
+      document.removeEventListener('duet:navigate', close);
+      document.removeEventListener('duet:open-notifications', openPopup);
+    };
   }, []);
   const menu = useRef(null);
   const trigger = useRef(null);
