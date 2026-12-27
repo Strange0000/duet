@@ -105,7 +105,7 @@ it('uses email and password or Google while preserving the device guest profile'
     await act(async () => services.change('SIGNED_IN', { access_token: 'mock-session', user: { id: 'user', email: 'person@example.test' } }));
     expect(element.querySelector('input[type="file"]')).not.toBeNull();
     expect(element.querySelector('.duet-account-card input:not([type])').value).toBe('Cloud listener');
-    await act(async () => button('Sign out').click());
+    await act(async () => button('Log out').click());
     expect(element.querySelector('input[type="file"]')).toBeNull();
     expect(loadListenerProfile()).toEqual(guest);
   } finally {
@@ -132,13 +132,13 @@ it('restores the same named profile and discards a prior account request', async
     expect(element.textContent).not.toContain('first@example.test');
     await act(async () => services.change('SIGNED_IN', second));
     await act(async () => resolveFirst({ profile: { name: 'First listener', color: 'blue' } }));
-    expect(element.textContent).toContain('Second listener');
+    expect(element.querySelector('input[autocomplete=nickname]').value).toBe('Second listener');
     expect(element.textContent).not.toMatch(/First listener|first@example/);
     services.initialSession = second;
     await act(async () => root.render(null));
     await act(async () => root.render(<AccountProfile />));
-    expect(element.textContent).toContain('Second listener');
-    expect(element.textContent).toContain('second@example.test');
+    expect(element.querySelector('input[autocomplete=nickname]').value).toBe('Second listener');
+    expect(services.request.mock.calls.at(-1)[0]).toBe(second.access_token);
   } finally {
     act(() => root.unmount());
     services.initialSession = null;
@@ -165,7 +165,7 @@ it('prefills the Google display name and keeps a photo ready to retry after a fa
   try {
     await act(async () => root.render(<AccountProfile />));
     expect(element.querySelector('.listener-name').value).toBe(saved.name);
-    expect(element.textContent).not.toContain('Sign out');
+    expect(element.textContent).not.toContain('Log out');
     expect(element.querySelector('input[type="file"]')).toBeNull();
     await act(async () => [...element.querySelectorAll('button')].find(b => b.textContent === 'Jazz').click());
     await act(async () => {
@@ -193,7 +193,7 @@ it('prefills the Google display name and keeps a photo ready to retry after a fa
     expect(save.disabled).toBe(false);
     await act(async () => save.click());
     expect(services.save).toHaveBeenNthCalledWith(2, 'google-token', expect.objectContaining({ name: saved.name, username: 'jazz_listener', bio: 'Jazz after dark', genres: ['Jazz'] }), file);
-    expect(element.querySelector('.duet-account-identity strong').textContent).toBe(saved.name);
+    expect(element.querySelector('input[autocomplete=nickname]').value).toBe(saved.name);
   } finally {
     act(() => root.unmount());
     element.remove();
@@ -221,7 +221,7 @@ it('ignores the stored account when an OAuth return belongs to a different sessi
     element.querySelector('[name="email"]').value = 'new@example.test';
     element.querySelector('[name="password"]').value = 'duet-test-password';
     await act(async () => element.querySelector('button[type="submit"]').click());
-    expect(element.textContent).toContain('New listener');
+    expect(element.querySelector('input[autocomplete=nickname]').value).toBe('New listener');
     expect(element.textContent).not.toContain('old@example.test');
   } finally {
     act(() => root.unmount());
@@ -246,7 +246,7 @@ it('opens the listener profile from the password response before an auth notific
     element.querySelector('[name="email"]').value = session.user.email;
     element.querySelector('[name="password"]').value = 'example-password';
     await act(async () => element.querySelector('button[type="submit"]').click());
-    expect(element.querySelector('.duet-account-identity strong').textContent).toBe('Night Listener');
+    expect(element.querySelector('input[autocomplete=nickname]').value).toBe('Night Listener');
   } finally {
     act(() => root.unmount());
     element.remove();

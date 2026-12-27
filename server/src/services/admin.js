@@ -61,6 +61,13 @@ export function createAdmin({ db, accounts, store, io, flags, emailConfig = {}, 
       where: { startsAt: { gte: new Date() }, title: { contains: search, mode: 'insensitive' } },
       orderBy: { startsAt: 'asc' }, take: 100, select: { title: true, startsAt: true },
     }) }),
+    bugs: async (_, offset) => {
+      const rows = await db.errorReport.findMany({
+        orderBy: latest, skip: offset, take: 21,
+        select: { id: true, description: true, version: true, platform: true, status: true, createdAt: true },
+      });
+      return { rows: rows.slice(0, 20), hasMore: rows.length > 20 };
+    },
     reports: async () => ({ rows: await db.adminReport.findMany({ orderBy: [{ status: 'asc' }, ...latest], take: 100 }) }),
     announcements: async () => ({ rows: await db.adminNotice.findMany({ orderBy: latest, take: 100 }) }),
     features: async () => {
@@ -114,6 +121,8 @@ export function createAdmin({ db, accounts, store, io, flags, emailConfig = {}, 
     restore: (tx, id) => tx.communityPost.update({ where: { id }, data: { hidden: false } }),
     restrict: (tx, handle) => tx.accountProfile.update({ where: { handle }, data: { postingRestricted: true } }),
     reinstate: (tx, handle) => tx.accountProfile.update({ where: { handle }, data: { postingRestricted: false } }),
+    resolveBug: (tx, id) => tx.errorReport.update({ where: { id }, data: { status: 'Resolved' } }),
+    reopenBug: (tx, id) => tx.errorReport.update({ where: { id }, data: { status: 'Open' } }),
     resolve: (tx, id) => tx.adminReport.update({ where: { id }, data: { status: 'Resolved' } }),
     reopen: (tx, id) => tx.adminReport.update({ where: { id }, data: { status: 'Open' } }),
     publish: (tx, text) => tx.adminNotice.create({ data: { text } }),
@@ -171,7 +180,7 @@ export function createAdmin({ db, accounts, store, io, flags, emailConfig = {}, 
     const { action, target, role, reason } = input.data;
     const team = ['grant', 'revoke'].includes(action);
     if (req.role === 'Analyst' || (team && req.role !== 'Owner') ||
-        (req.role === 'Moderator' && ['publish', 'withdraw'].includes(action))) return res.sendStatus(403);
+        (req.role === 'Moderator' && ['publish', 'withdraw', 'resolveBug', 'reopenBug'].includes(action))) return res.sendStatus(403);
     if (team && (!z.string().uuid().safeParse(target).success || target === req.adminId || (action === 'grant' && !role))) return res.sendStatus(400);
     const room = action === 'close' && store.getRoom(target);
     if (action === 'close' && (!room || !room.settings.isPublic || room.closed)) return res.sendStatus(404);
@@ -221,13 +230,25 @@ export function createAdmin({ db, accounts, store, io, flags, emailConfig = {}, 
     }
   });
 
+  router.get('/bugs/:id', async (req, res) => {
+    if (!permissions[req.role].includes('bugs')) return res.sendStatus(403);
+    try {
+      const row = await db.errorReport.findUnique({ where: { id: req.params.id } });
+      if (!row) return res.sendStatus(404);
+      await db.adminAudit.create({ data: { actorId: req.adminId, action: 'Viewed bug details', target: row.id } });
+      return res.json(row);
+    } catch { return res.sendStatus(503); }
+  });
+
   router.get('/:page', async (req, res) => {
     const page = req.params.page;
     if (!Object.hasOwn(pages, page)) return res.sendStatus(404);
     if (!permissions[req.role].includes(page)) return res.status(403).json({ error: 'This page requires a different role.' });
     const search = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 100) : '';
     try {
-      const result = await pages[page](search);
+      const offset = Number(req.query.offset ?? 0);
+      if (!Number.isSafeInteger(offset) || offset < 0 || offset > 2147483647) return res.sendStatus(400);
+      const result = await pages[page](search, offset);
       await db.adminAudit.create({ data: { actorId: req.adminId, action: 'Viewed page', target: page } });
       res.json({ ...result, role: req.role, pages: permissions[req.role] });
     } catch {

@@ -11,7 +11,7 @@ vi.mock('livekit-client', () => ({
     constructor(options) { this.options = options; }
     switchActiveDevice = output;
     async startAudio() {}
-    localParticipant = { setMicrophoneEnabled: microphone };
+    localParticipant = { async setMicrophoneEnabled(...args) { await microphone(...args); this.isMicrophoneEnabled = args[0]; } };
     on() {}
     async connect() {}
     async disconnect() {}
@@ -43,9 +43,9 @@ it('joins voice muted on entry and publishes only after unmute', async () => {
     expect(popup.hidden).toBe(false);
     expect(popup.textContent).toContain('audio controls');
     await click('Unmute mic');
-    expect(microphone).toHaveBeenLastCalledWith(true);
+    expect(microphone).toHaveBeenLastCalledWith(true, expect.objectContaining({ autoGainControl: false, echoCancellation: true }), expect.objectContaining({ dtx: false, red: true }));
     await click('Mute mic');
-    expect(microphone).toHaveBeenLastCalledWith(false);
+    expect(microphone).toHaveBeenLastCalledWith(false, undefined, undefined);
     expect(container.textContent).toContain('You are muted');
     act(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })));
     expect(popup.hidden).toBe(true);

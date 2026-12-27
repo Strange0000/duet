@@ -55,7 +55,7 @@ function Reveal({ children, className = '' }) {
   return <div ref={ref} className={`install-reveal ${className}`}>{children}</div>;
 }
 
-function DownloadCard({ kind }) {
+function DownloadCard({ kind, available }) {
   const windows = kind === 'windows';
   return (
     <article className="install-download" data-kind={kind}>
@@ -66,23 +66,37 @@ function DownloadCard({ kind }) {
         <p>{windows
           ? 'Tray, notifications, PiP mini-player and automatic updates. The full desktop stage.'
           : 'Rooms in your pocket, background playback and Google sign-in deep links.'}</p>
-        <ol>
+        {available ? <><ol>
           <li>Download the {windows ? 'installer (.exe)' : 'APK'}</li>
           <li>{windows ? 'Run it — install over any older Duet, no uninstall needed' : 'Allow install from browser once, then open the APK'}</li>
           <li>Sign in or continue as guest, start a room</li>
         </ol>
         <a className="install-cta" href={windows ? WINDOWS_URL : ANDROID_URL}>
           <Download size={19} /> {windows ? 'Download for Windows' : 'Get the Android APK'}
-        </a>
-        <small>{windows
+        </a></> : <p role="status">{available == null ? 'Checking download…' : 'Download unavailable. '}
+          {available === false && <a href="/studio">Open Duet on the web</a>}
+        </p>}
+        {available && <small>{windows
           ? <>Windows 10/11 · direct download from Duet · <a href={RELEASES_URL}>all releases</a></>
-          : <>Android 8+ · direct APK download from Duet</>}</small>
+          : <>Android 8+ · direct APK download from Duet</>}</small>}
       </div>
     </article>
   );
 }
 
 export default function InstallPage({ appearance = getHomeTheme() }) {
+  const [downloads, setDownloads] = React.useState(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 8000);
+    let active = true;
+    fetch('/downloads/manifest.json', { signal: controller.signal, cache: 'no-store' })
+      .then(response => response.ok ? response.json() : {})
+      .then(data => { if (active) setDownloads(data || {}); })
+      .catch(() => { if (active) setDownloads({}); })
+      .finally(() => clearTimeout(timeout));
+    return () => { active = false; clearTimeout(timeout); controller.abort(); };
+  }, []);
   const order = isAndroid ? ['android', 'windows'] : ['windows', 'android'];
   return (
     <main className="install-page" data-theme={appearance}>
@@ -113,9 +127,9 @@ export default function InstallPage({ appearance = getHomeTheme() }) {
       </section>
 
       <section id="download" className="install-section">
-        <Reveal><h2>Pick your stage</h2><p>Both apps join the same rooms. Start on one, continue on the other.</p></Reveal>
+        <Reveal><h2>Pick your stage</h2><p>Use the same room code on desktop and mobile.</p></Reveal>
         <div className="install-downloads">
-          {order.map((kind) => <Reveal key={kind}><DownloadCard kind={kind} /></Reveal>)}
+          {order.map((kind) => <Reveal key={kind}><DownloadCard kind={kind} available={downloads && downloads[kind] === true} /></Reveal>)}
         </div>
       </section>
 
@@ -136,7 +150,7 @@ export default function InstallPage({ appearance = getHomeTheme() }) {
       <section className="install-section install-how">
         <Reveal><h2>Listening together in a minute</h2></Reveal>
         <ol>
-          {['Download Duet for Windows or Android', 'Install and sign in with Google, email, or as a guest', 'Create a room and share the code', 'Press play — everyone hears the same second'].map((step, i) => (
+          {['Install Duet or open the web version', 'Install and sign in with Google, email, or as a guest', 'Create a room and share the code', 'Press play — everyone hears the same second'].map((step, i) => (
             <Reveal key={step}><li><span>{i + 1}</span>{step}</li></Reveal>
           ))}
         </ol>
@@ -155,15 +169,15 @@ export default function InstallPage({ appearance = getHomeTheme() }) {
         <h2>Your next song is already playing somewhere.</h2>
         <p>Install Duet and be there for the same second.</p>
         <div className="install-hero-actions">
-          <a className="install-cta" href={isAndroid ? ANDROID_URL : WINDOWS_URL}><Download size={19} /> {isAndroid ? 'Get the Android APK' : 'Download for Windows'}</a>
+          <a className="install-cta" href="#download"><Download size={19} /> See download options</a>
           <a className="install-ghost" href="/studio">Continue on web <ArrowRight size={17} /></a>
         </div>
       </section>
 
-      <div className="install-sticky-bar">
+      {downloads?.[order[0]] === true && <div className="install-sticky-bar">
         <span><strong>Duet</strong> free for {isAndroid ? 'Android' : 'Windows'}</span>
         <a href={isAndroid ? ANDROID_URL : WINDOWS_URL}>Install</a>
-      </div>
+      </div>}
     </main>
   );
 }

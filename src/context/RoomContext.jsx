@@ -1,4 +1,5 @@
 import { audiusStream, loadRoomAudio } from '../services/roomAudio';
+import { getRoomAppearance, getHomeTheme } from '../utils/appearance';
 import React, {
   createContext,
   useCallback,
@@ -1667,6 +1668,7 @@ export function RoomProvider({ children }) {
         ...(roomName && { roomName }),
         ...(requireApproval && { requireApproval }),
         isPublic: isPublic !== false,
+        appearance: getRoomAppearance() ?? getHomeTheme(),
         ...(avatar ? { avatar } : {}),
         ...(accountToken ? { accountToken } : {}),
         ...(replaySessionId ? { replaySessionId, historyKey: getHistoryKey() ?? undefined } : {}),
@@ -1758,12 +1760,13 @@ export function RoomProvider({ children }) {
   }, [runClockSync, seedPositionFromPlayback, refreshRoomStateFromServer]);
 
   const leaveRoom = useCallback(async () => {
+    const leaving = sessionRef.current;
     try {
       await emitAck('room:leave', {}, 5000);
     } catch {
       // The room may already be closed or disconnected.
     } finally {
-      resetRoom();
+      if (sessionRef.current?.sessionToken === leaving?.sessionToken) resetRoom();
     }
   }, [resetRoom]);
 

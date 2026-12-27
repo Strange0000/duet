@@ -495,8 +495,17 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
   const [chatText, setChatText] = useState('');
   const [showSettings, setShowSettings] = useState(false);
   const [roomAppearance, setRoomAppearance] = useState(getRoomAppearance);
-  const activeAppearance = roomAppearance ?? appearance;
+  const [followHost, setFollowHost] = useState(() => readPref('duet-follow-host-mode', true));
+  const guestMode = !isDemo && session?.role === 'guest';
+  const activeAppearance = (guestMode && followHost ? roomState?.settings?.appearance : null)
+    ?? roomAppearance ?? appearance;
+  const followMode = enabled => {
+    setFollowHost(enabled);
+    writePref('duet-follow-host-mode', enabled);
+  };
   const chooseRoomAppearance = (mode) => {
+    if (guestMode) followMode(false);
+    if (!isDemo && session?.role === 'host') sendCommand('room:settings', { appearance: mode });
     setRoomAppearance(mode);
     try {
       localStorage.setItem(ROOM_APPEARANCE_KEY, mode);
@@ -610,7 +619,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
   const djId = isDemo || stage ? null : roomState?.currentDjId;
   const isDj = Boolean(djId && djId === session?.participantId);
   const canControlPlayback = roomConnected && (djId ? isDj : hasRoomControl);
-  const showTransport = isDemo || canControlPlayback;
+  const showTransport = isDemo || hasRoomControl || isDj;
   const canAddTracks = isDemo || (roomConnected && (hasRoomControl || Boolean(roomState?.settings?.allowGuestQueue)));
   const showSaavnSearch = !isDemo && roomState?.saavnAvailable !== false &&
     (saavnSearchEnabled || (isHost && roomState?.saavnAvailable === true));
@@ -2120,6 +2129,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
               <section className="room-settings-section" aria-labelledby="room-appearance-settings">
                 <h2 id="room-appearance-settings">Appearance and session</h2>
                 <div className="room-settings-group">
+                  {guestMode && <RoomSwitch checked={followHost} onChange={followMode}>Follow host light and dark mode</RoomSwitch>}
                   <div className="room-settings-group room-color-mode" role="group" aria-label="Room color mode">
                     <button type="button" className="room-button" aria-pressed={activeAppearance === 'light'} onClick={() => chooseRoomAppearance('light')}>
                       <Sun size={15} aria-hidden="true" /> Light

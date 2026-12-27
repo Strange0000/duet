@@ -156,7 +156,7 @@ it('starts a shareable room on the exact track selected on the Tracks page', asy
     await act(async () => vi.dynamicImportSettled());
 
     expect(emitAck).toHaveBeenCalledWith('room:create', {
-      name: 'Host',
+      name: 'Host', isPublic: true, appearance: 'dark',
       source: 'youtube',
       initialTracks: [expect.objectContaining({ title: 'Boston', youtubeId: 'Xh0GyxWgKPs' })],
     }, 60000);

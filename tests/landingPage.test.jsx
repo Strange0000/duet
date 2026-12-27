@@ -5,37 +5,6 @@ import { expect, it } from 'vitest';
 import LandingPage from '../src/components/LandingPage';
 import { LANDING_THEME_KEY } from '../src/utils/appearance';
 
-it('puts the interactive sync preview on its own page and lets the listener play and pause both players', () => {
-  const container = document.createElement('div');
-  document.body.appendChild(container);
-  const root = createRoot(container);
-  try {
-    act(() => root.render(<LandingPage page="sync" />));
-    const film = container.querySelector('.home-listening-film');
-    expect(film.querySelector('canvas.home-motion-canvas')).not.toBeNull();
-    expect(film.querySelector('img.home-motion-bg').getAttribute('src')).toBe('/home/motion-backdrop.webp');
-    expect(film.querySelector('.home-film-title').textContent).toContain('Midnight City');
-    const tabs = film.querySelectorAll('.home-film-dot');
-    for (const [idx, title] of [[1, 'Instant Crush'], [2, 'Resonance'], [0, 'Midnight City']]) {
-      act(() => { tabs[idx].click(); });
-      expect(film.querySelectorAll('.home-film-title')).toHaveLength(1);
-      expect(film.querySelector('.home-film-title').textContent).toContain(title);
-    }
-    const preview = container.querySelector('#playground');
-    expect(preview.querySelector('[aria-label="Host scrubber"]')).not.toBeNull();
-    const toggle = preview.querySelector('[aria-label="Play both players"]');
-
-    act(() => toggle.click());
-    expect(toggle.getAttribute('aria-label')).toBe('Pause both players');
-
-    act(() => toggle.click());
-    expect(toggle.getAttribute('aria-label')).toBe('Play both players');
-  } finally {
-    act(() => root.unmount());
-    container.remove();
-  }
-});
-
 it('keeps the create-room action on its own page and disables it while waiting', () => {
   const container = document.createElement('div');
   document.body.appendChild(container);
@@ -72,15 +41,12 @@ it('uses the lobby to navigate to each studio tool', () => {
     act(() => root.render(<LandingPage page="studio" />));
     const rail = container.querySelector('.studio-app-rail');
     expect([...rail.querySelectorAll('nav a')].map((link) => link.getAttribute('href'))).toEqual([
-      '/studio', '/studio/create', '/studio/join', '/live', '/scheduled', '/tracks', '/community', '/friends', '/messages', '/history', '/recap', '/profile', '/settings',
+      '/studio', '/studio/create', '/studio/join', '/live', '/scheduled', '/tracks', '/community', '/friends', '/messages', '/history', '/recap', '/settings',
     ]);
     const bell = container.querySelector('.studio-app-toolbar button[aria-label="Notifications"]');
     const search = container.querySelector('.studio-app-toolbar button[aria-label="Search"]');
-    expect(search.parentElement.nextElementSibling.contains(bell)).toBe(true);
-    act(() => search.click());
-    expect(container.querySelector('input[aria-label="Find people or posts"]').placeholder).toContain('@username');
-    act(() => container.querySelector('[aria-label="Close search"]').click());
-    expect(search.getAttribute('aria-expanded')).toBe('false');
+    expect(search).toBeNull();
+    expect(rail.querySelector('a[href="/profile"]')).toBeTruthy();
     act(() => bell.click());
     expect(bell.getAttribute('aria-expanded')).toBe('true');
     act(() => container.querySelector('[aria-label="Close notifications"]').click());
@@ -106,22 +72,15 @@ it('keeps studio destinations accessible when the desktop sidebar collapses', ()
   try {
     act(() => root.render(<LandingPage page="studio" />));
     const rail = container.querySelector('.studio-app-rail');
-    const toggle = container.querySelector('.studio-app-menu');
-    const brand = container.querySelector('.studio-app-brand');
+    const shell = container.querySelector('.studio-application');
+    const hover = type => act(() => rail.dispatchEvent(Object.assign(new MouseEvent(type, { bubbles: true }), { pointerType: 'mouse' })));
+    expect(shell.dataset.sidebarOpen).toBe('false');
+    hover('pointerover');
+    expect(shell.dataset.sidebarOpen).toBe('true');
+    hover('pointerout');
+    expect(shell.dataset.sidebarOpen).toBe('false');
     expect(rail.hidden).toBe(false);
-    expect(brand.textContent).toBe('Duet');
-    expect(brand.nextElementSibling).toBe(toggle);
-    act(() => toggle.click());
-    expect(rail.hidden).toBe(false);
-    expect(toggle.getAttribute('aria-label')).toBe('Expand sidebar');
-    expect(rail.querySelector('a[aria-label="Create a room"]').getAttribute('href')).toBe('/studio/create');
-    expect(localStorage.getItem('duet_studio_sidebar')).toBe('hidden');
-    expect(brand.textContent).toBe('');
-    expect(brand.querySelector('img')).toBeTruthy();
-    act(() => toggle.click());
-    expect(rail.hidden).toBe(false);
-    expect(brand.textContent).toBe('Duet');
-    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(rail.querySelector('a[href="/studio/create"]')).toBeTruthy();
   } finally {
     act(() => root.unmount());
     localStorage.removeItem('duet_studio_sidebar');
@@ -174,13 +133,14 @@ it('opens the charcoal studio by default and persists the shared light appearanc
     expect(toggle.getAttribute('aria-label')).toBe('Switch to light mode');
     expect(container.querySelector('a[href="/sign-in"]')).not.toBeNull();
     expect(container.querySelector('a[href="/sign-up"]')).not.toBeNull();
-    expect(container.querySelector('a[href="#playground"]')).not.toBeNull();
-    expect(container.querySelector('#playground')).not.toBeNull();
+    expect(container.querySelector('a[href="#playground"]')).toBeNull();
+    expect(container.querySelector('#playground')).toBeNull();
+    expect(container.textContent).not.toContain('Try the sync');
     const featureImages = [...container.querySelectorAll('#room-features article img')];
     expect(featureImages).toHaveLength(7);
     expect(container.querySelector('a[href="/community"]')).toBeNull();
-    const targets = [...container.querySelectorAll('.home-nav a')].map((link) => container.querySelector(link.hash));
-    expect(targets.map((node) => node.id)).toEqual(['playground', 'features', 'room-features', 'faq']);
+    const targets = [...container.querySelectorAll('.home-nav a[href^="#"]')].map((link) => container.querySelector(link.hash));
+    expect(targets.map((node) => node.id)).toEqual(['features', 'room-features', 'faq']);
     expect(targets.slice(1).every((node, index) => targets[index].compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
     expect(new Set(featureImages.map((img) => img.getAttribute('src'))).size).toBe(featureImages.length);
     expect(featureImages.every((img) => img.getAttribute('loading') === 'lazy')).toBe(true);
@@ -220,7 +180,7 @@ it('removes Community links and the lobby feed when the site switch is off', asy
     for (const href of ['/messages', '/friends', '/notifications', '/profile']) {
       expect(container.querySelector('a[href="' + href + '"]')).not.toBeNull();
     }
-    expect(container.querySelector('[aria-label="Search"]')).not.toBeNull();
+    expect(container.querySelector('[aria-label="Search"]')).toBeNull();
     switches = { community: true, friends: false, messages: false, live: false, history: false, recap: false, tracks: false };
     await act(async () => window.dispatchEvent(new Event('focus')));
     expect(container.querySelector('a[href="/community"]')).not.toBeNull();

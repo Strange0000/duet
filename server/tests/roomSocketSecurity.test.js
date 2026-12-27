@@ -42,6 +42,21 @@ describe('room socket security (v0.3.6)', () => {
     return socket;
   }
 
+  it.each(['room:join', 'room:reconnect'])('retires the old host on %s', async event => {
+    const old = await connect();
+    const next = await connect();
+    const { roomCode, sessionToken } = await emitAck(old, 'room:create', { name: 'Host', isPublic: false });
+    const states = [];
+    old.on('room:state', state => states.push(state));
+    expect((await emitAck(next, event, { roomCode, sessionToken })).ok).toBe(true);
+    for (const action of ['sync:request', 'room:close', 'voice:mic-state']) {
+      expect((await emitAck(old, action, { on: true })).ok).toBe(false);
+    }
+    await emitAck(old, 'room:leave');
+    expect((await emitAck(next, 'sync:request')).ok).toBe(true);
+    expect(states).toHaveLength(0);
+  });
+
   it('S1: switching rooms leaves the old room broadcast group', async () => {
     const host = await connect();
     const guest = await connect();

@@ -2,6 +2,7 @@
 // served HTML. The .exe is strict in CI/Pages; the APK is strict only under
 // DUET_DOWNLOADS_STRICT=1 (until the release-asset upload lands) and always
 // magic-byte validated; manifest.json records what actually landed.
+import { createHash } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { mkdtemp, readFile, stat } from 'node:fs/promises';
 import http from 'node:http';
@@ -51,7 +52,9 @@ async function run({ files = {}, env = {} }) {
     if (req.url === '/release') {
       res.setHeader('content-type', 'application/json');
       const assets = files.apk ? [{ name: 'Duet.apk', browser_download_url: `${base}/app.apk` }] : [];
-      return res.end(JSON.stringify({ assets }));
+      if (files.exe) assets.push({ name: 'setup.exe', browser_download_url: base + '/setup.exe',
+        size: files.exe.length, digest: 'sha256:' + createHash('sha256').update(files.exe).digest('hex') });
+      return res.end(JSON.stringify({ tag_name: 'v9.9.9', assets }));
     }
     const body = req.url === '/setup.exe' ? files.exe : req.url === '/app.apk' ? files.apk : null;
     if (!body) { res.statusCode = 404; return res.end(html); }

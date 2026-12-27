@@ -14,7 +14,8 @@
 //   always magic-byte validated, so HTML can never be served as Duet.apk.
 // Either way public/downloads/manifest.json records what actually landed
 // ({ windows: bool, android: bool }) so the UI can hide a missing download.
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { mkdir, readFile, writeFile, rename } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -42,15 +43,19 @@ export function strictness(env = process.env) {
   return { exe: all || enabled(env.CF_PAGES) || enabled(env.CI), apk: all };
 }
 
-async function download(url, file, kind, outDir) {
-  const res = await fetch(url, { redirect: 'follow' });
+async function download(url, file, kind, outDir, asset) {
+  const res = await fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(150000) });
   if (!res.ok) throw new Error(`${url} -> HTTP ${res.status}`);
   const buf = Buffer.from(await res.arrayBuffer());
   if (!hasMagic(buf, kind)) {
     throw new Error(`${file} from ${url} is not a valid ${kind} `
       + `(${buf.length} bytes, starts ${JSON.stringify(buf.subarray(0, 16).toString('utf8'))}) — refusing to serve it`);
   }
-  await writeFile(path.join(outDir, file), buf);
+  if (buf.length > 25 * 1024 * 1024 || (asset?.size != null && asset.size !== buf.length)) throw new Error('Invalid download size');
+  if (asset?.digest && asset.digest !== 'sha256:' + createHash('sha256').update(buf).digest('hex')) throw new Error('Download digest mismatch');
+  const target = path.join(outDir, file);
+  await writeFile(target + '.part', buf);
+  await rename(target + '.part', target);
   console.log(`[downloads] ${file} ${(buf.length / 1048576).toFixed(1)} MB`);
   return buf.length;
 }
@@ -63,7 +68,7 @@ async function existingValid(file, kind, outDir) {
 }
 
 async function fetchJson(url, headers) {
-  const res = await fetch(url, { redirect: 'follow', headers });
+  const res = await fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(15000), headers });
   if (!res.ok) throw new Error(`${url} -> HTTP ${res.status}`);
   return res.json();
 }
@@ -75,29 +80,32 @@ export async function main(env = process.env) {
   const manifest = { windows: false, android: false };
   const failures = [];
 
+  const release = await fetchJson(RELEASES_API, { accept: 'application/vnd.github+json' }).catch(() => null);
   // Windows installer: URL from the updater manifest (always the latest).
   try {
     const latest = await fetchJson(LATEST_JSON);
     const exeUrl = latest?.platforms?.['windows-x86_64']?.url;
     if (!exeUrl) throw new Error('latest.json has no windows-x86_64 url');
-    await download(exeUrl, 'Duet-Setup.exe', 'exe', outDir);
+    const asset = release?.assets?.find(item => item.browser_download_url === exeUrl);
+    if (strict.exe && (!asset?.digest || release.tag_name !== 'v' + latest.version)) throw new Error('Release metadata missing or inconsistent');
+    await download(exeUrl, 'Duet-Setup.exe', 'exe', outDir, asset);
     console.log(`[downloads] Windows version ${latest.version}`);
     manifest.windows = true;
   } catch (e) {
-    manifest.windows = await existingValid('Duet-Setup.exe', 'exe', outDir);
+    manifest.windows = !strict.exe && await existingValid('Duet-Setup.exe', 'exe', outDir);
     failures.push({ label: 'Windows installer', error: e, strict: strict.exe, present: manifest.windows });
   }
 
   // Android APK: latest release asset ending .apk, if one is published.
   try {
-    const rel = await fetchJson(RELEASES_API, { accept: 'application/vnd.github+json' });
+    const rel = release || {};
     const apk = (rel.assets || []).find((a) => a.name?.toLowerCase().endsWith('.apk'));
     if (!apk) throw new Error('no *.apk asset on the latest GitHub release — upload one '
-      + '(see DESKTOP.md "Website downloads") or the Android button will 404/serve HTML');
-    await download(apk.browser_download_url, 'Duet.apk', 'apk', outDir);
+      + '(see DESKTOP.md "Website downloads")');
+    await download(apk.browser_download_url, 'Duet.apk', 'apk', outDir, apk);
     manifest.android = true;
   } catch (e) {
-    manifest.android = await existingValid('Duet.apk', 'apk', outDir);
+    manifest.android = !strict.apk && !strict.exe && await existingValid('Duet.apk', 'apk', outDir);
     failures.push({ label: 'Android APK', error: e, strict: strict.apk, present: manifest.android });
   }
 
