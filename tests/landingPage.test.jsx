@@ -5,37 +5,6 @@ import { expect, it } from 'vitest';
 import LandingPage from '../src/components/LandingPage';
 import { LANDING_THEME_KEY } from '../src/utils/appearance';
 
-it('puts the interactive sync preview on its own page and lets the listener play and pause both players', () => {
-  const container = document.createElement('div');
-  document.body.appendChild(container);
-  const root = createRoot(container);
-  try {
-    act(() => root.render(<LandingPage page="sync" />));
-    const film = container.querySelector('.home-listening-film');
-    expect(film.querySelector('canvas.home-motion-canvas')).not.toBeNull();
-    expect(film.querySelector('img.home-motion-bg').getAttribute('src')).toBe('/home/motion-backdrop.webp');
-    expect(film.querySelector('.home-film-title').textContent).toContain('Midnight City');
-    const tabs = film.querySelectorAll('.home-film-dot');
-    for (const [idx, title] of [[1, 'Instant Crush'], [2, 'Resonance'], [0, 'Midnight City']]) {
-      act(() => { tabs[idx].click(); });
-      expect(film.querySelectorAll('.home-film-title')).toHaveLength(1);
-      expect(film.querySelector('.home-film-title').textContent).toContain(title);
-    }
-    const preview = container.querySelector('#playground');
-    expect(preview.querySelector('[aria-label="Host scrubber"]')).not.toBeNull();
-    const toggle = preview.querySelector('[aria-label="Play both players"]');
-
-    act(() => toggle.click());
-    expect(toggle.getAttribute('aria-label')).toBe('Pause both players');
-
-    act(() => toggle.click());
-    expect(toggle.getAttribute('aria-label')).toBe('Play both players');
-  } finally {
-    act(() => root.unmount());
-    container.remove();
-  }
-});
-
 it('keeps the create-room action on its own page and disables it while waiting', () => {
   const container = document.createElement('div');
   document.body.appendChild(container);
@@ -174,13 +143,14 @@ it('opens the charcoal studio by default and persists the shared light appearanc
     expect(toggle.getAttribute('aria-label')).toBe('Switch to light mode');
     expect(container.querySelector('a[href="/sign-in"]')).not.toBeNull();
     expect(container.querySelector('a[href="/sign-up"]')).not.toBeNull();
-    expect(container.querySelector('a[href="#playground"]')).not.toBeNull();
-    expect(container.querySelector('#playground')).not.toBeNull();
+    expect(container.querySelector('a[href="#playground"]')).toBeNull();
+    expect(container.querySelector('#playground')).toBeNull();
+    expect(container.textContent).not.toContain('Try the sync');
     const featureImages = [...container.querySelectorAll('#room-features article img')];
     expect(featureImages).toHaveLength(7);
     expect(container.querySelector('a[href="/community"]')).toBeNull();
     const targets = [...container.querySelectorAll('.home-nav a')].map((link) => container.querySelector(link.hash));
-    expect(targets.map((node) => node.id)).toEqual(['playground', 'features', 'room-features', 'faq']);
+    expect(targets.map((node) => node.id)).toEqual(['features', 'room-features', 'faq']);
     expect(targets.slice(1).every((node, index) => targets[index].compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
     expect(new Set(featureImages.map((img) => img.getAttribute('src'))).size).toBe(featureImages.length);
     expect(featureImages.every((img) => img.getAttribute('loading') === 'lazy')).toBe(true);
