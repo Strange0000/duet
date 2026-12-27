@@ -28,7 +28,6 @@ import { StudioActivity } from './services/studioActivity';
 const PUBLIC_PAGES = {
   '/live': 'live',
   '/tracks': 'tracks',
-  '/sync-demo': 'sync',
   '/how-it-works': 'guide',
   '/features': 'features',
   '/studio': 'studio',

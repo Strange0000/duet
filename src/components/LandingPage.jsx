@@ -1,14 +1,12 @@
 import { useScreenReady } from '../services/useScreenReady';
 import { warmRoomConnection } from '../services/socketClient';
 import { coverArt } from '../utils/coverArt';
-import ListeningFilmMotion from './ListeningFilmMotion';
 import { useDestinationEnabled } from '../services/features';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft, ArrowRight, ChevronDown, Github, Headphones, Instagram, Linkedin, Link2, Phone,
   Bell, CalendarDays, ChartNoAxesCombined, LockKeyhole, LockKeyholeOpen, Ticket, History, MessageCircle, Settings, UserRound, Moon, Pause, Play, Radio, RotateCcw, Sun, Users, Youtube,
 } from 'lucide-react';
-import { INITIAL_TRACKS, formatTime } from '../data/mockTracks';
 import { heroManImage } from '../assets-hero-man.js';
 import { TRENDING_CHART, TRENDING_TRACKS } from '../data/trendingTracks';
 import { curatedTrendingFallback, fetchLiveTrendingSongs, TRENDING_REGIONS } from '../services/trendingApi';
@@ -19,7 +17,7 @@ import { getGlassAppearance } from '../utils/appearance';
 import LiveRooms from './LiveRooms';
 import GuestAccountReminder from './GuestAccountReminder';
 import StudioShell, { useStudioAppearance } from './StudioShell';
-import { ScrollProgressBar, SyncScopeCanvas, VinylSyncCanvas } from './DuetMotion';
+import { ScrollProgressBar, VinylSyncCanvas } from './DuetMotion';
 import { previousMonth, requestHistory, requestRecap } from '../services/historyClient';
 import { communityPhoto, useCommunityData, useCommunitySession } from '../services/communityClient';
 import { loadListenerProfile } from '../utils/listenerProfile';
@@ -79,7 +77,6 @@ function RecapBanner() {
   );
 }
 
-const DEMO_TRACKS = [0, 1, 4];
 const CREATOR_LINKS = [
   { label: 'Instagram', href: 'https://www.instagram.com/sumit_jaiswal__', icon: Instagram },
   { label: 'Portfolio', href: 'https://strange0000.github.io/portfolio/', icon: Link2 },
@@ -90,12 +87,10 @@ const PUBLIC_NAV = [
   ['/', 'Home', 'home'],
   ['/live', 'Live rooms', 'live'],
   ['/tracks', 'Tracks', 'tracks'],
-  ['/sync-demo', 'Sync demo', 'sync'],
   ['/how-it-works', 'How it works', 'guide'],
   ['/install', 'Install', 'install'],
 ];
 const LANDING_NAV = [
-  ['#playground', 'Sync demo', 'sync'],
   ['#features', 'How it works', 'guide'],
   ['#room-features', 'Room features', 'features'],
   ['#faq', 'FAQ', 'faq'],
@@ -108,7 +103,6 @@ const PAGE_DETAILS = {
   join: ['Join by code', 'Enter the six-character code from your host.'],
   live: ['Find a listening room', 'Join a public listening session.'],
   tracks: ['Trending tracks', 'Choose a song to open a listening room with it in the queue.'],
-  sync: ['Try the sync demo', 'Play or scrub the host’s track to see the guest follow along.'],
   guide: ['How Duet works', 'Start a listening room and get a friend in sync.'],
   features: ['Inside a room', 'Everything you can do while you listen together.'],
 };
@@ -221,99 +215,6 @@ function friendlyRoomError(err) {
     return `That room is already full (${limit} people max). Ask the host for a new link, or start your own room.`;
   }
   return text;
-}
-
-// The motion stage holds one title for each eight-second record sequence.
-const FILM_TRACKS = [INITIAL_TRACKS[0], INITIAL_TRACKS[1], INITIAL_TRACKS[4]];
-
-function ListeningFilm() {
-  return <ListeningFilmMotion tracks={FILM_TRACKS} />;
-}
-
-function PlaybackMeter({ playing }) {
-  return <span className="duet-meter" data-playing={playing} aria-hidden="true"><i /><i /><i /></span>;
-}
-
-function SyncPlayground({ onOpenDemo }) {
-  const [trackIndex, setTrackIndex] = useState(0);
-  const [playing, setPlaying] = useState(false);
-  const [elapsed, setElapsed] = useState(102);
-  const track = INITIAL_TRACKS[trackIndex];
-  const progress = `${Math.min(100, elapsed / track.durationSec * 100)}%`;
-
-  useEffect(() => {
-    if (!playing) return;
-    const timer = setInterval(() => setElapsed((value) => (value + 1) % track.durationSec), 1000);
-    return () => clearInterval(timer);
-  }, [playing, track.durationSec]);
-
-  return (
-    <section id="playground" className="home-sync-preview" aria-labelledby="home-sync-title">
-      <div className="home-section-intro">
-        <div>
-          <h2 id="home-sync-title">Try the sync</h2>
-          <p>Move the host’s playhead and watch the guest follow. Preview plays without audio.</p>
-        </div>
-        <button type="button" className="home-link" onClick={() => onOpenDemo(track)}>
-          Open demo room <ArrowRight size={16} aria-hidden="true" />
-        </button>
-      </div>
-
-      <div className="home-demo">
-        <div className="home-demo-record" data-playing={playing}>
-          <img src={coverArt(track.coverImage, 480)} alt="" loading="lazy" width="200" height="200" />
-          <div className="home-demo-track">
-            <h3>{track.title}</h3>
-            <p>{track.artist}</p>
-          </div>
-          <button
-            type="button"
-            className="home-demo-play"
-            aria-label={playing ? 'Pause both players' : 'Play both players'}
-            onClick={() => setPlaying((value) => !value)}
-          >
-            {playing ? <Pause size={20} fill="currentColor" /> : <Play size={20} fill="currentColor" />}
-          </button>
-        </div>
-        <div className="home-demo-timelines" style={{ '--demo-progress': progress }}>
-          <div className="home-demo-time">
-            <label htmlFor="home-demo-position">Host <PlaybackMeter playing={playing} /></label>
-            <span>{formatTime(elapsed)} / {formatTime(track.durationSec)}</span>
-          </div>
-          <input
-            id="home-demo-position"
-            type="range"
-            min="0"
-            max={track.durationSec}
-            value={elapsed}
-            aria-label="Host scrubber"
-            onChange={(event) => setElapsed(Number(event.target.value))}
-          />
-          <div className="home-demo-time">
-            <span>Guest <PlaybackMeter playing={playing} /></span>
-            <span>{formatTime(elapsed)} / {formatTime(track.durationSec)}</span>
-          </div>
-          <div className="home-demo-follow" aria-hidden="true"><span /></div>
-          <SyncScopeCanvas playing={playing} />
-          <div className="home-demo-options" aria-label="Demo tracks" role="group">
-            {DEMO_TRACKS.map((index) => (
-              <button
-                type="button"
-                key={index}
-                aria-pressed={trackIndex === index}
-                onClick={() => {
-                  setTrackIndex(index);
-                  setElapsed(0);
-                }}
-              >
-                {INITIAL_TRACKS[index].title}
-              </button>
-            ))}
-          </div>
-        </div>
-      </div>
-    </section>
-  );
 }
 
 function RoomTrackShelf({ onPlayTrack, roomLoading, roomError }) {
@@ -660,7 +561,6 @@ function LobbyCommunity() {
 export default function LandingPage({
   onCreateRoom,
   onJoinRoom,
-  onOpenDemo,
   lastRoomCode,
   roomLoading,
   roomError,
@@ -876,10 +776,6 @@ export default function LandingPage({
           roomError={roomError}
         />}
 
-        {(landing || page === 'sync') && <div className="home-shell home-session-tools">
-          <SyncPlayground onOpenDemo={onOpenDemo} />
-          <ListeningFilm />
-        </div>}
 
         {(landing || page === 'features') && <section className="home-section home-shell home-story" id="story">
           <img className="story-listeners" src="/home/twilight/listening-bar.webp" width="1200" height="800" alt="" loading="lazy" />
