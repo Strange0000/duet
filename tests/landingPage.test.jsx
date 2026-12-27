@@ -136,6 +136,14 @@ it('opens the charcoal studio by default and persists the shared light appearanc
     expect(container.querySelector('a[href="#playground"]')).toBeNull();
     expect(container.querySelector('#playground')).toBeNull();
     expect(container.textContent).not.toContain('Try the sync');
+    const actions = [...home.querySelectorAll('.pair-actions a')];
+    expect(actions.map(link => link.getAttribute('href'))).toEqual(['/studio/create', '/studio/join']);
+    const pause = home.querySelector('[aria-label="Pause animation"]');
+    act(() => pause.click());
+    expect(home.dataset.motionPaused).toBe('true');
+    expect(pause.getAttribute('aria-label')).toBe('Resume animation');
+    act(() => pause.click());
+    expect(home.dataset.motionPaused).toBe('false');
     const featureImages = [...container.querySelectorAll('#room-features article img')];
     expect(featureImages).toHaveLength(7);
     expect(container.querySelector('a[href="/community"]')).toBeNull();

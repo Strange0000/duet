@@ -4,7 +4,7 @@ import { coverArt } from '../utils/coverArt';
 import { useDestinationEnabled } from '../services/features';
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  ArrowLeft, ArrowRight, ChevronDown, Github, Headphones, Instagram, Linkedin, Link2, Phone,
+  ArrowLeft, ArrowRight, Heart, Sparkles, ChevronDown, Github, Headphones, Instagram, Linkedin, Link2, Phone,
   Bell, CalendarDays, ChartNoAxesCombined, LockKeyhole, LockKeyholeOpen, Ticket, History, MessageCircle, Settings, UserRound, Moon, Pause, Play, Radio, RotateCcw, Sun, Users, Youtube,
 } from 'lucide-react';
 import { heroManImage } from '../assets-hero-man.js';
@@ -15,13 +15,18 @@ import { fetchSongArtwork } from '../utils/artworkApi';
 import { canUseSpotify, getStoredSpotifyAuth } from '../utils/spotifyAuth';
 import { getGlassAppearance } from '../utils/appearance';
 import LiveRooms from './LiveRooms';
-import GuestAccountReminder from './GuestAccountReminder';
+
 import StudioShell, { useStudioAppearance } from './StudioShell';
-import { ScrollProgressBar, VinylSyncCanvas } from './DuetMotion';
+import { ScrollProgressBar } from './DuetMotion';
 import { previousMonth, requestHistory, requestRecap } from '../services/historyClient';
 import { communityPhoto, useCommunityData, useCommunitySession } from '../services/communityClient';
 import { loadListenerProfile } from '../utils/listenerProfile';
 import './LandingPage.css';
+import './Afterglow.css';
+
+function Bars() {
+  return <span className="pair-bars" aria-hidden="true"><i /><i /><i /><i /><i /></span>;
+}
 
 const SpotifyConnectModal = React.lazy(() => import('./SpotifyConnectModal'));
 
@@ -145,8 +150,8 @@ function useLandingSection(page) {
 }
 
 const STEPS = [
-  { title: 'Create a room', body: 'Start a private listening room in your browser.' },
-  { title: 'Share the invite', body: 'Send your partner a link or a six-character room code.' },
+  { title: 'Create a room', body: 'Open a room in your browser. Choose invite only to keep it private.' },
+  { title: 'Share the invite', body: 'Send friends a link or a six-character room code.' },
   { title: 'Press play together', body: 'Play, pause, and skip from the same queue while Duet keeps you in sync.' },
 ];
 
@@ -576,7 +581,17 @@ export default function LandingPage({
   useEffect(() => {
     if (roomAction) return warmRoomConnection();
   }, [roomAction]);
-  const [sleevePaused, setSleevePaused] = useState(false);
+  const [motionPaused, setMotionPaused] = useState(() => typeof window !== "undefined" && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches));
+  const gallery = useRef(null);
+  function slide(direction) {
+    const row = gallery.current;
+    const step = row.children[1].offsetLeft - row.children[0].offsetLeft;
+    const end = row.scrollWidth - row.clientWidth;
+    const next = row.scrollLeft + step * direction;
+    row.scrollTo({ left: direction > 0 && row.scrollLeft >= end - 2 ? 0
+      : direction < 0 && row.scrollLeft <= 2 ? end : next,
+      behavior: motionPaused ? 'instant' : 'smooth' });
+  }
   const [joinCode, setJoinCode] = useState('');
   const [joinErr, setJoinErr] = useState('');
   const [connectOpen, setConnectOpen] = useState(false);
@@ -691,29 +706,47 @@ export default function LandingPage({
           <h1 id={page === 'tracks' ? 'home-room-tracks' : undefined}>{pageDetails[0]}</h1>
           <p>{pageDetails[1]}</p>
         </header>}
-        {landing && <section className="studio-hero home-shell" aria-labelledby="home-headline">
-          <VinylSyncCanvas paused={sleevePaused} />
-          <div className="sleeve-pair" aria-hidden="true" data-paused={sleevePaused}>
-            <img className="sleeve-crowd" src={heroManImage} alt="" />
-            <div className="record-sleeve"><span className="sleeve-vinyl" /><img className="studio-hero-photo" src="/home/twilight/hero-listener.webp" width="800" height="800" fetchPriority="high" alt="" /></div>
+        {landing && <section className="pair-hero" aria-labelledby="home-headline">
+          <div className="pair-copy">
+            <div className="pair-label"><Bars /> Listen together</div>
+            <h1 id="home-headline">One song.<br /><em>Same second.</em></h1>
+            <p>Listen in sync with friends, wherever you are. Share a queue, talk between tracks, or sing along together.</p>
+            <div className="pair-actions">
+              <a href="/studio/create">Create a room <ArrowRight size={19} /></a>
+              <a href="/studio/join"><Ticket size={19} /> Join by code</a>
+            </div>
+            <small>Free with YouTube <span>·</span> Up to 6 listeners <span>·</span> <a href="/studio">Guest access</a></small>
           </div>
-          <button type="button" className="sleeve-motion" aria-label={sleevePaused ? 'Play record animation' : 'Pause record animation'} onClick={() => setSleevePaused(!sleevePaused)}>
-            {sleevePaused ? <Play size={15} /> : <Pause size={15} />}
-          </button>
-          <div className="home-hero-copy">
-            <div className="studio-intro">
-              <h1 id="home-headline"><span className="hero-live-dot" aria-hidden="true" />Welcome to Duet</h1>
-              <p className="studio-slogan">One song. <em>Same second.</em></p>
-              <p className="home-hero-lead">Start a listening room, invite a friend, and play the same song together.</p>
+          <div className="pair-art">
+            <div className="pair-window" aria-hidden="true">
+              <img src={heroManImage} alt="" />
+              <span><Bars /> You</span>
             </div>
-            <div className="studio-account-entry" aria-label="Duet account">
-              <a href="/sign-in" className="studio-account-signin">Sign in</a>
-              <a href="/sign-up" className="studio-account-signup">Sign up <ArrowRight size={20} aria-hidden="true" /></a>
+            <div className="pair-window" aria-hidden="true">
+              <img src="/home/twilight/hero-listener.webp" fetchPriority="high" alt="" />
+              <span><Bars /> Mia</span>
             </div>
-            <a className="studio-guest-link" href="/studio">Continue as a guest <ArrowRight size={18} aria-hidden="true" /></a>
+            <svg className="pair-wave" viewBox="0 0 700 220" fill="none" aria-hidden="true">
+              <defs>
+                <linearGradient id="silk">
+                  <stop stopColor="#b689ff" stopOpacity="0" />
+                  <stop offset=".22" stopColor="#cba8ff" />
+                  <stop offset=".54" stopColor="#fff1ff" />
+                  <stop offset=".77" stopColor="#ff9cc9" />
+                  <stop offset="1" stopColor="#ff9cc9" stopOpacity="0" />
+                </linearGradient>
+              </defs>
+              {Array.from({length: 16}, (_, i) => (
+                <path key={i} d={`M0 135 C120 ${20+i*6} 155 ${228-i*9} 258 118 S350 ${84+i*10} 434 110 S550 ${25+i*9} 700 110`} stroke="url(#silk)" strokeWidth={i === 7 ? 3 : 1} opacity={i === 7 ? 1 : .55} />
+              ))}
+            </svg>
+            <div className="pair-heart" aria-hidden="true"><Heart fill="currentColor" /></div>
+            <Sparkles className="pair-stars" aria-hidden="true" />
+            <button type="button" className="pair-pause" aria-label={motionPaused ? 'Resume animation' : 'Pause animation'} onClick={() => setMotionPaused(!motionPaused)}>
+              {motionPaused ? <Play size={15} /> : <Pause size={15} />}
+            </button>
           </div>
         </section>}
-
         {studio && <section className="studio-lobby" aria-labelledby="studio-lobby-title">
           <LobbyWelcome>
             <div className="lobby-room-launcher">
@@ -777,7 +810,7 @@ export default function LandingPage({
         />}
 
 
-        {(landing || page === 'features') && <section className="home-section home-shell home-story" id="story">
+        {page === 'features' && <section className="home-section home-shell home-story" id="story">
           <img className="story-listeners" src="/home/twilight/listening-bar.webp" width="1200" height="800" alt="" loading="lazy" />
           <div className="home-story-copy">
             <h2>Hear the drop together.</h2>
@@ -804,7 +837,11 @@ export default function LandingPage({
 
         {(landing || page === 'features') && <section id="room-features" className="home-section home-shell studio-features">
           <h2>Make the room yours</h2>
-          <div className="studio-feature-grid">
+          {landing && <div className="pair-controls">
+            <button type="button" aria-label="Previous feature" onClick={() => slide(-1)}><ArrowLeft /></button>
+            <button type="button" aria-label="Next feature" onClick={() => slide(1)}><ArrowRight /></button>
+          </div>}
+          <div ref={gallery} className={landing ? 'pair-gallery' : 'studio-feature-grid'}>
             {[
               ['/home/twilight/sleeves-still-life.webp', 'Playback in sync', 'Play, pause, seek, or resync together. Follow synced lyrics when available.'],
               ['/home/twilight/hero-vinyl.webp', 'A queue you share', 'Add a track, import a playlist, request a song, vote on what’s next, or take a turn as DJ.'],
@@ -841,8 +878,8 @@ export default function LandingPage({
 
         {landing && <section className="home-shell studio-finish" aria-labelledby="studio-finish-title">
           <h2 id="studio-finish-title">Start your first session</h2>
-          <p>Create an account to save your profile, or head straight to the lobby as a guest.</p>
-          <div><a href="/studio/create">Create a room <ArrowRight size={18} aria-hidden="true" /></a><a href="/studio/join">Join by code</a><a href="/studio">Go to the lobby</a></div>
+          <p>Bring a song and a friend. You can listen as a guest or save your profile.</p>
+          <div><a href="/studio/create">Create a room <ArrowRight size={18} aria-hidden="true" /></a><a href="/studio/join">Join by code</a><a href="/sign-up">Sign up</a></div>
         </section>}
 
         {(page === 'guide' || page === 'features') && <section className="home-shell home-close">
@@ -854,7 +891,7 @@ export default function LandingPage({
       </main>;
 
   return (
-    <div className="duet-home duet-studio-home" data-page={page} data-workspace={Boolean(STUDIO_PATHS[page])} data-theme={homeTheme} data-glass={glass ? 'on' : 'off'} id="home">
+    <div className="duet-home duet-studio-home" data-page={page} data-motion-paused={landing && motionPaused} data-workspace={Boolean(STUDIO_PATHS[page])} data-theme={homeTheme} data-glass={glass ? 'on' : 'off'} id="home">
       {STUDIO_PATHS[page] ? <>
         {spotifyModalOpen && <React.Suspense fallback={<p role="status">Opening Spotify settings…</p>}>
           <SpotifyConnectModal
@@ -877,6 +914,7 @@ export default function LandingPage({
             {(landing ? LANDING_NAV : PUBLIC_NAV).filter(([href]) => enabled(href)).map(([href, label, key]) => <a key={key} href={href} className={key === 'install' ? 'home-install-link' : undefined} aria-current={landing ? (landingSection === key ? 'location' : undefined) : (page === key ? 'page' : undefined)}>{label}</a>)}
           </nav>
           <div className="home-header-actions">
+            {landing && <a href="/sign-in" className="pair-login">Sign in</a>}
             <a href="/studio" className="home-account-link">Studio</a>
             <button type="button" className="home-theme-toggle"
               aria-label={`Switch to ${homeTheme === 'light' ? 'dark' : 'light'} mode`} onClick={toggleHomeTheme}>
@@ -914,7 +952,7 @@ export default function LandingPage({
         </div>
       </footer>
 
-      {landing && <GuestAccountReminder />}
+
 
       </>}
     </div>
