@@ -229,7 +229,7 @@ export function useCommunityData(path, token, { pollMs, change } = {}) {
     let first = true;
     function load() {
       const version = changes.version;
-      const signal = pollMs ? pollSignal(controller.signal) : controller.signal;
+      const signal = pollSignal(controller.signal);
       const share = !revision && !change && /^\/(me$|posts\?feed=|inbox(?:$|\/))/.test(path);
       const pending = first && !revision && adoptWarm(cache, path);
       first = false;

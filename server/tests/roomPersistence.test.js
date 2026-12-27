@@ -140,7 +140,7 @@ describe.runIf(process.env.RUN_POSTGRES_TESTS === '1')('Postgres room persistenc
     await persistence.flush();
   });
 
-  it('restores an accepted DJ but discards ballots and DJ offers on restart', async () => {
+  it('releases disconnected DJs and discards ballots and offers on restart', async () => {
     const persistence = new RoomPersistence(prisma);
     const store = new RoomStore({ persistence });
     const { room, participantId } = store.createRoom({ initialTracks: [track, secondTrack] });
@@ -155,7 +155,7 @@ describe.runIf(process.env.RUN_POSTGRES_TESTS === '1')('Postgres room persistenc
     const restored = new RoomStore({ persistence });
     restored.restoreRooms((await persistence.load()).filter(({ code }) => code === roomCode));
     const saved = restored.getRoom(roomCode);
-    expect(saved.currentDjId).toBe(guest.participantId);
+    expect(saved.currentDjId).toBeNull();
     expect(saved.skipVotes.size).toBe(0);
     expect(saved.djOffer).toBeNull();
     await persistence.flush();
@@ -315,12 +315,12 @@ describe.runIf(process.env.RUN_POSTGRES_TESTS === '1')('Postgres room persistenc
     expect(await prisma.room.findUnique({ where: { code: roomCode } })).toBeNull();
   });
 
-  it('gives an abandoned room to the next joiner and clears it on explicit host leave', async () => {
+  it.each([true, false])('respects approval when a restored room is abandoned (approval %s)', async approval => {
     const persistence = new RoomPersistence(prisma);
     const store = new RoomStore({ persistence, guestGraceMs: 10 });
     const { room } = store.createRoom({ initialTracks: [track] });
     roomCode = room.code;
-    room.settings.requireApproval = true;
+    room.settings.requireApproval = approval;
     store.saveRoom(room);
     await persistence.flush();
 
@@ -330,8 +330,14 @@ describe.runIf(process.env.RUN_POSTGRES_TESTS === '1')('Postgres room persistenc
     await new Promise((resolve) => setTimeout(resolve, 30));
     expect(restored.getRoom(roomCode).participants.size).toBe(0);
     const newHost = restored.joinRoom({ roomCode, name: 'New host' });
+    if (approval) {
+      expect(newHost.code).toBe('HOST_GONE');
+      expect(restored.getRoom(roomCode).participants.size).toBe(0);
+      await persistence.flush();
+      return;
+    }
     expect(newHost.role).toBe('host');
-    expect(newHost.room.settings.requireApproval).toBe(true);
+    expect(newHost.room.settings.requireApproval).toBe(false);
     expect(restored.leaveRoom(roomCode, newHost.participantId).roomClosed).toBe(true);
     await persistence.flush();
     expect(await prisma.room.findUnique({ where: { code: roomCode } })).toBeNull();

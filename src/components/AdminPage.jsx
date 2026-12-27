@@ -23,6 +23,10 @@ const sections = {
   features: { title: 'Feature switches', icon: Shield, columns: [
     ['Feature', row => row.label], ['Status', row => row.enabled ? 'Enabled' : 'Disabled'],
   ] },
+  bugs: { title: 'Bug reports', icon: ClipboardList, columns: [
+    ['Description', r => r.description || 'Diagnostics only'], ['Version', r => r.version],
+    ['Platform', r => r.platform], ['Status', r => r.status], ['Reported', r => date(r.createdAt)],
+  ] },
   reports: { title: 'Reports', icon: Flag, columns: [
     ['Reason', r => r.reason], ['Post', r => <a href={'/admin/community?post=' + encodeURIComponent(r.postId)}>Review post</a>], ['Status', r => r.status], ['Reported', r => date(r.createdAt)],
   ] },
@@ -187,6 +191,7 @@ function OwnerControl({ token, path, label, enabled, onDone }) {
 
 const rowActions = {
   community: row => row.hidden ? ['restore', 'Restore post', row.id] : ['hide', 'Hide post', row.id],
+  bugs: row => row.status === 'Open' ? ['resolveBug', 'Resolve bug', row.id] : ['reopenBug', 'Reopen bug', row.id],
   reports: row => row.status === 'Open' ? ['resolve', 'Resolve report', row.id] : ['reopen', 'Reopen report', row.id],
   users: row => row.postingRestricted ? ['reinstate', 'Allow posting', row.handle] : ['restrict', 'Restrict posting', row.handle],
   rooms: row => ['close', 'Close room', row.roomCode],
@@ -194,8 +199,35 @@ const rowActions = {
   team: row => ['revoke', 'Revoke access', row.userId],
 };
 
+function BugDetails({ id, token }) {
+  const [report, setReport] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  async function view() {
+    setBusy(true);
+    setFailed(false);
+    try {
+      const response = await fetch(API_URL + '/api/admin/bugs/' + encodeURIComponent(id), {
+        headers: { Authorization: 'Bearer ' + token }, signal: AbortSignal.timeout(15000),
+      });
+      if (!response.ok) throw new Error();
+      setReport(await response.json());
+    } catch { setFailed(true); }
+    finally { setBusy(false); }
+  }
+  if (!report) return <button disabled={busy} onClick={view}>{busy ? 'Loading…' : failed ? 'Retry details' : 'View details'}</button>;
+  return <div style={{ width: 'min(65vw, 540px)' }}>
+    <button onClick={() => setReport(null)}>Hide details</button>
+    <p>{report.page}</p>
+    <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{report.errors}</pre>
+    {/^data:image\/(jpeg|png|webp);base64,/.test(report.screenshot) &&
+      <img style={{ width: '100%' }} alt="Submitted screenshot" src={report.screenshot} />}
+  </div>;
+}
+
 export default function AdminPage({ path }) {
   const page = path.slice(7) || 'overview';
+  const [offset, setOffset] = useState(0);
   const section = Object.hasOwn(sections, page) ? sections[page] : null;
   const session = useCommunitySession();
   const token = session?.access_token;
@@ -206,23 +238,25 @@ export default function AdminPage({ path }) {
   useEffect(() => {
     if (!token || !section) return;
     const controller = new AbortController();
-    fetch(API_URL + '/api/admin/' + page + '?' + new URLSearchParams({ q: search }), {
+    fetch(API_URL + '/api/admin/' + page + '?' + new URLSearchParams({ q: search, ...(page === 'bugs' && { offset }) }), {
       headers: { Authorization: 'Bearer ' + token }, signal: controller.signal,
     }).then(async response => {
       const body = await response.json().catch(() => ({}));
-      if (body.mfa) return setResult({ token, search, revision, mfa: true });
+      if (body.mfa) return setResult({ token, page, offset, search, revision, mfa: true });
       if (!response.ok) throw new Error(body.error || 'Admin data could not be loaded.');
-      if (!controller.signal.aborted) setResult({ token, search, revision, body });
+      if (!controller.signal.aborted) setResult({ token, page, offset, search, revision, body });
     }).catch(error => {
-      if (!controller.signal.aborted) setResult({ token, search, revision, error: error.message });
+      if (!controller.signal.aborted) setResult({ token, page, offset, search, revision, error: error.message });
     });
     return () => controller.abort();
-  }, [page, section, search, token, revision]);
+  }, [page, offset, section, search, token, revision]);
 
-  const current = result && result.token === token && result.search === search && result.revision === revision ? result : null;
+  const current = result && result.page === page && result.offset === offset && result.token === token && result.search === search && result.revision === revision ? result : null;
   const body = current?.body;
   const actionProps = { token, onDone: () => refresh(value => value + 1) };
   const columns = [...(section?.columns || [])];
+  if (body && page === 'bugs') columns.push(['Diagnostics', row =>
+    <BugDetails key={token + row.id} id={row.id} token={token} />]);
   if (body?.role === 'Owner' && page === 'users') columns.push(['Account email', row =>
     <OwnerControl key={token} token={token} path={'/users/' + encodeURIComponent(row.handle) + '/email'} label="Show email" />]);
   if (body?.role === 'Owner' && page === 'features') columns.push(['Action', row =>
@@ -302,6 +336,10 @@ export default function AdminPage({ path }) {
                 {columns.map(([label, value]) => <td key={label}>{value(row) || (value(row) === 0 ? 0 : '—')}</td>)}
               </tr>)}</tbody>
             </table></div> : <p>No results.</p>}
+          {page === 'bugs' && <nav aria-label="Bug report pages">
+            <button disabled={!offset} onClick={() => setOffset(offset - 20)}>Previous</button>
+            <button disabled={!body.hasMore} onClick={() => setOffset(offset + 20)}>Next</button>
+          </nav>}
         </section>}
       </>}
     </main>

@@ -6,7 +6,6 @@ const pages = [
   ['/features', 'Duet features — Shared queues, chat and synced playback', 'Make the room yours', 'Explore shared playback, queue voting, chat, lyrics and listening history. Share a song in Community and start a room with the people who discover it.'],
   ['/how-it-works', 'How Duet works — Start or join a shared listening room', 'From invite to play.', 'Choose a room name and access setting, send an invite, then play a track together. Guests can join a listening room without creating an account.'],
   ['/install', 'Install Duet — Windows and Android app', 'Take Duet everywhere.', 'Download Duet for Windows or Android. One song, same second, with notifications, a floating mini-player and automatic updates.'],
-  ['/sync-demo', 'Duet sync demo — Try a two-listener playback session', 'Try the sync', 'Play the host and guest previews, move the playhead, and watch both timelines follow the same song before you open your own listening room.'],
 ];
 const escape = value => value.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;');
 const template = await readFile('dist/index.html', 'utf8');

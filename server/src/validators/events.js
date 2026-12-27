@@ -57,6 +57,7 @@ export const createRoomSchema = z.object({
   roomName: z.string().trim().min(1).max(60).optional(),
   requireApproval: z.boolean().optional(),
   isPublic: z.boolean().optional(),
+  appearance: z.enum(['light', 'dark']).optional(),
   replaySessionId: z.string().max(90).optional(),
   historyKey: z.string().regex(/^[a-f0-9]{64}$/).optional(),
 });
@@ -166,6 +167,7 @@ export const roomSettingsSchema = commandBaseSchema.extend({
   autoDj: z.boolean().optional(),
   requireApproval: z.boolean().optional(),
   isPublic: z.boolean().optional(),
+  appearance: z.enum(['light', 'dark']).optional(),
   theme: z.enum(['midnight', 'aurora', 'sunset', 'rose', 'ocean', 'minimal']).optional(),
 });
 

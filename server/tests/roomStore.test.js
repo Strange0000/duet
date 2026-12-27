@@ -184,6 +184,9 @@ describe('RoomStore unit tests', () => {
     const guestSettings = store.updateSettings(host.room.code, guest.participantId, { theme: 'aurora' });
     expect(guestSettings.error).toBeUndefined();
     expect(guestSettings.room.settings.theme).toBe('aurora');
+    expect(store.updateSettings(host.room.code, guest.participantId, { appearance: 'light' }).code).toBe('UNAUTHORIZED');
+    store.updateSettings(host.room.code, host.participantId, { appearance: 'light' });
+    expect(store.serializeRoom(host.room).settings.appearance).toBe('light');
   });
 
   it('lets guests add songs in a new room until the host disables it', () => {

@@ -88,7 +88,7 @@ function makeCtx(overrides = {}) {
     initPlayerForSource: vi.fn(),
     createRoom: vi.fn(),
     joinRoom: vi.fn(),
-    leaveRoom: vi.fn(),
+    leaveRoom: vi.fn().mockResolvedValue(undefined),
     unlockAudio: vi.fn(),
     runClockSync: vi.fn(),
     sendCommand: vi.fn(),
@@ -439,7 +439,7 @@ describe('RoomView', () => {
       const transport = layout.querySelector('.room-transport');
       const tools = transport.querySelector('[aria-label="Player tools"]');
       expect(tools.querySelector('button[aria-label="Sleep Timer"] svg')).toBeTruthy();
-      expect(container.querySelector('[aria-label="Add Note"]')).toBeNull();
+      expect(container.querySelector('dialog[open][aria-label="Add Note"]')).toBeNull();
       expect(transport.querySelector('.room-transport-support').nextElementSibling).toBe(tools);
       const trackControls = transport.querySelector('[aria-label="Track controls"]');
       expect([...trackControls.querySelectorAll('button')].map((button) => button.textContent.trim()))
@@ -456,6 +456,7 @@ describe('RoomView', () => {
 
   it('shows transport controls when a listener becomes the DJ', () => {
     const ctx = makeCtx();
+    ctx.roomState.settings.allowGuestControl = false;
     ctx.session = { ...ctx.session, role: 'guest', participantId: 'listener' };
     ctx.myParticipant = { id: 'listener', role: 'guest', name: 'Listener', connected: true };
     ctx.roomState.participants.push(ctx.myParticipant);

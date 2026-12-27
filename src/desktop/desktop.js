@@ -1233,17 +1233,30 @@ export function showDuetToast(message) {
 async function compressScreenshot(file) {
   // Downscale to max 1280px JPEG so the report stays small and fast.
   const bitmap = await createImageBitmap(file);
-  const scale = Math.min(1, 1280 / Math.max(bitmap.width, bitmap.height));
-  const canvas = document.createElement('canvas');
-  canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-  canvas.height = Math.max(1, Math.round(bitmap.height * scale));
-  canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-  return canvas.toDataURL('image/jpeg', 0.82);
+  try {
+    const scale = Math.min(1, 1280 / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    for (const quality of [0.82, 0.7, 0.55]) {
+      const image = canvas.toDataURL('image/jpeg', quality);
+      if (image.length <= 1600000) return image;
+    }
+    throw new Error('Image too large');
+  } finally { bitmap.close?.(); }
 }
 
 export function openErrorReportDialog() {
   document.querySelector('.duet-report-overlay')?.remove();
-  const errors = readJson('duet-error-log', []);
+  const errors = readJson('duet-error-log', []).slice(-30).map(item => ({
+    ...item, path: String(item.path || '').slice(0, 256),
+    message: redact(item.message), stack: redact(item.stack),
+  }));
+  function redact(value) {
+    return String(value || '').replace(/Bearer\s+[^\s]+/gi, 'Bearer [redacted]')
+      .replace(/(https?:\/\/[^\s?#]+)[?#]\S+/gi, '$1');
+  }
   const overlay = document.createElement('div');
   overlay.className = 'duet-settings-overlay duet-report-overlay';
   overlay.innerHTML = `
@@ -1273,8 +1286,17 @@ export function openErrorReportDialog() {
   const preview = overlay.querySelector('.duet-report-preview');
   const previewImg = preview.querySelector('img');
   overlay.querySelector('.duet-report-details pre').textContent =
-    errors.length ? JSON.stringify(errors.slice(-5), null, 2) : 'No saved errors — your description and screenshot still help.';
+    errors.length ? JSON.stringify(errors, null, 2) : 'No saved errors — your description and screenshot still help.';
   let screenshot = null;
+  let selection = 0;
+  const sendButton = overlay.querySelector('[data-act="send"]');
+  function clearImage() {
+    selection++;
+    screenshot = null;
+    preview.hidden = true;
+    previewImg.removeAttribute('src');
+    sendButton.disabled = false;
+  }
   const close = () => { document.removeEventListener('keydown', onKey, true); overlay.remove(); };
   const onKey = (e) => { if (e.key === 'Escape') { e.preventDefault(); close(); } };
   document.addEventListener('keydown', onKey, true);
@@ -1283,20 +1305,28 @@ export function openErrorReportDialog() {
   fileInput.addEventListener('change', async () => {
     const file = fileInput.files?.[0];
     if (!file) return;
+    clearImage();
+    const pending = selection;
     if (!/^image\/(png|jpeg|webp)$/.test(file.type)) { status.textContent = 'Please attach a PNG, JPG or WebP image.'; fileInput.value = ''; return; }
     if (file.size > 8 * 1024 * 1024) { status.textContent = 'Screenshot is too large (max 8 MB).'; fileInput.value = ''; return; }
     try {
-      screenshot = await compressScreenshot(file);
+      sendButton.disabled = true;
+      status.textContent = 'Preparing screenshot…';
+      const image = await compressScreenshot(file);
+      if (pending !== selection) return;
+      screenshot = image;
       previewImg.src = screenshot;
       preview.hidden = false;
       status.textContent = 'Screenshot attached.';
-    } catch { status.textContent = 'Could not read that image.'; fileInput.value = ''; }
+    } catch {
+      if (pending === selection) { status.textContent = 'Could not read that image.'; fileInput.value = ''; }
+    } finally { if (pending === selection) sendButton.disabled = false; }
   });
   overlay.addEventListener('click', async (event) => {
     const act = event.target.closest('button')?.dataset.act;
     if (!act) return;
     if (act === 'close') close();
-    if (act === 'remove-shot') { screenshot = null; fileInput.value = ''; preview.hidden = true; previewImg.removeAttribute('src'); }
+    if (act === 'remove-shot') { clearImage(); fileInput.value = ''; status.textContent = ''; }
     if (act === 'copy') {
       const version = await getDesktopVersion();
       const report = JSON.stringify({ version, description: desc.value.trim(), at: new Date().toISOString(), errors }, null, 2);
@@ -1311,12 +1341,15 @@ export function openErrorReportDialog() {
         return;
       }
       button.disabled = true;
+      fileInput.disabled = true;
+      preview.querySelector('button').disabled = true;
       button.textContent = 'Sending…';
       try {
         const version = await getDesktopVersion();
         const apiBase = (import.meta.env.VITE_API_URL || import.meta.env.VITE_SOCKET_URL || '').replace(/\/+$/, '');
         const response = await fetch(`${apiBase}/api/error-reports`, {
           method: 'POST',
+          signal: AbortSignal.timeout(30000),
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             version, platform: 'windows-desktop', description: desc.value.trim(),
@@ -1329,6 +1362,8 @@ export function openErrorReportDialog() {
         showDuetToast('Report sent — thank you! ✓');
       } catch (error) {
         button.disabled = false;
+        fileInput.disabled = false;
+        preview.querySelector('button').disabled = false;
         button.textContent = 'Send report';
         status.textContent = `Could not send (${error?.message || 'network error'}). Check connection, or use “Copy report instead”.`;
       }

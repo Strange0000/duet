@@ -197,6 +197,19 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
       }).catch(() => {});
     };
 
+    const attachCurrent = (code, id, socketId) => {
+      const previousId = store.getRoom(code)?.participants.get(id)?.socketId;
+      const previous = previousId && io.sockets.sockets.get(previousId);
+      if (previous && previous.id !== socketId &&
+          previous.data.roomCode === code && previous.data.participantId === id) {
+        previous.leave(code);
+        previous.data.roomCode = null;
+        previous.data.participantId = null;
+        previous.emit('room:closed', { reason: 'This room was opened in another tab.' });
+      }
+      store.attachSocket(code, id, socketId);
+    };
+
     const requireMembership = (ack) => {
       const { roomCode, participantId } = socket.data;
       if (!roomCode || !participantId) {
@@ -209,7 +222,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
         return null;
       }
       const participant = room.participants.get(participantId);
-      if (!participant) {
+      if (!participant?.connected || participant.socketId !== socket.id) {
         reply(ack, { ok: false, code: 'UNAUTHORIZED', error: 'Participant not found' });
         return null;
       }
@@ -357,7 +370,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
       }
       // N-04: attach the host's socket at creation so the participant has a
       // socketId from the start (previously null until a later join/reconnect).
-      store.attachSocket(created.room.code, created.participantId, socket.id);
+      attachCurrent(created.room.code, created.participantId, socket.id);
       bindSocketToRoom(socket, created.room.code, created.participantId);
 
       const serialized = store.serializeRoom(created.room);
@@ -428,7 +441,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
         return reply(ack, { ok: false, code: joined.code, error: joined.error });
       }
 
-      store.attachSocket(joined.room.code, joined.participantId, socket.id);
+      attachCurrent(joined.room.code, joined.participantId, socket.id);
       clearDisconnectTimer(joined.room.code, joined.participantId);
       bindSocketToRoom(socket, joined.room.code, joined.participantId);
 
@@ -506,7 +519,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
 
       if (res.approved && res.joined) {
         if (guestSocket) {
-          store.attachSocket(res.room.code, res.joined.participantId, guestSocket.id);
+          attachCurrent(res.room.code, res.joined.participantId, guestSocket.id);
           bindSocketToRoom(guestSocket, res.room.code, res.joined.participantId);
           guestSocket.data.approvedJoinRequestId = v.data.requestId;
         }
@@ -550,7 +563,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
         return reply(ack, { ok: false, code: rec.code, error: rec.error });
       }
 
-      store.attachSocket(rec.room.code, rec.participantId, socket.id);
+      attachCurrent(rec.room.code, rec.participantId, socket.id);
       clearDisconnectTimer(rec.room.code, rec.participantId);
       bindSocketToRoom(socket, rec.room.code, rec.participantId);
 
@@ -572,6 +585,11 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
       const { roomCode, participantId } = socket.data;
       if (!roomCode || !participantId) return reply(ack, { ok: true });
 
+      if (store.getRoom(roomCode)?.participants.get(participantId)?.socketId !== socket.id) {
+        socket.leave(roomCode);
+        socket.data.roomCode = socket.data.participantId = null;
+        return reply(ack, { ok: true });
+      }
       clearDisconnectTimer(roomCode, participantId);
       const res = store.leaveRoom(roomCode, participantId);
       socket.leave(roomCode);

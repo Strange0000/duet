@@ -94,9 +94,13 @@ it.each([false, true])('keeps one copy when a poll races a send, poll first %s',
   vi.useFakeTimers();
   history.replaceState(null, '', '/messages?to=test');
   let poll, send;
-  const fetcher = vi.fn().mockResolvedValueOnce(conversation([]))
-    .mockReturnValueOnce(new Promise(resolve => { poll = resolve; }))
-    .mockReturnValueOnce(new Promise(resolve => { send = resolve; }));
+  let initial = true;
+  const fetcher = vi.fn((url, options) => {
+    if (url.includes('/friends/picker')) return Promise.resolve(response({ friends: [] }));
+    if (options.method === 'POST') return new Promise(resolve => { send = resolve; });
+    if (initial) { initial = false; return Promise.resolve(conversation([])); }
+    return new Promise(resolve => { poll = resolve; });
+  });
   vi.stubGlobal('fetch', fetcher);
   await act(async () => root.render(<CommunityInbox />));
   await act(async () => vi.advanceTimersByTimeAsync(15000));

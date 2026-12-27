@@ -440,7 +440,7 @@ export class RoomStore {
     };
   }
 
-  createRoom({ name = 'Host', roomName, requireApproval = false, source = 'youtube', initialTracks = [], avatar = null, color = listenerColors[0], isPublic = true } = {}, { deferSave = false } = {}) {
+  createRoom({ name = 'Host', roomName, requireApproval = false, source = 'youtube', initialTracks = [], avatar = null, color = listenerColors[0], isPublic = true, appearance } = {}, { deferSave = false } = {}) {
     const code = generateSecureRoomCode((c) => this.rooms.has(c));
     const now = this._now();
     const participantId = generateId('usr');
@@ -479,6 +479,7 @@ export class RoomStore {
         allowGuestControl: false,
         requireApproval,
         theme: 'midnight',
+        ...(appearance && { appearance }),
       },
       pendingJoins: new Map(),
       currentDjId: null,
@@ -1530,10 +1531,11 @@ export class RoomStore {
     return { room };
   }
 
-  updateSettings(roomCode, participantId, { allowGuestQueue, allowGuestControl, allowSongRequests, autoDj, requireApproval, isPublic, theme, commandId, expectedRoomVersion }) {
+  updateSettings(roomCode, participantId, { allowGuestQueue, allowGuestControl, allowSongRequests, autoDj, requireApproval, isPublic, theme, appearance, commandId, expectedRoomVersion }) {
     const room = this.getRoom(roomCode);
     if (!room) return { error: 'Room not found', code: 'ROOM_NOT_FOUND' };
     const p = room.participants.get(participantId);
+    if (appearance && p?.role !== 'host') return { error: 'Only the host can share color mode', code: 'UNAUTHORIZED' };
     if (typeof isPublic === 'boolean' && p?.role !== 'host') {
       return { error: 'Only the host can change room visibility', code: 'UNAUTHORIZED' };
     }
@@ -1562,6 +1564,7 @@ export class RoomStore {
       if (!allowSongRequests) room.songRequests?.clear();
     }
     if (canChangeRoom && theme) room.settings.theme = theme;
+    if (appearance) room.settings.appearance = appearance;
     this._bumpVersion(room, commandId);
     return { room };
   }
