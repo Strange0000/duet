@@ -1440,3 +1440,64 @@
   #root .duet-home h2 { font-size: clamp(1.85rem, 8.5vw, 2.4rem); }
   #root .duet-home .home-demo-options button { flex: 1 1 auto; }
 }
+
+/* Original listening sleeves. Keep the photos clear of the centered copy. */
+#root #home[data-page="home"] {
+  & .studio-slogan {
+    line-height: .98;
+    letter-spacing: -.044em;
+    margin-block: 1rem 1.25rem;
+  }
+  & .studio-hero .home-hero-lead {
+    max-width: 36ch;
+    text-wrap: balance;
+    line-height: 1.55;
+  }
+  & .studio-hero .home-hero-copy { gap: 1.35rem; }
+  & .studio-guest-link { text-underline-offset: .35em; }
+  & .home-nav a.home-install-link { color: white !important; }
+  & .home-section { scroll-margin-top: 6rem; }
+  & :is(.home-story-copy, .home-story-sources, .studio-feature-grid article, .home-steps) p {
+    line-height: 1.6;
+    text-wrap: pretty;
+  }
+  & :is(.home-section h2, .studio-finish h2) { text-wrap: balance; }
+  & .sleeve-pair .sleeve-crowd { object-position: 28% center; }
+  @media (min-width: 760px) {
+    & .sleeve-pair .sleeve-crowd { left: -5%; top: 16%; width: min(25%, 23rem); }
+    & .record-sleeve { right: -4%; top: 22%; width: min(24%, 22rem); }
+    & .studio-hero { min-height: clamp(34rem, 74svh, 45rem); }
+    & .studio-hero .studio-intro { max-width: min(46rem, 52vw); }
+    & .studio-slogan { font-size: clamp(3.6rem, 7.9vw, 7rem); }
+  }
+  @media (max-width: 759px) {
+    & .home-section { scroll-margin-top: 8rem; }
+    & .studio-hero { padding: 7rem 1rem 6rem; min-height: 0; }
+    & .studio-hero .home-hero-copy { gap: 1rem; }
+    & .studio-slogan { font-size: min(13vw, 4rem); margin-block: .9rem; }
+    & .studio-hero .home-hero-lead { font-size: 1rem; max-width: 31ch; }
+    & .sleeve-pair .sleeve-crowd { top: -.75rem; left: -1rem; width: 7rem; aspect-ratio: 1; }
+    & .home-nav { gap: .4rem; justify-content: space-between; }
+    & .home-nav a { font-size: clamp(.75rem, 3.65vw, .875rem); }
+    & .home-nav a.home-install-link { padding-inline: .75rem; }
+    & .duet-hero-canvas { opacity: .48; }
+    & .record-sleeve { top: auto; bottom: -3.5rem; right: -1.5rem; width: 8rem; }
+    & .sleeve-motion { left: .65rem; right: auto; }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    & .sleeve-pair :is(.sleeve-crowd, .record-sleeve) {
+      animation: home-sleeve-drift 9s ease-in-out infinite alternate;
+    }
+    & .sleeve-pair .record-sleeve { animation-delay: -6s; }
+    & .sleeve-pair[data-paused="true"] :is(.sleeve-crowd, .record-sleeve) { animation-play-state: paused; }
+    & .studio-hero:has([data-paused="true"]) .hero-live-dot { animation-play-state: paused; }
+    & :is(.studio-account-signup, .studio-guest-link) svg { transition: translate 180ms ease-out; }
+    @media (hover:hover) {
+      & :is(.studio-account-signup, .studio-guest-link):hover svg { translate: 3px; }
+    }
+  }
+}
+@keyframes home-sleeve-drift {
+  from { translate: 0 3px; }
+  to { translate: 0 -5px; }
+}

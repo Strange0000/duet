@@ -65,6 +65,7 @@ export function ScrollProgressBar() {
  */
 export function VinylSyncCanvas({ paused = false }) {
   const canvasRef = useRef(null);
+  const elapsed = useRef(0);
   const reduced = usePrefersReducedMotion();
 
   useEffect(() => {
@@ -76,7 +77,8 @@ export function VinylSyncCanvas({ paused = false }) {
     let raf = 0;
     let width = 0;
     let height = 0;
-    const startTime = performance.now();
+    let lastFrame = null;
+    let visible = true;
 
     const ribbons = [
       { y: 0.42, amp: 46, freq: 1.8, speed: 0.38, width: 2.1, alpha: 0.38, c1: '216, 180, 254', c2: '249, 168, 212' },
@@ -97,7 +99,9 @@ export function VinylSyncCanvas({ paused = false }) {
     }
 
     function render(now) {
-      const t = paused || reduced ? 0 : (now - startTime) * 0.001;
+      if (visible && !paused && !reduced && lastFrame !== null) elapsed.current += Math.min(64, now - lastFrame);
+      lastFrame = now;
+      const t = elapsed.current * 0.001;
       ctx.clearRect(0, 0, width, height);
 
       for (const r of ribbons) {
@@ -127,18 +131,31 @@ export function VinylSyncCanvas({ paused = false }) {
         ctx.stroke();
       }
 
-      if (!paused && !reduced) raf = window.requestAnimationFrame(render);
+      if (visible && !paused && !reduced) raf = window.requestAnimationFrame(render);
     }
 
     resize();
     render(performance.now());
     const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => {
       resize();
-      if (paused || reduced) render(performance.now());
+      if (!visible || paused || reduced) render(performance.now());
     }) : null;
     ro?.observe(canvas);
 
+    // Stop painting when the hero leaves the viewport. Resume at the same phase.
+    const observer = !paused && !reduced && typeof IntersectionObserver !== 'undefined'
+      ? new IntersectionObserver(([entry]) => {
+          if (visible === entry.isIntersecting) return;
+          visible = entry.isIntersecting;
+          window.cancelAnimationFrame(raf);
+          lastFrame = null;
+          if (visible) raf = window.requestAnimationFrame(render);
+        })
+      : null;
+    observer?.observe(canvas);
+
     return () => {
+      observer?.disconnect();
       window.cancelAnimationFrame(raf);
       ro?.disconnect();
     };
