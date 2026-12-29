@@ -83,6 +83,7 @@ import BackdropPicker from './BackdropPicker';
 import './RoomView.css';
 import './RoomDesktop.css';
 import './RoomGlass.css';
+import './RoomDeclutter.css';
 import { isDesktopApp, notifyDesktop, publicOrigin } from '../desktop/desktop.js';
 import { getGlassAppearance, getHomeTheme, getRoomAppearance, saveGlassAppearance, ROOM_APPEARANCE_KEY } from '../utils/appearance';
 import ListeningStats from './ListeningStats';
