@@ -283,7 +283,7 @@ export function AndroidFirstScreen({ initialError = '', onGuest, onJoinCode, onS
               Room code
               <input
                 required value={joinCode} maxLength={6} autoCapitalize="characters"
-                autoComplete="off" placeholder="ABC123"
+                autoComplete="off" placeholder="ABC234"
                 onChange={(event) => { setJoinCode(event.target.value.toUpperCase()); setJoinError(''); }}
               />
             </label>
