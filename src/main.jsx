@@ -3,45 +3,8 @@ import ReactDOM from 'react-dom/client';
 import { Capacitor } from '@capacitor/core';
 import { FeatureProvider } from './services/features';
 import App from './App.jsx';
+import ErrorBoundary from './components/ErrorBoundary.jsx';
 
-/* N-08: ErrorBoundary — a render exception shows a friendly screen with a
-   Reload button instead of a white screen. */
-class ErrorBoundary extends React.Component {
-  constructor(props) {
-    super(props);
-    this.state = { hasError: false };
-  }
-
-  static getDerivedStateFromError() {
-    return { hasError: true };
-  }
-
-  componentDidCatch(error, info) {
-    // eslint-disable-next-line no-console
-    console.error('Duet render error:', error, info);
-  }
-
-  render() {
-    if (this.state.hasError) {
-      return (
-        <div className="duet-system-screen flex min-h-screen flex-col items-center justify-center gap-4 px-5 text-center">
-          <h1 className="font-display text-2xl font-bold">Something went wrong</h1>
-          <p className="max-w-sm text-sm text-zinc-400">
-            Duet hit an unexpected error. Your room may still be active — reloading
-            will take you back to the start.
-          </p>
-          <button
-            onClick={() => window.location.reload()}
-            data-tone="primary"
-          >
-            Reload
-          </button>
-        </div>
-      );
-    }
-    return this.props.children;
-  }
-}
 // Self-hosted fonts (F-15): no Google Fonts request at runtime.
 // Manrope (body) 400–700, Bricolage Grotesque (display) 500–800.
 import '@fontsource/manrope/400.css';
@@ -114,7 +77,7 @@ if (legacyEmail || location.hostname === 'duet-music.pages.dev') {
   initQuickWins();
   ReactDOM.createRoot(document.getElementById('root')).render(
     <React.StrictMode>
-      <ErrorBoundary>
+      <ErrorBoundary scope="app">
         <FeatureProvider><App /></FeatureProvider>
       </ErrorBoundary>
     </React.StrictMode>
