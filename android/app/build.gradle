@@ -11,8 +11,8 @@ def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
 // the desktop/web 0.4.x line). The previous package.json override shipped
 // versionName 0.4.0 / versionCode 400, so the next code must exceed 400 or
 // Android will refuse to install it over the signed APK already on phones.
-def appVersionName = '1.0.3'
-def appVersionCode = 402
+def appVersionName = '1.0.4'
+def appVersionCode = 403
 
 def releaseKeystorePath = System.getenv('ANDROID_KEYSTORE_PATH')
 def releaseKeystorePassword = System.getenv('ANDROID_KEYSTORE_PASSWORD')

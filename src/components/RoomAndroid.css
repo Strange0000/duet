@@ -1,0 +1,740 @@
+/*
+ * Android APK room redesign (approved 2026-12-30).
+ * Every rule is scoped under .duet-android-room, which RoomView only adds
+ * inside the Capacitor Android app (see src/utils/androidApp.js), and to
+ * phone-sized layouts. The website and Windows app never match these
+ * selectors, so their room layout is unchanged.
+ */
+@media (min-width: 0px) { /* Android app only (class-gated); all widths */
+  .duet-room.duet-android-room {
+    --android-mini: 0px;
+  }
+
+  .duet-room.duet-android-room:not([data-android-tab="player"]) {
+    --android-mini: 84px;
+  }
+
+  /* ---------- Header: back · Duet · code · bell · ••• ---------- */
+  .duet-android-room .room-header-appearance,
+  .duet-android-room .room-invite,
+  .duet-android-room .room-header-listener img,
+  .duet-android-room .room-brand-icon {
+    display: none;
+  }
+
+  .duet-android-room .room-header-row {
+    gap: 0.375rem;
+  }
+
+  .duet-android-room .room-brand-name {
+    display: inline;
+    font-size: 1.25rem;
+  }
+
+  .duet-android-room .room-header-listener {
+    max-width: 5.5rem;
+    overflow: hidden;
+    color: var(--room-muted);
+    font-size: 0.75rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .duet-android-room .room-code {
+    border-radius: 999px;
+    background: rgb(255 255 255 / 9%);
+    color: var(--room-ink);
+    font-weight: 800;
+    letter-spacing: 0.06em;
+  }
+
+  .duet-android-room .room-voice-menu {
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  /* The bell is always in front: a full 44px target with a clear badge. */
+  .duet-android-room .room-bell-btn {
+    width: 44px;
+    height: 44px;
+    border-radius: 999px;
+    background: rgb(255 255 255 / 9%);
+    color: var(--room-ink);
+  }
+
+  .duet-android-room .room-bell-btn > svg {
+    width: 21px;
+    height: 21px;
+  }
+
+  .duet-android-room .room-bell-badge {
+    top: -2px;
+    right: -2px;
+    min-width: 20px;
+    height: 20px;
+    padding-inline: 5px;
+    border: 2px solid #100e14;
+    background: #ec4899;
+    font-size: 11px;
+    font-weight: 900;
+  }
+
+  .duet-android-room .room-menu-btn {
+    width: 44px;
+    height: 44px;
+    border-radius: 999px;
+    background: rgb(255 255 255 / 9%);
+  }
+
+  .duet-android-room .room-menu-btn > svg {
+    width: 21px;
+    height: 21px;
+  }
+
+  /* ---------- People one-liner (Listen) ---------- */
+  .duet-android-room .room-android-people {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    margin-bottom: 0.875rem;
+    color: var(--room-muted);
+    font-size: 0.875rem;
+  }
+
+  .duet-android-room:not([data-android-tab="player"]) .room-android-people {
+    display: none;
+  }
+
+  .duet-android-room .room-android-people-dots {
+    display: inline-flex;
+  }
+
+  .duet-android-room .room-android-people-dots i {
+    width: 24px;
+    height: 24px;
+    margin-right: -9px;
+    border: 2px solid #100e14;
+    border-radius: 50%;
+    background: #8b5cf6;
+  }
+
+  .duet-android-room .room-android-people-dots i:last-child {
+    margin-right: 0;
+  }
+
+  .duet-android-room .room-android-people strong {
+    color: var(--room-ink);
+    font-weight: 700;
+  }
+
+  .duet-android-room .room-android-people .room-android-sync {
+    color: #6ee7b7;
+    font-weight: 700;
+  }
+
+  /* ---------- One tab at a time: only the middle changes ---------- */
+  .duet-android-room[data-android-tab="player"] .room-activity {
+    display: none;
+  }
+
+  /* Keep the player mounted (YouTube iframe keeps playing) but off-screen. */
+  .duet-android-room:not([data-android-tab="player"]) .room-listening,
+  .duet-android-room:not([data-android-tab="player"]) .room-console-listeners {
+    position: absolute;
+    width: 2px;
+    height: 2px;
+    overflow: hidden;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .duet-android-room .room-main {
+    padding-bottom: calc(var(--room-bottom) + var(--android-mini) + 1.25rem);
+  }
+
+  .duet-android-room .room-activity {
+    min-height: 0;
+  }
+
+  .duet-android-room .room-activity-surface {
+    padding-top: 0.25rem;
+    border-top: 0;
+  }
+
+  .duet-android-room .room-activity-heading h2 {
+    font-size: 1.625rem;
+  }
+
+  /* ---------- Listen: video hero, title, transport, pills, up next ---------- */
+  .duet-android-room .room-player {
+    gap: 0;
+  }
+
+  .duet-android-room .room-stage {
+    order: 1;
+    margin-top: 0;
+  }
+
+  .duet-android-room .room-player-heading {
+    order: 2;
+    min-height: 0;
+    margin-block: 1rem 0;
+  }
+
+  .duet-android-room .room-lobby-notice {
+    order: 0;
+  }
+
+  .duet-android-room .room-share-slot {
+    order: 1;
+  }
+
+  .duet-android-room .room-playback-deck {
+    order: 3;
+    margin-top: 0.5rem;
+    padding: 0;
+    border: 0;
+    background: transparent;
+  }
+
+  .duet-android-room .room-up-next {
+    order: 4;
+    margin-top: 1rem;
+  }
+
+  .duet-android-room .room-player-empty {
+    order: 2;
+  }
+
+  .duet-android-room .room-video {
+    border-radius: 1.25rem;
+  }
+
+  .duet-android-room .room-video-track img {
+    display: none;
+  }
+
+  .duet-android-room .room-track-title {
+    display: -webkit-box;
+    overflow: hidden;
+    font-size: 1.5rem;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+
+  .duet-android-room .room-artwork {
+    width: min(100%, 20rem, 38svh);
+    border-radius: 1.25rem;
+  }
+
+  /* Icon-only transport with a big play button. */
+  .duet-android-room .room-playback-deck .room-transport-buttons {
+    width: min(100%, 19rem);
+    align-items: center;
+  }
+
+  .duet-android-room .room-playback-deck .room-transport-buttons > button {
+    min-height: 54px;
+    border-radius: 999px;
+    font-size: 0;
+  }
+
+  .duet-android-room .room-playback-deck .room-transport-buttons .room-play {
+    width: 72px;
+    height: 72px;
+    justify-self: center;
+    background: linear-gradient(135deg, #c53fd6, #e05299);
+    color: #fff;
+  }
+
+  .duet-android-room .room-playback-deck .room-transport-buttons .room-play svg {
+    width: 28px;
+    height: 28px;
+  }
+
+  .duet-android-room .room-transport-step-label {
+    display: none;
+  }
+
+  /* React · Vote skip · Resync (+ sleep / people) as one pill row. */
+  .duet-android-room .room-transport-support,
+  .duet-android-room .room-icon-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    margin-top: 0.75rem;
+  }
+
+  .duet-android-room .room-transport-support .room-button,
+  .duet-android-room .room-icon-toolbar .room-button {
+    min-height: 44px;
+    border-radius: 999px;
+    padding-inline: 1rem;
+  }
+
+  .duet-android-room .room-up-next {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+
+  .duet-android-room .room-up-next-title {
+    display: block;
+    max-width: 62vw;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* ---------- Panels: Queue / Lyrics / Chat / Add / Lobby ---------- */
+  .duet-android-room .room-queue-row,
+  .duet-android-room .room-search-result {
+    min-height: 66px;
+    border-radius: 1rem;
+    background: rgb(255 255 255 / 4%);
+  }
+
+  .duet-android-room .room-queue-row:has([aria-current="true"]) {
+    background: rgb(168 85 247 / 22%);
+    color: var(--room-ink);
+  }
+
+  .duet-android-room .room-queue-row:has([aria-current="true"]) :is(.room-queue-title, .room-queue-artist) {
+    color: var(--room-ink);
+  }
+
+  .duet-android-room .room-android-add-song {
+    width: 100%;
+    min-height: 52px;
+    margin-top: 0.875rem;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #c53fd6, #e05299);
+    color: #fff;
+    font-size: 1rem;
+    font-weight: 800;
+  }
+
+  .duet-android-room .room-catalog-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
+  .duet-android-room .room-catalog-tabs .room-button {
+    min-height: 44px;
+    border-radius: 999px;
+    padding-inline: 1rem;
+  }
+
+  .duet-android-room .room-catalog-tabs .room-button[aria-pressed="true"] {
+    background: #c53fd6;
+    color: #fff;
+  }
+
+  .duet-android-room .room-search-result button {
+    width: 44px;
+    height: 44px;
+    border-radius: 999px;
+    background: #c53fd6;
+    color: #fff;
+  }
+
+  .duet-android-room .room-activity input[type="text"] {
+    border-radius: 999px;
+  }
+
+  .duet-android-room .room-lyrics-lines li {
+    font-size: 1.375rem;
+    font-weight: 650;
+    line-height: 1.35;
+  }
+
+  .duet-android-room .room-lyrics-lines [aria-current] {
+    border-radius: 1rem;
+    background: rgb(168 85 247 / 22%);
+    color: #fff;
+  }
+
+  .duet-android-room .room-mobile-karaoke-bar {
+    display: flex;
+    gap: 0.5rem;
+    margin-bottom: 0.75rem;
+  }
+
+  .duet-android-room .room-message {
+    max-width: 82%;
+    border-radius: 1.25rem;
+    font-size: 0.9375rem;
+  }
+
+  .duet-android-room .room-messages {
+    height: clamp(9rem, calc(100svh - 430px), 30rem);
+  }
+
+  .duet-android-room .room-composer input[type="text"] {
+    min-height: 52px;
+  }
+
+  .duet-android-room .room-lobby-person,
+  .duet-android-room .room-lobby-request {
+    min-height: 66px;
+    border-radius: 1rem;
+    background: rgb(255 255 255 / 4%);
+  }
+
+  .duet-android-room .room-lobby-share {
+    display: grid;
+    gap: 0.625rem;
+  }
+
+  .duet-android-room .room-lobby-share .room-button {
+    min-height: 52px;
+    border-radius: 999px;
+    font-weight: 800;
+  }
+
+  /* ---------- Mini-player above the bottom bar ---------- */
+  .duet-android-room .room-android-mini {
+    position: fixed;
+    z-index: 36;
+    right: 12px;
+    bottom: calc(var(--room-bottom) + 14px);
+    left: 12px;
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.625rem 0.75rem;
+    border: 1px solid var(--room-edge);
+    border-radius: 1.25rem;
+    background: color-mix(in srgb, var(--room-surface) 88%, #7c3aed);
+    box-shadow: 0 14px 34px rgb(0 0 0 / 42%);
+  }
+
+  .duet-android-room .room-android-mini-main {
+    display: flex;
+    min-width: 0;
+    flex: 1;
+    align-items: center;
+    gap: 0.75rem;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .duet-android-room .room-android-mini img,
+  .duet-android-room .room-android-mini-art {
+    width: 46px;
+    height: 46px;
+    flex: none;
+    border-radius: 0.75rem;
+    object-fit: cover;
+  }
+
+  .duet-android-room .room-android-mini-art {
+    display: grid;
+    place-items: center;
+    background: linear-gradient(135deg, #e05299, #7c3aed);
+    color: #fff;
+  }
+
+  .duet-android-room .room-android-mini-text {
+    min-width: 0;
+  }
+
+  .duet-android-room .room-android-mini-text strong,
+  .duet-android-room .room-android-mini-text span {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .duet-android-room .room-android-mini-text strong {
+    font-size: 0.9375rem;
+  }
+
+  .duet-android-room .room-android-mini-text span {
+    color: var(--room-muted);
+    font-size: 0.75rem;
+  }
+
+  .duet-android-room .room-android-mini-play {
+    display: grid;
+    width: 48px;
+    height: 48px;
+    flex: none;
+    place-items: center;
+    border-radius: 999px;
+    background: #c53fd6;
+    color: #fff;
+    cursor: pointer;
+  }
+
+  .duet-android-room .room-android-mini-play:disabled {
+    opacity: 0.45;
+  }
+
+  .duet-android-room .room-android-mini-progress {
+    position: absolute;
+    right: 14px;
+    bottom: 5px;
+    left: 14px;
+    height: 3px;
+    overflow: hidden;
+    border-radius: 999px;
+    background: rgb(255 255 255 / 18%);
+  }
+
+  .duet-android-room .room-android-mini-progress i {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: #f472b6;
+  }
+
+  /* ---------- Bottom bar: floating pill, same six tabs ---------- */
+  .duet-android-room .room-mobile-nav {
+    right: 10px;
+    bottom: 8px;
+    left: 10px;
+    border: 1px solid var(--room-edge);
+    border-radius: 999px;
+    padding-inline: 0.375rem;
+  }
+
+  .duet-android-room .room-toast {
+    bottom: calc(var(--room-bottom) + var(--android-mini) + 18px);
+  }
+
+  /* ---------- ••• menu holds the rest ---------- */
+  .duet-android-room .room-settings {
+    max-height: min(72dvh, 42rem);
+  }
+
+  .duet-android-room .room-settings .room-volume,
+  .duet-android-room .room-settings .room-playback-options {
+    margin-top: 0.5rem;
+  }
+
+  .duet-android-room .room-android-menu-share {
+    width: 100%;
+    min-height: 52px;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #c53fd6, #e05299);
+    color: #fff;
+    font-weight: 800;
+  }
+
+  /* Header stays on one line: back · Duet · code · bell · •••.
+     Share lives in the menu and Lobby; the people line names listeners. */
+  .duet-room.duet-android-room .room-invite,
+  .duet-room.duet-android-room .room-header-listener {
+    display: none;
+  }
+
+  #root .studio-room.duet-android-room .room-header-row {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+  }
+
+  #root .studio-room.duet-android-room .room-header-identity {
+    width: auto;
+    min-width: 0;
+  }
+
+  #root .studio-room.duet-android-room .room-header-actions {
+    width: auto;
+    justify-content: flex-end;
+  }
+
+  .duet-android-room .room-header-actions {
+    margin-left: auto;
+  }
+
+  /* Flat surfaces, no boxed cards, on the phone room. */
+  .duet-room.duet-android-room .room-player,
+  .duet-room.duet-android-room .room-activity-surface {
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+    backdrop-filter: none;
+  }
+
+  .duet-android-room .room-activity-heading h2:focus,
+  .duet-android-room .room-player-heading h1:focus {
+    outline: none;
+  }
+
+  /* Gradient actions must win over the generic glass button styles. */
+  .duet-room.duet-android-room .room-android-add-song,
+  .duet-room.duet-android-room .room-android-menu-share {
+    border: 0;
+    background: linear-gradient(90deg, #c53fd6, #e05299);
+    color: #fff;
+  }
+
+  .duet-room.duet-android-room .room-android-mini-play {
+    border: 0;
+    background: #c53fd6;
+    color: #fff;
+  }
+
+  .duet-room.duet-android-room .room-android-mini-main {
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  /* Queue rows: one line — grip, song, vote, actions. Never wrap below. */
+  .duet-android-room .room-queue-row {
+    flex-wrap: nowrap;
+  }
+
+  .duet-android-room .room-queue-actions {
+    flex: none;
+    align-items: center;
+    gap: 0.25rem;
+  }
+
+  .duet-android-room .room-queue-actions button,
+  .duet-android-room .room-queue-upvote {
+    display: inline-grid;
+    width: 38px;
+    height: 38px;
+    min-width: 38px;
+    min-height: 38px;
+    place-items: center;
+    padding: 0;
+    border-radius: 999px;
+  }
+
+  .duet-android-room .room-queue-upvote {
+    width: auto;
+    padding-inline: 0.625rem;
+    grid-auto-flow: column;
+    gap: 0.125rem;
+  }
+
+  /* HTML5 drag does not work on touch, so the move arrows stay (compact). */
+  .duet-android-room .room-queue-actions .room-queue-move {
+    width: 32px;
+    height: 38px;
+    min-width: 32px;
+  }
+
+  /* Listen fits above the bottom bar on a tall phone. */
+  .duet-android-room .room-video-frame {
+    min-height: 0;
+  }
+
+  .duet-android-room .room-player-heading {
+    margin-block: 0.75rem 0;
+  }
+
+  .duet-android-room .room-playback-deck .room-transport {
+    margin-top: 0.25rem;
+  }
+
+  .duet-android-room .room-playback-deck .room-transport-buttons .room-play {
+    width: 64px;
+    height: 64px;
+  }
+
+  /* Win over the container-query wrap + glass button styles (same #root
+     specificity the existing room CSS uses). */
+  #root .studio-room.duet-android-room .room-queue-row:has(.room-queue-actions) {
+    flex-wrap: nowrap;
+  }
+
+  #root .studio-room.duet-android-room .room-queue-row:has(.room-queue-actions) .room-queue-track {
+    flex: 1 1 0;
+    min-inline-size: 0;
+  }
+
+  #root .studio-room.duet-android-room .room-queue-row:has(.room-queue-actions) .room-queue-actions {
+    width: auto;
+    padding-top: 0;
+    border-top: 0;
+  }
+
+  #root .studio-room.duet-android-room .room-android-add-song,
+  #root .studio-room.duet-android-room .room-android-menu-share {
+    border: 0;
+    background: linear-gradient(90deg, #c53fd6, #e05299);
+    color: #fff;
+  }
+
+  #root .studio-room.duet-android-room .room-android-mini-play {
+    border: 0;
+    background: #c53fd6;
+    color: #fff;
+  }
+
+  #root .studio-room.duet-android-room .room-player,
+  #root .studio-room.duet-android-room .room-activity-surface {
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+    backdrop-filter: none;
+    padding-inline: 0;
+  }
+
+  .duet-android-room .room-stage {
+    width: min(100%, 24rem);
+    margin-inline: auto;
+  }
+
+  /* Wide Android screens (landscape/foldable/tablet): same one-column
+     app layout, centred, bottom bar kept, no desktop tab strip. */
+  .duet-android-room .room-layout {
+    display: block;
+  }
+
+  .duet-android-room .room-main,
+  .duet-android-room .room-header-row {
+    max-width: 34rem;
+    margin-inline: auto;
+  }
+
+  .duet-android-room .room-desktop-tabs {
+    display: none;
+  }
+
+  .duet-android-room .room-mobile-nav {
+    position: fixed;
+    z-index: 35;
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+
+  #root .studio-room.duet-android-room .room-lobby-person button {
+    width: auto;
+    min-height: 40px;
+    padding-inline: 1rem;
+  }
+
+  /* Small phones: keep code + bell + ••• on one line. */
+  @media (max-width: 389px) {
+    .duet-android-room .room-header-listener {
+      display: none;
+    }
+
+    .duet-android-room .room-brand-name {
+      font-size: 1.125rem;
+    }
+  }
+
+  @media (max-height: 500px) {
+    .duet-android-room .room-artwork {
+      width: min(46vw, 11rem);
+    }
+
+    .duet-android-room .room-messages {
+      height: clamp(6rem, calc(100svh - 330px), 16rem);
+    }
+  }
+}
