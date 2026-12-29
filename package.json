@@ -8,7 +8,7 @@
     "build": "node scripts/fetch-downloads.mjs && vite build && node scripts/public-pages.mjs",
     "preview": "vite preview",
     "test": "vitest run",
-    "android:sync": "npm run build && cap sync android",
+    "android:sync": "node scripts/sync-android.mjs",
     "android:open": "cap open android",
     "desktop:web": "vite --mode desktop --host 127.0.0.1 --port 5173",
     "desktop:build-web": "vite build --mode desktop",
