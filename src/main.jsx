@@ -85,6 +85,9 @@ if (Capacitor.isNativePlatform()) {
   import('./services/nativeAuth.js')
     .then(({ registerNativeAuthDeepLinks }) => registerNativeAuthDeepLinks())
     .catch(() => {});
+  import('./services/nativePlatform.js')
+    .then(({ registerNativePlatform }) => registerNativePlatform())
+    .catch(() => {});
 }
 
 // The native (Capacitor) app serves bundled assets, so a service worker

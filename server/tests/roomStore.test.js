@@ -475,7 +475,43 @@ describe('RoomStore unit tests', () => {
 
     const r2 = store.updatePlayerStatus(host.room.code, host.participantId, { endedTrackVersion: tv2 });
     expect(r2.autoAdvanced).toBe(true);
-    expect(host.room.playback.trackId).toBe('trk-1');
+    expect(host.room.playback.trackId).toBe('trk-2');
+    expect(host.room.playback.playbackState).toBe('paused');
+    expect(host.room.playback.endedQueueTrackVersion).toBe(tv2);
+  });
+
+  it('bug 1: listener quorum advances when the driver is disconnected or stalled at end', () => {
+    const { room, participantId: host } = store.createRoom({ name: 'Host', initialTracks: [sampleTrack, secondTrack] });
+    const guest = store.joinRoom({ roomCode: room.code, name: 'Guest' }).participantId;
+    store.play(room.code, host, { positionMs: 239000 });
+    const version = room.playback.trackVersion;
+    room.participants.get(host).connected = false;
+    store.updatePlayerStatus(room.code, guest, { startedTrackVersion: version });
+    const res = store.updatePlayerStatus(room.code, guest, { endedTrackVersion: version });
+    expect(res.autoAdvanced).toBe(true);
+    expect(room.playback.trackId).toBe('trk-2');
+  });
+
+  it('bug 2: stepTrack skips duplicate auto-skip with stale expectedTrackVersion', () => {
+    const { room, participantId: host } = store.createRoom({ name: 'Host', initialTracks: [sampleTrack, secondTrack, { ...secondTrack, id: 'trk-3', youtubeId: 'vid-3' }] });
+    const tv1 = room.playback.trackVersion;
+    expect(store.stepTrack(room.code, host, 1, { expectedTrackVersion: tv1 }).skipped).toBeUndefined();
+    expect(room.playback.trackId).toBe('trk-2');
+    expect(store.stepTrack(room.code, host, 1, { expectedTrackVersion: tv1 }).skipped).toBe('stale_track');
+    expect(room.playback.trackId).toBe('trk-2');
+  });
+
+  it('bugs 9 & 10: paused skip stays paused, last song stops instead of wrapping, and manual skip marks sleep-timer end', () => {
+    const { room, participantId: host } = store.createRoom({ name: 'Host', initialTracks: [sampleTrack, secondTrack] });
+    expect(room.playback.playbackState).toBe('paused');
+    store.stepTrack(room.code, host, 1);
+    expect(room.playback.trackId).toBe('trk-2');
+    expect(room.playback.playbackState).toBe('paused');
+    const lastVersion = room.playback.trackVersion;
+    store.stepTrack(room.code, host, 1);
+    expect(room.playback.endedQueueTrackVersion).toBe(lastVersion);
+    expect(room.playback.playbackState).toBe('paused');
+    expect(room.playback.trackId).toBe('trk-2');
   });
 
   it('rejoins idempotently by sessionToken instead of returning ROOM_FULL (M4, B2)', () => {
@@ -706,4 +742,88 @@ describe('RoomStore unit tests', () => {
     expect(capped.requestJoin({ roomCode: host.room.code, name: 'C', socketId: 'c' }).request).toBeTruthy();
   });
 
+  it('bug 11: rejects approval join requests when the host is disconnected', () => {
+    const { room, participantId: host } = store.createRoom({ name: 'Host' });
+    store.updateSettings(room.code, host, { requireApproval: true });
+    room.participants.get(host).connected = false;
+    const res = store.requestJoin({ roomCode: room.code, name: 'Guest', socketId: 'sock-1' });
+    expect(res.code).toBe('HOST_OFFLINE');
+    expect(room.pendingJoins.size).toBe(0);
+  });
+
+  it('bug 12: refuses transferring host ownership to a disconnected guest', () => {
+    const { room, participantId: host } = store.createRoom({ name: 'Host' });
+    const { participantId: guest } = store.joinRoom({ roomCode: room.code, name: 'Guest' });
+    room.participants.get(guest).connected = false;
+    const res = store.transferHost(room.code, host, guest);
+    expect(res.code).toBe('TARGET_DISCONNECTED');
+    expect(room.participants.get(host).role).toBe('host');
+  });
+
+  it('bug 13: removePendingSocket clears pending requests across all rooms for a socket', () => {
+    const a = store.createRoom({ name: 'Host A' });
+    const b = store.createRoom({ name: 'Host B' });
+    store.updateSettings(a.room.code, a.participantId, { requireApproval: true });
+    store.updateSettings(b.room.code, b.participantId, { requireApproval: true });
+    store.requestJoin({ roomCode: a.room.code, name: 'Guest', socketId: 'multi-sock' });
+    store.requestJoin({ roomCode: b.room.code, name: 'Guest', socketId: 'multi-sock' });
+    const touched = store.removePendingSocket('multi-sock');
+    expect(touched).toHaveLength(2);
+    expect(a.room.pendingJoins.size).toBe(0);
+    expect(b.room.pendingJoins.size).toBe(0);
+  });
+
+  it('C4: host kick removes guest and ban blocks rejoin with same banKey', () => {
+    const host = store.createRoom({ name: 'Host', initialTracks: [sampleTrack] });
+    const guest = store.joinRoom({ roomCode: host.room.code, name: 'Spammer', banKeys: ['ip:abc123'] });
+    expect(guest.error).toBeUndefined();
+
+    expect(store.kickParticipant(host.room.code, guest.participantId, host.participantId).code).toBe('UNAUTHORIZED');
+
+    const res = store.kickParticipant(host.room.code, host.participantId, guest.participantId, { ban: true });
+    expect(res.error).toBeUndefined();
+    expect(res.kicked.id).toBe(guest.participantId);
+    expect(store.serializeRoom(host.room).participants).toHaveLength(1);
+
+    const rejoined = store.joinRoom({ roomCode: host.room.code, name: 'NewAlias', banKeys: ['ip:abc123'] });
+    expect(rejoined.code).toBe('BANNED');
+
+    const req = store.requestJoin({ roomCode: host.room.code, name: 'NewAlias', socketId: 's9', banKeys: ['ip:abc123'] });
+    expect(req.code).toBe('BANNED');
+  });
+
+  it('C5: empty rooms expire after 2 hours instead of 24 hours', () => {
+    const { room } = store.createRoom({ name: 'Host' });
+    room.emptySinceMs = Date.now() - (2 * 60 * 60 * 1000 + 1000);
+    expect(store.isExpired(room)).toBe(true);
+    room.emptySinceMs = Date.now() - (60 * 60 * 1000);
+    expect(store.isExpired(room)).toBe(false);
+  });
+
+  it('C14: late joiners do not receive prior chat messages and duplicate names are disambiguated/blocked on rename', async () => {
+    const host = store.createRoom({ name: 'Alex' });
+    store.addChatMessage(host.room.code, host.participantId, 'private before join');
+    await new Promise((r) => setTimeout(r, 15));
+
+    const guest = store.joinRoom({ roomCode: host.room.code, name: 'Alex' });
+    expect(store.serializeRoom(guest.room, guest.participantId).participants.find((p) => p.id === guest.participantId).name).toBe('Alex (2)');
+    expect(store.serializeRoom(guest.room, guest.participantId).chat).toEqual([]);
+    expect(store.serializeRoom(host.room, host.participantId).chat).toHaveLength(1);
+
+    store.addChatMessage(host.room.code, host.participantId, 'after join');
+    expect(store.serializeRoom(guest.room, guest.participantId).chat).toHaveLength(1);
+    expect(store.serializeRoom(guest.room, guest.participantId).chat[0].text).toBe('after join');
+
+    const renameDup = store.updateParticipant(host.room.code, guest.participantId, { name: 'alex' });
+    expect(renameDup.code).toBe('NAME_TAKEN');
+  });
+
+  it('C23: host and room names strip bidi overrides and HTML/control characters', () => {
+    const created = store.createRoom({
+      name: 'Ho\u202Est<script>x</script>\u0007',
+      roomName: 'Lo\u2066fi\u202E Room <b>1</b>',
+    });
+    expect(created.room.name).toBe('Lofi Room 1');
+    expect(store.serializeRoom(created.room).participants[0].name).toBe('Hostx');
+  });
 });

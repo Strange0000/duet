@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { cleanListenerName, listenerColors } from '../validators/listenerProfile.js';
+import { cleanListenerName, cleanRoomName, listenerColors } from '../validators/listenerProfile.js';
 
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const MAX_QUEUE_SIZE = 100;
@@ -7,6 +7,7 @@ const MAX_CHAT_MESSAGES = 100;
 const MAX_COMMAND_HISTORY = 250;
 const MAX_PENDING_JOINS = 10;
 const PENDING_JOIN_TTL_MS = 5 * 60 * 1000;
+const EMPTY_ROOM_TTL_MS = 2 * 60 * 60 * 1000;
 
 export function generateSecureRoomCode(existingCheck) {
   for (let attempt = 0; attempt < 20; attempt++) {
@@ -94,7 +95,28 @@ export class RoomStore {
 
   isExpired(room, now = this._now()) {
     return now > room.expiresAtMs ||
-      (room.emptySinceMs != null && now - room.emptySinceMs >= 86400000);
+      (room.emptySinceMs != null && now - room.emptySinceMs >= EMPTY_ROOM_TTL_MS);
+  }
+
+  _isBanned(room, banKeys = []) {
+    if (!room.bannedKeys?.size) return false;
+    return banKeys.some((key) => typeof key === 'string' && key && room.bannedKeys.has(key));
+  }
+
+  _disambiguateName(room, rawName, exceptId = null) {
+    const base = cleanListenerName(rawName) || 'Guest';
+    const taken = new Set(
+      Array.from(room.participants.values())
+        .filter((member) => member.id !== exceptId)
+        .map((member) => member.name.toLowerCase())
+    );
+    if (!taken.has(base.toLowerCase())) return base;
+    for (let suffix = 2; suffix < 100; suffix += 1) {
+      const tail = ` (${suffix})`;
+      const candidate = `${base.slice(0, Math.max(1, 32 - tail.length))}${tail}`;
+      if (!taken.has(candidate.toLowerCase())) return candidate;
+    }
+    return `${base.slice(0, 26)} ${generateId('').slice(1, 6)}`;
   }
 
   _canPlay(room, participant) {
@@ -112,7 +134,10 @@ export class RoomStore {
 
   _advanceIfVotePassed(room) {
     const { voterIds, required } = this._skipVoteState(room);
-    return room.queue.length > 1 && voterIds.length >= required && this._advanceTrackInternal(room, 1).changed;
+    if (room.queue.length <= 1 || voterIds.length < required) return false;
+    const atBoundary = room.queue.at(-1)?.queueItemId === room.currentQueueItemId;
+    if (atBoundary) room.playback.endedQueueTrackVersion = room.playback.trackVersion;
+    return this._advanceTrackInternal(room, 1, { preserveState: true }).changed;
   }
 
   _removeParticipantState(room, participantId) {
@@ -250,6 +275,7 @@ export class RoomStore {
         skipVotes: new Set(),
         skipVoteTrackVersion: record.playback.trackVersion,
         pendingJoins: new Map(),
+        bannedKeys: new Set(),
         participants: new Map(),
         queue: record.queue.filter(item => !item.trackDetails.uploadId).map((item) => ({
           queueItemId: item.id,
@@ -388,7 +414,7 @@ export class RoomStore {
     return {};
   }
 
-  serializeRoom(room) {
+  serializeRoom(room, viewerParticipantId = null) {
     this._prunePendingJoins(room);
     const participants = Array.from(room.participants.values()).map((p) => ({
       id: p.id,
@@ -406,6 +432,13 @@ export class RoomStore {
       driftMs: p.driftMs,
       joinedAtMs: p.joinedAtMs,
     }));
+
+    const viewer = viewerParticipantId ? room.participants.get(viewerParticipantId) : null;
+    const chatVisibleFromMs = viewer?.chatVisibleFromMs ?? null;
+    const chat = (chatVisibleFromMs != null
+      ? room.chat.filter((msg) => (msg.sentAtMs ?? 0) >= chatVisibleFromMs)
+      : room.chat
+    ).slice(-MAX_CHAT_MESSAGES);
 
     return {
       roomCode: room.code,
@@ -431,7 +464,7 @@ export class RoomStore {
         source: r.source,
         requestedAtMs: r.requestedAtMs,
       })),
-      chat: room.chat.slice(-MAX_CHAT_MESSAGES),
+      chat,
       songRequests: Object.fromEntries([...(room.songRequests ?? [])].filter(([, item]) =>
         room.settings.allowSongRequests !== false && item.expiresAt > this._now())),
       stats: {
@@ -445,11 +478,13 @@ export class RoomStore {
     const now = this._now();
     const participantId = generateId('usr');
     const sessionToken = generateSessionToken();
+    const safeHostName = cleanListenerName(name) || 'Host';
+    const safeRoomName = roomName ? (cleanRoomName(roomName) || safeHostName) : safeHostName;
 
     const queue = initialTracks.slice(0, MAX_QUEUE_SIZE).map((t, addedOrder) => ({
       queueItemId: generateId('qi'),
       addedBy: participantId,
-      addedByName: name,
+      addedByName: safeHostName,
       addedByColor: color,
       addedAtMs: now,
       addedOrder,
@@ -464,7 +499,7 @@ export class RoomStore {
 
     const room = {
       code,
-      name: roomName || name,
+      name: safeRoomName,
       createdAtMs: now,
       updatedAtMs: now,
       expiresAtMs: this.persistence ? Number.MAX_SAFE_INTEGER : now + this.ttlMs,
@@ -482,6 +517,7 @@ export class RoomStore {
         ...(appearance && { appearance }),
       },
       pendingJoins: new Map(),
+      bannedKeys: new Set(),
       currentDjId: null,
       djOffer: null,
       skipVotes: new Set(),
@@ -492,7 +528,7 @@ export class RoomStore {
           {
             id: participantId,
             sessionHash: hashSessionToken(sessionToken),
-            name,
+            name: safeHostName,
             color,
             avatar,
             role: 'host',
@@ -573,10 +609,13 @@ export class RoomStore {
       });
   }
 
-  requestJoin({ roomCode, name = 'Guest', color, avatar, source = 'youtube', socketId }) {
+  requestJoin({ roomCode, name = 'Guest', color, avatar, source = 'youtube', socketId, banKeys = [] }) {
     const room = this.getRoom(roomCode);
     if (!room) {
       return { error: 'Room not found or expired', code: 'ROOM_NOT_FOUND' };
+    }
+    if (this._isBanned(room, banKeys)) {
+      return { error: 'You were removed from this room.', code: 'BANNED' };
     }
     if (room.participants.size >= this.maxParticipants) {
       return { error: `Room is full (maximum ${this.maxParticipants} participants)`, code: 'ROOM_FULL' };
@@ -586,8 +625,13 @@ export class RoomStore {
     }
     const hostless = this._hostlessJoinError(room);
     if (hostless) return hostless;
+    // Bug 11: don't trap a joiner in pending approval when the host is offline.
+    const hostConnected = Array.from(room.participants.values()).some((m) => m.role === 'host' && m.connected);
+    if (!hostConnected) {
+      return { error: 'The host is offline right now — try again in a moment.', code: 'HOST_OFFLINE' };
+    }
     this._prunePendingJoins(room);
-    name = cleanListenerName(name) || 'Guest';
+    name = this._disambiguateName(room, name);
     // A display name is not an identity. A disconnected socket loses its pending request.
     for (const existing of room.pendingJoins.values()) {
       if (existing.socketId === socketId) return { room, request: existing };
@@ -606,6 +650,7 @@ export class RoomStore {
       avatar,
       source,
       socketId,
+      banKeys: Array.isArray(banKeys) ? banKeys.filter(Boolean) : [],
       requestedAtMs: this._now(),
     };
     room.pendingJoins.set(request.id, request);
@@ -664,6 +709,7 @@ export class RoomStore {
       color: request.color,
       avatar: request.avatar,
       source: request.source,
+      banKeys: request.banKeys,
     });
     if (joined.error) {
       return { error: joined.error, code: joined.code, request };
@@ -672,19 +718,26 @@ export class RoomStore {
   }
 
   removePendingSocket(socketId) {
+    // Bug 13: remove ALL pending requests belonging to this socket across every room
+    // instead of stopping at the first match and leaving ghost pendings behind.
+    const touched = [];
     for (const room of this.rooms.values()) {
+      let removed = false;
       for (const [reqId, req] of room.pendingJoins.entries()) {
         if (req.socketId === socketId) {
           room.pendingJoins.delete(reqId);
-          this._bumpVersion(room);
-          return room;
+          removed = true;
         }
       }
+      if (removed) {
+        this._bumpVersion(room);
+        touched.push(room);
+      }
     }
-    return null;
+    return touched;
   }
 
-  joinRoom({ roomCode, name = 'Guest', color, avatar, source = 'youtube', sessionToken } = {}) {
+  joinRoom({ roomCode, name = 'Guest', color, avatar, source = 'youtube', sessionToken, banKeys = [] } = {}) {
     const room = this.getRoom(roomCode);
     if (!room) {
       return { error: 'Room not found or expired', code: 'ROOM_NOT_FOUND' };
@@ -692,6 +745,10 @@ export class RoomStore {
 
     if (room.settings.scheduledStartAtMs > this._now()) {
       return { error: 'This listening party has not started yet.', code: 'PARTY_NOT_STARTED' };
+    }
+
+    if (this._isBanned(room, banKeys)) {
+      return { error: 'You were removed from this room.', code: 'BANNED' };
     }
 
     // M4: idempotent rejoin — a sessionToken that already belongs to a
@@ -702,6 +759,9 @@ export class RoomStore {
       if (existing) {
         existing.connected = true;
         if (avatar !== undefined) existing.avatar = avatar;
+        if (Array.isArray(banKeys) && banKeys.length) {
+          existing.banKeys = [...new Set([...(existing.banKeys || []), ...banKeys.filter(Boolean)])];
+        }
         this.resumeRoom(room);
         if (existing.guestGraceTimer) {
           clearTimeout(existing.guestGraceTimer);
@@ -729,7 +789,7 @@ export class RoomStore {
     if (color && !available.includes(color)) {
       return { error: 'That colour is taken. Pick another one.', code: 'COLOR_TAKEN' };
     }
-    name = cleanListenerName(name) || 'Guest';
+    name = this._disambiguateName(room, name);
     color ??= available[0];
     const now = this._now();
     const participantId = generateId('usr');
@@ -746,6 +806,7 @@ export class RoomStore {
       avatar: avatar ?? null,
       role,
       source,
+      banKeys: Array.isArray(banKeys) ? banKeys.filter(Boolean) : [],
       connected: true,
       socketId: null,
       ready: false,
@@ -754,6 +815,7 @@ export class RoomStore {
       positionReportedAtMs: 0,
       driftMs: 0,
       joinedAtMs: now,
+      chatVisibleFromMs: now,
     });
 
     this.tokenIndex.set(hashSessionToken(newSessionToken), { roomCode: room.code, participantId });
@@ -900,7 +962,19 @@ export class RoomStore {
 
           // Keep playback going when a connected DJ still has control.
           const djConnected = !current.karaoke && current.participants.get(current.currentDjId)?.connected;
-          if (current.playback.playbackState === 'playing' && !djConnected) {
+          const version = current.playback.trackVersion;
+          const duration = current.playback.durationMs || 0;
+          const listenerEnded = current.playback.playbackState === 'playing' &&
+            duration > 0 && this._computeCurrentPositionMs(current) >= duration - 2500 &&
+            Array.from(current.participants.values()).some((member) =>
+              member.connected && member.endedPlayback?.version === version &&
+              member.endedPlayback.anchor === current.playback.anchorServerTimeMs);
+          if (listenerEnded && !djConnected) {
+            const atBoundary = current.queue.at(-1)?.queueItemId === current.currentQueueItemId;
+            this._finishHistoryPlay(current, true);
+            if (atBoundary) current.playback.endedQueueTrackVersion = version;
+            this._advanceTrackInternal(current, 1, { stopAtEnd: true });
+          } else if (current.playback.playbackState === 'playing' && !djConnected) {
             const now = this._now();
             current.playback.anchorPositionMs = this._computeCurrentPositionMs(current, now);
             current.playback.anchorServerTimeMs = now;
@@ -950,6 +1024,44 @@ export class RoomStore {
     const skipped = this._advanceIfVotePassed(room);
     if (!skipped) this._bumpVersion(room);
     return { roomClosed: false, room, skipped };
+  }
+
+  kickParticipant(roomCode, hostId, targetParticipantId, { ban = true, commandId, expectedRoomVersion } = {}) {
+    const room = this.getRoom(roomCode);
+    if (!room) return { error: 'Room not found', code: 'ROOM_NOT_FOUND' };
+    const host = room.participants.get(hostId);
+    if (!host || host.role !== 'host') {
+      return { error: 'Only the host can remove listeners', code: 'UNAUTHORIZED' };
+    }
+    const check = this._isDuplicateOrStale(room, commandId, expectedRoomVersion);
+    if (check.skip) return { room, skipped: check.reason };
+
+    const target = room.participants.get(targetParticipantId);
+    if (!target || target.id === host.id) {
+      return { error: 'Target participant not found', code: 'TARGET_NOT_FOUND' };
+    }
+    if (target.role === 'host') {
+      return { error: 'Cannot remove the host', code: 'UNAUTHORIZED' };
+    }
+
+    if (target.guestGraceTimer) {
+      clearTimeout(target.guestGraceTimer);
+      target.guestGraceTimer = null;
+    }
+    if (ban) {
+      room.bannedKeys ??= new Set();
+      for (const key of target.banKeys || []) {
+        if (key) room.bannedKeys.add(key);
+      }
+      if (target.sessionHash) room.bannedKeys.add(`tok:${target.sessionHash}`);
+    }
+    const kicked = { id: target.id, name: target.name, socketId: target.socketId };
+    this.tokenIndex.delete(target.sessionHash);
+    room.participants.delete(target.id);
+    this._removeParticipantState(room, target.id);
+    const skipped = this._advanceIfVotePassed(room);
+    if (!skipped) this._bumpVersion(room, commandId);
+    return { room, kicked, skipped };
   }
 
   closeRoom(roomCode, { discard = false } = {}) {
@@ -1021,6 +1133,9 @@ export class RoomStore {
     if (!target || target.id === host.id) {
       return { error: 'Target participant not found', code: 'TARGET_NOT_FOUND' };
     }
+    if (!target.connected) {
+      return { error: 'You can only transfer host to a connected listener.', code: 'TARGET_DISCONNECTED' };
+    }
 
     host.role = 'guest';
     target.role = 'host';
@@ -1084,7 +1199,18 @@ export class RoomStore {
     }
     if (color) p.color = color;
     if (avatar !== undefined) p.avatar = avatar;
-    if (name) p.name = cleanListenerName(name) || p.name;
+    if (name) {
+      const cleaned = cleanListenerName(name);
+      if (cleaned) {
+        const taken = Array.from(room.participants.values()).some(
+          (other) => other.id !== participantId && other.name.toLowerCase() === cleaned.toLowerCase()
+        );
+        if (taken) {
+          return { error: 'That name is already taken in this room.', code: 'NAME_TAKEN' };
+        }
+        p.name = cleaned;
+      }
+    }
     if (source) {
       p.source = source;
       p.ready = false;
@@ -1134,18 +1260,30 @@ export class RoomStore {
         this._computeCurrentPositionMs(room) >= duration - 2500) {
       p.endedPlayback = { version, anchor: room.playback.anchorServerTimeMs };
     }
+    const connected = Array.from(room.participants.values()).filter((member) => member.connected);
+    const nonDrivers = connected.filter((member) => member !== driver);
+    const endedNonDrivers = nonDrivers.filter((member) =>
+      member.endedPlayback?.version === version &&
+      member.endedPlayback.anchor === room.playback.anchorServerTimeMs);
+    const nowMs = this._now();
+    const nowPos = this._computeCurrentPositionMs(room, nowMs);
+    const driverStale = !driver || !driver.connected ||
+      (driver.positionReportedAtMs > 0 && nowMs - driver.positionReportedAtMs >= 6000);
     const driverEnded = ended && p === driver && p.connected && !driver.sleepYield;
-    // A listener can finish just before the driver's yield reaches the server.
+    // A listener can finish just before the driver's yield reaches the server,
+    // or advance via quorum when the driver freezes/disconnects/never unlocks (bug 1).
     const listenerEnded = driver?.sleepYield && (ended || (p === driver && status.sleepYield === true)) &&
-      Array.from(room.participants.values()).some((member) =>
-        member !== driver && member.connected && member.endedPlayback?.version === version &&
-        member.endedPlayback.anchor === room.playback.anchorServerTimeMs);
+      endedNonDrivers.length > 0;
+    const listenerQuorumEnded = endedNonDrivers.length > 0 && duration > 0 && (
+      (driverStale && nowPos >= duration - 2500) ||
+      (nowPos >= duration + 3000 && endedNonDrivers.length >= Math.max(1, Math.ceil(nonDrivers.length / 2)))
+    );
     let autoAdvanced = false;
-    if (room.playback.playbackState === 'playing' && (driverEnded || listenerEnded)) {
+    if (room.playback.playbackState === 'playing' && (driverEnded || listenerEnded || listenerQuorumEnded)) {
       const atBoundary = room.queue.at(-1)?.queueItemId === room.currentQueueItemId;
       this._finishHistoryPlay(room, true);
       if (atBoundary) room.playback.endedQueueTrackVersion = version;
-      autoAdvanced = this._advanceTrackInternal(room, 1).changed;
+      autoAdvanced = this._advanceTrackInternal(room, 1, { stopAtEnd: true }).changed;
     }
 
     return { room, participant: p, autoAdvanced };
@@ -1313,17 +1451,37 @@ export class RoomStore {
     }
   }
 
-  _advanceTrackInternal(room, delta) {
+  _advanceTrackInternal(room, delta, { preserveState = false, stopAtEnd = false } = {}) {
     if (room.queue.length === 0) return { changed: false };
     const idx = room.queue.findIndex((q) => q.queueItemId === room.currentQueueItemId);
     const currentIdx = idx === -1 ? 0 : idx;
+    const atLast = currentIdx >= room.queue.length - 1;
+    // Bug 9: natural end on the last song (or a 1-song queue) stops cleanly
+    // at 0:00 paused instead of wrapping and looping forever.
+    if (stopAtEnd && delta > 0 && atLast) {
+      const now = this._now();
+      room.playback.endedQueueTrackVersion = room.playback.trackVersion;
+      room.playback.playbackState = 'paused';
+      room.playback.anchorPositionMs = 0;
+      room.playback.anchorServerTimeMs = now;
+      room.playback.effectiveAtServerMs = now;
+      room.skipVotes.clear();
+      for (const p of room.participants.values()) {
+        p.reportedPositionMs = 0;
+        p.positionReportedAtMs = 0;
+        p.driftMs = 0;
+      }
+      this._bumpVersion(room);
+      return { changed: true, stoppedAtEnd: true };
+    }
     const nextIdx = (currentIdx + delta + room.queue.length) % room.queue.length;
-    this._selectQueueItemInternal(room, room.queue[nextIdx], true);
+    const autoPlay = preserveState ? room.playback.playbackState === 'playing' : true;
+    this._selectQueueItemInternal(room, room.queue[nextIdx], autoPlay);
     this._bumpVersion(room);
     return { changed: true };
   }
 
-  stepTrack(roomCode, participantId, delta, { commandId, expectedRoomVersion } = {}) {
+  stepTrack(roomCode, participantId, delta, { commandId, expectedRoomVersion, expectedTrackVersion } = {}) {
     const room = this.getRoom(roomCode);
     if (!room) return { error: 'Room not found', code: 'ROOM_NOT_FOUND' };
     const p = room.participants.get(participantId);
@@ -1331,8 +1489,15 @@ export class RoomStore {
 
     const check = this._isDuplicateOrStale(room, commandId, expectedRoomVersion);
     if (check.skip) return { room, skipped: check.reason };
+    // Bug 2: auto-skip sends expectedTrackVersion so concurrent controllers skip only once.
+    if (expectedTrackVersion !== undefined && expectedTrackVersion !== room.playback.trackVersion) {
+      return { room, skipped: 'stale_track' };
+    }
 
-    this._advanceTrackInternal(room, delta);
+    // Bug 10: manual skip past the last song marks the queue boundary for sleep timers.
+    const atBoundary = delta > 0 && room.queue.at(-1)?.queueItemId === room.currentQueueItemId;
+    if (atBoundary) room.playback.endedQueueTrackVersion = room.playback.trackVersion;
+    this._advanceTrackInternal(room, delta, { preserveState: true, stopAtEnd: delta > 0 });
     if (commandId) {
       room.processedCommands.add(commandId);
       this.saveRoom(room);
@@ -1421,13 +1586,15 @@ export class RoomStore {
     if (idx === -1) return { error: 'Queue item not found', code: 'NOT_FOUND' };
 
     const wasCurrent = room.currentQueueItemId === queueItemId;
+    const wasLast = idx === room.queue.length - 1;
     room.queue.splice(idx, 1);
 
     if (wasCurrent) {
       this._finishHistoryPlay(room);
+      if (wasLast) room.playback.endedQueueTrackVersion = room.playback.trackVersion;
       if (room.queue.length > 0) {
         const nextItem = room.queue[Math.min(idx, room.queue.length - 1)];
-        this._selectQueueItemInternal(room, nextItem, room.playback.playbackState === 'playing');
+        this._selectQueueItemInternal(room, nextItem, !wasLast && room.playback.playbackState === 'playing');
       } else {
         room.currentQueueItemId = null;
         room.playback.trackId = null;

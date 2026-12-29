@@ -1263,6 +1263,12 @@ export function RoomProvider({ children }) {
     socket.on('room:reaction', onReactionBurst);
     socket.on('room:closed', onRoomClosed);
 
+    const onRoomKicked = ({ reason } = {}) => {
+      resetRoom();
+      setRoomError(reason || 'You were removed from this room.');
+    };
+    socket.on('room:kicked', onRoomKicked);
+
     // E-01: listen for the host:promoted event from the server so the guest
     // learns they became host after the original host disconnected.
     const onHostPromoted = ({ reason, participantId }) => {
@@ -1284,6 +1290,7 @@ export function RoomProvider({ children }) {
       socket.off('chat:typing', onPartnerTyping);
       socket.off('room:reaction', onReactionBurst);
       socket.off('room:closed', onRoomClosed);
+      socket.off('room:kicked', onRoomKicked);
       socket.off('host:promoted', onHostPromoted);
     };
   }, [
@@ -1632,11 +1639,22 @@ export function RoomProvider({ children }) {
       if (event.persisted) onVisibility();
     };
     window.addEventListener('pageshow', onPageShow);
+    const onAppResume = () => {
+      if (!sessionRef.current) return;
+      const socket = getSocket();
+      if (socket && !socket.connected) {
+        try { socket.connect(); } catch { /* ignore */ }
+      }
+      runClockSync();
+      refreshRoomStateFromServer();
+    };
+    window.addEventListener('duet:app-resume', onAppResume);
 
     return () => {
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('pagehide', onPageHide);
       window.removeEventListener('pageshow', onPageShow);
+      window.removeEventListener('duet:app-resume', onAppResume);
     };
   }, [runClockSync, refreshRoomStateFromServer]);
 
@@ -1943,6 +1961,7 @@ export function RoomProvider({ children }) {
       }));
       return res;
     };
+    const startTrackVersion = roomStateRef.current?.playback?.trackVersion;
     let res = await attempt();
     // F2: a membership error means the command landed before the server
     // adopted this socket (refresh / reconnect race) — or the adoption is
@@ -1959,13 +1978,19 @@ export function RoomProvider({ children }) {
     // index-based queue:reorder is excluded because its indices may have
     // shifted under the concurrent change. A second stale result becomes
     // an honest failure below instead of a false success toast.
-    if (res?.ok && res.skipped === 'stale_version' && event !== 'queue:reorder') {
+    // Bug 2: never retry player:next/previous if the track already changed.
+    const isStep = event === 'player:next' || event === 'player:previous';
+    const trackChanged = isStep &&
+      (res.state?.playback?.trackVersion ?? roomStateRef.current?.playback?.trackVersion) !== startTrackVersion;
+    if (res?.ok && res.skipped === 'stale_version' && event !== 'queue:reorder' && !trackChanged) {
       if (res.state?.roomVersion && res.state.roomVersion >= (roomStateRef.current?.roomVersion ?? 0)) {
         roomStateRef.current = res.state;
       } else {
         await new Promise((resolve) => setTimeout(resolve, 200));
       }
-      res = await attempt();
+      if (!isStep || roomStateRef.current?.playback?.trackVersion === startTrackVersion) {
+        res = await attempt();
+      }
     }
     if (res?.ok && res.skipped === 'stale_version') {
       res = {

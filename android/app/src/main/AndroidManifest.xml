@@ -15,6 +15,8 @@
             android:label="@string/title_activity_main"
             android:theme="@style/AppTheme.NoActionBarLaunch"
             android:launchMode="singleTask"
+            android:windowSoftInputMode="adjustResize"
+            android:supportsPictureInPicture="true"
             android:exported="true">
 
             <intent-filter>
@@ -32,7 +34,28 @@
                     android:host="auth-callback" />
             </intent-filter>
 
+            <!-- Android App Links: open shared room & party invite URLs
+                 directly in Duet instead of the mobile browser. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https"
+                    android:host="duet-music-app.pages.dev"
+                    android:pathPrefix="/room/" />
+                <data android:scheme="https"
+                    android:host="duet-music-app.pages.dev"
+                    android:pathPrefix="/party/" />
+            </intent-filter>
+
         </activity>
+
+        <!-- Foreground service keeping playback & LiveKit voice alive when
+             the screen locks or the user switches apps. -->
+        <service
+            android:name=".DuetMediaService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback|microphone" />
 
         <provider
             android:name="androidx.core.content.FileProvider"
@@ -45,16 +68,27 @@
         </provider>
     </application>
 
-    <!-- Permissions -->
-
+    <!-- Network & Connectivity -->
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- LiveKit voice rooms: Capacitor's WebChromeClient requests these at
-         runtime when the web app asks for the microphone. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <!-- LiveKit voice rooms & audio routing -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
 
-    <!-- Voice is optional; do not block installs on devices without a mic. -->
+    <!-- Background playback, lock-screen controls & notifications -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!-- Optional hardware features; do not block installs on tablets/devices without them. -->
     <uses-feature
         android:name="android.hardware.microphone"
+        android:required="false" />
+    <uses-feature
+        android:name="android.hardware.bluetooth"
         android:required="false" />
 </manifest>

@@ -1023,7 +1023,7 @@ function installPipWatcher() {
         mainAway = minimized || !visible;
       } catch { /* keep document.hidden */ }
       const now = readJson('duet-now-playing');
-      const hasTrack = Boolean(now?.title && Date.now() - (now.at || 0) < 15000);
+      const hasTrack = Boolean(now?.title && Date.now() - (now.at || 0) < 20000);
       const trackKey = hasTrack ? `${now.roomCode || ''}|${now.title}` : null;
       if (trackKey !== lastTrackKey) {
         // New track/room (or room ended): a previous manual hide no

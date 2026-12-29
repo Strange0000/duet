@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { listenerColor, listenerName, presetAvatar } from './listenerProfile.js';
+import { listenerColor, listenerName, presetAvatar, roomNameSchema } from './listenerProfile.js';
 const accountToken = z.string().min(1).max(8192).optional();
 
 export const roomCodeSchema = z
@@ -49,12 +49,12 @@ const roomTrack = trackSchema.refine(track => !(track.audiusId || track.uploadId
   'Choose one recording source.');
 
 export const createRoomSchema = z.object({
-  name: z.string().trim().min(1).max(40).optional().default('Host'),
+  name: listenerName.optional().default('Host'),
   source: sourceSchema.optional().default('youtube'),
   avatar: presetAvatar.optional(),
   accountToken,
-  initialTracks: z.array(roomTrack.refine(track => !track.uploadId)).max(50).optional(),
-  roomName: z.string().trim().min(1).max(60).optional(),
+  initialTracks: z.array(roomTrack.refine(track => !track.uploadId)).max(20).optional(),
+  roomName: roomNameSchema.optional(),
   requireApproval: z.boolean().optional(),
   isPublic: z.boolean().optional(),
   appearance: z.enum(['light', 'dark']).optional(),
@@ -87,6 +87,9 @@ export const commandBaseSchema = z.object({
 // N-13: generic command payload (no track/queue data) for player:next,
 // player:previous and queue:clear.
 export const commandSchema = commandBaseSchema;
+export const playerStepSchema = commandBaseSchema.extend({
+  expectedTrackVersion: z.number().int().nonnegative().optional(),
+});
 export const karaokeSchema = commandBaseSchema.extend({
   action: z.enum(['start', 'stop', 'singer', 'select', 'next', 'previous', 'backing']),
   queueItemId: z.string().min(1).max(80).optional(),
@@ -182,6 +185,11 @@ export const joinCancelSchema = z.object({
 
 export const transferHostSchema = commandBaseSchema.extend({
   targetParticipantId: z.string().min(1).max(80),
+});
+
+export const kickParticipantSchema = commandBaseSchema.extend({
+  targetParticipantId: z.string().min(1).max(80),
+  ban: z.boolean().optional().default(true),
 });
 
 export const syncPingSchema = z.object({

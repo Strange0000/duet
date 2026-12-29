@@ -521,6 +521,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
   const [showNotifications, setShowNotifications] = useState(false);
   const [respondingToJoin, setRespondingToJoin] = useState(false);
   const [chatToast, setChatToast] = useState(null);
+  const [dismissedJoinIds, setDismissedJoinIds] = useState([]);
   const [notifications, setNotifications] = useState([]);
   const [showMetrics, setShowMetrics] = useState(false);
   const [showSessionSummary, setShowSessionSummary] = useState(false);
@@ -794,7 +795,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
   useEffect(() => {
     if (isDemo || !roomState) return;
 
-    // 1. Pending join requests (when requireApproval is enabled)
+    // 1. Pending join requests (when requireApproval is enabled) — rendered in their own priority slot so chat never overwrites them.
     const pending = roomState.pendingJoins || [];
     for (const req of pending) {
       if (!knownPendingJoinIdsRef.current.has(req.id)) {
@@ -803,9 +804,6 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
           type: 'join_request', avatar: req.avatar,
           context: `Room ${roomState.roomCode}`, roomCode: roomState.roomCode, route: `/room/${roomState.roomCode}`,
         });
-        setChatToast({ type: 'join_request', ...req });
-        if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-        toastTimerRef.current = setTimeout(() => setChatToast(null), 15000);
       }
     }
 
@@ -1153,7 +1151,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
 
   // Media keys + desktop mini-player bridge + last-room memory.
   const transportRef = useRef({});
-  transportRef.current = { handlePlayPause, handleStep, isPlaying };
+  transportRef.current = { handlePlayPause, handleStep, isPlaying, hasTrack: Boolean(currentTrack) };
   // PiP bridge: heartbeat while a track is loaded, playing OR paused, so
   // pause / next-while-paused update the mini player instead of leaving a
   // stale title/icon (the old effect removed the entry on pause and the
@@ -1203,18 +1201,73 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
     // handlers/metadata that overwrote them with different rules.
     return undefined;
   }, [currentTrack?.id, currentTrack?.title, isPlaying, roomCode, isDemo]);
+  const duckRestoreRef = useRef(null);
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.DuetNative) return undefined;
+    import('../services/nativePlatform.js')
+      .then(({ syncNativeMediaNotification }) => {
+        syncNativeMediaNotification({
+          title: currentTrack?.title,
+          artist: currentTrack?.artist,
+          isPlaying: Boolean(currentTrack && isPlaying),
+          hasMic: Boolean(myParticipant?.micOn),
+        });
+      })
+      .catch(() => {});
+    return undefined;
+  }, [currentTrack?.id, currentTrack?.title, currentTrack?.artist, isPlaying, myParticipant?.micOn]);
+  useEffect(() => () => {
+    if (typeof window !== 'undefined' && window.DuetNative) {
+      import('../services/nativePlatform.js')
+        .then(({ syncNativeMediaNotification }) => syncNativeMediaNotification({}))
+        .catch(() => {});
+    }
+  }, []);
   useEffect(() => {
     const onStorage = (event) => {
       if (event.key !== 'duet-pip-command' || !event.newValue) return;
+      if (!transportRef.current.hasTrack) return;
       try {
         const { action } = JSON.parse(event.newValue);
         if (action === 'toggle') void transportRef.current.handlePlayPause();
         if (action === 'next') void transportRef.current.handleStep(1);
       } catch { /* ignore */ }
     };
+    const onNativeMediaAction = (event) => {
+      if (!transportRef.current.hasTrack) return;
+      const action = event?.detail?.action;
+      if (action === 'play' && !transportRef.current.isPlaying) void transportRef.current.handlePlayPause();
+      if (action === 'pause' && transportRef.current.isPlaying) void transportRef.current.handlePlayPause();
+      if (action === 'next') void transportRef.current.handleStep(1);
+    };
+    const onNativeAudioFocus = (event) => {
+      const state = event?.detail?.state;
+      if ((state === 'pause' || state === 'noisy') && transportRef.current.isPlaying) {
+        void transportRef.current.handlePlayPause();
+        if (state === 'noisy') showToast('Headphones disconnected — paused playback.');
+      } else if (state === 'duck' && duckRestoreRef.current == null) {
+        duckRestoreRef.current = volume;
+        ctxSetVolume(Math.min(volume, 0.25));
+      } else if (state === 'resume' && duckRestoreRef.current != null) {
+        ctxSetVolume(duckRestoreRef.current);
+        duckRestoreRef.current = null;
+      }
+    };
+    const onAndroidUpdate = (event) => {
+      const latest = event?.detail?.latestVersion;
+      if (latest) showToast(`Update available: Duet v${latest} — open Duet Downloads to update.`);
+    };
     window.addEventListener('storage', onStorage);
-    return () => window.removeEventListener('storage', onStorage);
-  }, []);
+    window.addEventListener('duet:native-media-action', onNativeMediaAction);
+    window.addEventListener('duet:native-audio-focus', onNativeAudioFocus);
+    window.addEventListener('duet:android-update', onAndroidUpdate);
+    return () => {
+      window.removeEventListener('storage', onStorage);
+      window.removeEventListener('duet:native-media-action', onNativeMediaAction);
+      window.removeEventListener('duet:native-audio-focus', onNativeAudioFocus);
+      window.removeEventListener('duet:android-update', onAndroidUpdate);
+    };
+  }, [volume, ctxSetVolume]);
   const confirmLeaveRef = useRef(confirmLeave);
   confirmLeaveRef.current = confirmLeave;
   useEffect(() => {
@@ -1279,22 +1332,26 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
   }, [currentTrack?.id, roomState?.playback?.trackVersion]);
 
   // Auto-skip unplayable / embed-blocked / missing-ID tracks to the next queued track
-  const autoSkippedRef = useRef(new Set());
+  // Bug 2: key by track.id:trackVersion (so the same song played later can still
+  // auto-skip) and send expectedTrackVersion so concurrent controllers only skip once.
+  const autoSkippedRef = useRef(null);
   useEffect(() => {
     if (isDemo || !canControl || !playerError || !currentTrack?.id) return;
+    const trackVersion = roomState?.playback?.trackVersion;
+    const skipKey = `${currentTrack.id}:${trackVersion ?? 0}`;
     const unplayable = Boolean(playerError.isEmbedBlocked)
       || [2, 5, 100, 101, 150].includes(Number(playerError.code))
       || /verified embeddable|no playable|unavailable|removed|private|embedding/i.test(String(playerError.message || ''));
-    if (!unplayable || autoSkippedRef.current.has(currentTrack.id)) return;
+    if (!unplayable || autoSkippedRef.current === skipKey) return;
     if ((queue?.length || 0) <= 1) return;
-    autoSkippedRef.current.add(currentTrack.id);
+    autoSkippedRef.current = skipKey;
     showToast('Track unavailable — skipping to next song…');
     const timer = setTimeout(() => {
       setPlayerError(null);
-      void sendCommand('player:next', {});
+      void sendCommand('player:next', Number.isInteger(trackVersion) ? { expectedTrackVersion: trackVersion } : {});
     }, 1500);
     return () => clearTimeout(timer);
-  }, [isDemo, canControl, playerError, currentTrack?.id, queue?.length, sendCommand, setPlayerError]);
+  }, [isDemo, canControl, playerError, currentTrack?.id, roomState?.playback?.trackVersion, queue?.length, sendCommand, setPlayerError]);
 
   // Paste-a-YouTube-link: extract the video ID from a pasted URL and add
   // it directly (fetching the title from YouTube's public oEmbed endpoint).
@@ -1700,6 +1757,23 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
           <strong>{roomConnected ? 'Return to room' : 'Reconnecting…'}</strong>
           <span>{currentTrack?.title || 'Waiting for a song'}</span>
         </button>
+        {(pendingJoins.length > 0 || unreadChatCount > 0) && (
+          <button
+            type="button"
+            className="dock-badge"
+            data-urgent={pendingJoins.length > 0 ? 'true' : undefined}
+            aria-label={pendingJoins.length > 0
+              ? `${pendingJoins.length} pending join request${pendingJoins.length === 1 ? '' : 's'}`
+              : `${unreadChatCount} unread message${unreadChatCount === 1 ? '' : 's'}`}
+            onClick={() => {
+              if (pendingJoins.length > 0) setActiveTab('lobby');
+              else openChatFromNotification();
+              onRestoreRoom?.();
+            }}
+          >
+            {pendingJoins.length > 0 ? `${pendingJoins.length} waiting` : `${unreadChatCount} new`}
+          </button>
+        )}
         <div ref={setDockVoice} className="dock-voice"/>
         {canPlay && <button type="button" aria-label={isPlaying ? 'Pause song' : 'Play song'} onClick={handlePlayPause}>
           {isPlaying ? <Pause size={17}/> : <Play size={17}/>}
@@ -1749,80 +1823,86 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
       )}
 
       {/* Privacy Notice Modal */}
-      {/* Pop-up Incoming Message / Join Notification */}
-      {chatToast && (chatToast.type !== 'join_request' || pendingJoins.some(({ id }) => id === chatToast.id)) && (
-        <div className="room-incoming fixed top-20 right-4 z-50 w-80 max-w-[calc(100vw-2rem)] animate-fade-up sm:right-6">
-          {chatToast.type === 'join_request' ? (
-            <div className="rounded-2xl border border-violet-500/40 bg-zinc-900/95 p-3.5 shadow-2xl backdrop-blur-xl">
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <p className="text-xs font-bold text-white">{chatToast.name} wants to join</p>
-                  <p className="mt-0.5 text-[11px] text-zinc-400">Source: {chatToast.source}</p>
+      {/* Pop-up Incoming Message / Join Notification (separate slots so chat never clobbers join requests) */}
+      {(() => {
+        const activeJoinToast = isDemo ? null : pendingJoins.find((req) => !dismissedJoinIds.includes(req.id));
+        const showChatToast = Boolean(chatToast && chatToast.type !== 'join_request');
+        if (!activeJoinToast && !showChatToast) return null;
+        return (
+          <div className={`room-incoming fixed top-20 right-4 z-50 flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-2 animate-fade-up sm:right-6 ${activeJoinToast ? 'room-incoming-has-join' : ''}`}>
+            {activeJoinToast && (
+              <div className="room-incoming-card rounded-2xl border border-violet-500/40 bg-zinc-900/95 p-3.5 shadow-2xl backdrop-blur-xl">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-bold text-white">{activeJoinToast.name} wants to join</p>
+                    <p className="mt-0.5 text-[11px] text-zinc-400">Source: {activeJoinToast.source}</p>
+                  </div>
+                  <button
+                    onClick={() => setDismissedJoinIds((prev) => prev.includes(activeJoinToast.id) ? prev : [...prev, activeJoinToast.id])}
+                    className="shrink-0 text-zinc-500 hover:text-white cursor-pointer"
+                    aria-label="Dismiss"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+                <div className="mt-3 flex gap-2">
+                  <button
+                    disabled={respondingToJoin}
+                    onClick={() => respondToJoin(activeJoinToast.id, false)}
+                    className="flex-1 rounded-full border border-white/10 bg-white/5 py-1.5 text-xs font-semibold text-zinc-300 hover:bg-white/10 cursor-pointer"
+                  >
+                    Decline
+                  </button>
+                  <button
+                    disabled={respondingToJoin}
+                    onClick={() => respondToJoin(activeJoinToast.id, true)}
+                    className="flex-1 rounded-full bg-violet-600 py-1.5 text-xs font-semibold text-white hover:bg-violet-700 cursor-pointer"
+                  >
+                    Accept
+                  </button>
+                </div>
+              </div>
+            )}
+            {showChatToast && (
+              <div
+                onClick={chatToast.type === 'joined' ? () => setChatToast(null) : openChatFromNotification}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    if (chatToast.type === 'joined') setChatToast(null);
+                    else openChatFromNotification();
+                  }
+                }}
+                className="room-incoming-card flex cursor-pointer items-start gap-3 rounded-2xl border border-violet-500/30 bg-zinc-900/95 p-3.5 shadow-2xl backdrop-blur-xl transition hover:border-violet-400/50 hover:bg-zinc-900"
+              >
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-violet-600/20 text-violet-400">
+                  <MessageCircle className="h-4 w-4" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="truncate text-xs font-bold text-white">{chatToast.senderName}</p>
+                    {chatToast.type !== 'joined' && (
+                      <span className="text-[10px] font-medium text-violet-400">Tap to reply</span>
+                    )}
+                  </div>
+                  <p className="mt-0.5 line-clamp-2 text-xs text-zinc-300">{chatToast.text}</p>
                 </div>
                 <button
-                  onClick={() => setChatToast(null)}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setChatToast(null);
+                  }}
                   className="shrink-0 text-zinc-500 hover:text-white cursor-pointer"
-                  aria-label="Dismiss"
+                  aria-label="Dismiss notification"
                 >
                   <X className="h-3.5 w-3.5" />
                 </button>
               </div>
-              <div className="mt-3 flex gap-2">
-                <button
-                  disabled={respondingToJoin}
-                  onClick={() => respondToJoin(chatToast.id, false)}
-                  className="flex-1 rounded-full border border-white/10 bg-white/5 py-1.5 text-xs font-semibold text-zinc-300 hover:bg-white/10 cursor-pointer"
-                >
-                  Decline
-                </button>
-                <button
-                  disabled={respondingToJoin}
-                  onClick={() => respondToJoin(chatToast.id, true)}
-                  className="flex-1 rounded-full bg-violet-600 py-1.5 text-xs font-semibold text-white hover:bg-violet-700 cursor-pointer"
-                >
-                  Accept
-                </button>
-              </div>
-            </div>
-          ) : (
-            <div
-              onClick={chatToast.type === 'joined' ? () => setChatToast(null) : openChatFromNotification}
-              role="button"
-              tabIndex={0}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  if (chatToast.type === 'joined') setChatToast(null);
-                  else openChatFromNotification();
-                }
-              }}
-              className="flex cursor-pointer items-start gap-3 rounded-2xl border border-violet-500/30 bg-zinc-900/95 p-3.5 shadow-2xl backdrop-blur-xl transition hover:border-violet-400/50 hover:bg-zinc-900"
-            >
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-violet-600/20 text-violet-400">
-                <MessageCircle className="h-4 w-4" />
-              </span>
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center justify-between gap-2">
-                  <p className="truncate text-xs font-bold text-white">{chatToast.senderName}</p>
-                  {chatToast.type !== 'joined' && (
-                    <span className="text-[10px] font-medium text-violet-400">Tap to reply</span>
-                  )}
-                </div>
-                <p className="mt-0.5 line-clamp-2 text-xs text-zinc-300">{chatToast.text}</p>
-              </div>
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setChatToast(null);
-                }}
-                className="shrink-0 text-zinc-500 hover:text-white cursor-pointer"
-                aria-label="Dismiss notification"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            </div>
-          )}
-        </div>
-      )}
+            )}
+          </div>
+        );
+      })()}
 
       {/* m1/m2: confirmation toast (copy code, resync, remove, add) */}
       {toast && (
@@ -2844,6 +2924,9 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                     ? () => sendCommand('room:transfer-dj', { action: 'take-back' })
                     : undefined}
                   onSelectHost={isHost && roomConnected ? setTransferTargetId : undefined}
+                  onKickParticipant={!isDemo && isHost && roomConnected
+                    ? (targetParticipantId) => sendCommand('room:kick', { targetParticipantId, ban: true })
+                    : undefined}
                   approvalRequired={Boolean(roomState?.settings?.requireApproval)}
                   onApprovalChange={(requireApproval) => sendCommand('room:settings', { requireApproval })}
                   respondingToJoin={respondingToJoin}
@@ -3169,6 +3252,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                     className="room-messages h-72 space-y-2.5 overflow-y-auto pr-1 sm:h-[390px]"
                     role="log"
                     aria-label="Room messages"
+                    tabIndex={0}
                     onScroll={(event) => {
                       const { scrollHeight, scrollTop, clientHeight } = event.currentTarget;
                       followChatRef.current = scrollHeight - scrollTop - clientHeight <= 48;
@@ -3192,7 +3276,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                           <span className="room-message-byline mb-1 text-[10px] font-semibold text-zinc-500">
                             <ListenerAvatar avatar={sender?.avatar ?? msg.senderAvatar} />
                             <span><ListenerDot color={sender?.color ?? msg.senderColor} />
-                            {sender?.name ?? msg.senderName}
+                            {msg.senderName ?? sender?.name}
                             {msgTime ? ` • ${new Date(msgTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : ''}
                             </span>
                           </span>
@@ -3210,19 +3294,10 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                         </div>
                       );
                     })}
-                    {partnerTyping && (
-                      <div className="flex flex-col items-start">
-                        <div className="rounded-2xl bg-white/5 px-3.5 py-2 text-xs text-zinc-400">
-                          <span className="inline-flex gap-0.5">
-                            <span className="animate-bounce" style={{ animationDelay: '0s' }}>·</span>
-                            <span className="animate-bounce" style={{ animationDelay: '0.15s' }}>·</span>
-                            <span className="animate-bounce" style={{ animationDelay: '0.3s' }}>·</span>
-                          </span>
-                          {' '}typing
-                        </div>
-                      </div>
-                    )}
                   </div>
+                  <p role="status" aria-live="polite" className="room-typing-status mt-1.5 min-h-[1.25rem] text-xs text-zinc-400">
+                    {partnerTyping ? 'Someone is typing…' : ''}
+                  </p>
                   {!isDemo && roomState?.settings?.allowSongRequests !== false && (
                     <p className="mt-2 text-xs">Type /request followed by a song name.</p>
                   )}

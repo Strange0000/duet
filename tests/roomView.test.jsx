@@ -1041,3 +1041,33 @@ describe('invite share', () => {
     }
   });
 });
+
+describe('Group E join toast and dock badge', () => {
+  it('keeps pending join request toast visible when incoming chat arrives and shows dock badge', () => {
+    const req = { id: 'req-1', name: 'Priya', source: 'youtube', requestedAtMs: Date.now() };
+    const ctx = makeCtx();
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    document.body.appendChild(container);
+    const render = (roomState) => act(() => root.render(
+      <RoomContext.Provider value={{ ...ctx, roomState }}>
+        <RoomView onLeave={() => {}} docked />
+      </RoomContext.Provider>
+    ));
+    try {
+      render(ctx.roomState);
+      render({
+        ...ctx.roomState,
+        pendingJoins: [req],
+        chat: [{ id: 'm-1', senderId: 'guest-1', senderName: 'Sam', text: 'hello there', sentAtMs: Date.now() }],
+      });
+      expect(container.querySelector('.room-incoming-has-join')?.textContent).toContain('Priya wants to join');
+      expect(container.querySelector('.room-incoming-has-join')?.textContent).toContain('hello there');
+      const badge = container.querySelector('.room-dock-bar .dock-badge');
+      expect(badge?.textContent).toContain('1 waiting');
+    } finally {
+      act(() => root.unmount());
+      container.remove();
+    }
+  });
+});

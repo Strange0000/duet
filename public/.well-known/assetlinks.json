@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "in.sumitjaiswal.duet",
+      "sha256_cert_fingerprints": [
+        "C7:DF:D8:6E:2F:C0:01:C9:81:7D:EE:6D:B7:30:F6:82:8D:DC:21:FC:8C:4E:82:94:75:9C:9E:98:C3:A7:8F:DA"
+      ]
+    }
+  }
+]
