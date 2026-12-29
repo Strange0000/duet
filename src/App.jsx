@@ -6,6 +6,7 @@ import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { RoomProvider, useRoom } from './context/RoomContext';
 import ListenerProfile from './components/ListenerProfile';
 import StudioShell from './components/StudioShell';
+import ErrorBoundary from './components/ErrorBoundary';
 import { availableListenerColours } from './utils/listenerProfile';
 import { accountSessionToken, mayHaveSession, requestAccount } from './services/accountClient';
 import { isDesktopApp } from './desktop/desktop.js';
@@ -605,6 +606,7 @@ function DuetAppShell() {
 
   if (demoActive) {
     return (
+      <ErrorBoundary scope="room-demo" label="The demo room">
       <Suspense fallback={<LoadingFallback appearance={homeTheme} />}>
         <RoomView
           isDemo
@@ -615,16 +617,19 @@ function DuetAppShell() {
           appearance={homeTheme}
         />
       </Suspense>
+      </ErrorBoundary>
     );
   }
 
   if (roomState && roomState.roomCode !== leavingRoomCode) {
     return <>
+      <ErrorBoundary scope="room" label="The room">
       <Suspense fallback={<LoadingFallback message="Opening your room…" appearance={homeTheme} />}>
         <RoomView isDemo={false} onLeave={handleRoomLeave} appearance={homeTheme}
           docked={docked} onBrowseDuet={(path = '/studio') => move(path,true)} onRestoreRoom={returnToRoom}/>
       </Suspense>
-      {docked && <StudioActivity page={page}>{renderDestination()}</StudioActivity>}
+      </ErrorBoundary>
+      {docked && <StudioActivity page={page}><ErrorBoundary variant="panel" scope="docked-page" label="This page">{renderDestination()}</ErrorBoundary></StudioActivity>}
       {docked && roomNotice && <div className="dock-warning" role="alert"><p className="dock-warning-text">{roomNotice}</p>
         <button onClick={returnToRoom}>Return to room</button><button onClick={()=>setRoomNotice('')}>Dismiss</button>
       </div>}
@@ -694,7 +699,8 @@ function DuetAppShell() {
   }
   const destination = renderDestination();
   const studio = /^\/(studio|community|messages|notifications|profile|settings|friends|scheduled|party|history|recap|tracks|live)(\/|$)/.test(page);
-  return studio ? <StudioActivity page={roomLoading ? null : page}>{destination}</StudioActivity> : destination;
+  const guarded = <ErrorBoundary key={page} variant="panel" scope="page" label="This page">{destination}</ErrorBoundary>;
+  return studio ? <StudioActivity page={roomLoading ? null : page}>{guarded}</StudioActivity> : guarded;
 
   function renderDestination() {
     if (!enabled(page)) {
