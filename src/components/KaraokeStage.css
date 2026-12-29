@@ -179,6 +179,67 @@ html[data-karaoke="true"] .duet-youtube-frame {
   align-items: center;
   gap: 0.55rem;
   flex: none;
+  min-width: 0;
+}
+
+.karaoke-topbar-window {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex: none;
+}
+
+@media (max-width: 720px) {
+  .karaoke-topbar {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.45rem;
+    padding: max(0.6rem, env(safe-area-inset-top)) 0.75rem 0.55rem;
+  }
+  .karaoke-track-chip {
+    min-width: 0;
+    padding-right: 5.75rem;
+  }
+  .karaoke-topbar-actions {
+    display: flex;
+    width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+    gap: 0.4rem;
+    padding-bottom: 0.1rem;
+  }
+  .karaoke-topbar-actions::-webkit-scrollbar {
+    display: none;
+  }
+  .karaoke-topbar-window {
+    position: absolute;
+    top: max(0.6rem, env(safe-area-inset-top));
+    right: 0.75rem;
+    z-index: 4;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+  }
+  .karaoke-action-chip {
+    min-height: 36px;
+    padding: 0 0.65rem;
+    font-size: 0.74rem;
+    flex: none;
+  }
+  .karaoke-topbar-window .karaoke-action-chip span {
+    display: none;
+  }
+  .karaoke-topbar-window .karaoke-action-chip,
+  #root .karaoke-stage .karaoke-close-btn {
+    width: 38px;
+    min-width: 38px;
+    height: 38px;
+    min-height: 38px;
+    padding: 0;
+    justify-content: center;
+  }
 }
 
 .karaoke-source-pill {

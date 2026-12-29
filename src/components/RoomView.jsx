@@ -3169,6 +3169,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                     className="room-messages h-72 space-y-2.5 overflow-y-auto pr-1 sm:h-[390px]"
                     role="log"
                     aria-label="Room messages"
+                    tabIndex={0}
                     onScroll={(event) => {
                       const { scrollHeight, scrollTop, clientHeight } = event.currentTarget;
                       followChatRef.current = scrollHeight - scrollTop - clientHeight <= 48;
@@ -3210,19 +3211,10 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                         </div>
                       );
                     })}
-                    {partnerTyping && (
-                      <div className="flex flex-col items-start">
-                        <div className="rounded-2xl bg-white/5 px-3.5 py-2 text-xs text-zinc-400">
-                          <span className="inline-flex gap-0.5">
-                            <span className="animate-bounce" style={{ animationDelay: '0s' }}>·</span>
-                            <span className="animate-bounce" style={{ animationDelay: '0.15s' }}>·</span>
-                            <span className="animate-bounce" style={{ animationDelay: '0.3s' }}>·</span>
-                          </span>
-                          {' '}typing
-                        </div>
-                      </div>
-                    )}
                   </div>
+                  <p role="status" aria-live="polite" className="room-typing-status mt-1.5 min-h-[1.25rem] text-xs text-zinc-400">
+                    {partnerTyping ? 'Someone is typing…' : ''}
+                  </p>
                   {!isDemo && roomState?.settings?.allowSongRequests !== false && (
                     <p className="mt-2 text-xs">Type /request followed by a song name.</p>
                   )}

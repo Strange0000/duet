@@ -738,7 +738,7 @@ export default function KaraokeStage({
       if (event.key === 'Tab') {
         const controls = Array.from(dialogRef.current?.querySelectorAll(
           'button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled)'
-        ) || []).filter(el => !el.closest('[hidden]') && el.getClientRects().length);
+        ) || []).filter(el => el.tabIndex >= 0 && !el.closest('[hidden]') && el.getClientRects().length);
         const first = controls[0], last = controls.at(-1);
         if (first && (!dialogRef.current.contains(document.activeElement) ||
             document.activeElement === (event.shiftKey ? first : last))) {
@@ -1072,26 +1072,28 @@ export default function KaraokeStage({
             <HelpCircle size={15} aria-hidden="true" />
             <span>Keys</span>
           </button>
-          <button
-            type="button"
-            className="karaoke-action-chip"
-            aria-label={viewMode === 'mini' ? 'Expand karaoke' : 'Hide karaoke to mini panel'}
-            aria-expanded={viewMode === 'expanded'}
-            title={viewMode === 'mini' ? 'Expand karaoke' : 'Mini karaoke (Esc)'}
-            onClick={toggleViewMode}
-          >
-            {viewMode === 'mini' ? <Maximize2 size={15} aria-hidden="true" /> : <Minimize2 size={15} aria-hidden="true" />}
-            <span>{viewMode === 'mini' ? 'Expand' : 'Mini'}</span>
-          </button>
-          <button
-            ref={closeRef}
-            type="button"
-            className="karaoke-close-btn"
-            aria-label={shared ? 'Minimize karaoke' : 'Close Karaoke mode'}
-            onClick={onClose}
-          >
-            {shared ? <Minus size={20} aria-hidden="true" /> : <X size={20} aria-hidden="true" />}
-          </button>
+          <div className="karaoke-topbar-window">
+            <button
+              type="button"
+              className="karaoke-action-chip"
+              aria-label={viewMode === 'mini' ? 'Expand karaoke' : 'Hide karaoke to mini panel'}
+              aria-expanded={viewMode === 'expanded'}
+              title={viewMode === 'mini' ? 'Expand karaoke' : 'Mini karaoke (Esc)'}
+              onClick={toggleViewMode}
+            >
+              {viewMode === 'mini' ? <Maximize2 size={15} aria-hidden="true" /> : <Minimize2 size={15} aria-hidden="true" />}
+              <span>{viewMode === 'mini' ? 'Expand' : 'Mini'}</span>
+            </button>
+            <button
+              ref={closeRef}
+              type="button"
+              className="karaoke-close-btn"
+              aria-label={shared ? 'Minimize karaoke' : 'Close Karaoke mode'}
+              onClick={onClose}
+            >
+              {shared ? <Minus size={20} aria-hidden="true" /> : <X size={20} aria-hidden="true" />}
+            </button>
+          </div>
         </div>
       </header>
       {shortcutsOpen && (
@@ -1403,67 +1405,88 @@ export default function KaraokeStage({
             </button>
           </div>
         ) : (
-          <ol className="karaoke-lines" aria-live="polite">
-            {showCountdown && (
-              <li className="karaoke-countdown-wrap" aria-hidden="true">
-                {lines[currentIdx + 1]?.text && (
-                  <div className="karaoke-next-cue">
-                    <span>Up next in {countdownStep}s</span>
-                    <strong>{lines[currentIdx + 1].text}</strong>
+          <>
+            <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+              {currentIdx >= 0 ? lines[currentIdx]?.text || '' : ''}
+            </div>
+            <ol
+              className="karaoke-lines"
+              onKeyDown={(event) => {
+                if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+                const btns = Array.from(event.currentTarget.querySelectorAll('.karaoke-line-btn:not(:disabled)'));
+                const i = btns.indexOf(document.activeElement);
+                if (i < 0 || !btns.length) return;
+                event.preventDefault();
+                const nextIdx = event.key === 'Home' ? 0
+                  : event.key === 'End' ? btns.length - 1
+                    : event.key === 'ArrowDown' ? Math.min(btns.length - 1, i + 1)
+                      : Math.max(0, i - 1);
+                btns[nextIdx]?.focus();
+              }}
+            >
+              {showCountdown && (
+                <li className="karaoke-countdown-wrap" aria-hidden="true">
+                  {lines[currentIdx + 1]?.text && (
+                    <div className="karaoke-next-cue">
+                      <span>Up next in {countdownStep}s</span>
+                      <strong>{lines[currentIdx + 1].text}</strong>
+                    </div>
+                  )}
+                  <div className="karaoke-countdown">
+                    {[3, 2, 1].map((n) => (
+                      <span key={n} data-lit={countdownStep >= n} />
+                    ))}
                   </div>
-                )}
-                <div className="karaoke-countdown">
-                  {[3, 2, 1].map((n) => (
-                    <span key={n} data-lit={countdownStep >= n} />
-                  ))}
-                </div>
-              </li>
-            )}
-            {lines.map((line, idx) => {
-              const isCurrent = idx === currentIdx;
-              const isPast = idx < currentIdx;
-              const part = duetMode ? (partOverrides[idx] || assignDuetPart(idx)) : null;
-              const partLabel = part === 'host'
-                ? (baseSingers[0]?.name || PART_LABEL.host)
-                : part === 'guest'
-                  ? (baseSingers[1]?.name || PART_LABEL.guest)
-                  : PART_LABEL[part];
-              return (
-                <li
-                  key={`${line.timeMs}:${idx}`}
-                  ref={isCurrent ? activeLineRef : null}
-                  className="karaoke-line"
-                  data-current={isCurrent || undefined}
-                  data-past={isPast || undefined}
-                  data-part={part || undefined}
-                  style={isCurrent ? { '--karaoke-fill': `${sweepPct}%` } : undefined}
-                >
-                  {part && (isCurrent || idx === currentIdx + 1) && (
+                </li>
+              )}
+              {lines.map((line, idx) => {
+                const isCurrent = idx === currentIdx;
+                const isPast = idx < currentIdx;
+                const isTabStop = isCurrent || (currentIdx < 0 && idx === 0);
+                const part = duetMode ? (partOverrides[idx] || assignDuetPart(idx)) : null;
+                const partLabel = part === 'host'
+                  ? (baseSingers[0]?.name || PART_LABEL.host)
+                  : part === 'guest'
+                    ? (baseSingers[1]?.name || PART_LABEL.guest)
+                    : PART_LABEL[part];
+                return (
+                  <li
+                    key={`${line.timeMs}:${idx}`}
+                    ref={isCurrent ? activeLineRef : null}
+                    className="karaoke-line"
+                    data-current={isCurrent || undefined}
+                    data-past={isPast || undefined}
+                    data-part={part || undefined}
+                    style={isCurrent ? { '--karaoke-fill': `${sweepPct}%` } : undefined}
+                  >
+                    {part && (isCurrent || idx === currentIdx + 1) && (
+                      <button
+                        type="button"
+                        className="karaoke-part-tag"
+                        data-part={part}
+                        aria-label={`Part: ${partLabel}. Tap to change singer.`}
+                        onClick={() => cycleLinePart(idx, part)}
+                      >
+                        {partLabel}
+                      </button>
+                    )}
                     <button
                       type="button"
-                      className="karaoke-part-tag"
-                      data-part={part}
-                      aria-label={`Part: ${partLabel}. Tap to change singer.`}
-                      onClick={() => cycleLinePart(idx, part)}
+                      className="karaoke-line-btn"
+                      tabIndex={isTabStop ? 0 : -1}
+                      disabled={!canControl || !onSeek}
+                      aria-current={isCurrent ? 'true' : undefined}
+                      onClick={() => onSeek?.(Math.max(0, (line.timeMs - offsetMs) / 1000))}
                     >
-                      {partLabel}
+                      <span className="karaoke-line-text">{isCurrent && line.words
+                        ? line.words.map((word,i) => <span key={i} style={{ WebkitTextFillColor: adjustedPosMs >= word.ms ? '#fff' : '#ac99bd' }}>{word.text}</span>)
+                        : line.text}</span>
                     </button>
-                  )}
-                  <button
-                    type="button"
-                    className="karaoke-line-btn"
-                    disabled={!canControl || !onSeek}
-                    aria-current={isCurrent ? 'true' : undefined}
-                    onClick={() => onSeek?.(Math.max(0, (line.timeMs - offsetMs) / 1000))}
-                  >
-                    <span className="karaoke-line-text">{isCurrent && line.words
-                      ? line.words.map((word,i) => <span key={i} style={{ WebkitTextFillColor: adjustedPosMs >= word.ms ? '#fff' : '#ac99bd' }}>{word.text}</span>)
-                      : line.text}</span>
-                  </button>
-                </li>
-              );
-            })}
-          </ol>
+                  </li>
+                );
+              })}
+            </ol>
+          </>
         )}
       </div>
 
