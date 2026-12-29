@@ -1279,22 +1279,26 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
   }, [currentTrack?.id, roomState?.playback?.trackVersion]);
 
   // Auto-skip unplayable / embed-blocked / missing-ID tracks to the next queued track
-  const autoSkippedRef = useRef(new Set());
+  // Bug 2: key by track.id:trackVersion (so the same song played later can still
+  // auto-skip) and send expectedTrackVersion so concurrent controllers only skip once.
+  const autoSkippedRef = useRef(null);
   useEffect(() => {
     if (isDemo || !canControl || !playerError || !currentTrack?.id) return;
+    const trackVersion = roomState?.playback?.trackVersion;
+    const skipKey = `${currentTrack.id}:${trackVersion ?? 0}`;
     const unplayable = Boolean(playerError.isEmbedBlocked)
       || [2, 5, 100, 101, 150].includes(Number(playerError.code))
       || /verified embeddable|no playable|unavailable|removed|private|embedding/i.test(String(playerError.message || ''));
-    if (!unplayable || autoSkippedRef.current.has(currentTrack.id)) return;
+    if (!unplayable || autoSkippedRef.current === skipKey) return;
     if ((queue?.length || 0) <= 1) return;
-    autoSkippedRef.current.add(currentTrack.id);
+    autoSkippedRef.current = skipKey;
     showToast('Track unavailable — skipping to next song…');
     const timer = setTimeout(() => {
       setPlayerError(null);
-      void sendCommand('player:next', {});
+      void sendCommand('player:next', Number.isInteger(trackVersion) ? { expectedTrackVersion: trackVersion } : {});
     }, 1500);
     return () => clearTimeout(timer);
-  }, [isDemo, canControl, playerError, currentTrack?.id, queue?.length, sendCommand, setPlayerError]);
+  }, [isDemo, canControl, playerError, currentTrack?.id, roomState?.playback?.trackVersion, queue?.length, sendCommand, setPlayerError]);
 
   // Paste-a-YouTube-link: extract the video ID from a pasted URL and add
   // it directly (fetching the title from YouTube's public oEmbed endpoint).

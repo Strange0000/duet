@@ -4,6 +4,7 @@ import { hashHistoryKey, isHistoryKey } from '../services/listeningHistory.js';
 import {
   chatSendSchema,
   commandSchema,
+  playerStepSchema,
   karaokeSchema,
   createRoomSchema,
   joinCancelSchema,
@@ -868,7 +869,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
     socket.on('player:next', (raw, ack) => {
       const ctx = requireMembership(ack);
       if (!ctx) return;
-      const v = validate(commandSchema, raw);
+      const v = validate(playerStepSchema, raw);
       if (!v.ok) return reply(ack, { ok: false, error: v.error });
       const res = store.stepTrack(ctx.room.code, ctx.participant.id, 1, v.data);
       if (res.error) return reply(ack, { ok: false, code: res.code, error: res.error });
@@ -888,7 +889,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
     socket.on('player:previous', (raw, ack) => {
       const ctx = requireMembership(ack);
       if (!ctx) return;
-      const v = validate(commandSchema, raw);
+      const v = validate(playerStepSchema, raw);
       if (!v.ok) return reply(ack, { ok: false, error: v.error });
       const res = store.stepTrack(ctx.room.code, ctx.participant.id, -1, v.data);
       if (res.error) return reply(ack, { ok: false, code: res.code, error: res.error });

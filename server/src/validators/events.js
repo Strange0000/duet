@@ -87,6 +87,9 @@ export const commandBaseSchema = z.object({
 // N-13: generic command payload (no track/queue data) for player:next,
 // player:previous and queue:clear.
 export const commandSchema = commandBaseSchema;
+export const playerStepSchema = commandBaseSchema.extend({
+  expectedTrackVersion: z.number().int().nonnegative().optional(),
+});
 export const karaokeSchema = commandBaseSchema.extend({
   action: z.enum(['start', 'stop', 'singer', 'select', 'next', 'previous', 'backing']),
   queueItemId: z.string().min(1).max(80).optional(),

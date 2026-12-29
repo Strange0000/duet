@@ -475,7 +475,43 @@ describe('RoomStore unit tests', () => {
 
     const r2 = store.updatePlayerStatus(host.room.code, host.participantId, { endedTrackVersion: tv2 });
     expect(r2.autoAdvanced).toBe(true);
-    expect(host.room.playback.trackId).toBe('trk-1');
+    expect(host.room.playback.trackId).toBe('trk-2');
+    expect(host.room.playback.playbackState).toBe('paused');
+    expect(host.room.playback.endedQueueTrackVersion).toBe(tv2);
+  });
+
+  it('bug 1: listener quorum advances when the driver is disconnected or stalled at end', () => {
+    const { room, participantId: host } = store.createRoom({ name: 'Host', initialTracks: [sampleTrack, secondTrack] });
+    const guest = store.joinRoom({ roomCode: room.code, name: 'Guest' }).participantId;
+    store.play(room.code, host, { positionMs: 239000 });
+    const version = room.playback.trackVersion;
+    room.participants.get(host).connected = false;
+    store.updatePlayerStatus(room.code, guest, { startedTrackVersion: version });
+    const res = store.updatePlayerStatus(room.code, guest, { endedTrackVersion: version });
+    expect(res.autoAdvanced).toBe(true);
+    expect(room.playback.trackId).toBe('trk-2');
+  });
+
+  it('bug 2: stepTrack skips duplicate auto-skip with stale expectedTrackVersion', () => {
+    const { room, participantId: host } = store.createRoom({ name: 'Host', initialTracks: [sampleTrack, secondTrack, { ...secondTrack, id: 'trk-3', youtubeId: 'vid-3' }] });
+    const tv1 = room.playback.trackVersion;
+    expect(store.stepTrack(room.code, host, 1, { expectedTrackVersion: tv1 }).skipped).toBeUndefined();
+    expect(room.playback.trackId).toBe('trk-2');
+    expect(store.stepTrack(room.code, host, 1, { expectedTrackVersion: tv1 }).skipped).toBe('stale_track');
+    expect(room.playback.trackId).toBe('trk-2');
+  });
+
+  it('bugs 9 & 10: paused skip stays paused, last song stops instead of wrapping, and manual skip marks sleep-timer end', () => {
+    const { room, participantId: host } = store.createRoom({ name: 'Host', initialTracks: [sampleTrack, secondTrack] });
+    expect(room.playback.playbackState).toBe('paused');
+    store.stepTrack(room.code, host, 1);
+    expect(room.playback.trackId).toBe('trk-2');
+    expect(room.playback.playbackState).toBe('paused');
+    const lastVersion = room.playback.trackVersion;
+    store.stepTrack(room.code, host, 1);
+    expect(room.playback.endedQueueTrackVersion).toBe(lastVersion);
+    expect(room.playback.playbackState).toBe('paused');
+    expect(room.playback.trackId).toBe('trk-2');
   });
 
   it('rejoins idempotently by sessionToken instead of returning ROOM_FULL (M4, B2)', () => {

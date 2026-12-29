@@ -112,7 +112,10 @@ export class RoomStore {
 
   _advanceIfVotePassed(room) {
     const { voterIds, required } = this._skipVoteState(room);
-    return room.queue.length > 1 && voterIds.length >= required && this._advanceTrackInternal(room, 1).changed;
+    if (room.queue.length <= 1 || voterIds.length < required) return false;
+    const atBoundary = room.queue.at(-1)?.queueItemId === room.currentQueueItemId;
+    if (atBoundary) room.playback.endedQueueTrackVersion = room.playback.trackVersion;
+    return this._advanceTrackInternal(room, 1, { preserveState: true }).changed;
   }
 
   _removeParticipantState(room, participantId) {
@@ -900,7 +903,19 @@ export class RoomStore {
 
           // Keep playback going when a connected DJ still has control.
           const djConnected = !current.karaoke && current.participants.get(current.currentDjId)?.connected;
-          if (current.playback.playbackState === 'playing' && !djConnected) {
+          const version = current.playback.trackVersion;
+          const duration = current.playback.durationMs || 0;
+          const listenerEnded = current.playback.playbackState === 'playing' &&
+            duration > 0 && this._computeCurrentPositionMs(current) >= duration - 2500 &&
+            Array.from(current.participants.values()).some((member) =>
+              member.connected && member.endedPlayback?.version === version &&
+              member.endedPlayback.anchor === current.playback.anchorServerTimeMs);
+          if (listenerEnded && !djConnected) {
+            const atBoundary = current.queue.at(-1)?.queueItemId === current.currentQueueItemId;
+            this._finishHistoryPlay(current, true);
+            if (atBoundary) current.playback.endedQueueTrackVersion = version;
+            this._advanceTrackInternal(current, 1, { stopAtEnd: true });
+          } else if (current.playback.playbackState === 'playing' && !djConnected) {
             const now = this._now();
             current.playback.anchorPositionMs = this._computeCurrentPositionMs(current, now);
             current.playback.anchorServerTimeMs = now;
@@ -1134,18 +1149,30 @@ export class RoomStore {
         this._computeCurrentPositionMs(room) >= duration - 2500) {
       p.endedPlayback = { version, anchor: room.playback.anchorServerTimeMs };
     }
+    const connected = Array.from(room.participants.values()).filter((member) => member.connected);
+    const nonDrivers = connected.filter((member) => member !== driver);
+    const endedNonDrivers = nonDrivers.filter((member) =>
+      member.endedPlayback?.version === version &&
+      member.endedPlayback.anchor === room.playback.anchorServerTimeMs);
+    const nowMs = this._now();
+    const nowPos = this._computeCurrentPositionMs(room, nowMs);
+    const driverStale = !driver || !driver.connected ||
+      (driver.positionReportedAtMs > 0 && nowMs - driver.positionReportedAtMs >= 6000);
     const driverEnded = ended && p === driver && p.connected && !driver.sleepYield;
-    // A listener can finish just before the driver's yield reaches the server.
+    // A listener can finish just before the driver's yield reaches the server,
+    // or advance via quorum when the driver freezes/disconnects/never unlocks (bug 1).
     const listenerEnded = driver?.sleepYield && (ended || (p === driver && status.sleepYield === true)) &&
-      Array.from(room.participants.values()).some((member) =>
-        member !== driver && member.connected && member.endedPlayback?.version === version &&
-        member.endedPlayback.anchor === room.playback.anchorServerTimeMs);
+      endedNonDrivers.length > 0;
+    const listenerQuorumEnded = endedNonDrivers.length > 0 && duration > 0 && (
+      (driverStale && nowPos >= duration - 2500) ||
+      (nowPos >= duration + 3000 && endedNonDrivers.length >= Math.max(1, Math.ceil(nonDrivers.length / 2)))
+    );
     let autoAdvanced = false;
-    if (room.playback.playbackState === 'playing' && (driverEnded || listenerEnded)) {
+    if (room.playback.playbackState === 'playing' && (driverEnded || listenerEnded || listenerQuorumEnded)) {
       const atBoundary = room.queue.at(-1)?.queueItemId === room.currentQueueItemId;
       this._finishHistoryPlay(room, true);
       if (atBoundary) room.playback.endedQueueTrackVersion = version;
-      autoAdvanced = this._advanceTrackInternal(room, 1).changed;
+      autoAdvanced = this._advanceTrackInternal(room, 1, { stopAtEnd: true }).changed;
     }
 
     return { room, participant: p, autoAdvanced };
@@ -1313,17 +1340,37 @@ export class RoomStore {
     }
   }
 
-  _advanceTrackInternal(room, delta) {
+  _advanceTrackInternal(room, delta, { preserveState = false, stopAtEnd = false } = {}) {
     if (room.queue.length === 0) return { changed: false };
     const idx = room.queue.findIndex((q) => q.queueItemId === room.currentQueueItemId);
     const currentIdx = idx === -1 ? 0 : idx;
+    const atLast = currentIdx >= room.queue.length - 1;
+    // Bug 9: natural end on the last song (or a 1-song queue) stops cleanly
+    // at 0:00 paused instead of wrapping and looping forever.
+    if (stopAtEnd && delta > 0 && atLast) {
+      const now = this._now();
+      room.playback.endedQueueTrackVersion = room.playback.trackVersion;
+      room.playback.playbackState = 'paused';
+      room.playback.anchorPositionMs = 0;
+      room.playback.anchorServerTimeMs = now;
+      room.playback.effectiveAtServerMs = now;
+      room.skipVotes.clear();
+      for (const p of room.participants.values()) {
+        p.reportedPositionMs = 0;
+        p.positionReportedAtMs = 0;
+        p.driftMs = 0;
+      }
+      this._bumpVersion(room);
+      return { changed: true, stoppedAtEnd: true };
+    }
     const nextIdx = (currentIdx + delta + room.queue.length) % room.queue.length;
-    this._selectQueueItemInternal(room, room.queue[nextIdx], true);
+    const autoPlay = preserveState ? room.playback.playbackState === 'playing' : true;
+    this._selectQueueItemInternal(room, room.queue[nextIdx], autoPlay);
     this._bumpVersion(room);
     return { changed: true };
   }
 
-  stepTrack(roomCode, participantId, delta, { commandId, expectedRoomVersion } = {}) {
+  stepTrack(roomCode, participantId, delta, { commandId, expectedRoomVersion, expectedTrackVersion } = {}) {
     const room = this.getRoom(roomCode);
     if (!room) return { error: 'Room not found', code: 'ROOM_NOT_FOUND' };
     const p = room.participants.get(participantId);
@@ -1331,8 +1378,15 @@ export class RoomStore {
 
     const check = this._isDuplicateOrStale(room, commandId, expectedRoomVersion);
     if (check.skip) return { room, skipped: check.reason };
+    // Bug 2: auto-skip sends expectedTrackVersion so concurrent controllers skip only once.
+    if (expectedTrackVersion !== undefined && expectedTrackVersion !== room.playback.trackVersion) {
+      return { room, skipped: 'stale_track' };
+    }
 
-    this._advanceTrackInternal(room, delta);
+    // Bug 10: manual skip past the last song marks the queue boundary for sleep timers.
+    const atBoundary = delta > 0 && room.queue.at(-1)?.queueItemId === room.currentQueueItemId;
+    if (atBoundary) room.playback.endedQueueTrackVersion = room.playback.trackVersion;
+    this._advanceTrackInternal(room, delta, { preserveState: true, stopAtEnd: delta > 0 });
     if (commandId) {
       room.processedCommands.add(commandId);
       this.saveRoom(room);
@@ -1421,13 +1475,15 @@ export class RoomStore {
     if (idx === -1) return { error: 'Queue item not found', code: 'NOT_FOUND' };
 
     const wasCurrent = room.currentQueueItemId === queueItemId;
+    const wasLast = idx === room.queue.length - 1;
     room.queue.splice(idx, 1);
 
     if (wasCurrent) {
       this._finishHistoryPlay(room);
+      if (wasLast) room.playback.endedQueueTrackVersion = room.playback.trackVersion;
       if (room.queue.length > 0) {
         const nextItem = room.queue[Math.min(idx, room.queue.length - 1)];
-        this._selectQueueItemInternal(room, nextItem, room.playback.playbackState === 'playing');
+        this._selectQueueItemInternal(room, nextItem, !wasLast && room.playback.playbackState === 'playing');
       } else {
         room.currentQueueItemId = null;
         room.playback.trackId = null;
