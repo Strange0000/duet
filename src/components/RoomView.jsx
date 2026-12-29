@@ -521,6 +521,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
   const [showNotifications, setShowNotifications] = useState(false);
   const [respondingToJoin, setRespondingToJoin] = useState(false);
   const [chatToast, setChatToast] = useState(null);
+  const [dismissedJoinIds, setDismissedJoinIds] = useState([]);
   const [notifications, setNotifications] = useState([]);
   const [showMetrics, setShowMetrics] = useState(false);
   const [showSessionSummary, setShowSessionSummary] = useState(false);
@@ -794,7 +795,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
   useEffect(() => {
     if (isDemo || !roomState) return;
 
-    // 1. Pending join requests (when requireApproval is enabled)
+    // 1. Pending join requests (when requireApproval is enabled) — rendered in their own priority slot so chat never overwrites them.
     const pending = roomState.pendingJoins || [];
     for (const req of pending) {
       if (!knownPendingJoinIdsRef.current.has(req.id)) {
@@ -803,9 +804,6 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
           type: 'join_request', avatar: req.avatar,
           context: `Room ${roomState.roomCode}`, roomCode: roomState.roomCode, route: `/room/${roomState.roomCode}`,
         });
-        setChatToast({ type: 'join_request', ...req });
-        if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-        toastTimerRef.current = setTimeout(() => setChatToast(null), 15000);
       }
     }
 
@@ -1704,6 +1702,23 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
           <strong>{roomConnected ? 'Return to room' : 'Reconnecting…'}</strong>
           <span>{currentTrack?.title || 'Waiting for a song'}</span>
         </button>
+        {(pendingJoins.length > 0 || unreadChatCount > 0) && (
+          <button
+            type="button"
+            className="dock-badge"
+            data-urgent={pendingJoins.length > 0 ? 'true' : undefined}
+            aria-label={pendingJoins.length > 0
+              ? `${pendingJoins.length} pending join request${pendingJoins.length === 1 ? '' : 's'}`
+              : `${unreadChatCount} unread message${unreadChatCount === 1 ? '' : 's'}`}
+            onClick={() => {
+              if (pendingJoins.length > 0) setActiveTab('lobby');
+              else openChatFromNotification();
+              onRestoreRoom?.();
+            }}
+          >
+            {pendingJoins.length > 0 ? `${pendingJoins.length} waiting` : `${unreadChatCount} new`}
+          </button>
+        )}
         <div ref={setDockVoice} className="dock-voice"/>
         {canPlay && <button type="button" aria-label={isPlaying ? 'Pause song' : 'Play song'} onClick={handlePlayPause}>
           {isPlaying ? <Pause size={17}/> : <Play size={17}/>}
@@ -1753,80 +1768,86 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
       )}
 
       {/* Privacy Notice Modal */}
-      {/* Pop-up Incoming Message / Join Notification */}
-      {chatToast && (chatToast.type !== 'join_request' || pendingJoins.some(({ id }) => id === chatToast.id)) && (
-        <div className="room-incoming fixed top-20 right-4 z-50 w-80 max-w-[calc(100vw-2rem)] animate-fade-up sm:right-6">
-          {chatToast.type === 'join_request' ? (
-            <div className="rounded-2xl border border-violet-500/40 bg-zinc-900/95 p-3.5 shadow-2xl backdrop-blur-xl">
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <p className="text-xs font-bold text-white">{chatToast.name} wants to join</p>
-                  <p className="mt-0.5 text-[11px] text-zinc-400">Source: {chatToast.source}</p>
+      {/* Pop-up Incoming Message / Join Notification (separate slots so chat never clobbers join requests) */}
+      {(() => {
+        const activeJoinToast = isDemo ? null : pendingJoins.find((req) => !dismissedJoinIds.includes(req.id));
+        const showChatToast = Boolean(chatToast && chatToast.type !== 'join_request');
+        if (!activeJoinToast && !showChatToast) return null;
+        return (
+          <div className={`room-incoming fixed top-20 right-4 z-50 flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-2 animate-fade-up sm:right-6 ${activeJoinToast ? 'room-incoming-has-join' : ''}`}>
+            {activeJoinToast && (
+              <div className="room-incoming-card rounded-2xl border border-violet-500/40 bg-zinc-900/95 p-3.5 shadow-2xl backdrop-blur-xl">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-bold text-white">{activeJoinToast.name} wants to join</p>
+                    <p className="mt-0.5 text-[11px] text-zinc-400">Source: {activeJoinToast.source}</p>
+                  </div>
+                  <button
+                    onClick={() => setDismissedJoinIds((prev) => prev.includes(activeJoinToast.id) ? prev : [...prev, activeJoinToast.id])}
+                    className="shrink-0 text-zinc-500 hover:text-white cursor-pointer"
+                    aria-label="Dismiss"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+                <div className="mt-3 flex gap-2">
+                  <button
+                    disabled={respondingToJoin}
+                    onClick={() => respondToJoin(activeJoinToast.id, false)}
+                    className="flex-1 rounded-full border border-white/10 bg-white/5 py-1.5 text-xs font-semibold text-zinc-300 hover:bg-white/10 cursor-pointer"
+                  >
+                    Decline
+                  </button>
+                  <button
+                    disabled={respondingToJoin}
+                    onClick={() => respondToJoin(activeJoinToast.id, true)}
+                    className="flex-1 rounded-full bg-violet-600 py-1.5 text-xs font-semibold text-white hover:bg-violet-700 cursor-pointer"
+                  >
+                    Accept
+                  </button>
+                </div>
+              </div>
+            )}
+            {showChatToast && (
+              <div
+                onClick={chatToast.type === 'joined' ? () => setChatToast(null) : openChatFromNotification}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    if (chatToast.type === 'joined') setChatToast(null);
+                    else openChatFromNotification();
+                  }
+                }}
+                className="room-incoming-card flex cursor-pointer items-start gap-3 rounded-2xl border border-violet-500/30 bg-zinc-900/95 p-3.5 shadow-2xl backdrop-blur-xl transition hover:border-violet-400/50 hover:bg-zinc-900"
+              >
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-violet-600/20 text-violet-400">
+                  <MessageCircle className="h-4 w-4" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="truncate text-xs font-bold text-white">{chatToast.senderName}</p>
+                    {chatToast.type !== 'joined' && (
+                      <span className="text-[10px] font-medium text-violet-400">Tap to reply</span>
+                    )}
+                  </div>
+                  <p className="mt-0.5 line-clamp-2 text-xs text-zinc-300">{chatToast.text}</p>
                 </div>
                 <button
-                  onClick={() => setChatToast(null)}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setChatToast(null);
+                  }}
                   className="shrink-0 text-zinc-500 hover:text-white cursor-pointer"
-                  aria-label="Dismiss"
+                  aria-label="Dismiss notification"
                 >
                   <X className="h-3.5 w-3.5" />
                 </button>
               </div>
-              <div className="mt-3 flex gap-2">
-                <button
-                  disabled={respondingToJoin}
-                  onClick={() => respondToJoin(chatToast.id, false)}
-                  className="flex-1 rounded-full border border-white/10 bg-white/5 py-1.5 text-xs font-semibold text-zinc-300 hover:bg-white/10 cursor-pointer"
-                >
-                  Decline
-                </button>
-                <button
-                  disabled={respondingToJoin}
-                  onClick={() => respondToJoin(chatToast.id, true)}
-                  className="flex-1 rounded-full bg-violet-600 py-1.5 text-xs font-semibold text-white hover:bg-violet-700 cursor-pointer"
-                >
-                  Accept
-                </button>
-              </div>
-            </div>
-          ) : (
-            <div
-              onClick={chatToast.type === 'joined' ? () => setChatToast(null) : openChatFromNotification}
-              role="button"
-              tabIndex={0}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  if (chatToast.type === 'joined') setChatToast(null);
-                  else openChatFromNotification();
-                }
-              }}
-              className="flex cursor-pointer items-start gap-3 rounded-2xl border border-violet-500/30 bg-zinc-900/95 p-3.5 shadow-2xl backdrop-blur-xl transition hover:border-violet-400/50 hover:bg-zinc-900"
-            >
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-violet-600/20 text-violet-400">
-                <MessageCircle className="h-4 w-4" />
-              </span>
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center justify-between gap-2">
-                  <p className="truncate text-xs font-bold text-white">{chatToast.senderName}</p>
-                  {chatToast.type !== 'joined' && (
-                    <span className="text-[10px] font-medium text-violet-400">Tap to reply</span>
-                  )}
-                </div>
-                <p className="mt-0.5 line-clamp-2 text-xs text-zinc-300">{chatToast.text}</p>
-              </div>
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setChatToast(null);
-                }}
-                className="shrink-0 text-zinc-500 hover:text-white cursor-pointer"
-                aria-label="Dismiss notification"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            </div>
-          )}
-        </div>
-      )}
+            )}
+          </div>
+        );
+      })()}
 
       {/* m1/m2: confirmation toast (copy code, resync, remove, add) */}
       {toast && (
