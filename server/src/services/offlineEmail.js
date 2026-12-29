@@ -77,20 +77,32 @@ export function notificationSender(config, fetcher = fetch) {
     const origin = ['https://duet-music.netlify.app', 'https://duet-music.pages.dev'].includes(client)
       ? 'https://duet-music-app.pages.dev' : client;
     const body = notificationEmail({ origin, kind, subject, ...context });
-    if (sendGmail) return sendGmail(to, subject, body, id);
+    // A real List-Unsubscribe target (the settings page) is a strong
+    // anti-spam signal for Gmail/Yahoo bulk-sender rules.
+    const listUnsubscribe = origin + '/settings';
+    if (sendGmail) return sendGmail(to, subject, body, id, { listUnsubscribe });
     const response = await fetcher('https://api.resend.com/emails', {
       method: 'POST', signal: AbortSignal.timeout(8000),
       headers: { Authorization: 'Bearer ' + config.RESEND_API_KEY, 'Content-Type': 'application/json', 'Idempotency-Key': 'duet-offline-' + id },
-      body: JSON.stringify({ from: config.DUET_EMAIL_FROM, to: [to], subject, ...body }),
+      body: JSON.stringify({
+        from: config.DUET_EMAIL_FROM, to: [to], subject, ...body,
+        headers: { 'List-Unsubscribe': '<' + listUnsubscribe + '>' },
+      }),
     });
-    if (!response.ok) throw new Error('Email provider rejected delivery');
+    // Status only, never the provider body: 401/403 = bad key or unverified
+    // domain, 429 = rate limit, 422 = invalid from/to. See ops doc.
+    if (!response.ok) throw new Error('Email provider rejected delivery (HTTP ' + response.status + ')');
   };
 }
 
 export async function sendOfflineEmails(db, accounts, config, fetcher = fetch, now = new Date()) {
-  // Expire stale alerts even while the sender is unconfigured.
-  await db.offlineEmail.deleteMany({ where: { eventAt: { lt: new Date(+now - 23 * 3600000) } } });
+  // Never drain the queue while email is unconfigured: a missing/expired
+  // provider credential must not silently delete queued alerts. They are
+  // revalidated in deliveryContext() before any late send.
   if (!accounts || !emailConfigured(config)) return;
+  // Expire only truly stale alerts (7 days). The old 23h cut-off deleted
+  // everything queued during a provider outage longer than a day.
+  await db.offlineEmail.deleteMany({ where: { eventAt: { lt: new Date(+now - 7 * 24 * 3600000) } } });
   const send = notificationSender(config, fetcher);
   const due = await db.offlineEmail.findMany({ where: { nextAttempt: { lte: now } }, orderBy: { id: 'asc' }, take: 40 });
   if (!due.length) return;
@@ -117,8 +129,8 @@ export async function sendOfflineEmails(db, accounts, config, fetcher = fetch, n
         }
       }
       await db.offlineEmail.deleteMany({ where: { id: row.id } });
-    } catch {
-      console.error('Offline notification email failed. Delivery will retry.');
+    } catch (error) {
+      console.error('Offline notification email failed. Delivery will retry.', error?.message ?? '');
     }
   }
 }

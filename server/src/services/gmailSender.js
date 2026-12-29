@@ -1,7 +1,7 @@
 // Reuse the access token within one delivery batch. Only the server holds the refresh token.
 export function gmailSender(config, fetcher) {
   let accessToken;
-  return async function send(to, subject, body, notificationId) {
+  return async function send(to, subject, body, notificationId, { listUnsubscribe } = {}) {
     const from = config.DUET_EMAIL_FROM;
     const singleAddress = /^[^\s@<>,;:"\\]+@[^\s@<>,;:"\\]+$/u;
     if (!singleAddress.test(to) || !singleAddress.test(from) || /[\r\n]/.test(subject)) {
@@ -15,7 +15,9 @@ export function gmailSender(config, fetcher) {
           client_secret: config.GMAIL_CLIENT_SECRET, refresh_token: config.GMAIL_REFRESH_TOKEN,
         }),
       });
-      if (!response.ok) throw new Error('Gmail authorization unavailable');
+      // A Testing-mode Google OAuth app expires refresh tokens after 7 days;
+      // publish the consent screen to production to stop this recurring.
+      if (!response.ok) throw new Error('Gmail authorization unavailable (HTTP ' + response.status + '; refresh token may have expired)');
       accessToken = (await response.json()).access_token;
       if (!accessToken) throw new Error('Missing Gmail access token');
     }
@@ -25,8 +27,10 @@ export function gmailSender(config, fetcher) {
       'Content-Transfer-Encoding: base64', '',
       Buffer.from(content).toString('base64').match(/.{1,76}/g).join('\r\n'),
     ];
+    const unsubscribe = /^https:\/\/[^\s<>]+$/.test(listUnsubscribe ?? '')
+      ? ['List-Unsubscribe: <' + listUnsubscribe + '>'] : [];
     const raw = [
-      'From: Duet <' + from + '>', 'To: ' + to, 'Subject: ' + subject,
+      'From: Duet <' + from + '>', 'To: ' + to, 'Subject: ' + subject, ...unsubscribe,
       'Message-ID: <duet-offline-' + notificationId + '.' + from.replace('@', '.') + '@' + from.split('@')[1] + '>',
       'MIME-Version: 1.0', 'Content-Type: multipart/alternative; boundary="' + boundary + '"', '',
       ...part('plain', body.text), ...part('html', body.html), '--' + boundary + '--', '',
@@ -36,6 +40,7 @@ export function gmailSender(config, fetcher) {
       headers: { Authorization: 'Bearer ' + accessToken, 'Content-Type': 'application/json' },
       body: JSON.stringify({ raw: Buffer.from(raw).toString('base64url') }),
     });
-    if (!response.ok) throw new Error('Gmail rejected delivery');
+    if (response.status === 401) accessToken = undefined; // force refresh next attempt
+    if (!response.ok) throw new Error('Gmail rejected delivery (HTTP ' + response.status + ')');
   };
 }

@@ -25,11 +25,46 @@ services:
         sync: false
       - key: DUET_EMAIL_FROM
         sync: false
-      # Set RESEND_API_KEY or the three GMAIL_* secrets in the service environment.
+      # Email: set RESEND_API_KEY (preferred) or the three GMAIL_* secrets.
+      # Names only here; values live in the Render dashboard, never in git.
+      # See docs/email-google-jiosaavn-ops.md for the full checklist.
+      - key: RESEND_API_KEY
+        sync: false
+      - key: GMAIL_CLIENT_ID
+        sync: false
+      - key: GMAIL_CLIENT_SECRET
+        sync: false
+      - key: GMAIL_REFRESH_TOKEN
+        sync: false
       - key: YOUTUBE_API_KEY
         sync: false
       - key: ENABLE_SPOTIFY
         value: "true"
+      - key: SPOTIFY_CLIENT_ID
+        sync: false
+      - key: SPOTIFY_CLIENT_SECRET
+        sync: false
+      - key: LASTFM_API_KEY
+        sync: false
+      - key: LIVEKIT_URL
+        sync: false
+      - key: LIVEKIT_API_KEY
+        sync: false
+      - key: LIVEKIT_API_SECRET
+        sync: false
+      - key: VAPID_PUBLIC_KEY
+        sync: false
+      - key: VAPID_PRIVATE_KEY
+        sync: false
+      - key: VAPID_SUBJECT
+        sync: false
+      - key: ADMIN_OWNER_EMAIL
+        sync: false
+      - key: ADMIN_ACCOUNT_IDS
+        sync: false
+      # JioSaavn search for hosts/guests; set "true" in the dashboard.
+      - key: ENABLE_JIOSAAVN
+        sync: false
 
 # NOTE: there is intentionally no frontend service here. The frontend is
 # deployed on Cloudflare Pages (https://duet-music-app.pages.dev/); a Render static
