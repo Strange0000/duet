@@ -192,4 +192,43 @@ describe('room socket security (v0.3.6)', () => {
     expect(blocked.ok).toBe(false);
     expect(blocked.code).toBe('RATE_LIMITED');
   });
+
+  it('approving a pending request never yanks a socket already in the room', async () => {
+    const host = await connect();
+    const guest = await connect();
+    const created = await emitAck(host, 'room:create', { name: 'Host', requireApproval: true });
+    const pending = await emitAck(guest, 'room:join', { roomCode: created.roomCode, name: 'Guest' });
+    expect(pending.pendingApproval).toBe(true);
+    // Host turns approval off and the same socket joins directly.
+    expect((await emitAck(host, 'room:settings', { requireApproval: false })).ok).toBe(true);
+    const joined = await emitAck(guest, 'room:join', { roomCode: created.roomCode, name: 'Guest' });
+    expect(joined.ok).toBe(true);
+    const room = store.getRoom(created.roomCode);
+    expect(room.participants.size).toBe(2);
+    // Approving the stale pending request must not mint a duplicate slot.
+    const res = await emitAck(host, 'room:join-respond', { requestId: pending.requestId, approve: true });
+    expect(res.ok).toBe(false);
+    expect(res.code).toBe('GUEST_IN_ANOTHER_ROOM');
+    expect(room.participants.size).toBe(2);
+    expect(room.pendingJoins.size).toBe(0);
+    expect((await emitAck(guest, 'sync:request')).ok).toBe(true);
+  });
+
+  it('host leaving over the socket promotes the guest and keeps the room open', async () => {
+    const host = await connect();
+    const guest = await connect();
+    const created = await emitAck(host, 'room:create', { name: 'Host' });
+    const joined = await emitAck(guest, 'room:join', { roomCode: created.roomCode, name: 'Guest' });
+    const promoted = new Promise((resolve) => guest.once('host:promoted', resolve));
+    const closed = [];
+    guest.on('room:closed', (msg) => closed.push(msg));
+    expect((await emitAck(host, 'room:leave')).ok).toBe(true);
+    const notice = await promoted;
+    expect(notice.participantId).toBe(joined.participantId);
+    expect(closed).toEqual([]);
+    const state = await emitAck(guest, 'sync:request');
+    expect(state.ok).toBe(true);
+    expect(state.state.participants).toHaveLength(1);
+    expect(state.state.participants[0].role).toBe('host');
+  });
 });

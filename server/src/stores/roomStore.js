@@ -179,7 +179,26 @@ export class RoomStore {
     participant.guestGraceTimer.unref?.();
   }
 
+  _clearPendingTimer(request) {
+    if (request?.expiryTimer) {
+      clearTimeout(request.expiryTimer);
+      request.expiryTimer = null;
+    }
+  }
+
+  // End every waiting request (host gone for good / room closing) and tell
+  // each joiner, instead of leaving them on a waiting screen until TTL.
+  _endPendingJoins(room) {
+    for (const request of room.pendingJoins.values()) {
+      this._clearPendingTimer(request);
+      this.onPendingClosed?.(room.code, request);
+    }
+    room.pendingJoins.clear();
+  }
+
   // S7: pending join requests expire; prune lazily wherever they are read.
+  // requestJoin also arms a timer so expiry notifies the joiner even when
+  // nobody reads the room again.
   _prunePendingJoins(room) {
     if (!room.pendingJoins?.size) return 0;
     const cutoff = this._now() - this.pendingJoinTtlMs;
@@ -187,6 +206,7 @@ export class RoomStore {
     for (const [id, request] of room.pendingJoins) {
       if (request.requestedAtMs <= cutoff) {
         room.pendingJoins.delete(id);
+        this._clearPendingTimer(request);
         removed += 1;
         this.onPendingClosed?.(room.code, request);
       }
@@ -654,6 +674,15 @@ export class RoomStore {
       requestedAtMs: this._now(),
     };
     room.pendingJoins.set(request.id, request);
+    request.expiryTimer = setTimeout(() => {
+      const current = this.rooms.get(room.code);
+      if (!current || current.pendingJoins.get(request.id) !== request) return;
+      current.pendingJoins.delete(request.id);
+      this.onPendingClosed?.(current.code, request);
+      this._bumpVersion(current);
+      this.onPendingExpired?.(current);
+    }, this.pendingJoinTtlMs);
+    request.expiryTimer.unref?.();
     this._bumpVersion(room);
     return { room, request };
   }
@@ -671,6 +700,7 @@ export class RoomStore {
     const request = room.pendingJoins.get(requestId);
     if (!request) return null;
     room.pendingJoins.delete(requestId);
+    this._clearPendingTimer(request);
     this._bumpVersion(room);
     return { room, request };
   }
@@ -697,6 +727,7 @@ export class RoomStore {
       return { error: 'Join request not found or expired', code: 'NOT_FOUND' };
     }
     room.pendingJoins.delete(requestId);
+    this._clearPendingTimer(request);
 
     if (!approve) {
       this._bumpVersion(room);
@@ -726,6 +757,7 @@ export class RoomStore {
       for (const [reqId, req] of room.pendingJoins.entries()) {
         if (req.socketId === socketId) {
           room.pendingJoins.delete(reqId);
+          this._clearPendingTimer(req);
           removed = true;
         }
       }
@@ -960,6 +992,10 @@ export class RoomStore {
             this._scheduleGuestRemoval(current, host);
           }
 
+          // Nobody left to approve waiting joiners: end their requests
+          // with a notification instead of a silent wait until TTL.
+          if (!guest) this._endPendingJoins(current);
+
           // Keep playback going when a connected DJ still has control.
           const djConnected = !current.karaoke && current.participants.get(current.currentDjId)?.connected;
           const version = current.playback.trackVersion;
@@ -1016,9 +1052,20 @@ export class RoomStore {
         clearTimeout(room.hostGraceTimer);
         room.hostGraceTimer = null;
       }
-      // If a guest remains, promote only if explicit or close room
-      this.closeRoom(room.code);
-      return { roomClosed: true, room };
+      // Leaving is not ending: "End room" is the explicit close. Promote
+      // the longest-present remaining listener (connected first) so the
+      // room, queue and pending join requests survive the host leaving.
+      const remaining = Array.from(room.participants.values())
+        .sort((a, b) => Number(b.connected) - Number(a.connected) || a.joinedAtMs - b.joinedAtMs);
+      const promoted = remaining[0];
+      if (!promoted) {
+        this.closeRoom(room.code);
+        return { roomClosed: true, room };
+      }
+      promoted.role = 'host';
+      const skipped = this._advanceIfVotePassed(room);
+      if (!skipped) this._bumpVersion(room);
+      return { roomClosed: false, room, skipped, promotedId: promoted.id };
     }
 
     const skipped = this._advanceIfVotePassed(room);
@@ -1070,8 +1117,7 @@ export class RoomStore {
     if (!room) return null;
     this._finishHistoryPlay(room);
     room.closed = true;
-    for (const request of room.pendingJoins.values()) this.onPendingClosed?.(code, request);
-    room.pendingJoins.clear();
+    this._endPendingJoins(room);
     if (room.hostGraceTimer) {
       clearTimeout(room.hostGraceTimer);
       room.hostGraceTimer = null;

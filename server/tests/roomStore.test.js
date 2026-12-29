@@ -826,4 +826,44 @@ describe('RoomStore unit tests', () => {
     expect(created.room.name).toBe('Lofi Room 1');
     expect(store.serializeRoom(created.room).participants[0].name).toBe('Hostx');
   });
+
+  it('host leaving promotes the remaining listener instead of closing the room', () => {
+    const group = new RoomStore({ ttlMs: 60000, maxParticipants: 3 });
+    const { room, participantId: host } = group.createRoom({ initialTracks: [sampleTrack] });
+    const first = group.joinRoom({ roomCode: room.code, name: 'First' }).participantId;
+    const second = group.joinRoom({ roomCode: room.code, name: 'Second' }).participantId;
+    room.participants.get(first).connected = false;
+    const res = group.leaveRoom(room.code, host);
+    expect(res.roomClosed).toBe(false);
+    expect(res.promotedId).toBe(second);
+    expect(room.participants.get(second).role).toBe('host');
+    expect(group.getRoom(room.code)).toBe(room);
+    // The last listener leaving still closes the room.
+    group.leaveRoom(room.code, first);
+    expect(group.leaveRoom(room.code, second).roomClosed).toBe(true);
+    expect(group.getRoom(room.code)).toBeNull();
+  });
+
+  it('pending join expiry notifies the joiner without anyone reading the room', async () => {
+    const timed = new RoomStore({ ttlMs: 60000, maxParticipants: 6, pendingJoinTtlMs: 40 });
+    const ended = [];
+    timed.onPendingClosed = (roomCode, request) => ended.push([roomCode, request.id]);
+    const host = timed.createRoom({ name: 'Host', requireApproval: true });
+    const { request } = timed.requestJoin({ roomCode: host.room.code, name: 'Guest', socketId: 's1' });
+    await new Promise((r) => setTimeout(r, 100));
+    expect(ended).toEqual([[host.room.code, request.id]]);
+    expect(host.room.pendingJoins.size).toBe(0);
+  });
+
+  it('host grace expiry with nobody to promote ends pending join requests', async () => {
+    const timed = new RoomStore({ ttlMs: 60000, maxParticipants: 6, hostGraceMs: 30 });
+    const ended = [];
+    timed.onPendingClosed = (roomCode, request) => ended.push(request.id);
+    const host = timed.createRoom({ name: 'Host', requireApproval: true });
+    const { request } = timed.requestJoin({ roomCode: host.room.code, name: 'Guest', socketId: 's1' });
+    timed.markDisconnected(host.room.code, host.participantId);
+    await new Promise((r) => setTimeout(r, 90));
+    expect(ended).toEqual([request.id]);
+    expect(host.room.pendingJoins.size).toBe(0);
+  });
 });
