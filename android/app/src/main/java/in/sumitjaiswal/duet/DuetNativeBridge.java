@@ -41,6 +41,7 @@ public class DuetNativeBridge {
 
     @JavascriptInterface
     public void startMediaSession(String title, String artist, boolean isPlaying, boolean hasMic) {
+        activity.setPipEligible(isPlaying);
         Intent intent = new Intent(activity, DuetMediaService.class);
         intent.setAction(DuetMediaService.ACTION_UPDATE);
         intent.putExtra(DuetMediaService.EXTRA_TITLE, title != null ? title : "Duet");
@@ -60,6 +61,7 @@ public class DuetNativeBridge {
 
     @JavascriptInterface
     public void stopMediaSession() {
+        activity.setPipEligible(false);
         Intent intent = new Intent(activity, DuetMediaService.class);
         intent.setAction(DuetMediaService.ACTION_STOP);
         try {
@@ -114,6 +116,16 @@ public class DuetNativeBridge {
                 activity.requestPermissions(needed.toArray(new String[0]), MainActivity.REQ_MEDIA_PERMISSIONS);
             }
         });
+    }
+
+    @JavascriptInterface
+    public boolean isPipSupported() {
+        return activity.isPipSupported();
+    }
+
+    @JavascriptInterface
+    public void enterPip() {
+        activity.runOnUiThread(activity::enterPipMode);
     }
 
     @JavascriptInterface

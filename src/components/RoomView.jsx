@@ -1151,7 +1151,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
 
   // Media keys + desktop mini-player bridge + last-room memory.
   const transportRef = useRef({});
-  transportRef.current = { handlePlayPause, handleStep, isPlaying };
+  transportRef.current = { handlePlayPause, handleStep, isPlaying, hasTrack: Boolean(currentTrack) };
   // PiP bridge: heartbeat while a track is loaded, playing OR paused, so
   // pause / next-while-paused update the mini player instead of leaving a
   // stale title/icon (the old effect removed the entry on pause and the
@@ -1201,18 +1201,73 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
     // handlers/metadata that overwrote them with different rules.
     return undefined;
   }, [currentTrack?.id, currentTrack?.title, isPlaying, roomCode, isDemo]);
+  const duckRestoreRef = useRef(null);
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.DuetNative) return undefined;
+    import('../services/nativePlatform.js')
+      .then(({ syncNativeMediaNotification }) => {
+        syncNativeMediaNotification({
+          title: currentTrack?.title,
+          artist: currentTrack?.artist,
+          isPlaying: Boolean(currentTrack && isPlaying),
+          hasMic: Boolean(myParticipant?.micOn),
+        });
+      })
+      .catch(() => {});
+    return undefined;
+  }, [currentTrack?.id, currentTrack?.title, currentTrack?.artist, isPlaying, myParticipant?.micOn]);
+  useEffect(() => () => {
+    if (typeof window !== 'undefined' && window.DuetNative) {
+      import('../services/nativePlatform.js')
+        .then(({ syncNativeMediaNotification }) => syncNativeMediaNotification({}))
+        .catch(() => {});
+    }
+  }, []);
   useEffect(() => {
     const onStorage = (event) => {
       if (event.key !== 'duet-pip-command' || !event.newValue) return;
+      if (!transportRef.current.hasTrack) return;
       try {
         const { action } = JSON.parse(event.newValue);
         if (action === 'toggle') void transportRef.current.handlePlayPause();
         if (action === 'next') void transportRef.current.handleStep(1);
       } catch { /* ignore */ }
     };
+    const onNativeMediaAction = (event) => {
+      if (!transportRef.current.hasTrack) return;
+      const action = event?.detail?.action;
+      if (action === 'play' && !transportRef.current.isPlaying) void transportRef.current.handlePlayPause();
+      if (action === 'pause' && transportRef.current.isPlaying) void transportRef.current.handlePlayPause();
+      if (action === 'next') void transportRef.current.handleStep(1);
+    };
+    const onNativeAudioFocus = (event) => {
+      const state = event?.detail?.state;
+      if ((state === 'pause' || state === 'noisy') && transportRef.current.isPlaying) {
+        void transportRef.current.handlePlayPause();
+        if (state === 'noisy') showToast('Headphones disconnected — paused playback.');
+      } else if (state === 'duck' && duckRestoreRef.current == null) {
+        duckRestoreRef.current = volume;
+        ctxSetVolume(Math.min(volume, 0.25));
+      } else if (state === 'resume' && duckRestoreRef.current != null) {
+        ctxSetVolume(duckRestoreRef.current);
+        duckRestoreRef.current = null;
+      }
+    };
+    const onAndroidUpdate = (event) => {
+      const latest = event?.detail?.latestVersion;
+      if (latest) showToast(`Update available: Duet v${latest} — open Duet Downloads to update.`);
+    };
     window.addEventListener('storage', onStorage);
-    return () => window.removeEventListener('storage', onStorage);
-  }, []);
+    window.addEventListener('duet:native-media-action', onNativeMediaAction);
+    window.addEventListener('duet:native-audio-focus', onNativeAudioFocus);
+    window.addEventListener('duet:android-update', onAndroidUpdate);
+    return () => {
+      window.removeEventListener('storage', onStorage);
+      window.removeEventListener('duet:native-media-action', onNativeMediaAction);
+      window.removeEventListener('duet:native-audio-focus', onNativeAudioFocus);
+      window.removeEventListener('duet:android-update', onAndroidUpdate);
+    };
+  }, [volume, ctxSetVolume]);
   const confirmLeaveRef = useRef(confirmLeave);
   confirmLeaveRef.current = confirmLeave;
   useEffect(() => {

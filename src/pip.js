@@ -12,6 +12,8 @@ const next = document.getElementById('next');
 // than this is a dead session — never keep showing its title/icon.
 const STALE_MS = 20000;
 
+art?.addEventListener('error', () => { art.removeAttribute('src'); });
+
 function render() {
   let now = null;
   try { now = JSON.parse(localStorage.getItem('duet-now-playing') || 'null'); } catch { now = null; }
@@ -47,7 +49,7 @@ function render() {
 }
 
 function command(action) {
-  localStorage.setItem('duet-pip-command', JSON.stringify({ action, at: Date.now() }));
+  try { localStorage.setItem('duet-pip-command', JSON.stringify({ action, at: Date.now() })); } catch { /* ignore */ }
 }
 
 toggle.addEventListener('click', () => command('toggle'));

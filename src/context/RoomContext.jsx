@@ -1639,11 +1639,22 @@ export function RoomProvider({ children }) {
       if (event.persisted) onVisibility();
     };
     window.addEventListener('pageshow', onPageShow);
+    const onAppResume = () => {
+      if (!sessionRef.current) return;
+      const socket = getSocket();
+      if (socket && !socket.connected) {
+        try { socket.connect(); } catch { /* ignore */ }
+      }
+      runClockSync();
+      refreshRoomStateFromServer();
+    };
+    window.addEventListener('duet:app-resume', onAppResume);
 
     return () => {
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('pagehide', onPageHide);
       window.removeEventListener('pageshow', onPageShow);
+      window.removeEventListener('duet:app-resume', onAppResume);
     };
   }, [runClockSync, refreshRoomStateFromServer]);
 

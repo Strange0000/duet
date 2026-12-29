@@ -4904,3 +4904,33 @@ html[data-glass-level="off"] #root .studio-application[data-theme="light"] :is(
     z-index: 80 !important;
   }
 }
+
+/* Native Android Picture-in-Picture mode: show only the stage/artwork/video cleanly */
+html[data-android-pip="true"] #root .studio-room :is(
+  .room-header,
+  .room-mobile-nav,
+  .room-activity,
+  .room-console-listeners,
+  .room-settings,
+  .room-metrics,
+  .room-incoming,
+  .room-progress,
+  .room-transport,
+  .room-playback-options,
+  .room-volume,
+  .room-dock-bar
+) {
+  display: none !important;
+}
+html[data-android-pip="true"] #root .studio-room,
+html[data-android-pip="true"] #root .studio-room .room-main,
+html[data-android-pip="true"] #root .studio-room .room-player,
+html[data-android-pip="true"] #root .studio-room .room-stage {
+  padding: 0 !important;
+  margin: 0 !important;
+  height: 100dvh !important;
+  min-height: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  overflow: hidden !important;
+}

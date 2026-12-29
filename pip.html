@@ -10,13 +10,13 @@
     background: linear-gradient(135deg, #2d1d3d, #1b1226); height: 100vh; user-select: none; }
   .pip { display: flex; align-items: center; gap: 12px; height: 100%; padding: 12px 14px; cursor: grab; }
   .pip:active { cursor: grabbing; }
-  .pip img { width: 64px; height: 64px; border-radius: 14px; object-fit: cover; background: #3a2749; }
+  .pip img { flex: none; width: 64px; height: 64px; border-radius: 14px; object-fit: cover; background: #3a2749; }
   .meta { flex: 1; min-width: 0; }
   .meta strong { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 15px; }
   .meta span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #cdbfd0; font-size: 12px; margin-top: 2px; }
-  .controls { display: flex; gap: 6px; }
-  button { width: 38px; height: 38px; border-radius: 50%; border: 1px solid rgba(255,255,255,.18);
-    background: rgba(255,255,255,.08); color: #fff; cursor: pointer; font-size: 14px; }
+  .controls { display: flex; flex: none; gap: 6px; }
+  button { flex: none; display: grid; place-items: center; width: 38px; height: 38px; padding: 0; border-radius: 50%; border: 1px solid rgba(255,255,255,.18);
+    background: rgba(255,255,255,.08); color: #fff; cursor: pointer; font-size: 14px; line-height: 1; }
   button:hover:not(:disabled) { background: rgba(220,178,232,.28); }
   button:disabled { opacity: .38; cursor: not-allowed; }
 </style>

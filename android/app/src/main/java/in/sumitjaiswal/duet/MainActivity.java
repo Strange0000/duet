@@ -1,14 +1,18 @@
 package in.sumitjaiswal.duet;
 
+import android.app.PictureInPictureParams;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.pm.PackageManager;
+import android.content.res.Configuration;
 import android.media.AudioAttributes;
 import android.media.AudioFocusRequest;
 import android.media.AudioManager;
 import android.os.Build;
 import android.os.Bundle;
+import android.util.Rational;
 import android.view.View;
 import android.webkit.WebView;
 import androidx.activity.EdgeToEdge;
@@ -25,6 +29,7 @@ public class MainActivity extends BridgeActivity {
     private AudioManager audioManager;
     private AudioFocusRequest audioFocusRequest;
     private boolean noisyReceiverRegistered = false;
+    private boolean pipEligible = false;
 
     private final AudioManager.OnAudioFocusChangeListener focusChangeListener = focusChange -> {
         if (focusChange == AudioManager.AUDIOFOCUS_LOSS
@@ -127,6 +132,44 @@ public class MainActivity extends BridgeActivity {
             String js = "window.dispatchEvent(new CustomEvent('" + eventName + "',{detail:" + detailJson + "}));";
             getBridge().getWebView().evaluateJavascript(js, null);
         });
+    }
+
+    public boolean isPipSupported() {
+        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                && getPackageManager().hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE);
+    }
+
+    public void setPipEligible(boolean eligible) {
+        this.pipEligible = eligible;
+    }
+
+    public void enterPipMode() {
+        if (!isPipSupported()) return;
+        try {
+            PictureInPictureParams params = new PictureInPictureParams.Builder()
+                    .setAspectRatio(new Rational(16, 9))
+                    .build();
+            enterPictureInPictureMode(params);
+        } catch (Exception ignored) {
+            // Device policy or multi-window state may disallow PiP.
+        }
+    }
+
+    @Override
+    protected void onUserLeaveHint() {
+        super.onUserLeaveHint();
+        if (pipEligible && isPipSupported() && !isInPictureInPictureMode()) {
+            enterPipMode();
+        }
+    }
+
+    @Override
+    public void onPictureInPictureModeChanged(boolean isInPictureInPictureMode, Configuration newConfig) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig);
+        emitJsEvent(
+                "duet:native-pip-change",
+                "{\"active\":" + (isInPictureInPictureMode ? "true" : "false") + "}"
+        );
     }
 
     @Override

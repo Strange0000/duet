@@ -93,6 +93,20 @@ export function requestNativeAudioPermissions() {
   } catch { /* Ignore. */ }
 }
 
+export function isNativePipSupported() {
+  try {
+    return Boolean(getBridge()?.isPipSupported?.());
+  } catch {
+    return false;
+  }
+}
+
+export function enterNativePip() {
+  try {
+    getBridge()?.enterPip?.();
+  } catch { /* Ignore on non-native platforms. */ }
+}
+
 /**
  * Check public/downloads/manifest.json for a newer Android APK release.
  */
@@ -217,4 +231,12 @@ export function registerNativePlatform() {
       window.dispatchEvent(new CustomEvent('duet:android-update', { detail: update }));
     }
   }).catch(() => {});
+
+  // 7. Toggle compact full-bleed stage CSS during native Android PiP mode
+  if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+    window.addEventListener('duet:native-pip-change', (event) => {
+      const active = Boolean(event?.detail?.active);
+      document.documentElement.dataset.androidPip = active ? 'true' : 'false';
+    });
+  }
 }
