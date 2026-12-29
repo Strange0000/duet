@@ -567,10 +567,10 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
   const volume = ctxVolume ?? localVolume;
   const muted = ctxMuted ?? localMuted;
 
-  const showToast = (msg) => {
-    setToast(msg);
+  const showToast = (msg, action = null) => {
+    setToast(action ? { msg, ...action } : msg);
     if (actionToastTimerRef.current) clearTimeout(actionToastTimerRef.current);
-    actionToastTimerRef.current = setTimeout(() => setToast(null), 2500);
+    actionToastTimerRef.current = setTimeout(() => setToast(null), action ? 8000 : 2500);
   };
   const applyVolume = (v) => {
     if (typeof ctxSetVolume === 'function') ctxSetVolume(v);
@@ -615,12 +615,15 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
   }, [isDemo, roomConnected, sendCommand]);
   const stage = isDemo ? null : roomState?.karaoke;
   const hasRoomControl = isHost || (!stage && !isDemo && Boolean(roomState?.settings?.allowGuestControl));
-  const canControl = roomConnected && hasRoomControl;
   const djId = isDemo || stage ? null : roomState?.currentDjId;
   const isDj = Boolean(djId && djId === session?.participantId);
+  // Bug 6 DJ model, mirroring the server: while a DJ is active, playback
+  // and queue control are the DJ's alone; the host keeps admin (settings,
+  // approvals, end room, take back DJ). No DJ: host / guest-full-control.
   const canControlPlayback = roomConnected && (djId ? isDj : hasRoomControl);
+  const canControlQueue = canControlPlayback;
   const showTransport = isDemo || hasRoomControl || isDj;
-  const canAddTracks = isDemo || (roomConnected && (hasRoomControl || Boolean(roomState?.settings?.allowGuestQueue)));
+  const canAddTracks = isDemo || (roomConnected && (isDj || (!djId && hasRoomControl) || Boolean(roomState?.settings?.allowGuestQueue)));
   const showSaavnSearch = !isDemo && roomState?.saavnAvailable !== false &&
     (saavnSearchEnabled || (isHost && roomState?.saavnAvailable === true));
   const searchSource = isDemo ? 'YouTube' : provider === 'JioSaavn' && !showSaavnSearch ? 'All' : provider;
@@ -642,7 +645,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
     setActiveTab(queue.length === 0 ? 'search' : 'queue');
   }, [isDemo, roomState, roomCode, queue.length]);
   const canPlay = canControlPlayback && Boolean(currentTrack);
-  const canStep = roomConnected && (hasRoomControl || isDj) && Boolean(currentTrack) && queue.length > 1;
+  const canStep = canControlPlayback && Boolean(currentTrack) && queue.length > 1;
   const skipVote = roomState?.skipVote;
   const skipVoters = skipVote?.voterIds.map((id) => roomState.participants.find((member) => member.id === id)).filter(Boolean) ?? [];
   const voiceEnabled = useFeature('voice');
@@ -655,7 +658,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
   const nextUp = !isDemo && queue.length > 1 && currentQueueIndex !== -1
     ? queue[(currentQueueIndex + 1) % queue.length].queueItemId
     : null;
-  const canArrangeQueue = canControl || (roomConnected && isDj);
+  const canArrangeQueue = canControlQueue;
 
   // v0.3.7 local features: artwork tint, drag-reorder, streak + stats.
   const [artTintEnabled, setArtTintEnabled] = useState(() => readPref(ART_TINT_KEY, true));
@@ -1033,41 +1036,31 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
       setDemoPlaying((p) => !p);
       return;
     }
-    // N-25: anchor on the live player position, not the ~1s-stale reported one.
+    // Bug 8: toggle from the ROOM state, anchored at the room position —
+    // never the local player's. A stalled local tab used to send Play with
+    // its old position and rewind everyone. If the room is playing but
+    // this tab is not, the tap rejoins the room instead of re-playing it.
+    if (serverPlaying && !isPlaying) {
+      showToast('Rejoining the room position…');
+      await runClockSync();
+      return;
+    }
     setPlayLoading(true);
     try {
-      let posMs = syncMetrics.expectedPositionMs ?? currentSec * 1000;
+      const posMs = Math.round(syncMetrics.expectedPositionMs ?? currentSec * 1000);
       // Keep the immediate YouTube call inside the mobile Play tap.
-      const cancelLocalStart = isMobileLayout && hasVideo && !isPlaying && !serverPlaying && connectionStatus === 'connected'
+      const cancelLocalStart = isMobileLayout && hasVideo && !serverPlaying && connectionStatus === 'connected'
         ? startYouTubeFromGesture?.(posMs)
         : null;
-      if (!cancelLocalStart && typeof getCurrentPositionMs === 'function' && ctxPlayerState !== 'buffering' && ctxPlayerState !== 'error') {
-        try {
-          const live = await getCurrentPositionMs();
-          if (typeof live === 'number') posMs = live;
-        } catch {
-          // Fall back to the expected position above.
-        }
-      }
-      if (isPlaying) {
-        await Promise.race([
-          sendCommand('player:pause', { positionMs: Math.round(posMs) }),
-          // R1/R4: the command ack can take up to 60s on a flaky socket —
-          // never let the button spin on "Loading…" that long. The room
-          // state update (or the effect below, when playback actually
-          // starts) clears the spinner; the raced command still runs and
-          // still reports its own error.
-          new Promise((resolve) => setTimeout(resolve, 3000)),
-        ]);
-      } else {
-        await Promise.race([
-          sendCommand('player:play', { positionMs: Math.round(posMs), scheduleLeadMs: getPlaybackLeadMs?.() ?? 0 })
-            .then((result) => {
-              if (!result?.ok || result.skipped === 'stale_version') cancelLocalStart?.();
-            }, () => cancelLocalStart?.()),
-          new Promise((resolve) => setTimeout(resolve, 3000)),
-        ]);
-      }
+      const command = serverPlaying
+        ? sendCommand('player:pause', { positionMs: posMs })
+        : sendCommand('player:play', { positionMs: posMs, scheduleLeadMs: getPlaybackLeadMs?.() ?? 0 })
+          .then((result) => {
+            if (!result?.ok || result.skipped === 'stale_version') cancelLocalStart?.();
+          }, () => cancelLocalStart?.());
+      // R1/R4: the command ack can take up to 60s on a flaky socket —
+      // never let the button spin on "Loading…" that long.
+      await Promise.race([command, new Promise((resolve) => setTimeout(resolve, 3000))]);
     } finally {
       setPlayLoading(false);
     }
@@ -1089,11 +1082,42 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
     showToast('Resynced — clocks re-measured');
   };
 
-  // m2: Remove from queue with a brief confirmation.
-  const handleRemoveTrack = async (queueItemId) => {
-    const res = await sendCommand('queue:remove', { queueItemId });
-    // M4: only confirm when the server actually applied the removal.
-    if (res?.ok) showToast('Removed from queue');
+  // Bug 19: removing the PLAYING song needs a confirming second tap and
+  // says what happens next (next song starts, same play/pause state; the
+  // last song stops playback). Other removals are one tap with Undo.
+  const handleRemoveTrack = (queueItemId) => {
+    const item = queue.find((entry) => entry.queueItemId === queueItemId);
+    if (!item || !canControlQueue) return;
+    const wasCurrent = queueItemId === currentQueueItemId;
+    const resumeMs = Math.max(0, Math.round(syncMetrics.expectedPositionMs ?? currentSec * 1000));
+    const wasPlaying = serverPlaying;
+    const remove = async () => {
+      const res = await sendCommand('queue:remove', { queueItemId });
+      if (!res?.ok) return;
+      showToast(wasCurrent ? 'Removed the playing song' : 'Removed from queue', {
+        label: 'Undo',
+        run: async () => {
+          const addRes = await sendCommand('queue:add', { track: item.track });
+          const addedId = addRes?.addedItem?.queueItemId
+            || addRes?.state?.queue?.find((entry) => entry.track?.id === item.track.id)?.queueItemId;
+          if (wasCurrent && addedId) {
+            await sendCommand('queue:select', { queueItemId: addedId, positionMs: resumeMs, autoplay: wasPlaying });
+          }
+          showToast(addRes?.ok ? 'Song restored' : 'Could not restore the song');
+        },
+      });
+    };
+    if (wasCurrent) {
+      const next = queue[currentQueueIndex + 1] || queue[currentQueueIndex - 1];
+      armOrRun(`remove-current:${queueItemId}`, remove);
+      if (armedAction !== `remove-current:${queueItemId}`) {
+        showToast(next
+          ? `Tap remove again — “${next.track.title}” will ${wasPlaying ? 'play' : 'be cued'} next`
+          : 'Tap remove again — playback will stop');
+      }
+    } else {
+      void remove();
+    }
   };
 
   // N-06: scrubber drag is debounced — the slider follows the drag
@@ -1164,8 +1188,8 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
     : 'Only the host can play or pause — guest control is off');
   const pipNextReason = canStep ? '' : (queue.length <= 1
     ? 'No next song in the queue'
-    : (djId && !isDj && !hasRoomControl
-      ? 'Only the host or DJ can skip songs'
+    : (djId && !isDj
+      ? 'Only the DJ can skip songs'
       : 'Only the host can skip songs — guest control is off'));
   useEffect(() => {
     if (!currentTrack) {
@@ -1226,7 +1250,16 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
   const [smartSwitching, setSmartSwitching] = useState(false);
 
   const handleSmartFormatSwitch = async (targetMode) => {
-    if (!currentTrack || smartSwitching || !canControl || isDemo) return;
+    if (!currentTrack || smartSwitching || isDemo) return;
+    if (!canControlPlayback) {
+      showToast(djId ? 'Only the DJ can switch this song’s format' : 'Only the host can switch this song’s format');
+      return;
+    }
+    // Bug 6: capture where the room is NOW; the select below resumes the
+    // matched format at this position with the same play/pause state, in
+    // one command — no restart at 0:00, no second play to be rejected.
+    const resumeMs = Math.max(0, Math.round(syncMetrics.expectedPositionMs ?? currentSec * 1000));
+    const wasPlaying = serverPlaying;
     setSmartSwitching(true);
     try {
       showToast(targetMode === 'audio' ? `Finding free audio for "${currentTrack.title}"…` : `Finding YouTube video for "${currentTrack.title}"…`);
@@ -1252,13 +1285,13 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
           showToast('Could not switch format — the matched song was not added.');
           return;
         }
-        const resumeMs = Math.max(0, Math.round((currentSec || 0) * 1000));
-        const selectRes = await sendCommand('queue:select', { queueItemId: foundItem.queueItemId });
+        const selectRes = await sendCommand('queue:select', {
+          queueItemId: foundItem.queueItemId, positionMs: resumeMs, autoplay: wasPlaying,
+        });
         if (!selectRes?.ok) {
           showToast('Could not switch format — please try again.');
           return;
         }
-        await sendCommand('player:play', { positionMs: resumeMs });
         showToast(
           matched.source === 'youtube'
             ? `Switched to YouTube video for "${currentTrack.title}"`
@@ -1281,7 +1314,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
   // Auto-skip unplayable / embed-blocked / missing-ID tracks to the next queued track
   const autoSkippedRef = useRef(new Set());
   useEffect(() => {
-    if (isDemo || !canControl || !playerError || !currentTrack?.id) return;
+    if (isDemo || !canControlPlayback || !playerError || !currentTrack?.id) return;
     const unplayable = Boolean(playerError.isEmbedBlocked)
       || [2, 5, 100, 101, 150].includes(Number(playerError.code))
       || /verified embeddable|no playable|unavailable|removed|private|embedding/i.test(String(playerError.message || ''));
@@ -1294,7 +1327,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
       void sendCommand('player:next', {});
     }, 1500);
     return () => clearTimeout(timer);
-  }, [isDemo, canControl, playerError, currentTrack?.id, queue?.length, sendCommand, setPlayerError]);
+  }, [isDemo, canControlPlayback, playerError, currentTrack?.id, queue?.length, sendCommand, setPlayerError]);
 
   // Paste-a-YouTube-link: extract the video ID from a pasted URL and add
   // it directly (fetching the title from YouTube's public oEmbed endpoint).
@@ -1471,14 +1504,43 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
     if (res?.ok) setChatText('');
   };
 
-  const handleClearQueue = async () => {
-    if (!canControl || queue.length === 0) return;
+  // Bug 19: Clear All is destructive — first tap arms it and says how
+  // much will go, second tap clears, and Undo re-adds the queue and
+  // resumes the song that was playing where it was.
+  const handleClearQueue = () => {
+    if (!canControlQueue || queue.length === 0) return;
     if (isDemo) {
-      setDemoQueue([]);
-      setDemoIdx(0);
+      armOrRun('clear-queue', () => { setDemoQueue([]); setDemoIdx(0); });
+      if (armedAction !== 'clear-queue') showToast(`Tap Clear All again to remove ${queue.length} songs`);
       return;
     }
-    await sendCommand('queue:clear', {});
+    const snapshot = queue.map((entry) => entry.track);
+    const currentId = currentTrack?.id;
+    const resumeMs = Math.max(0, Math.round(syncMetrics.expectedPositionMs ?? currentSec * 1000));
+    const wasPlaying = serverPlaying;
+    armOrRun('clear-queue', async () => {
+      const res = await sendCommand('queue:clear', {});
+      if (!res?.ok) return;
+      showToast(`Queue cleared (${snapshot.length} songs)`, {
+        label: 'Undo',
+        run: async () => {
+          let resumeItemId = null;
+          let restored = 0;
+          for (const track of snapshot) {
+            const addRes = await sendCommand('queue:add', { track });
+            if (addRes?.ok) restored += 1;
+            if (track.id === currentId) resumeItemId = addRes?.addedItem?.queueItemId || resumeItemId;
+          }
+          if (resumeItemId) {
+            await sendCommand('queue:select', { queueItemId: resumeItemId, positionMs: resumeMs, autoplay: wasPlaying });
+          }
+          showToast(restored === snapshot.length ? 'Queue restored' : `Restored ${restored} of ${snapshot.length} songs`);
+        },
+      });
+    });
+    if (armedAction !== 'clear-queue') {
+      showToast(`Tap Clear All again to remove ${queue.length} songs and stop playback`);
+    }
   };
 
   // Session duration — m7: real elapsed time (demo uses its actual start,
@@ -1827,7 +1889,13 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
       {/* m1/m2: confirmation toast (copy code, resync, remove, add) */}
       {toast && (
         <div role="status" className="room-toast fixed bottom-6 left-1/2 z-[70] max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-full border border-white/10 bg-zinc-900/95 px-4 py-2 text-center text-xs font-semibold text-white shadow-2xl backdrop-blur-md">
-          {toast}
+          {typeof toast === 'string' ? toast : toast.msg}
+          {typeof toast !== 'string' && toast.label && (
+            <button type="button" className="ml-2 font-bold underline underline-offset-2"
+              onClick={() => { setToast(null); void toast.run?.(); }}>
+              {toast.label}
+            </button>
+          )}
         </div>
       )}
 
@@ -1889,7 +1957,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
               >
                 {activeAppearance === 'dark' ? <Sun size={18} aria-hidden="true" /> : <Moon size={18} aria-hidden="true" />}
               </button>
-              <BackdropPicker theme={theme} canChoose={isDemo || canControl} onChange={changeTheme} />
+              <BackdropPicker theme={theme} canChoose={isDemo || (isHost && roomConnected)} onChange={changeTheme} />
             </div>
             {!isDemo && (
               <button
@@ -2091,7 +2159,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
               </button>
             </div>
             <div className="room-settings-inner">
-              {!isDemo && hasRoomControl && (
+              {!isDemo && isHost && (
                 <section className="room-settings-section" aria-labelledby="room-guest-settings">
                   <h2 id="room-guest-settings">Guest permissions</h2>
                   <div className="room-settings-group">
@@ -2268,7 +2336,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                   Find Playable Version
                 </button>
               )}
-              {playerError?.isEmbedBlocked && canControl && (
+              {playerError?.isEmbedBlocked && canControlPlayback && (
                 <button
                   onClick={async () => {
                     setPlayerError(null);
@@ -2627,7 +2695,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                   {!isDemo && audioId(currentTrack) ? (
                     <div className="room-smart-switch-row">
                       <span className="room-source-pill-active">{{ saavn: 'JioSaavn', audius: 'Audius', upload: 'Room upload' }[mySource]} · Audio</span>
-                      {canControl && currentTrack && (
+                      {canControlPlayback && currentTrack && (
                         <button
                           type="button"
                           className="room-button room-smart-switch-btn"
@@ -2649,7 +2717,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                       >
                         YouTube
                       </button>
-                      {!isDemo && canControl && currentTrack ? (
+                      {!isDemo && canControlPlayback && currentTrack ? (
                         <button
                           type="button"
                           disabled={!roomConnected || smartSwitching}
@@ -2815,9 +2883,11 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                     disabled={!canAddTracks} onClick={() => navigateRoom('search')}><Plus size={20} aria-hidden="true" /></button>
                   {!isDemo && <PlaylistImport disabled={!canAddTracks} onAdd={(tracks) => sendCommand('queue:import', { tracks })}
                     onDone={(count) => showToast(`Added ${count} ${count === 1 ? 'song' : 'songs'} to queue`)} />}
-                  {canControl && queue.length > 0 && !isDemo && (
+                  {canControlQueue && queue.length > 0 && !isDemo && (
                     <button type="button" className="room-button room-queue-tool" data-tone="danger"
-                      onClick={handleClearQueue} aria-label="Clear All" title="Clear All"><Trash2 size={17} aria-hidden="true" /></button>
+                      data-armed={armedAction === 'clear-queue'}
+                      onClick={handleClearQueue} aria-label="Clear All"
+                      title={armedAction === 'clear-queue' ? 'Tap again to clear the queue' : 'Clear All'}><Trash2 size={17} aria-hidden="true" /></button>
                   )}
                 </div>}
               </div>
@@ -2834,7 +2904,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                   participants={lobbyParticipants}
                   onEditProfile={!isDemo && roomConnected ? openListenerProfile : undefined}
                   pendingJoins={pendingJoins}
-                  canManage={canControl}
+                  canManage={roomConnected && isHost}
                   djId={djId}
                   hostIsDj={!isDemo && !djId}
                   onSelectDj={!stage && !isDemo && roomConnected && (isHost || isDj)
@@ -3127,13 +3197,15 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                                 <ChevronDown size={15} aria-hidden="true" />
                               </button>
                             )}
-                            {canControl && <button
+                            {canControlQueue && <button
                               onClick={(e) => {
                                 e.stopPropagation();
                                 handleRemoveTrack(item.queueItemId);
                               }}
                               className={`rounded-full p-1 cursor-pointer focus-visible:opacity-100 ${isCurr ? 'text-zinc-600 hover:bg-zinc-200' : 'text-zinc-400 hover:bg-white/10'}`}
                               aria-label="Remove track"
+                              title={isCurr && armedAction === `remove-current:${item.queueItemId}` ? 'Tap again to remove the playing song' : 'Remove track'}
+                              data-armed={isCurr && armedAction === `remove-current:${item.queueItemId}`}
                               data-tone="danger"
                             >
                               <Trash2 className="h-3.5 w-3.5" />
@@ -3205,7 +3277,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                           </div>
                           <ChatSongRequest request={roomState?.songRequests?.[msg.id]}
                             guestControls={Boolean(roomState?.settings?.allowGuestControl)}
-                            canAdd={roomConnected && (isHost || isDj || roomState?.settings?.allowGuestControl)}
+                            canAdd={canAddTracks}
                             onAdd={() => sendCommand('chat:request-add', { messageId: msg.id })} />
                         </div>
                       );

@@ -722,7 +722,7 @@ function DuetAppShell() {
         const created = await createRoom({ name: 'Host', roomName: recipient ? 'Listening together' : 'My mix',
           source: 'youtube', initialTracks: queue });
         try {
-          await sendCommand('player:play', { positionMs: seconds * 1000 });
+          await sendCommand('player:play', { positionMs: seconds * 1000, exactPosition: true });
           if (recipient) await communityRequest('/room-invites', token, { method: 'POST', body: {
             roomCode: created.roomCode, sessionToken: created.sessionToken, recipient,
           } });

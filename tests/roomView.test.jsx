@@ -473,7 +473,7 @@ describe('RoomView', () => {
     } finally { act(() => root.unmount()); }
   });
 
-  it('shows skip voters and an addressed DJ offer while the former controller can still skip', async () => {
+  it('shows skip voters and an addressed DJ offer; the former controller cannot skip during DJ (bug 6)', async () => {
     const ctx = makeCtx();
     ctx.roomState.participants.push({ id: 'guest', name: 'Asha', connected: true, role: 'guest' });
     ctx.roomState.currentDjId = 'guest';
@@ -487,7 +487,7 @@ describe('RoomView', () => {
     try {
       act(() => root.render(<RoomContext.Provider value={ctx}><RoomView /></RoomContext.Provider>));
       expect(container.querySelector('[aria-label="Play"]').disabled).toBe(true);
-      expect(container.querySelector('[aria-label="Next"]').disabled).toBe(false);
+      expect(container.querySelector('[aria-label="Next"]').disabled).toBe(true);
       expect(container.textContent).toContain('Voted: Asha');
       const vote = container.querySelector('button[aria-label="Vote to Skip 1/2"]');
       expect(container.querySelector('.room-icon-toolbar').contains(vote)).toBe(false);
@@ -1035,6 +1035,54 @@ describe('invite share', () => {
       expect(dialog.querySelector('a[href^="https://wa.me/"]')).not.toBeNull();
       expect(dialog.querySelector('a[href^="mailto:"]')).not.toBeNull();
       expect(dialog.querySelector('input').value).toContain('/room/TEST01');
+    } finally {
+      act(() => root.unmount());
+      container.remove();
+    }
+  });
+
+  it('bug 19: Clear All needs a confirming second tap and offers Undo', async () => {
+    const sendCommand = vi.fn(async (event, payload) => {
+      if (event === 'queue:add') return { ok: true, addedItem: { queueItemId: `restored-${payload.track.id}` } };
+      return { ok: true };
+    });
+    const ctx = makeCtx({ sendCommand });
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    document.body.appendChild(container);
+    try {
+      act(() => root.render(<RoomContext.Provider value={ctx}><RoomView /></RoomContext.Provider>));
+      const clear = container.querySelector('[aria-label="Clear All"]');
+      await act(async () => clear.click());
+      expect(sendCommand).not.toHaveBeenCalledWith('queue:clear', {});
+      expect(container.querySelector('.room-toast')?.textContent).toContain('Tap Clear All again');
+      await act(async () => clear.click());
+      expect(sendCommand).toHaveBeenCalledWith('queue:clear', {});
+      const undo = [...container.querySelectorAll('.room-toast button')].find((b) => b.textContent === 'Undo');
+      expect(undo).toBeTruthy();
+      await act(async () => undo.click());
+      expect(sendCommand.mock.calls.filter(([event]) => event === 'queue:add')).toHaveLength(ctx.roomState.queue.length);
+      expect(sendCommand).toHaveBeenCalledWith('queue:select', expect.objectContaining({ autoplay: false }));
+    } finally {
+      act(() => root.unmount());
+      container.remove();
+    }
+  });
+
+  it('bug 19: removing the playing song needs a confirming second tap', async () => {
+    const sendCommand = vi.fn().mockResolvedValue({ ok: true });
+    const ctx = makeCtx({ sendCommand });
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    document.body.appendChild(container);
+    try {
+      act(() => root.render(<RoomContext.Provider value={ctx}><RoomView /></RoomContext.Provider>));
+      const removeCurrent = container.querySelectorAll('[aria-label="Remove track"]')[0];
+      await act(async () => removeCurrent.click());
+      expect(sendCommand).not.toHaveBeenCalledWith('queue:remove', expect.anything());
+      expect(container.querySelector('.room-toast')?.textContent).toContain('Tap remove again');
+      await act(async () => removeCurrent.click());
+      expect(sendCommand).toHaveBeenCalledWith('queue:remove', { queueItemId: ctx.roomState.currentQueueItemId });
     } finally {
       act(() => root.unmount());
       container.remove();

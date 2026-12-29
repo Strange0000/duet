@@ -1104,7 +1104,14 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
       if (room.settings.allowSongRequests === false || request?.status !== 'ready' || request.expiresAt <= Date.now()) {
         return reply(ack, { ok: false, error: 'This song request is no longer available.' });
       }
-      if (participant.role !== 'host' && room.currentDjId !== participant.id && !room.settings.allowGuestControl) {
+      // Bug 6: same DJ model as queue control — while a DJ is active only
+      // the DJ approves song requests into the queue.
+      const canApproveRequest = room.karaoke
+        ? participant.role === 'host'
+        : room.currentDjId
+          ? participant.id === room.currentDjId
+          : participant.role === 'host' || room.settings.allowGuestControl;
+      if (!canApproveRequest) {
         return reply(ack, { ok: false, error: 'Only the host or DJ can add this request.' });
       }
       const result = store.addToQueue(room.code, participant.id, { track: request.track }, { request });

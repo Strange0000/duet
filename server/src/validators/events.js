@@ -108,11 +108,13 @@ export const playerStatusSchema = z.object({
 
 export const playerPlaySchema = commandBaseSchema.extend({
   positionMs: z.number().finite().min(0).max(43200000).optional(),
+  exactPosition: z.boolean().optional(),
   scheduleLeadMs: z.number().int().min(0).max(3000).optional(),
 });
 
 export const playerPauseSchema = commandBaseSchema.extend({
   positionMs: z.number().finite().min(0).max(43200000).optional(),
+  exactPosition: z.boolean().optional(),
 });
 
 export const playerSeekSchema = commandBaseSchema.extend({
@@ -150,6 +152,8 @@ export const queueUpvoteSchema = commandBaseSchema.extend({
 
 export const queueSelectSchema = commandBaseSchema.extend({
   queueItemId: z.string().min(1).max(80),
+  positionMs: z.number().finite().min(0).max(43200000).optional(),
+  autoplay: z.boolean().optional(),
 });
 
 export const participantUpdateSchema = z.object({
