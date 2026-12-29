@@ -502,6 +502,16 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
             error: 'Guest disconnected — ask them to rejoin',
           });
         }
+        // Bug 13: never yank a socket that has since joined a different room.
+        if (guestSocket.data.roomCode && guestSocket.data.roomCode !== ctx.room.code) {
+          store.cancelJoinRequest(ctx.room.code, v.data.requestId);
+          emitRoomState(ctx.room);
+          return reply(ack, {
+            ok: false,
+            code: 'GUEST_IN_ANOTHER_ROOM',
+            error: 'That listener already joined another room.',
+          });
+        }
       }
 
       const res = store.respondToJoin(ctx.room.code, ctx.participant.id, v.data);
@@ -1153,8 +1163,8 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
 
     // ——— Disconnect ———
     socket.on('disconnect', (reason) => {
-      const pendingRoom = store.removePendingSocket(socket.id);
-      if (pendingRoom) {
+      const pendingRooms = store.removePendingSocket(socket.id);
+      for (const pendingRoom of pendingRooms) {
         emitRoomState(pendingRoom);
       }
 

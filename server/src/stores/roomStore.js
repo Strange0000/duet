@@ -586,6 +586,11 @@ export class RoomStore {
     }
     const hostless = this._hostlessJoinError(room);
     if (hostless) return hostless;
+    // Bug 11: don't trap a joiner in pending approval when the host is offline.
+    const hostConnected = Array.from(room.participants.values()).some((m) => m.role === 'host' && m.connected);
+    if (!hostConnected) {
+      return { error: 'The host is offline right now — try again in a moment.', code: 'HOST_OFFLINE' };
+    }
     this._prunePendingJoins(room);
     name = cleanListenerName(name) || 'Guest';
     // A display name is not an identity. A disconnected socket loses its pending request.
@@ -672,16 +677,23 @@ export class RoomStore {
   }
 
   removePendingSocket(socketId) {
+    // Bug 13: remove ALL pending requests belonging to this socket across every room
+    // instead of stopping at the first match and leaving ghost pendings behind.
+    const touched = [];
     for (const room of this.rooms.values()) {
+      let removed = false;
       for (const [reqId, req] of room.pendingJoins.entries()) {
         if (req.socketId === socketId) {
           room.pendingJoins.delete(reqId);
-          this._bumpVersion(room);
-          return room;
+          removed = true;
         }
       }
+      if (removed) {
+        this._bumpVersion(room);
+        touched.push(room);
+      }
     }
-    return null;
+    return touched;
   }
 
   joinRoom({ roomCode, name = 'Guest', color, avatar, source = 'youtube', sessionToken } = {}) {
@@ -1020,6 +1032,9 @@ export class RoomStore {
     const target = room.participants.get(targetParticipantId);
     if (!target || target.id === host.id) {
       return { error: 'Target participant not found', code: 'TARGET_NOT_FOUND' };
+    }
+    if (!target.connected) {
+      return { error: 'You can only transfer host to a connected listener.', code: 'TARGET_DISCONNECTED' };
     }
 
     host.role = 'guest';

@@ -706,4 +706,34 @@ describe('RoomStore unit tests', () => {
     expect(capped.requestJoin({ roomCode: host.room.code, name: 'C', socketId: 'c' }).request).toBeTruthy();
   });
 
+  it('bug 11: rejects approval join requests when the host is disconnected', () => {
+    const { room, participantId: host } = store.createRoom({ name: 'Host' });
+    store.updateSettings(room.code, host, { requireApproval: true });
+    room.participants.get(host).connected = false;
+    const res = store.requestJoin({ roomCode: room.code, name: 'Guest', socketId: 'sock-1' });
+    expect(res.code).toBe('HOST_OFFLINE');
+    expect(room.pendingJoins.size).toBe(0);
+  });
+
+  it('bug 12: refuses transferring host ownership to a disconnected guest', () => {
+    const { room, participantId: host } = store.createRoom({ name: 'Host' });
+    const { participantId: guest } = store.joinRoom({ roomCode: room.code, name: 'Guest' });
+    room.participants.get(guest).connected = false;
+    const res = store.transferHost(room.code, host, guest);
+    expect(res.code).toBe('TARGET_DISCONNECTED');
+    expect(room.participants.get(host).role).toBe('host');
+  });
+
+  it('bug 13: removePendingSocket clears pending requests across all rooms for a socket', () => {
+    const a = store.createRoom({ name: 'Host A' });
+    const b = store.createRoom({ name: 'Host B' });
+    store.updateSettings(a.room.code, a.participantId, { requireApproval: true });
+    store.updateSettings(b.room.code, b.participantId, { requireApproval: true });
+    store.requestJoin({ roomCode: a.room.code, name: 'Guest', socketId: 'multi-sock' });
+    store.requestJoin({ roomCode: b.room.code, name: 'Guest', socketId: 'multi-sock' });
+    const touched = store.removePendingSocket('multi-sock');
+    expect(touched).toHaveLength(2);
+    expect(a.room.pendingJoins.size).toBe(0);
+    expect(b.room.pendingJoins.size).toBe(0);
+  });
 });
