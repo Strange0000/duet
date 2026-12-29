@@ -418,3 +418,25 @@ button.screen-stop {background:#982846;color:#fff;cursor:pointer;min-height:42px
 /* Keep the underlying player mounted and in sync while a share occupies its place. */
 #root .studio-room[data-docked] .room-player:has(> .room-share-slot > .screen-view[data-compact=false][data-popped=false]) > :is(.room-stage,.room-player-empty),
 #root .studio-room .room-player:has(> .room-share-slot > .screen-view[data-compact=false][data-popped=false]) > :is(.room-stage,.room-player-empty) {display:none!important}
+
+/* Screen-share at 360px: controls were crushed into one row and targets
+   were 36px. Wrap the bar, 44px targets, title keeps its own line. */
+#root .screen-start { min-width: 44px; min-height: 44px; }
+.screen-view button, .screen-alert button, .screen-view select { min-height: 44px; }
+.screen-options .screen-options-close {
+  width: 44px; min-width: 44px; height: 44px; min-height: 44px;
+}
+@media (max-width: 600px) {
+  .screen-view { right: max(8px, env(safe-area-inset-right)); left: max(8px, env(safe-area-inset-left)); width: auto; }
+  .screen-view > div { flex-wrap: wrap; }
+  .screen-view > div > strong { flex: 1 1 calc(100% - 2rem); }
+  .screen-view select { flex: 1 1 8rem; width: auto; }
+  .screen-view video { max-height: 38dvh; }
+  button.screen-stop, .screen-alert {
+    top: calc(max(12px, env(safe-area-inset-top)) + 3.5rem);
+    max-width: calc(100vw - 1rem);
+    flex-wrap: wrap;
+    justify-content: center;
+    text-align: center;
+  }
+}

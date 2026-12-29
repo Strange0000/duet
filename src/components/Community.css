@@ -89,7 +89,7 @@
 .social-edit .listener-name { display: block; width: 100%; }
 .social-edit .listener-upload { margin-block-start: .6rem; }
 
-@media (max-width: 760px) {
+@media (max-width: 767px) {
   .social-tabs { top: 3.8rem; }
   .social-post-actions .social-listen { margin-inline-start: 0; }
 }

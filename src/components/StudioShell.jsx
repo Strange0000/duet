@@ -12,7 +12,7 @@ import { THEME_CONFIG } from './ThemeBackground';
 
 import './HoverRail.css';
 const LOBBY_THEME_KEY = 'duet_lobby_backdrop';
-const COMPACT_STUDIO = '(max-width: 760px)';
+const COMPACT_STUDIO = '(max-width: 767px)';
 
 const destinations = [
   ['Listening', [

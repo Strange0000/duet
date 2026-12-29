@@ -31,7 +31,9 @@ import {
   ListMusic,
   MicVocal,
   Lock,
+  Maximize,
   MessageCircle,
+  Minimize,
   Moon,
   Pause,
   Play,
@@ -556,6 +558,26 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
   const chatMessagesRef = useRef(null);
   const followChatRef = useRef(true);
   const [toast, setToast] = useState(null);
+  // Duet fullscreen for the YouTube stage: fullscreen the Duet container
+  // (reactions + our controls stay), not the bare YouTube iframe.
+  const videoStageRef = useRef(null);
+  const [videoFullscreen, setVideoFullscreen] = useState(false);
+  useEffect(() => {
+    const onChange = () => setVideoFullscreen(
+      Boolean(document.fullscreenElement) && document.fullscreenElement === videoStageRef.current,
+    );
+    document.addEventListener('fullscreenchange', onChange);
+    return () => document.removeEventListener('fullscreenchange', onChange);
+  }, []);
+  const toggleVideoFullscreen = async () => {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else if (videoStageRef.current?.requestFullscreen) await videoStageRef.current.requestFullscreen();
+      else showToast('Fullscreen is not available in this browser');
+    } catch {
+      showToast('Fullscreen is not available in this browser');
+    }
+  };
   // N-06: local scrub position while dragging, so the slider follows the
   // drag immediately while the server seek is debounced (see handleSeek).
   const [scrubSec, setScrubSec] = useState(null);
@@ -1839,7 +1861,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                   </div>
                   <button
                     onClick={() => setDismissedJoinIds((prev) => prev.includes(activeJoinToast.id) ? prev : [...prev, activeJoinToast.id])}
-                    className="shrink-0 text-zinc-500 hover:text-white cursor-pointer"
+                    className="room-toast-dismiss shrink-0 text-zinc-500 hover:text-white cursor-pointer"
                     aria-label="Dismiss"
                   >
                     <X className="h-3.5 w-3.5" />
@@ -1849,14 +1871,14 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                   <button
                     disabled={respondingToJoin}
                     onClick={() => respondToJoin(activeJoinToast.id, false)}
-                    className="flex-1 rounded-full border border-white/10 bg-white/5 py-1.5 text-xs font-semibold text-zinc-300 hover:bg-white/10 cursor-pointer"
+                    className="room-toast-action flex-1 rounded-full border border-white/10 bg-white/5 py-1.5 text-xs font-semibold text-zinc-300 hover:bg-white/10 cursor-pointer"
                   >
                     Decline
                   </button>
                   <button
                     disabled={respondingToJoin}
                     onClick={() => respondToJoin(activeJoinToast.id, true)}
-                    className="flex-1 rounded-full bg-violet-600 py-1.5 text-xs font-semibold text-white hover:bg-violet-700 cursor-pointer"
+                    className="room-toast-action flex-1 rounded-full bg-violet-600 py-1.5 text-xs font-semibold text-white hover:bg-violet-700 cursor-pointer"
                   >
                     Accept
                   </button>
@@ -1893,7 +1915,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                     e.stopPropagation();
                     setChatToast(null);
                   }}
-                  className="shrink-0 text-zinc-500 hover:text-white cursor-pointer"
+                  className="room-toast-dismiss shrink-0 text-zinc-500 hover:text-white cursor-pointer"
                   aria-label="Dismiss notification"
                 >
                   <X className="h-3.5 w-3.5" />
@@ -2040,14 +2062,14 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                               <button
                                 disabled={respondingToJoin}
                                 onClick={() => respondToJoin(req.id, false)}
-                                className="flex-1 rounded-full bg-white/5 py-1 text-[11px] font-semibold text-zinc-300 hover:bg-white/10 cursor-pointer"
+                                className="room-toast-action flex-1 rounded-full bg-white/5 py-1 text-[11px] font-semibold text-zinc-300 hover:bg-white/10 cursor-pointer"
                               >
                                 Decline
                               </button>
                               <button
                                 disabled={respondingToJoin}
                                 onClick={() => respondToJoin(req.id, true)}
-                                className="flex-1 rounded-full bg-violet-600 py-1 text-[11px] font-semibold text-white hover:bg-violet-700 cursor-pointer"
+                                className="room-toast-action flex-1 rounded-full bg-violet-600 py-1 text-[11px] font-semibold text-white hover:bg-violet-700 cursor-pointer"
                               >
                                 Accept
                               </button>
@@ -2473,11 +2495,22 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                           )}
                         </div>
                       )}
-                      <div className="room-video relative overflow-hidden rounded-2xl border border-white/10 bg-black" data-keep-poster={keepVideoPoster}>
+                      <div ref={videoStageRef} className="room-video relative overflow-hidden rounded-2xl border border-white/10 bg-black" data-keep-poster={keepVideoPoster}>
                         <div className="studio-video-poster" aria-hidden="true">
                           {currentTrack.coverImage ? <img src={coverArt(currentTrack.coverImage, 480)} alt="" /> : <Disc3 size={64} />}
                         </div>
                         <div ref={ytContainerRef} className="room-video-frame relative aspect-video min-h-[200px] w-full" />
+                        <button
+                          type="button"
+                          className="room-video-fullscreen"
+                          onClick={() => void toggleVideoFullscreen()}
+                          aria-label={videoFullscreen ? 'Exit Duet fullscreen' : 'Watch in Duet fullscreen'}
+                          title={videoFullscreen ? 'Exit fullscreen' : 'Duet fullscreen'}
+                        >
+                          {videoFullscreen
+                            ? <Minimize size={18} aria-hidden="true" />
+                            : <Maximize size={18} aria-hidden="true" />}
+                        </button>
                         {reactionFloats}
                       </div>
                     </div>
@@ -2485,7 +2518,15 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
 
                   {(isDemo || mySource !== 'youtube') && (
                     <div className="room-track flex flex-col items-center gap-6 sm:flex-row">
-                      <div className="room-artwork relative h-44 w-44 shrink-0 overflow-hidden rounded-2xl shadow-2xl ring-1 ring-white/10 sm:h-48 sm:w-48">
+                      <div className="room-artwork-wrap relative shrink-0">
+                      <button
+                        type="button"
+                        className="room-artwork room-artwork-button relative block h-44 w-44 overflow-hidden rounded-2xl shadow-2xl ring-1 ring-white/10 sm:h-48 sm:w-48"
+                        onClick={handlePlayPause}
+                        disabled={!canPlay || playLoading}
+                        aria-label={isPlaying ? `Pause ${currentTrack.title} (cover art)` : `Play ${currentTrack.title} (cover art)`}
+                        title={isPlaying ? 'Pause' : 'Play'}
+                      >
                         {currentTrack.coverImage && (
                           <img src={coverArt(currentTrack.coverImage, 480)} alt="" className="room-cover" loading="lazy" />
                         )}
@@ -2497,11 +2538,15 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                           className={`room-visualizer h-full w-full ${currentTrack.coverImage ? 'room-visualizer-with-cover' : ''}`}
                         />
                         {!currentTrack.coverImage && (
-                          <div className={`pointer-events-none absolute inset-0 flex items-center justify-center bg-gradient-to-br ${currentTrack.coverGradient || 'from-violet-600/40 to-rose-500/40'} text-white`}>
+                          <span className={`pointer-events-none absolute inset-0 flex items-center justify-center bg-gradient-to-br ${currentTrack.coverGradient || 'from-violet-600/40 to-rose-500/40'} text-white`}>
                             <Disc3 className={`h-16 w-16 opacity-90 ${isPlaying ? 'animate-rotate-disc' : ''}`} />
-                          </div>
+                          </span>
                         )}
-                        {reactionFloats}
+                        <span className="room-artwork-toggle" aria-hidden="true">
+                          {isPlaying ? <Pause size={22} /> : <Play size={22} />}
+                        </span>
+                      </button>
+                      {reactionFloats}
                       </div>
 
                       <div key={currentTrack.id} className="room-track-details w-full flex-1 text-center sm:text-left">

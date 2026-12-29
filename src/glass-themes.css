@@ -2087,7 +2087,7 @@ html[data-theme-switching="true"] *::after {
 /* ==========================================================================
    Restyled Floating Liquid Glass Sidebar Rail + Profile Mini-Chip
    ========================================================================== */
-@media (min-width: 761px) {
+@media (min-width: 768px) {
   #root .studio-application[data-sidebar-open="true"] {
     grid-template-columns: 14.5rem minmax(0, 1fr);
   }
@@ -2606,7 +2606,7 @@ html[data-theme-switching="true"] *::after {
   backdrop-filter: var(--liquid-blur);
   -webkit-backdrop-filter: var(--liquid-blur);
 }
-@media (max-width: 760px) {
+@media (max-width: 767px) {
   #root .studio-application .studio-app-content {
     padding-bottom: calc(5.2rem + env(safe-area-inset-bottom));
   }
@@ -3333,7 +3333,7 @@ html[data-theme-switching="true"] *::after {
 }
 
 /* ---- WhatsApp-iOS Floating Liquid Glass Mobile Dock (Lobby / Live / Feed / Inbox) ---- */
-@media (max-width: 760px) {
+@media (max-width: 767px) {
   #root .studio-application .studio-mobile-dock {
     position: fixed;
     left: 0.85rem;
@@ -4933,4 +4933,56 @@ html[data-android-pip="true"] #root .studio-room .room-stage {
   border: 0 !important;
   border-radius: 0 !important;
   overflow: hidden !important;
+}
+
+/* ==========================================================================
+   Room header actions + chat height (2026-12-30 audit). This sheet loads
+   last, so these win over the earlier 40px / hidden-scrollbar / chat
+   min-height rules above.
+   Header: actions were 40px in a hidden-scrollbar horizontal strip —
+   now 44px with a visible thin scrollbar and edge fade so it is clear
+   the strip scrolls. Chat: no min-height floor, list flexes so the
+   composer stays above the mobile nav / keyboard.
+   ========================================================================== */
+@media (max-width: 767px) {
+  #root .studio-room :is(.room-header-action, .room-theme-trigger, .room-header-appearance > .room-button) {
+    width: 44px !important;
+    height: 44px !important;
+    min-width: 44px !important;
+    min-height: 44px !important;
+  }
+  #root .studio-room .room-header-actions {
+    overflow-x: auto;
+    scrollbar-width: thin;
+    scrollbar-color: rgb(190 150 215 / 60%) transparent;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: 0.3rem;
+    /* No edge-fade mask here: a mask on the strip also masks pinned
+       descendants (Mini/Close, notifications dropdown) outside its box. */
+  }
+  #root .studio-room .room-header-actions::-webkit-scrollbar {
+    display: block;
+    height: 4px;
+  }
+  #root .studio-room .room-header-actions::-webkit-scrollbar-thumb {
+    background: rgb(190 150 215 / 60%);
+    border-radius: 999px;
+  }
+  #root .studio-room .room-code,
+  #root .studio-room .room-invite {
+    min-height: 44px;
+  }
+  #root .studio-room[data-compact="true"] .room-activity-surface:has(.room-chat) {
+    height: calc(100dvh - var(--room-top, 4rem) - var(--room-bottom, 4.25rem) - 1rem);
+    min-height: 0;
+  }
+  #root .studio-room .room-messages {
+    min-height: 0;
+  }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  /* Keep 44px targets in landscape too (was 40px nav buttons). */
+  #root .studio-room .room-mobile-nav button {
+    min-height: 44px !important;
+  }
 }

@@ -39,7 +39,7 @@
 .mf-eq i { background:var(--studio-accent); width:3px; height:1.25rem; border-radius:3px }
 .mf-eq i:first-child { height:.8rem }
 .mf-eq i:last-child { height:1rem }
-@media (max-width:760px) {
+@media (max-width:767px) {
   .mf-layout { grid-template-columns:minmax(0,1fr) }
   .mf-layout ul { max-height:13rem; overflow:auto }
   .mf-page>header a { font-size:.85rem }
