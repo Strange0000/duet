@@ -164,4 +164,32 @@ describe('room socket security (v0.3.6)', () => {
     }
     expect(lastSeek.code).toBe('RATE_LIMITED');
   });
+
+  it('C4/C5: room:create caps at 3/min/IP and room:kick disconnects & bans guest', async () => {
+    const host = await connect();
+    const guest = await connect();
+    const created = await emitAck(host, 'room:create', { name: 'Host', source: 'local' });
+    expect(created.ok).toBe(true);
+    const joined = await emitAck(guest, 'room:join', { roomCode: created.roomCode, name: 'Guest', source: 'local' });
+    expect(joined.ok).toBe(true);
+
+    const kickedEvents = [];
+    guest.on('room:kicked', (payload) => kickedEvents.push(payload));
+    const kickRes = await emitAck(host, 'room:kick', { targetParticipantId: joined.participantId, ban: true });
+    expect(kickRes.ok).toBe(true);
+    await wait(100);
+    expect(kickedEvents).toHaveLength(1);
+    const rejoin = await emitAck(guest, 'room:join', { roomCode: created.roomCode, name: 'GuestAgain', source: 'local' });
+    expect(rejoin.ok).toBe(false);
+    expect(rejoin.code).toBe('BANNED');
+
+    const extra1 = await connect();
+    const extra2 = await connect();
+    const extra3 = await connect();
+    expect((await emitAck(extra1, 'room:create', { name: 'H2', source: 'local' })).ok).toBe(true);
+    expect((await emitAck(extra2, 'room:create', { name: 'H3', source: 'local' })).ok).toBe(true);
+    const blocked = await emitAck(extra3, 'room:create', { name: 'H4', source: 'local' });
+    expect(blocked.ok).toBe(false);
+    expect(blocked.code).toBe('RATE_LIMITED');
+  });
 });

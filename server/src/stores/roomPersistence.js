@@ -76,7 +76,7 @@ export class RoomPersistence {
 
   async load() {
     await this.prisma.room.deleteMany({
-      where: { emptySince: { lte: new Date(Date.now() - 86400000) } },
+      where: { emptySince: { lte: new Date(Date.now() - 2 * 60 * 60 * 1000) } },
     });
     return this.prisma.room.findMany({ include: includeRoomState });
   }

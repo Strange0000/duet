@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { cleanListenerName, listenerColors } from '../validators/listenerProfile.js';
+import { cleanListenerName, cleanRoomName, listenerColors } from '../validators/listenerProfile.js';
 
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const MAX_QUEUE_SIZE = 100;
@@ -7,6 +7,7 @@ const MAX_CHAT_MESSAGES = 100;
 const MAX_COMMAND_HISTORY = 250;
 const MAX_PENDING_JOINS = 10;
 const PENDING_JOIN_TTL_MS = 5 * 60 * 1000;
+const EMPTY_ROOM_TTL_MS = 2 * 60 * 60 * 1000;
 
 export function generateSecureRoomCode(existingCheck) {
   for (let attempt = 0; attempt < 20; attempt++) {
@@ -94,7 +95,28 @@ export class RoomStore {
 
   isExpired(room, now = this._now()) {
     return now > room.expiresAtMs ||
-      (room.emptySinceMs != null && now - room.emptySinceMs >= 86400000);
+      (room.emptySinceMs != null && now - room.emptySinceMs >= EMPTY_ROOM_TTL_MS);
+  }
+
+  _isBanned(room, banKeys = []) {
+    if (!room.bannedKeys?.size) return false;
+    return banKeys.some((key) => typeof key === 'string' && key && room.bannedKeys.has(key));
+  }
+
+  _disambiguateName(room, rawName, exceptId = null) {
+    const base = cleanListenerName(rawName) || 'Guest';
+    const taken = new Set(
+      Array.from(room.participants.values())
+        .filter((member) => member.id !== exceptId)
+        .map((member) => member.name.toLowerCase())
+    );
+    if (!taken.has(base.toLowerCase())) return base;
+    for (let suffix = 2; suffix < 100; suffix += 1) {
+      const tail = ` (${suffix})`;
+      const candidate = `${base.slice(0, Math.max(1, 32 - tail.length))}${tail}`;
+      if (!taken.has(candidate.toLowerCase())) return candidate;
+    }
+    return `${base.slice(0, 26)} ${generateId('').slice(1, 6)}`;
   }
 
   _canPlay(room, participant) {
@@ -253,6 +275,7 @@ export class RoomStore {
         skipVotes: new Set(),
         skipVoteTrackVersion: record.playback.trackVersion,
         pendingJoins: new Map(),
+        bannedKeys: new Set(),
         participants: new Map(),
         queue: record.queue.filter(item => !item.trackDetails.uploadId).map((item) => ({
           queueItemId: item.id,
@@ -391,7 +414,7 @@ export class RoomStore {
     return {};
   }
 
-  serializeRoom(room) {
+  serializeRoom(room, viewerParticipantId = null) {
     this._prunePendingJoins(room);
     const participants = Array.from(room.participants.values()).map((p) => ({
       id: p.id,
@@ -409,6 +432,13 @@ export class RoomStore {
       driftMs: p.driftMs,
       joinedAtMs: p.joinedAtMs,
     }));
+
+    const viewer = viewerParticipantId ? room.participants.get(viewerParticipantId) : null;
+    const chatVisibleFromMs = viewer?.chatVisibleFromMs ?? null;
+    const chat = (chatVisibleFromMs != null
+      ? room.chat.filter((msg) => (msg.sentAtMs ?? 0) >= chatVisibleFromMs)
+      : room.chat
+    ).slice(-MAX_CHAT_MESSAGES);
 
     return {
       roomCode: room.code,
@@ -434,7 +464,7 @@ export class RoomStore {
         source: r.source,
         requestedAtMs: r.requestedAtMs,
       })),
-      chat: room.chat.slice(-MAX_CHAT_MESSAGES),
+      chat,
       songRequests: Object.fromEntries([...(room.songRequests ?? [])].filter(([, item]) =>
         room.settings.allowSongRequests !== false && item.expiresAt > this._now())),
       stats: {
@@ -448,11 +478,13 @@ export class RoomStore {
     const now = this._now();
     const participantId = generateId('usr');
     const sessionToken = generateSessionToken();
+    const safeHostName = cleanListenerName(name) || 'Host';
+    const safeRoomName = roomName ? (cleanRoomName(roomName) || safeHostName) : safeHostName;
 
     const queue = initialTracks.slice(0, MAX_QUEUE_SIZE).map((t, addedOrder) => ({
       queueItemId: generateId('qi'),
       addedBy: participantId,
-      addedByName: name,
+      addedByName: safeHostName,
       addedByColor: color,
       addedAtMs: now,
       addedOrder,
@@ -467,7 +499,7 @@ export class RoomStore {
 
     const room = {
       code,
-      name: roomName || name,
+      name: safeRoomName,
       createdAtMs: now,
       updatedAtMs: now,
       expiresAtMs: this.persistence ? Number.MAX_SAFE_INTEGER : now + this.ttlMs,
@@ -485,6 +517,7 @@ export class RoomStore {
         ...(appearance && { appearance }),
       },
       pendingJoins: new Map(),
+      bannedKeys: new Set(),
       currentDjId: null,
       djOffer: null,
       skipVotes: new Set(),
@@ -495,7 +528,7 @@ export class RoomStore {
           {
             id: participantId,
             sessionHash: hashSessionToken(sessionToken),
-            name,
+            name: safeHostName,
             color,
             avatar,
             role: 'host',
@@ -576,10 +609,13 @@ export class RoomStore {
       });
   }
 
-  requestJoin({ roomCode, name = 'Guest', color, avatar, source = 'youtube', socketId }) {
+  requestJoin({ roomCode, name = 'Guest', color, avatar, source = 'youtube', socketId, banKeys = [] }) {
     const room = this.getRoom(roomCode);
     if (!room) {
       return { error: 'Room not found or expired', code: 'ROOM_NOT_FOUND' };
+    }
+    if (this._isBanned(room, banKeys)) {
+      return { error: 'You were removed from this room.', code: 'BANNED' };
     }
     if (room.participants.size >= this.maxParticipants) {
       return { error: `Room is full (maximum ${this.maxParticipants} participants)`, code: 'ROOM_FULL' };
@@ -595,7 +631,7 @@ export class RoomStore {
       return { error: 'The host is offline right now — try again in a moment.', code: 'HOST_OFFLINE' };
     }
     this._prunePendingJoins(room);
-    name = cleanListenerName(name) || 'Guest';
+    name = this._disambiguateName(room, name);
     // A display name is not an identity. A disconnected socket loses its pending request.
     for (const existing of room.pendingJoins.values()) {
       if (existing.socketId === socketId) return { room, request: existing };
@@ -614,6 +650,7 @@ export class RoomStore {
       avatar,
       source,
       socketId,
+      banKeys: Array.isArray(banKeys) ? banKeys.filter(Boolean) : [],
       requestedAtMs: this._now(),
     };
     room.pendingJoins.set(request.id, request);
@@ -672,6 +709,7 @@ export class RoomStore {
       color: request.color,
       avatar: request.avatar,
       source: request.source,
+      banKeys: request.banKeys,
     });
     if (joined.error) {
       return { error: joined.error, code: joined.code, request };
@@ -699,7 +737,7 @@ export class RoomStore {
     return touched;
   }
 
-  joinRoom({ roomCode, name = 'Guest', color, avatar, source = 'youtube', sessionToken } = {}) {
+  joinRoom({ roomCode, name = 'Guest', color, avatar, source = 'youtube', sessionToken, banKeys = [] } = {}) {
     const room = this.getRoom(roomCode);
     if (!room) {
       return { error: 'Room not found or expired', code: 'ROOM_NOT_FOUND' };
@@ -707,6 +745,10 @@ export class RoomStore {
 
     if (room.settings.scheduledStartAtMs > this._now()) {
       return { error: 'This listening party has not started yet.', code: 'PARTY_NOT_STARTED' };
+    }
+
+    if (this._isBanned(room, banKeys)) {
+      return { error: 'You were removed from this room.', code: 'BANNED' };
     }
 
     // M4: idempotent rejoin — a sessionToken that already belongs to a
@@ -717,6 +759,9 @@ export class RoomStore {
       if (existing) {
         existing.connected = true;
         if (avatar !== undefined) existing.avatar = avatar;
+        if (Array.isArray(banKeys) && banKeys.length) {
+          existing.banKeys = [...new Set([...(existing.banKeys || []), ...banKeys.filter(Boolean)])];
+        }
         this.resumeRoom(room);
         if (existing.guestGraceTimer) {
           clearTimeout(existing.guestGraceTimer);
@@ -744,7 +789,7 @@ export class RoomStore {
     if (color && !available.includes(color)) {
       return { error: 'That colour is taken. Pick another one.', code: 'COLOR_TAKEN' };
     }
-    name = cleanListenerName(name) || 'Guest';
+    name = this._disambiguateName(room, name);
     color ??= available[0];
     const now = this._now();
     const participantId = generateId('usr');
@@ -761,6 +806,7 @@ export class RoomStore {
       avatar: avatar ?? null,
       role,
       source,
+      banKeys: Array.isArray(banKeys) ? banKeys.filter(Boolean) : [],
       connected: true,
       socketId: null,
       ready: false,
@@ -769,6 +815,7 @@ export class RoomStore {
       positionReportedAtMs: 0,
       driftMs: 0,
       joinedAtMs: now,
+      chatVisibleFromMs: now,
     });
 
     this.tokenIndex.set(hashSessionToken(newSessionToken), { roomCode: room.code, participantId });
@@ -979,6 +1026,44 @@ export class RoomStore {
     return { roomClosed: false, room, skipped };
   }
 
+  kickParticipant(roomCode, hostId, targetParticipantId, { ban = true, commandId, expectedRoomVersion } = {}) {
+    const room = this.getRoom(roomCode);
+    if (!room) return { error: 'Room not found', code: 'ROOM_NOT_FOUND' };
+    const host = room.participants.get(hostId);
+    if (!host || host.role !== 'host') {
+      return { error: 'Only the host can remove listeners', code: 'UNAUTHORIZED' };
+    }
+    const check = this._isDuplicateOrStale(room, commandId, expectedRoomVersion);
+    if (check.skip) return { room, skipped: check.reason };
+
+    const target = room.participants.get(targetParticipantId);
+    if (!target || target.id === host.id) {
+      return { error: 'Target participant not found', code: 'TARGET_NOT_FOUND' };
+    }
+    if (target.role === 'host') {
+      return { error: 'Cannot remove the host', code: 'UNAUTHORIZED' };
+    }
+
+    if (target.guestGraceTimer) {
+      clearTimeout(target.guestGraceTimer);
+      target.guestGraceTimer = null;
+    }
+    if (ban) {
+      room.bannedKeys ??= new Set();
+      for (const key of target.banKeys || []) {
+        if (key) room.bannedKeys.add(key);
+      }
+      if (target.sessionHash) room.bannedKeys.add(`tok:${target.sessionHash}`);
+    }
+    const kicked = { id: target.id, name: target.name, socketId: target.socketId };
+    this.tokenIndex.delete(target.sessionHash);
+    room.participants.delete(target.id);
+    this._removeParticipantState(room, target.id);
+    const skipped = this._advanceIfVotePassed(room);
+    if (!skipped) this._bumpVersion(room, commandId);
+    return { room, kicked, skipped };
+  }
+
   closeRoom(roomCode, { discard = false } = {}) {
     const code = String(roomCode || '').toUpperCase();
     const room = this.rooms.get(code);
@@ -1114,7 +1199,18 @@ export class RoomStore {
     }
     if (color) p.color = color;
     if (avatar !== undefined) p.avatar = avatar;
-    if (name) p.name = cleanListenerName(name) || p.name;
+    if (name) {
+      const cleaned = cleanListenerName(name);
+      if (cleaned) {
+        const taken = Array.from(room.participants.values()).some(
+          (other) => other.id !== participantId && other.name.toLowerCase() === cleaned.toLowerCase()
+        );
+        if (taken) {
+          return { error: 'That name is already taken in this room.', code: 'NAME_TAKEN' };
+        }
+        p.name = cleaned;
+      }
+    }
     if (source) {
       p.source = source;
       p.ready = false;
