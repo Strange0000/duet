@@ -363,7 +363,14 @@ export default function AccountProfile({ startMode = 'login', page = false, acco
         <button type="button" data-tone="danger" disabled={busy} aria-busy={busy}
           onClick={() => run(async (auth) => {
             const result = await auth.signOut({ scope: 'local' });
-            if (!result.error) window.location.replace('/');
+            if (!result.error) {
+              // Android: logging out must bring back the app first screen,
+              // not silently continue as the earlier guest.
+              if (Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android') {
+                try { localStorage.removeItem('duet-android-guest'); } catch { /* storage unavailable */ }
+              }
+              window.location.replace('/');
+            }
             return result;
           })}>{busy ? 'Logging out…' : 'Log out'}</button>
       </div>}

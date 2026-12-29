@@ -532,6 +532,14 @@ function DuetAppShell() {
     setAndroidGuest(true);
     spaNavigate('/studio');
   }
+  function handleAndroidSignedIn() {
+    // A real account replaces guest mode: clear the guest flag so a later
+    // logout returns to this first screen instead of silently re-entering
+    // as guest forever.
+    try { localStorage.removeItem(ANDROID_GUEST_KEY); } catch { /* storage unavailable */ }
+    setAndroidGuest(false);
+    spaNavigate('/studio');
+  }
   function handleAndroidJoinCode(code) {
     // Push the room URL, then join directly: the invite effect only runs
     // on mount/joinRoom change, so navigation alone would not join.
@@ -643,7 +651,10 @@ function DuetAppShell() {
   // AccountPage flow; an error return shows on the first screen instead,
   // even for a returning guest. Website and desktop never pass this gate.
   const androidAccountError = isAndroidApp && page === '/' && Boolean(accountReturn?.error);
-  const showAndroidFirstScreen = isAndroidApp && page === '/' && !roomNotFound && !demoActive
+  const androidStudioBypass = isAndroidApp && /^\/studio(\/|$)/.test(page)
+    && !androidGuest && !accountReturn && !mayHaveSession();
+  const showAndroidFirstScreen = isAndroidApp && (page === '/' || androidStudioBypass)
+    && !roomNotFound && !demoActive
     && (!accountReturn || androidAccountError)
     && (!androidGuest || androidAccountError);
   const androidGuestHome = isAndroidApp && page === '/' && androidGuest && !accountReturn;
@@ -847,7 +858,7 @@ function DuetAppShell() {
               initialError={accountReturn?.error || ''}
               onGuest={handleAndroidGuest}
               onJoinCode={handleAndroidJoinCode}
-              onSignedIn={() => spaNavigate('/studio')}
+              onSignedIn={handleAndroidSignedIn}
             />
           </Suspense>
         ) : androidGuestHome ? (

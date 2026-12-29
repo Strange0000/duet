@@ -248,3 +248,46 @@
 @media (prefers-reduced-motion: reduce) {
   .android-first-screen * { transition: none !important; animation: none !important; }
 }
+
+/* Short screens, landscape and the on-screen keyboard (2026-12-30 audit:
+   content was ~760px tall, so buttons sat below the fold at 360x640 and
+   in landscape; with the keyboard open the form could not scroll).
+   The screen now scrolls when it must, and compacts so the choices fit
+   without scrolling on short phones. Android-only component, so the
+   website/desktop are untouched. */
+.android-first-screen {
+  height: 100dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: 16px;
+}
+.afs-terms a {
+  color: #e9b8ff;
+  font-weight: 700;
+  text-underline-offset: 2px;
+}
+
+@media (max-height: 760px) {
+  .afs-main { justify-content: flex-start; padding-block: 12px; }
+  .afs-logo { width: 60px; height: 60px; border-radius: 18px; }
+  .afs-title { margin-top: 12px; font-size: 38px; }
+  .afs-tagline { margin-bottom: 20px; font-size: 15px; }
+  .afs-actions, .afs-form { gap: 10px; }
+  .afs-btn { min-height: 50px; padding-block: 12px; }
+  .afs-or { margin-top: 8px; }
+  .afs-footer { padding-block: 10px calc(env(safe-area-inset-bottom, 0px) + 14px); }
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .android-first-screen { padding-top: calc(env(safe-area-inset-top, 0px) + 6px); }
+  .afs-main { padding-block: 6px; }
+  .afs-logo { width: 44px; height: 44px; border-radius: 14px; }
+  .afs-title { margin-top: 8px; font-size: 30px; }
+  .afs-tagline { margin-bottom: 14px; font-size: 14px; }
+  .afs-tagline br { display: none; }
+  .afs-actions, .afs-form { max-width: 460px; }
+  .afs-btn { min-height: 48px; }
+  .afs-field input { min-height: 48px; }
+  .afs-footer { padding-block: 8px calc(env(safe-area-inset-bottom, 0px) + 10px); }
+  .afs-footer-btn { min-height: 44px; }
+}
