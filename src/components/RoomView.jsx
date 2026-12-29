@@ -1257,11 +1257,13 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
           artist: currentTrack?.artist,
           isPlaying: Boolean(currentTrack && isPlaying),
           hasMic: Boolean(myParticipant?.micOn),
+          canControl: Boolean(canControlPlayback),
+          hasVideo: Boolean(hasVideo),
         });
       })
       .catch(() => {});
     return undefined;
-  }, [currentTrack?.id, currentTrack?.title, currentTrack?.artist, isPlaying, myParticipant?.micOn]);
+  }, [currentTrack?.id, currentTrack?.title, currentTrack?.artist, isPlaying, myParticipant?.micOn, canControlPlayback, hasVideo]);
   useEffect(() => () => {
     if (typeof window !== 'undefined' && window.DuetNative) {
       import('../services/nativePlatform.js')
@@ -1285,6 +1287,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
       if (action === 'play' && !transportRef.current.isPlaying) void transportRef.current.handlePlayPause();
       if (action === 'pause' && transportRef.current.isPlaying) void transportRef.current.handlePlayPause();
       if (action === 'next') void transportRef.current.handleStep(1);
+      if (action === 'previous') void transportRef.current.handleStep(-1);
     };
     const onNativeAudioFocus = (event) => {
       const state = event?.detail?.state;
@@ -2055,6 +2058,17 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                       <RoomVoice key={session.roomCode} session={session} participants={roomState?.participants ?? []}
                         screenNode={screenNode} dockNode={dockVoice} stageNode={stageVoice} karaoke={Boolean(stage)} onDucking={setVoiceDucking} onMicState={sendMicState} connected={roomConnected} />
                     )}
+            {typeof window !== 'undefined' && window.DuetNative?.isPipSupported?.() && currentTrack && (
+              <button
+                type="button"
+                className="room-header-action inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/10 bg-white/5 text-zinc-300 transition hover:bg-white/10 cursor-pointer"
+                aria-label="Picture in picture"
+                title="Picture in picture"
+                onClick={() => window.DuetNative?.enterPip?.()}
+              >
+                <Minimize size={16} aria-hidden="true" />
+              </button>
+            )}
             <div className="room-header-appearance" role="group" aria-label="Room appearance">
               <button
                 type="button"

@@ -58,14 +58,14 @@ export function syncSystemBarAppearance(isLight) {
   } catch { /* Non-native or bridge unavailable. */ }
 }
 
-export function syncNativeMediaNotification({ title, artist, isPlaying = false, hasMic = false } = {}) {
+export function syncNativeMediaNotification({ title, artist, isPlaying = false, hasMic = false, canControl = false, hasVideo = false } = {}) {
   const bridge = getBridge();
   if (!bridge) return;
   try {
     if (!title && !isPlaying && !hasMic) {
       bridge.stopMediaSession?.();
     } else {
-      bridge.startMediaSession?.(title || 'Duet', artist || 'Listening together', Boolean(isPlaying), Boolean(hasMic));
+      bridge.startMediaSession?.(title || 'Duet', artist || 'Listening together', Boolean(isPlaying), Boolean(hasMic), Boolean(canControl), Boolean(hasVideo));
     }
   } catch { /* Ignore on unsupported platforms. */ }
 }
