@@ -1263,6 +1263,12 @@ export function RoomProvider({ children }) {
     socket.on('room:reaction', onReactionBurst);
     socket.on('room:closed', onRoomClosed);
 
+    const onRoomKicked = ({ reason } = {}) => {
+      resetRoom();
+      setRoomError(reason || 'You were removed from this room.');
+    };
+    socket.on('room:kicked', onRoomKicked);
+
     // E-01: listen for the host:promoted event from the server so the guest
     // learns they became host after the original host disconnected.
     const onHostPromoted = ({ reason, participantId }) => {
@@ -1284,6 +1290,7 @@ export function RoomProvider({ children }) {
       socket.off('chat:typing', onPartnerTyping);
       socket.off('room:reaction', onReactionBurst);
       socket.off('room:closed', onRoomClosed);
+      socket.off('room:kicked', onRoomKicked);
       socket.off('host:promoted', onHostPromoted);
     };
   }, [

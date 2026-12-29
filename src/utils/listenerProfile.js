@@ -16,6 +16,10 @@ function validLocalAvatar(avatar) {
   return avatar.length <= MAX_LOCAL_AVATAR_LEN && UPLOADED_DATA_URL.test(avatar);
 }
 
+const BIDI_AND_CONTROL_RE = /[<>\p{Cc}\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/gu;
+export const cleanDisplayName = (value) =>
+  String(value ?? '').replace(/<[^>]*>/g, '').replace(BIDI_AND_CONTROL_RE, '').trim().slice(0, 32);
+
 export function loadListenerProfile() {
   try {
     const saved = JSON.parse(localStorage.getItem(KEY));
@@ -23,7 +27,7 @@ export function loadListenerProfile() {
       const color = Object.hasOwn(listenerColours, saved.color) && saved.color !== 'green'
         ? saved.color
         : DEFAULT_LISTENER_COLOR;
-      const next = { ...saved, color };
+      const next = { ...saved, name: cleanDisplayName(saved.name) || 'Listener', color };
       if (next.avatar && !validLocalAvatar(next.avatar)) delete next.avatar;
       return next;
     }
@@ -36,7 +40,7 @@ export function saveListenerProfile(profile) {
   const safeAvatar = validLocalAvatar(avatar) ? avatar : undefined;
   const safeColor = Object.hasOwn(listenerColours, color) && color !== 'green' ? color : DEFAULT_LISTENER_COLOR;
   const record = {
-    name,
+    name: cleanDisplayName(name) || 'Listener',
     color: safeColor,
     ...(safeAvatar ? { avatar: safeAvatar } : {}),
     ...(username ? { username: String(username).trim().replace(/^@/, '').toLowerCase() } : {}),

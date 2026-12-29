@@ -2848,6 +2848,9 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                     ? () => sendCommand('room:transfer-dj', { action: 'take-back' })
                     : undefined}
                   onSelectHost={isHost && roomConnected ? setTransferTargetId : undefined}
+                  onKickParticipant={!isDemo && isHost && roomConnected
+                    ? (targetParticipantId) => sendCommand('room:kick', { targetParticipantId, ban: true })
+                    : undefined}
                   approvalRequired={Boolean(roomState?.settings?.requireApproval)}
                   onApprovalChange={(requireApproval) => sendCommand('room:settings', { requireApproval })}
                   respondingToJoin={respondingToJoin}
@@ -3196,7 +3199,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                           <span className="room-message-byline mb-1 text-[10px] font-semibold text-zinc-500">
                             <ListenerAvatar avatar={sender?.avatar ?? msg.senderAvatar} />
                             <span><ListenerDot color={sender?.color ?? msg.senderColor} />
-                            {sender?.name ?? msg.senderName}
+                            {msg.senderName ?? sender?.name}
                             {msgTime ? ` • ${new Date(msgTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : ''}
                             </span>
                           </span>

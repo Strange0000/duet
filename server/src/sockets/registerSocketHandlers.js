@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { isIP } from 'node:net';
 import { searchYouTubeVideos } from '../services/searchService.js';
 import { hashHistoryKey, isHistoryKey } from '../services/listeningHistory.js';
@@ -10,6 +11,7 @@ import {
   joinCancelSchema,
   joinRespondSchema,
   joinRoomSchema,
+  kickParticipantSchema,
   participantUpdateSchema,
   playerDurationSchema,
   playerPauseSchema,
@@ -154,6 +156,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
       .split(',').map(ip => ip.trim()).filter(Boolean);
     const forwarded = trustedHops && chain.at(-Math.min(chain.length, trustedHops));
     const clientIp = (forwarded && isIP(forwarded) ? forwarded : socket.handshake?.address) || socket.id;
+    const ipBanKey = `ip:${crypto.createHash('sha256').update(String(clientIp)).digest('hex').slice(0, 24)}`;
     let ipLimiters = ipLimiterMap.get(clientIp);
     if (!ipLimiters) {
       if (ipLimiterMap.size > 10000) {
@@ -161,11 +164,18 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
       }
       ipLimiters = {
         join: createSlidingWindowLimiter(15),
-        create: createSlidingWindowLimiter(10),
+        joinRequest: createSlidingWindowLimiter(10),
+        create: createSlidingWindowLimiter(3),
         // S5: sync:ping is unauthenticated; clock sync needs a small burst
         // per measurement, not an unbounded echo service.
         ping: createSlidingWindowLimiter(60),
         reconnect: createSlidingWindowLimiter(60),
+        // Secondary IP-level limiters so rejoining with a fresh participantId
+        // cannot reset spam caps (generous enough for shared NATs).
+        chat: createSlidingWindowLimiter(60),
+        typing: createSlidingWindowLimiter(80),
+        reaction: createSlidingWindowLimiter(15, 10000),
+        songRequest: createSlidingWindowLimiter(4, 60000),
       };
       ipLimiterMap.set(clientIp, ipLimiters);
     }
@@ -178,8 +188,24 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
       room.playback.playbackState === 'playing' && room.currentQueueItemId &&
       room.queue.at(-1)?.queueItemId === room.currentQueueItemId);
 
+    const broadcastRoomState = (room) => {
+      const hasLateJoiner = Array.from(room.participants.values()).some((p) => p.chatVisibleFromMs != null);
+      if (!hasLateJoiner) {
+        io.to(room.code).emit('room:state', store.serializeRoom(room));
+        return;
+      }
+      const roomSockets = io.sockets.adapter.rooms.get(room.code);
+      if (!roomSockets) return;
+      for (const sockId of roomSockets) {
+        const memberSocket = io.sockets.sockets.get(sockId);
+        if (!memberSocket) continue;
+        const viewerId = memberSocket.data?.participantId || null;
+        memberSocket.emit('room:state', store.serializeRoom(room, viewerId));
+      }
+    };
+
     const emitRoomState = (room) => {
-      io.to(room.code).emit('room:state', store.serializeRoom(room));
+      broadcastRoomState(room);
       const { trackVersion } = room.playback;
       const day = new Date().toISOString().slice(0, 10);
       if (!atAutoDjBoundary(room) || room.autoDjAttempt === trackVersion || room.autoDjQuotaDay === day) return;
@@ -194,7 +220,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
         if (atAutoDjBoundary(room) && room.playback.trackVersion === trackVersion && tracks.length) {
           store.appendAutoDjPicks(room, tracks);
         }
-        io.to(room.code).emit('room:state', store.serializeRoom(room));
+        broadcastRoomState(room);
       }).catch(() => {});
     };
 
@@ -322,7 +348,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
     socket.on('sync:request', (_raw, ack) => {
       const ctx = requireMembership(ack);
       if (!ctx) return;
-      const state = store.serializeRoom(ctx.room);
+      const state = store.serializeRoom(ctx.room, ctx.participant.id);
       socket.emit('playback:state', state.playback);
       reply(ack, { ok: true, state });
     });
@@ -398,8 +424,9 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
 
       const v = validate(joinRoomSchema, raw);
       if (!v.ok) return reply(ack, { ok: false, error: v.error });
-      if (v.data.accountToken) await applyAccountProfile(v.data);
+      const accountId = v.data.accountToken ? await applyAccountProfile(v.data) : null;
       if (!socket.connected) return;
+      const banKeys = [ipBanKey, ...(accountId ? [`acct:${accountId}`] : [])];
 
       if ((v.data.source === 'spotify' || v.data.source === 'audio') && !env.ENABLE_SPOTIFY) {
         v.data.source = 'youtube';
@@ -414,7 +441,10 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
           ? store.getParticipantBySessionToken(targetRoom.code, v.data.sessionToken)
           : null;
       if (targetRoom?.settings?.requireApproval && store.hasHost(targetRoom) && !returningParticipant) {
-        const reqRes = store.requestJoin({ ...v.data, socketId: socket.id });
+        if (!ipLimiters.joinRequest()) {
+          return rateLimited(ack, 'join requests');
+        }
+        const reqRes = store.requestJoin({ ...v.data, socketId: socket.id, banKeys });
         if (reqRes.error) {
           socket.emit('room:error', { code: reqRes.code, error: reqRes.error });
           return reply(ack, { ok: false, code: reqRes.code, error: reqRes.error });
@@ -436,7 +466,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
         return;
       }
 
-      const joined = store.joinRoom(v.data);
+      const joined = store.joinRoom({ ...v.data, banKeys });
       if (joined.error) {
         socket.emit('room:error', { code: joined.code, error: joined.error });
         return reply(ack, { ok: false, code: joined.code, error: joined.error });
@@ -446,7 +476,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
       clearDisconnectTimer(joined.room.code, joined.participantId);
       bindSocketToRoom(socket, joined.room.code, joined.participantId);
 
-      const serialized = store.serializeRoom(joined.room);
+      const serialized = store.serializeRoom(joined.room, joined.participantId);
       const result = {
         ok: true,
         roomCode: joined.room.code,
@@ -645,6 +675,42 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
       if (res.error) return reply(ack, { ok: false, code: res.code, error: res.error });
       if (!res.skipped) emitRoomState(res.room);
       reply(ack, { ok: true, state: store.serializeRoom(res.room), skipped: res.skipped });
+    });
+
+    socket.on('room:kick', (raw, ack) => {
+      const ctx = requireMembership(ack);
+      if (!ctx) return;
+      const v = validate(kickParticipantSchema, raw);
+      if (!v.ok) return reply(ack, { ok: false, error: v.error });
+
+      const res = store.kickParticipant(ctx.room.code, ctx.participant.id, v.data.targetParticipantId, {
+        ban: v.data.ban,
+        commandId: v.data.commandId,
+        expectedRoomVersion: v.data.expectedRoomVersion,
+      });
+      if (res.error) return reply(ack, { ok: false, code: res.code, error: res.error });
+
+      if (!res.skipped && res.kicked) {
+        clearDisconnectTimer(ctx.room.code, res.kicked.id);
+        const kickedSocket = res.kicked.socketId ? io.sockets.sockets.get(res.kicked.socketId) : null;
+        if (kickedSocket) {
+          kickedSocket.leave(ctx.room.code);
+          kickedSocket.data.roomCode = null;
+          kickedSocket.data.participantId = null;
+          kickedSocket.emit('room:kicked', {
+            roomCode: ctx.room.code,
+            reason: v.data.ban
+              ? 'The host removed you from this room.'
+              : 'The host asked you to leave this room.',
+          });
+        }
+        const serialized = store.serializeRoom(res.room, ctx.participant.id);
+        io.to(ctx.room.code).emit('playback:state', serialized.playback);
+        emitRoomState(res.room);
+        reply(ack, { ok: true, state: serialized, kicked: { id: res.kicked.id, name: res.kicked.name } });
+        return;
+      }
+      reply(ack, { ok: true, state: store.serializeRoom(res.room, ctx.participant.id), skipped: res.skipped });
     });
 
     socket.on('room:settings', (raw, ack) => {
@@ -1041,7 +1107,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
       // N-11/M5: typing indicators are rate-limited at 40/min per
       // participant — above the client's once-per-2s (30/min) send rate so
       // normal typing never trips it. Server-level limiter (N-12).
-      if (!checkParticipantLimit(ctx.participant.id, 'typing', 40)) {
+      if (!checkParticipantLimit(ctx.participant.id, 'typing', 40) || !ipLimiters.typing()) {
         return rateLimited(ack, 'typing indicators');
       }
       socket.to(ctx.room.code).emit('chat:typing', {
@@ -1077,7 +1143,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
     socket.on('chat:send', (raw, ack) => {
       const ctx = requireMembership(ack);
       if (!ctx) return;
-      if (!checkParticipantLimit(ctx.participant.id, 'chat', 30)) {
+      if (!checkParticipantLimit(ctx.participant.id, 'chat', 30) || !ipLimiters.chat()) {
         return rateLimited(ack, 'chat messages');
       }
       const v = validate(chatSendSchema, raw);
@@ -1090,7 +1156,8 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
       reply(ack, { ok: true, message: res.message });
       const query = /^(?:!song|\/request)\s+(.+)$/i.exec(res.message.text)?.[1]?.trim().slice(0, 120);
       if (!query || ctx.room.settings.allowSongRequests === false ||
-          !checkParticipantLimit(ctx.participant.id, 'songRequest', 1, 60000)) return;
+          !checkParticipantLimit(ctx.participant.id, 'songRequest', 1, 60000) ||
+          !ipLimiters.songRequest()) return;
 
       const { message, room } = res;
       const requests = room.songRequests ??= new Map();
@@ -1132,7 +1199,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
       const ctx = requireMembership();
       if (!ctx) return;
       const v = validate(reactionSendSchema, raw);
-      if (!v.ok || !checkParticipantLimit(ctx.participant.id, 'reaction', 1, 1000)) return;
+      if (!v.ok || !checkParticipantLimit(ctx.participant.id, 'reaction', 1, 1000) || !ipLimiters.reaction()) return;
 
       socket.to(ctx.room.code).emit('room:reaction', {
         id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,

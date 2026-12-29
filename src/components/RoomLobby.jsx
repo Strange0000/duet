@@ -25,6 +25,7 @@ export default function RoomLobby({
   hostIsDj,
   onSelectDj,
   onTakeBackDj,
+  onKickParticipant,
   invite,
 }) {
   return (
@@ -127,6 +128,12 @@ export default function RoomLobby({
                   <button type="button" className="room-button min-h-12" aria-label={`Make DJ: ${participant.name}`}
                     onClick={() => onSelectDj(participant.id)}>
                     Make DJ
+                  </button>
+                )}
+                {onKickParticipant && !participant.isSelf && participant.role !== 'host' && (
+                  <button type="button" className="room-button min-h-12" aria-label={`Remove ${participant.name}`}
+                    onClick={() => onKickParticipant(participant.id)}>
+                    Remove
                   </button>
                 )}
               </div>

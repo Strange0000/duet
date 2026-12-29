@@ -772,4 +772,58 @@ describe('RoomStore unit tests', () => {
     expect(a.room.pendingJoins.size).toBe(0);
     expect(b.room.pendingJoins.size).toBe(0);
   });
+
+  it('C4: host kick removes guest and ban blocks rejoin with same banKey', () => {
+    const host = store.createRoom({ name: 'Host', initialTracks: [sampleTrack] });
+    const guest = store.joinRoom({ roomCode: host.room.code, name: 'Spammer', banKeys: ['ip:abc123'] });
+    expect(guest.error).toBeUndefined();
+
+    expect(store.kickParticipant(host.room.code, guest.participantId, host.participantId).code).toBe('UNAUTHORIZED');
+
+    const res = store.kickParticipant(host.room.code, host.participantId, guest.participantId, { ban: true });
+    expect(res.error).toBeUndefined();
+    expect(res.kicked.id).toBe(guest.participantId);
+    expect(store.serializeRoom(host.room).participants).toHaveLength(1);
+
+    const rejoined = store.joinRoom({ roomCode: host.room.code, name: 'NewAlias', banKeys: ['ip:abc123'] });
+    expect(rejoined.code).toBe('BANNED');
+
+    const req = store.requestJoin({ roomCode: host.room.code, name: 'NewAlias', socketId: 's9', banKeys: ['ip:abc123'] });
+    expect(req.code).toBe('BANNED');
+  });
+
+  it('C5: empty rooms expire after 2 hours instead of 24 hours', () => {
+    const { room } = store.createRoom({ name: 'Host' });
+    room.emptySinceMs = Date.now() - (2 * 60 * 60 * 1000 + 1000);
+    expect(store.isExpired(room)).toBe(true);
+    room.emptySinceMs = Date.now() - (60 * 60 * 1000);
+    expect(store.isExpired(room)).toBe(false);
+  });
+
+  it('C14: late joiners do not receive prior chat messages and duplicate names are disambiguated/blocked on rename', async () => {
+    const host = store.createRoom({ name: 'Alex' });
+    store.addChatMessage(host.room.code, host.participantId, 'private before join');
+    await new Promise((r) => setTimeout(r, 15));
+
+    const guest = store.joinRoom({ roomCode: host.room.code, name: 'Alex' });
+    expect(store.serializeRoom(guest.room, guest.participantId).participants.find((p) => p.id === guest.participantId).name).toBe('Alex (2)');
+    expect(store.serializeRoom(guest.room, guest.participantId).chat).toEqual([]);
+    expect(store.serializeRoom(host.room, host.participantId).chat).toHaveLength(1);
+
+    store.addChatMessage(host.room.code, host.participantId, 'after join');
+    expect(store.serializeRoom(guest.room, guest.participantId).chat).toHaveLength(1);
+    expect(store.serializeRoom(guest.room, guest.participantId).chat[0].text).toBe('after join');
+
+    const renameDup = store.updateParticipant(host.room.code, guest.participantId, { name: 'alex' });
+    expect(renameDup.code).toBe('NAME_TAKEN');
+  });
+
+  it('C23: host and room names strip bidi overrides and HTML/control characters', () => {
+    const created = store.createRoom({
+      name: 'Ho\u202Est<script>x</script>\u0007',
+      roomName: 'Lo\u2066fi\u202E Room <b>1</b>',
+    });
+    expect(created.room.name).toBe('Lofi Room 1');
+    expect(store.serializeRoom(created.room).participants[0].name).toBe('Hostx');
+  });
 });
