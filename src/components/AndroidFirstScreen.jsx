@@ -197,11 +197,10 @@ export function AndroidFirstScreen({ initialError = '', onGuest, onJoinCode, onS
 
   return (
     <main className="android-first-screen">
-      <p className="afs-lang" aria-hidden="true">English (India) ▾</p>
       <div className="afs-main">
         <img className="afs-logo" src="/duet-icon.svg" alt="Duet logo" width="84" height="84" />
         <h1 className="afs-title">Duet</h1>
-        <p className="afs-tagline">One song. Same second.<br />Listen together with your people.</p>
+        <p className="afs-tagline">One song. Same second. <br />Listen together with your people.</p>
 
         {notice && <p className="afs-notice" role="status">{notice}</p>}
 
@@ -311,7 +310,10 @@ export function AndroidFirstScreen({ initialError = '', onGuest, onJoinCode, onS
             </button>
           </span>
         )}
-        <p className="afs-terms">By continuing you agree to Duet&apos;s Terms &amp; Privacy Policy.</p>
+        <p className="afs-terms">
+          By continuing you agree to Duet&apos;s{' '}
+          <a href="/privacy" target="_blank" rel="noopener noreferrer">Privacy Policy</a>.
+        </p>
       </footer>
     </main>
   );

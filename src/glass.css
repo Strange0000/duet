@@ -9,7 +9,7 @@
       --smoke: color-mix(in srgb, var(--deep) 80%, transparent);
       --chrome: color-mix(in srgb, var(--studio-ground) 79%, transparent);
     }
-    @media (max-width: 760px) {
+    @media (max-width: 767px) {
       #root [data-glass="on"] { --frost: blur(13px) saturate(125%); }
     }
 
@@ -46,7 +46,7 @@
       -webkit-backdrop-filter: var(--frost);
       backdrop-filter: var(--frost);
     }
-    @media (max-width: 760px) {
+    @media (max-width: 767px) {
       #root .studio-application[data-glass="on"] .studio-lobby-welcome::before {
         background: linear-gradient(115deg, #211b25f2, #211b2580);
       }
@@ -91,7 +91,7 @@
       border: 1px solid color-mix(in srgb, var(--studio-ink) 14%, transparent);
       border-radius: 1.25rem;
     }
-    @media (max-width: 760px) {
+    @media (max-width: 767px) {
       #root .studio-auth[data-glass="on"] .studio-auth-content { margin-block: 1rem; padding: 1.125rem; }
     }
   }

@@ -285,3 +285,33 @@ export function evaluateDriftCorrection({
     nextConsecutiveCount: 0,
   };
 }
+
+/**
+ * Native-player state mismatch (bug 7): the YouTube iframe keeps its own
+ * controls, so a guest can pause (or play) locally while the room does the
+ * opposite. The drift loop only seek-corrects a playing player, so a
+ * native pause used to desync forever. Require the mismatch on two
+ * consecutive 1s polls before acting — that gives an intentional room
+ * pause/play command time to land in room state, so we never fight it —
+ * then rejoin the room: play at the room position, or pause at the anchor.
+ */
+export function evaluateNativeStateMismatch({
+  roomPlaybackState,
+  playerState,
+  positionAdvanced = false,
+  consecutiveCount = 0,
+}) {
+  const mismatch =
+    (roomPlaybackState === 'playing' && playerState === 'paused' && !positionAdvanced)
+      ? 'native-pause'
+      : (roomPlaybackState === 'paused' && playerState === 'playing')
+        ? 'native-play'
+        : null;
+  if (!mismatch) return { action: 'none', mismatch: null, nextConsecutiveCount: 0 };
+  const nextConsecutiveCount = consecutiveCount + 1;
+  return {
+    action: nextConsecutiveCount >= 2 ? (mismatch === 'native-pause' ? 'resume' : 'pause') : 'wait',
+    mismatch,
+    nextConsecutiveCount,
+  };
+}

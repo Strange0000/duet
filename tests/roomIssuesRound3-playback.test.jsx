@@ -1165,7 +1165,7 @@ describe('RoomView duration and Play button (R4/R5)', () => {
       nextButton.click();
     });
     await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(ctx.sendCommand).toHaveBeenCalledWith('player:next', {});
+    expect(ctx.sendCommand).toHaveBeenCalledWith('player:next', { expectedTrackVersion: 1 });
     act(() => root.unmount());
     container.remove();
   });

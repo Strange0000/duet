@@ -44,6 +44,8 @@ For a local test catalog set VITE_JIOSAAVN_API_URL=http://127.0.0.1:4490/api in 
 
 Under Room → Add, select JioSaavn. The catalog must allow browser CORS and return data.results for GET /search/songs?query=...&limit=10 and a data array for GET /songs/:id. Song objects contain id, name, artists.primary, duration in seconds and downloadUrl entries with url. Only catalog-origin or HTTPS saavncdn.com media is accepted. Supply seekable audio with byte-range support. Each browser resolves its own URL when a queued song becomes current.
 
+If JioSaavn search/playback suddenly fails for everyone, check the catalog directly first: `curl 'https://saavn.sumit.co/api/search/songs?query=test&limit=1'`. HTTP 429 with Cloudflare error 1027 (seen 2026-12-29) means the catalog deployment itself is rate-limited/quota-exhausted — no Duet code change can restore it; raise/remove the limit on that deployment or point VITE_JIOSAAVN_API_URL at a healthy catalog and redeploy the frontend. The client caches/dedupes catalog requests and pauses calls for 5 minutes after a 429 instead of retrying.
+
 Before enabling any live catalog, test on physical iPhones with two listeners, including lock/unlock, background track changes and reconnection. Safari can suspend the room connection. No live catalog or device validation is implied by the automated tests.
 
 ## Room music search and temporary uploads

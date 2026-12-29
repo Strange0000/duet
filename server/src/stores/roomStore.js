@@ -49,7 +49,7 @@ function compareQueueVotes(first, second) {
 }
 
 export class RoomStore {
-  constructor({ ttlMs = 86400000, maxParticipants = 2, hostGraceMs = 30000, guestGraceMs = 60000, persistence, history, maxPendingJoins = MAX_PENDING_JOINS, pendingJoinTtlMs = PENDING_JOIN_TTL_MS } = {}) {
+  constructor({ ttlMs = 86400000, maxParticipants = 2, hostGraceMs = 30000, guestGraceMs = 60000, persistence, history, maxPendingJoins = MAX_PENDING_JOINS, pendingJoinTtlMs = PENDING_JOIN_TTL_MS, maxRooms = 1000, maxRoomsPerCreator = 10 } = {}) {
     this.persistence = persistence;
     this.history = history;
     this.rooms = new Map();
@@ -60,6 +60,11 @@ export class RoomStore {
     this.guestGraceMs = guestGraceMs;
     this.maxPendingJoins = maxPendingJoins;
     this.pendingJoinTtlMs = pendingJoinTtlMs;
+    // Bug 5: unauthenticated creation was bounded only per IP per minute,
+    // so distributed creation could grow memory/DB without limit. Cap
+    // total live rooms and live rooms per creator key (hashed IP/device).
+    this.maxRooms = maxRooms;
+    this.maxRoomsPerCreator = maxRoomsPerCreator;
   }
 
   _now() {
@@ -119,9 +124,33 @@ export class RoomStore {
     return `${base.slice(0, 26)} ${generateId('').slice(1, 6)}`;
   }
 
+  // DJ model (bug 6): while a DJ is active, playback AND queue control
+  // (play/pause/seek/skip/select/reorder/remove/clear/play-now) belong to
+  // the DJ alone. The host keeps safety/admin powers only: end room,
+  // take back / offer DJ, transfer host, join approvals, room settings
+  // (visibility, guest permissions, theme/appearance) and karaoke. The
+  // host regains queue control by taking DJ back. With no DJ, control is
+  // host, or any guest when allowGuestControl is on. Karaoke: host only.
   _canPlay(room, participant) {
     if (room.karaoke) return participant?.role === 'host';
     return room.currentDjId ? participant?.id === room.currentDjId : this._canControl(room, participant);
+  }
+
+  _canControlQueue(room, participant) {
+    return this._canPlay(room, participant);
+  }
+
+  // Anchor for play/pause (bug 8): a client position far from the room's
+  // own computed position is stale (stalled tab) and must not rewind or
+  // jump the room. Only an explicit exactPosition (fresh-room start-at,
+  // undo/resume) or a position close to the room's is trusted; seeking
+  // stays the way to move the room deliberately.
+  _trustedAnchorMs(room, positionMs, exactPosition, now) {
+    const roomMs = this._computeCurrentPositionMs(room, now);
+    if (typeof positionMs !== 'number') return roomMs;
+    const clamped = this._clampPositionMs(room, positionMs);
+    if (exactPosition || Math.abs(clamped - roomMs) <= 2500) return clamped;
+    return roomMs;
   }
 
   _skipVoteState(room) {
@@ -137,7 +166,10 @@ export class RoomStore {
     if (room.queue.length <= 1 || voterIds.length < required) return false;
     const atBoundary = room.queue.at(-1)?.queueItemId === room.currentQueueItemId;
     if (atBoundary) room.playback.endedQueueTrackVersion = room.playback.trackVersion;
-    return this._advanceTrackInternal(room, 1, { preserveState: true }).changed;
+    // Vote-skip keeps the current play/pause state and, on the last song,
+    // stops at the queue boundary instead of wrapping to the first song
+    // (which also bypassed end-of-queue sleep timers).
+    return this._advanceTrackInternal(room, 1, { preserveState: true, stopAtEnd: true }).changed;
   }
 
   _removeParticipantState(room, participantId) {
@@ -179,7 +211,26 @@ export class RoomStore {
     participant.guestGraceTimer.unref?.();
   }
 
+  _clearPendingTimer(request) {
+    if (request?.expiryTimer) {
+      clearTimeout(request.expiryTimer);
+      request.expiryTimer = null;
+    }
+  }
+
+  // End every waiting request (host gone for good / room closing) and tell
+  // each joiner, instead of leaving them on a waiting screen until TTL.
+  _endPendingJoins(room) {
+    for (const request of room.pendingJoins.values()) {
+      this._clearPendingTimer(request);
+      this.onPendingClosed?.(room.code, request);
+    }
+    room.pendingJoins.clear();
+  }
+
   // S7: pending join requests expire; prune lazily wherever they are read.
+  // requestJoin also arms a timer so expiry notifies the joiner even when
+  // nobody reads the room again.
   _prunePendingJoins(room) {
     if (!room.pendingJoins?.size) return 0;
     const cutoff = this._now() - this.pendingJoinTtlMs;
@@ -187,6 +238,7 @@ export class RoomStore {
     for (const [id, request] of room.pendingJoins) {
       if (request.requestedAtMs <= cutoff) {
         room.pendingJoins.delete(id);
+        this._clearPendingTimer(request);
         removed += 1;
         this.onPendingClosed?.(room.code, request);
       }
@@ -473,7 +525,18 @@ export class RoomStore {
     };
   }
 
-  createRoom({ name = 'Host', roomName, requireApproval = false, source = 'youtube', initialTracks = [], avatar = null, color = listenerColors[0], isPublic = true, appearance } = {}, { deferSave = false } = {}) {
+  createRoom({ name = 'Host', roomName, requireApproval = false, source = 'youtube', initialTracks = [], avatar = null, color = listenerColors[0], isPublic = true, appearance } = {}, { deferSave = false, creatorKey = null } = {}) {
+    this.cleanupExpired();
+    if (this.rooms.size >= this.maxRooms) {
+      return { error: 'Duet is at capacity right now. Please try again in a few minutes.', code: 'ROOM_LIMIT' };
+    }
+    if (creatorKey) {
+      let owned = 0;
+      for (const existing of this.rooms.values()) if (existing.creatorKey === creatorKey) owned += 1;
+      if (owned >= this.maxRoomsPerCreator) {
+        return { error: 'You already have several rooms open. Close one before creating another.', code: 'CREATOR_ROOM_LIMIT' };
+      }
+    }
     const code = generateSecureRoomCode((c) => this.rooms.has(c));
     const now = this._now();
     const participantId = generateId('usr');
@@ -499,6 +562,7 @@ export class RoomStore {
 
     const room = {
       code,
+      creatorKey,
       name: safeRoomName,
       createdAtMs: now,
       updatedAtMs: now,
@@ -654,6 +718,15 @@ export class RoomStore {
       requestedAtMs: this._now(),
     };
     room.pendingJoins.set(request.id, request);
+    request.expiryTimer = setTimeout(() => {
+      const current = this.rooms.get(room.code);
+      if (!current || current.pendingJoins.get(request.id) !== request) return;
+      current.pendingJoins.delete(request.id);
+      this.onPendingClosed?.(current.code, request);
+      this._bumpVersion(current);
+      this.onPendingExpired?.(current);
+    }, this.pendingJoinTtlMs);
+    request.expiryTimer.unref?.();
     this._bumpVersion(room);
     return { room, request };
   }
@@ -671,6 +744,7 @@ export class RoomStore {
     const request = room.pendingJoins.get(requestId);
     if (!request) return null;
     room.pendingJoins.delete(requestId);
+    this._clearPendingTimer(request);
     this._bumpVersion(room);
     return { room, request };
   }
@@ -688,7 +762,7 @@ export class RoomStore {
     const room = this.getRoom(roomCode);
     if (!room) return { error: 'Room not found', code: 'ROOM_NOT_FOUND' };
     const p = room.participants.get(participantId);
-    if (!this._canControl(room, p)) {
+    if (p?.role !== 'host') {
       return { error: 'Only the host can respond to join requests', code: 'UNAUTHORIZED' };
     }
     this._prunePendingJoins(room);
@@ -697,6 +771,7 @@ export class RoomStore {
       return { error: 'Join request not found or expired', code: 'NOT_FOUND' };
     }
     room.pendingJoins.delete(requestId);
+    this._clearPendingTimer(request);
 
     if (!approve) {
       this._bumpVersion(room);
@@ -726,6 +801,7 @@ export class RoomStore {
       for (const [reqId, req] of room.pendingJoins.entries()) {
         if (req.socketId === socketId) {
           room.pendingJoins.delete(reqId);
+          this._clearPendingTimer(req);
           removed = true;
         }
       }
@@ -960,6 +1036,10 @@ export class RoomStore {
             this._scheduleGuestRemoval(current, host);
           }
 
+          // Nobody left to approve waiting joiners: end their requests
+          // with a notification instead of a silent wait until TTL.
+          if (!guest) this._endPendingJoins(current);
+
           // Keep playback going when a connected DJ still has control.
           const djConnected = !current.karaoke && current.participants.get(current.currentDjId)?.connected;
           const version = current.playback.trackVersion;
@@ -1016,9 +1096,20 @@ export class RoomStore {
         clearTimeout(room.hostGraceTimer);
         room.hostGraceTimer = null;
       }
-      // If a guest remains, promote only if explicit or close room
-      this.closeRoom(room.code);
-      return { roomClosed: true, room };
+      // Leaving is not ending: "End room" is the explicit close. Promote
+      // the longest-present remaining listener (connected first) so the
+      // room, queue and pending join requests survive the host leaving.
+      const remaining = Array.from(room.participants.values())
+        .sort((a, b) => Number(b.connected) - Number(a.connected) || a.joinedAtMs - b.joinedAtMs);
+      const promoted = remaining[0];
+      if (!promoted) {
+        this.closeRoom(room.code);
+        return { roomClosed: true, room };
+      }
+      promoted.role = 'host';
+      const skipped = this._advanceIfVotePassed(room);
+      if (!skipped) this._bumpVersion(room);
+      return { roomClosed: false, room, skipped, promotedId: promoted.id };
     }
 
     const skipped = this._advanceIfVotePassed(room);
@@ -1070,8 +1161,7 @@ export class RoomStore {
     if (!room) return null;
     this._finishHistoryPlay(room);
     room.closed = true;
-    for (const request of room.pendingJoins.values()) this.onPendingClosed?.(code, request);
-    room.pendingJoins.clear();
+    this._endPendingJoins(room);
     if (room.hostGraceTimer) {
       clearTimeout(room.hostGraceTimer);
       room.hostGraceTimer = null;
@@ -1266,7 +1356,14 @@ export class RoomStore {
       member.endedPlayback?.version === version &&
       member.endedPlayback.anchor === room.playback.anchorServerTimeMs);
     const nowMs = this._now();
-    const nowPos = this._computeCurrentPositionMs(room, nowMs);
+    // Bug 1: the clamped position can never pass durationMs, so a
+    // "duration + 3s" quorum check against it was dead code whenever the
+    // duration was known — a driver whose player froze at the end (still
+    // connected, still reporting status, never reporting ended) left
+    // guests stuck forever. Compare against the unclamped room clock.
+    const nowPos = room.playback.playbackState === 'playing' && !room.restoredPlayback
+      ? room.playback.anchorPositionMs + Math.max(0, nowMs - room.playback.anchorServerTimeMs)
+      : this._computeCurrentPositionMs(room, nowMs);
     const driverStale = !driver || !driver.connected ||
       (driver.positionReportedAtMs > 0 && nowMs - driver.positionReportedAtMs >= 6000);
     const driverEnded = ended && p === driver && p.connected && !driver.sleepYield;
@@ -1289,7 +1386,7 @@ export class RoomStore {
     return { room, participant: p, autoAdvanced };
   }
 
-  play(roomCode, participantId, { positionMs, scheduleLeadMs = 0, commandId, expectedRoomVersion } = {}) {
+  play(roomCode, participantId, { positionMs, exactPosition = false, scheduleLeadMs = 0, commandId, expectedRoomVersion } = {}) {
     const room = this.getRoom(roomCode);
     if (!room) return { error: 'Room not found', code: 'ROOM_NOT_FOUND' };
     const p = room.participants.get(participantId);
@@ -1301,10 +1398,7 @@ export class RoomStore {
     const now = this._now();
     p.sleepYield = false;
     const effectiveAt = now + scheduleLeadMs;
-    const anchorPos =
-      typeof positionMs === 'number'
-        ? this._clampPositionMs(room, positionMs)
-        : this._computeCurrentPositionMs(room, now);
+    const anchorPos = this._trustedAnchorMs(room, positionMs, exactPosition, now);
 
     room.playback.playbackState = 'playing';
     room.playback.anchorPositionMs = anchorPos;
@@ -1316,7 +1410,7 @@ export class RoomStore {
     return { room, scheduled: scheduleLeadMs > 0 };
   }
 
-  pause(roomCode, participantId, { positionMs, commandId, expectedRoomVersion } = {}) {
+  pause(roomCode, participantId, { positionMs, exactPosition = false, commandId, expectedRoomVersion } = {}) {
     const room = this.getRoom(roomCode);
     if (!room) return { error: 'Room not found', code: 'ROOM_NOT_FOUND' };
     const p = room.participants.get(participantId);
@@ -1326,10 +1420,7 @@ export class RoomStore {
     if (check.skip) return { room, skipped: check.reason };
 
     const now = this._now();
-    const anchorPos =
-      typeof positionMs === 'number'
-        ? this._clampPositionMs(room, positionMs)
-        : this._computeCurrentPositionMs(room, now);
+    const anchorPos = this._trustedAnchorMs(room, positionMs, exactPosition, now);
 
     this._historyPause(room);
     room.playback.playbackState = 'paused';
@@ -1425,7 +1516,7 @@ export class RoomStore {
     room.stats.tracksPlayed += 1;
   }
 
-  _selectQueueItemInternal(room, queueItem, autoPlay = true) {
+  _selectQueueItemInternal(room, queueItem, autoPlay = true, positionMs = 0) {
     this._finishHistoryPlay(room);
     const keepVoteOrder = this._hasRankedQueue(room);
     // Allow clients to prepare the new recording against one server clock.
@@ -1439,13 +1530,13 @@ export class RoomStore {
     room.playback.durationMs = queueItem.track.durationSec
       ? Math.round(queueItem.track.durationSec * 1000)
       : 0;
-    room.playback.anchorPositionMs = 0;
+    room.playback.anchorPositionMs = this._clampPositionMs(room, positionMs || 0);
     room.playback.anchorServerTimeMs = now;
     room.playback.effectiveAtServerMs = now;
     room.playback.playbackState = autoPlay ? 'playing' : 'paused';
     if (autoPlay) this._countPlayedTrack(room);
     for (const p of room.participants.values()) {
-      p.reportedPositionMs = 0;
+      p.reportedPositionMs = room.playback.anchorPositionMs;
       p.positionReportedAtMs = 0;
       p.driftMs = 0;
     }
@@ -1485,7 +1576,7 @@ export class RoomStore {
     const room = this.getRoom(roomCode);
     if (!room) return { error: 'Room not found', code: 'ROOM_NOT_FOUND' };
     const p = room.participants.get(participantId);
-    if (!this._canControl(room, p) && (room.karaoke || room.currentDjId !== p?.id)) return { error: 'You do not have permission to skip tracks', code: 'UNAUTHORIZED' };
+    if (!this._canControlQueue(room, p)) return { error: 'You do not have permission to skip tracks', code: 'UNAUTHORIZED' };
 
     const check = this._isDuplicateOrStale(room, commandId, expectedRoomVersion);
     if (check.skip) return { room, skipped: check.reason };
@@ -1511,7 +1602,7 @@ export class RoomStore {
     const p = room.participants.get(participantId);
     if (!p) return { error: 'Participant not found', code: 'PARTICIPANT_NOT_FOUND' };
 
-    if (!this._canControl(room, p) && !room.settings.allowGuestQueue && !(request && room.currentDjId === p.id)) {
+    if (!this._canControlQueue(room, p) && !room.settings.allowGuestQueue && !(request && room.currentDjId === p.id)) {
       return { error: 'Guest queue additions are disabled by the host', code: 'UNAUTHORIZED' };
     }
 
@@ -1550,7 +1641,7 @@ export class RoomStore {
     if (keepVoteOrder) this._sortQueueByVotes(room);
 
     if (playNow || !room.currentQueueItemId) {
-      if (this._canControl(room, p) || (!room.karaoke && !room.currentQueueItemId)) {
+      if (this._canControlQueue(room, p) || (!room.karaoke && !room.currentQueueItemId)) {
         this._selectQueueItemInternal(room, item, playNow);
       }
     }
@@ -1577,7 +1668,7 @@ export class RoomStore {
     const room = this.getRoom(roomCode);
     if (!room) return { error: 'Room not found', code: 'ROOM_NOT_FOUND' };
     const p = room.participants.get(participantId);
-    if (!this._canControl(room, p)) return { error: 'Only the host can remove queued tracks', code: 'UNAUTHORIZED' };
+    if (!this._canControlQueue(room, p)) return { error: 'You do not have permission to remove queued tracks', code: 'UNAUTHORIZED' };
 
     const check = this._isDuplicateOrStale(room, commandId, expectedRoomVersion);
     if (check.skip) return { room, skipped: check.reason };
@@ -1654,7 +1745,7 @@ export class RoomStore {
     const room = this.getRoom(roomCode);
     if (!room) return { error: 'Room not found', code: 'ROOM_NOT_FOUND' };
     const p = room.participants.get(participantId);
-    if (!p || (!this._canControl(room, p) && (room.karaoke || room.currentDjId !== p.id))) return { error: 'You do not have permission to reorder the queue', code: 'UNAUTHORIZED' };
+    if (!this._canControlQueue(room, p)) return { error: 'You do not have permission to reorder the queue', code: 'UNAUTHORIZED' };
 
     const check = this._isDuplicateOrStale(room, commandId, expectedRoomVersion);
     if (check.skip) return { room, skipped: check.reason };
@@ -1681,11 +1772,11 @@ export class RoomStore {
     return { room };
   }
 
-  selectQueueItem(roomCode, participantId, { queueItemId, commandId, expectedRoomVersion }) {
+  selectQueueItem(roomCode, participantId, { queueItemId, positionMs, autoplay, commandId, expectedRoomVersion }) {
     const room = this.getRoom(roomCode);
     if (!room) return { error: 'Room not found', code: 'ROOM_NOT_FOUND' };
     const p = room.participants.get(participantId);
-    if (!p || (!this._canControl(room, p) && (room.karaoke || room.currentDjId !== p.id))) return { error: 'You do not have permission to select tracks', code: 'UNAUTHORIZED' };
+    if (!this._canControlQueue(room, p)) return { error: 'You do not have permission to select tracks', code: 'UNAUTHORIZED' };
 
     const check = this._isDuplicateOrStale(room, commandId, expectedRoomVersion);
     if (check.skip) return { room, skipped: check.reason };
@@ -1693,7 +1784,10 @@ export class RoomStore {
     const item = room.queue.find((q) => q.queueItemId === queueItemId);
     if (!item) return { error: 'Queue item not found', code: 'NOT_FOUND' };
 
-    this._selectQueueItemInternal(room, item, true);
+    // positionMs/autoplay let a format switch or undo resume the same
+    // song where it was, atomically, instead of restarting at 0:00 and
+    // relying on a second play command (bug 6).
+    this._selectQueueItemInternal(room, item, autoplay !== false, positionMs || 0);
     this._bumpVersion(room, commandId);
     return { room };
   }
@@ -1706,21 +1800,27 @@ export class RoomStore {
     if (typeof isPublic === 'boolean' && p?.role !== 'host') {
       return { error: 'Only the host can change room visibility', code: 'UNAUTHORIZED' };
     }
+    // Room settings are host admin (bug 6): guest-full-control and the DJ
+    // cannot change guest permissions, approval, visibility or theme.
+    // Auto-DJ is the one queue-adjacent toggle the DJ (or host) may flip.
     const canToggleAutoDj = p && (p.role === 'host' || room.currentDjId === p.id);
-    const canChangeRoom = this._canControl(room, p);
-    if (!canChangeRoom && !(canToggleAutoDj && typeof autoDj === 'boolean')) {
+    const adminFields = [allowGuestQueue, allowGuestControl, allowSongRequests, requireApproval, isPublic, theme, appearance];
+    if (adminFields.some((value) => value !== undefined) && p?.role !== 'host') {
       return { error: 'Only the host can update room settings', code: 'UNAUTHORIZED' };
     }
     if (typeof autoDj === 'boolean' && (!canToggleAutoDj || (autoDj && !this.autoDjAvailable))) {
       return { error: 'Auto-DJ is unavailable.', code: 'AUTO_DJ_UNAVAILABLE' };
     }
+    if (!canToggleAutoDj && adminFields.every((value) => value === undefined)) {
+      return { error: 'Only the host can update room settings', code: 'UNAUTHORIZED' };
+    }
 
     const check = this._isDuplicateOrStale(room, commandId, expectedRoomVersion);
     if (check.skip) return { room, skipped: check.reason };
 
-    if (canChangeRoom && typeof allowGuestQueue === 'boolean') room.settings.allowGuestQueue = allowGuestQueue;
-    if (canChangeRoom && typeof allowGuestControl === 'boolean') room.settings.allowGuestControl = allowGuestControl;
-    if (canChangeRoom && typeof requireApproval === 'boolean') room.settings.requireApproval = requireApproval;
+    if (p.role === 'host' && typeof allowGuestQueue === 'boolean') room.settings.allowGuestQueue = allowGuestQueue;
+    if (p.role === 'host' && typeof allowGuestControl === 'boolean') room.settings.allowGuestControl = allowGuestControl;
+    if (p.role === 'host' && typeof requireApproval === 'boolean') room.settings.requireApproval = requireApproval;
     if (typeof isPublic === 'boolean') room.settings.isPublic = isPublic;
     if (typeof autoDj === 'boolean') {
       room.settings.autoDj = autoDj;
@@ -1730,7 +1830,7 @@ export class RoomStore {
       room.settings.allowSongRequests = allowSongRequests;
       if (!allowSongRequests) room.songRequests?.clear();
     }
-    if (canChangeRoom && theme) room.settings.theme = theme;
+    if (p.role === 'host' && theme) room.settings.theme = theme;
     if (appearance) room.settings.appearance = appearance;
     this._bumpVersion(room, commandId);
     return { room };
@@ -1740,7 +1840,7 @@ export class RoomStore {
     const room = this.getRoom(roomCode);
     if (!room) return { error: 'Room not found', code: 'ROOM_NOT_FOUND' };
     const p = room.participants.get(participantId);
-    if (!this._canControl(room, p)) return { error: 'Only the host can clear the queue', code: 'UNAUTHORIZED' };
+    if (!this._canControlQueue(room, p)) return { error: 'You do not have permission to clear the queue', code: 'UNAUTHORIZED' };
 
     const check = this._isDuplicateOrStale(room, commandId, expectedRoomVersion);
     if (check.skip) return { room, skipped: check.reason };

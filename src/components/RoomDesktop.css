@@ -380,3 +380,61 @@
     gap: .35rem;
   }
 }
+
+/* ==========================================================================
+   Tablet / laptop crowding + header alignment (2026-12-30 audit).
+   768-1023px: player and queue/chat side by side crushed both columns;
+   stack them, activity gets full width with bounded scroll areas.
+   1024-1239px: keep two columns but guarantee the activity column a
+   usable minimum. Header actions 40px -> 44px. Header row and main
+   share one max-width + gutter so they align at 1440px.
+   ========================================================================== */
+@media (min-width: 768px) and (max-width: 1023px) {
+  #root .studio-room.duet-room[data-compact="false"] .room-console-layout.room-layout,
+  #root .studio-room.duet-room[data-compact="false"] .room-console-layout.room-layout.has-lyrics-panel {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "player" "activity" "listeners";
+    grid-template-rows: auto auto auto;
+  }
+  #root .studio-room.duet-room[data-compact="false"] .room-console-layout.room-layout.has-lyrics-panel {
+    grid-template-areas: "player" "activity" "listeners";
+  }
+  #root .studio-room.duet-room[data-compact="false"] .room-activity { position: static; }
+  #root .duet-room[data-compact="false"] .room-messages {
+    height: clamp(10rem, 34dvh, 20rem);
+  }
+  #root .duet-room[data-compact="false"] :is(.room-search-results, .room-queue) {
+    max-height: clamp(12rem, 42dvh, 24rem);
+  }
+}
+@media (min-width: 1024px) and (max-width: 1239px) {
+  /* Two usable columns; the 3-column console only fits from 1240px.
+     Areas must be restated or the 3-area template creates a crushed
+     implicit column (queue/chat tabs collapsed at 1024px). */
+  #root .studio-room.duet-room[data-compact="false"] .room-console-layout.room-layout {
+    grid-template-columns: minmax(18rem, 0.9fr) minmax(0, 1.6fr);
+    grid-template-areas: "activity player" "listeners player";
+    grid-template-rows: auto 1fr;
+  }
+}
+#root .duet-room[data-compact="false"] .room-header-action,
+#root .duet-room[data-compact="false"] .room-code,
+#root .duet-room[data-compact="false"] .room-invite {
+  min-height: 44px;
+}
+#root .duet-room[data-compact="false"] .room-header-action { width: 44px; }
+@media (min-width: 768px) {
+  /* One shared measure: header row, metrics strip and main align. */
+  #root .duet-room .room-header-row,
+  #root .duet-room .room-main {
+    max-width: 1460px;
+    margin-inline: auto;
+    padding-inline: clamp(1.5rem, 4vw, 4rem);
+    box-sizing: border-box;
+    width: 100%;
+  }
+  #root .duet-room .room-metrics > div {
+    max-width: calc(1460px - 2 * clamp(1.5rem, 4vw, 4rem));
+    margin-inline: auto;
+  }
+}

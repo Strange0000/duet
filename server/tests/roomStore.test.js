@@ -102,7 +102,7 @@ describe('RoomStore unit tests', () => {
     const guestSeek = store.seek(host.room.code, guest.participantId, { positionMs: 10000 });
     expect(guestSeek.code).toBe('UNAUTHORIZED');
 
-    const hostPlay = store.play(host.room.code, host.participantId, { positionMs: 15000 });
+    const hostPlay = store.play(host.room.code, host.participantId, { positionMs: 15000, exactPosition: true });
     expect(hostPlay.error).toBeUndefined();
     expect(hostPlay.room.playback.playbackState).toBe('playing');
     expect(hostPlay.room.playback.anchorPositionMs).toBe(15000);
@@ -113,7 +113,7 @@ describe('RoomStore unit tests', () => {
     const v1 = host.room.roomVersion;
 
     const first = store.play(host.room.code, host.participantId, {
-      positionMs: 5000,
+      positionMs: 5000, exactPosition: true,
       commandId: 'cmd-1',
       expectedRoomVersion: v1,
     });
@@ -158,7 +158,7 @@ describe('RoomStore unit tests', () => {
     expect(shortStore.getRoom(host.room.code)).toBeNull();
   });
 
-  it('allows guest to control playback, queue, and settings when allowGuestControl is enabled', () => {
+  it('allows guest to control playback and queue (not room settings) when allowGuestControl is enabled', () => {
     const host = store.createRoom({ name: 'Host', initialTracks: [sampleTrack] });
     const guest = store.joinRoom({ roomCode: host.room.code, name: 'Guest' });
 
@@ -172,7 +172,7 @@ describe('RoomStore unit tests', () => {
     });
     expect(settingsRes.room.settings.allowGuestControl).toBe(true);
 
-    // Guest can now control playback, queue, and settings
+    // Guest can now control playback and queue; settings stay host admin (bug 6)
     const playRes = store.play(host.room.code, guest.participantId, { positionMs: 5000 });
     expect(playRes.error).toBeUndefined();
     expect(playRes.room.playback.playbackState).toBe('playing');
@@ -182,8 +182,8 @@ describe('RoomStore unit tests', () => {
     expect(addRes.room.queue).toHaveLength(2);
 
     const guestSettings = store.updateSettings(host.room.code, guest.participantId, { theme: 'aurora' });
-    expect(guestSettings.error).toBeUndefined();
-    expect(guestSettings.room.settings.theme).toBe('aurora');
+    expect(guestSettings.code).toBe('UNAUTHORIZED');
+    expect(host.room.settings.theme).not.toBe('aurora');
     expect(store.updateSettings(host.room.code, guest.participantId, { appearance: 'light' }).code).toBe('UNAUTHORIZED');
     store.updateSettings(host.room.code, host.participantId, { appearance: 'light' });
     expect(store.serializeRoom(host.room).settings.appearance).toBe('light');
@@ -264,7 +264,7 @@ describe('RoomStore unit tests', () => {
       group.transferDj(room.code, host, { action: 'offer', targetId: dj });
       group.transferDj(room.code, dj, { action: 'accept', offerId: room.djOffer.id });
     }
-    group.play(room.code, driver, { positionMs: 239000 });
+    group.play(room.code, driver, { positionMs: 239000, exactPosition: true });
     const version = room.playback.trackVersion;
     const report = (id, status) => group.updatePlayerStatus(room.code, id, status);
     const listener = role === 'DJ' ? host : guest;
@@ -280,7 +280,7 @@ describe('RoomStore unit tests', () => {
   it('handles the listener finishing just before the driver yields at the queue boundary', () => {
     const { room, participantId: host } = store.createRoom({ initialTracks: [sampleTrack] });
     const guest = store.joinRoom({ roomCode: room.code }).participantId;
-    store.play(room.code, host, { positionMs: 240000 });
+    store.play(room.code, host, { positionMs: 240000, exactPosition: true });
     const version = room.playback.trackVersion;
     store.updatePlayerStatus(room.code, guest, { startedTrackVersion: version });
     expect(store.updatePlayerStatus(room.code, guest, { endedTrackVersion: version }).autoAdvanced).toBe(false);
@@ -288,7 +288,7 @@ describe('RoomStore unit tests', () => {
     expect(room.playback.endedQueueTrackVersion).toBe(version);
   });
 
-  it('moves playback control only on DJ acceptance, while preserving room and skip permissions', () => {
+  it('moves playback and queue control only on DJ acceptance; host keeps admin (bug 6)', () => {
     const group = new RoomStore({ maxParticipants: 3 });
     const { room, participantId: host } = group.createRoom({ initialTracks: [sampleTrack, secondTrack] });
     const [dj, guest] = [1, 2].map(() => group.joinRoom({ roomCode: room.code }).participantId);
@@ -309,8 +309,22 @@ describe('RoomStore unit tests', () => {
     expect(group.play(room.code, dj).error).toBeUndefined();
     expect(group.seek(room.code, dj, { positionMs: 5000 }).error).toBeUndefined();
     expect(group.pause(room.code, dj).error).toBeUndefined();
-    expect(group.stepTrack(room.code, host, 1).error).toBeUndefined();
-    expect(group.updateSettings(room.code, guest, { allowGuestQueue: false }).error).toBeUndefined();
+    // Queue control moved with playback: host/guest-control cannot bypass
+    // the DJ lock, and settings are host admin even for the DJ.
+    expect(group.stepTrack(room.code, host, 1).code).toBe('UNAUTHORIZED');
+    expect(group.stepTrack(room.code, guest, 1).code).toBe('UNAUTHORIZED');
+    expect(group.selectQueueItem(room.code, host, { queueItemId: room.queue[0].queueItemId }).code).toBe('UNAUTHORIZED');
+    expect(group.reorderQueue(room.code, guest, { fromIndex: 0, toIndex: 1 }).code).toBe('UNAUTHORIZED');
+    expect(group.removeFromQueue(room.code, host, { queueItemId: room.queue[1].queueItemId }).code).toBe('UNAUTHORIZED');
+    expect(group.clearQueue(room.code, guest).code).toBe('UNAUTHORIZED');
+    expect(group.updateSettings(room.code, guest, { allowGuestQueue: false }).code).toBe('UNAUTHORIZED');
+    expect(group.updateSettings(room.code, dj, { allowGuestQueue: false }).code).toBe('UNAUTHORIZED');
+    expect(group.updateSettings(room.code, host, { allowGuestQueue: false }).error).toBeUndefined();
+    // The DJ can do the queue work, including remove and clear.
+    expect(group.stepTrack(room.code, dj, 1).error).toBeUndefined();
+    expect(group.removeFromQueue(room.code, dj, { queueItemId: room.queue[0].queueItemId }).error).toBeUndefined();
+    expect(group.clearQueue(room.code, dj).error).toBeUndefined();
+    expect(room.queue).toHaveLength(0);
 
     handover(dj, { action: 'offer', targetId: guest });
     handover(guest, { action: 'decline', offerId: room.djOffer.id });
@@ -385,7 +399,7 @@ describe('RoomStore unit tests', () => {
     // Seeking/playing past 3:30 must not be dragged back when duration is unknown.
     const seeked = store.seek(host.room.code, host.participantId, { positionMs: 300000 });
     expect(seeked.room.playback.anchorPositionMs).toBe(300000);
-    const played = store.play(host.room.code, host.participantId, { positionMs: 240000 });
+    const played = store.play(host.room.code, host.participantId, { positionMs: 240000, exactPosition: true });
     expect(played.room.playback.anchorPositionMs).toBe(240000);
   });
 
@@ -483,7 +497,7 @@ describe('RoomStore unit tests', () => {
   it('bug 1: listener quorum advances when the driver is disconnected or stalled at end', () => {
     const { room, participantId: host } = store.createRoom({ name: 'Host', initialTracks: [sampleTrack, secondTrack] });
     const guest = store.joinRoom({ roomCode: room.code, name: 'Guest' }).participantId;
-    store.play(room.code, host, { positionMs: 239000 });
+    store.play(room.code, host, { positionMs: 239000, exactPosition: true });
     const version = room.playback.trackVersion;
     room.participants.get(host).connected = false;
     store.updatePlayerStatus(room.code, guest, { startedTrackVersion: version });
@@ -499,6 +513,42 @@ describe('RoomStore unit tests', () => {
     expect(room.playback.trackId).toBe('trk-2');
     expect(store.stepTrack(room.code, host, 1, { expectedTrackVersion: tv1 }).skipped).toBe('stale_track');
     expect(room.playback.trackId).toBe('trk-2');
+  });
+
+  it('bug 1: listener quorum advances past a connected driver frozen at track end', () => {
+    const { room, participantId: host } = store.createRoom({ name: 'Host', initialTracks: [sampleTrack, secondTrack] });
+    const guest = store.joinRoom({ roomCode: room.code, name: 'Guest' }).participantId;
+    store.play(room.code, host, { positionMs: 239000, exactPosition: true });
+    const version = room.playback.trackVersion;
+    store.updatePlayerStatus(room.code, guest, { startedTrackVersion: version });
+    // Guest finishes; the host player froze at the end but its tab keeps
+    // reporting status, so the driver is neither disconnected nor stale.
+    expect(store.updatePlayerStatus(room.code, guest, { endedTrackVersion: version }).autoAdvanced).toBe(false);
+    store.updatePlayerStatus(room.code, host, { reportedPositionMs: 240000 });
+    // Room clock runs 4s past the known duration (position is clamped for
+    // display, so this only works against the unclamped clock).
+    room.playback.anchorServerTimeMs -= 5000;
+    room.participants.get(guest).endedPlayback.anchor = room.playback.anchorServerTimeMs;
+    const res = store.updatePlayerStatus(room.code, guest, { reportedPositionMs: 240000 });
+    expect(res.autoAdvanced).toBe(true);
+    expect(room.playback.trackId).toBe('trk-2');
+  });
+
+  it('vote-skip while paused stays paused, and on the last song stops instead of wrapping', () => {
+    const group = new RoomStore({ maxParticipants: 3 });
+    const { room, participantId: host } = group.createRoom({ initialTracks: [sampleTrack, secondTrack] });
+    const guest = group.joinRoom({ roomCode: room.code }).participantId;
+    expect(room.playback.playbackState).toBe('paused');
+    group.voteSkip(room.code, host, room.playback.trackVersion);
+    expect(group.voteSkip(room.code, guest, room.playback.trackVersion).skipped).toBe(true);
+    expect(room.playback.trackId).toBe('trk-2');
+    expect(room.playback.playbackState).toBe('paused');
+    const lastVersion = room.playback.trackVersion;
+    group.voteSkip(room.code, host, lastVersion);
+    expect(group.voteSkip(room.code, guest, lastVersion).skipped).toBe(true);
+    expect(room.playback.trackId).toBe('trk-2');
+    expect(room.playback.playbackState).toBe('paused');
+    expect(room.playback.endedQueueTrackVersion).toBe(lastVersion);
   });
 
   it('bugs 9 & 10: paused skip stays paused, last song stops instead of wrapping, and manual skip marks sleep-timer end', () => {
@@ -687,7 +737,7 @@ describe('RoomStore unit tests', () => {
     store.markDisconnected(host.room.code, guest.participantId);
     expect(host.room.currentDjId).toBeNull();
     expect(store.pause(host.room.code, host.participantId, {}).error).toBeUndefined();
-    store.play(host.room.code, host.participantId, { positionMs: 239000 });
+    store.play(host.room.code, host.participantId, { positionMs: 239000, exactPosition: true });
     const version = host.room.playback.trackVersion;
     const ended = store.updatePlayerStatus(host.room.code, host.participantId, { endedTrackVersion: version });
     expect(ended.autoAdvanced).toBe(true);
@@ -825,5 +875,120 @@ describe('RoomStore unit tests', () => {
     });
     expect(created.room.name).toBe('Lofi Room 1');
     expect(store.serializeRoom(created.room).participants[0].name).toBe('Hostx');
+  });
+
+  it('bug 8: stale play/pause positions cannot rewind the room; exactPosition can', () => {
+    const { room, participantId: host } = store.createRoom({ initialTracks: [sampleTrack] });
+    store.seek(room.code, host, { positionMs: 60000 });
+    // Stalled tab thinks it is at 5s and presses Play: room stays at 60s.
+    store.play(room.code, host, { positionMs: 5000 });
+    expect(room.playback.anchorPositionMs).toBe(60000);
+    // Same for a stale Pause.
+    store.pause(room.code, host, { positionMs: 5000 });
+    expect(room.playback.anchorPositionMs).toBeGreaterThanOrEqual(60000);
+    // A close position is trusted (leader's real position).
+    store.play(room.code, host, { positionMs: room.playback.anchorPositionMs + 1000 });
+    expect(room.playback.anchorPositionMs).toBeGreaterThanOrEqual(61000);
+    // Explicit exact start-at still works (fresh room / undo resume).
+    store.pause(room.code, host, { positionMs: 10000, exactPosition: true });
+    expect(room.playback.anchorPositionMs).toBe(10000);
+  });
+
+  it('bug 6: select with position/autoplay resumes a format switch in place', () => {
+    const { room, participantId: host } = store.createRoom({ initialTracks: [sampleTrack, secondTrack] });
+    const guest = store.joinRoom({ roomCode: room.code }).participantId;
+    room.currentDjId = guest;
+    // Host cannot select during DJ; DJ selects paused at 42s, stays paused.
+    expect(store.selectQueueItem(room.code, host, { queueItemId: room.queue[1].queueItemId }).code).toBe('UNAUTHORIZED');
+    const res = store.selectQueueItem(room.code, guest, {
+      queueItemId: room.queue[1].queueItemId, positionMs: 42000, autoplay: false,
+    });
+    expect(res.error).toBeUndefined();
+    expect(room.playback.playbackState).toBe('paused');
+    expect(room.playback.anchorPositionMs).toBe(42000);
+  });
+
+  it('bug 19: removing the current track advances predictably and keeps pause state', () => {
+    const third = { ...secondTrack, id: 'trk-3', youtubeId: 'third-video' };
+    const { room, participantId: host } = store.createRoom({ initialTracks: [sampleTrack, secondTrack, third] });
+    // Paused on track 1: removing it cues track 2, still paused.
+    store.removeFromQueue(room.code, host, { queueItemId: room.queue[0].queueItemId });
+    expect(room.currentQueueItemId).toBe(room.queue[0].queueItemId);
+    expect(room.playback.trackId).toBe(secondTrack.id);
+    expect(room.playback.playbackState).toBe('paused');
+    // Playing track 2: removing it plays track 3.
+    store.play(room.code, host, {});
+    store.removeFromQueue(room.code, host, { queueItemId: room.currentQueueItemId });
+    expect(room.playback.trackId).toBe(third.id);
+    expect(room.playback.playbackState).toBe('playing');
+    // Removing the only track stops playback with an empty queue.
+    store.removeFromQueue(room.code, host, { queueItemId: room.currentQueueItemId });
+    expect(room.queue).toHaveLength(0);
+    expect(room.currentQueueItemId).toBeNull();
+    expect(room.playback.playbackState).toBe('paused');
+  });
+
+  it('bug 6: DJ can add/play-now even when guest queue is off; host cannot play-now during DJ', () => {
+    const { room, participantId: host } = store.createRoom({ initialTracks: [sampleTrack] });
+    const dj = store.joinRoom({ roomCode: room.code }).participantId;
+    store.updateSettings(room.code, host, { allowGuestQueue: false });
+    room.currentDjId = dj;
+    const third = { ...secondTrack, id: 'trk-3', youtubeId: 'third-video' };
+    expect(store.addToQueue(room.code, host, { track: third }).code).toBe('UNAUTHORIZED');
+    const added = store.addToQueue(room.code, dj, { track: third, playNow: true });
+    expect(added.error).toBeUndefined();
+    expect(room.playback.trackId).toBe(third.id);
+  });
+
+  it('host leaving promotes the remaining listener instead of closing the room', () => {
+    const group = new RoomStore({ ttlMs: 60000, maxParticipants: 3 });
+    const { room, participantId: host } = group.createRoom({ initialTracks: [sampleTrack] });
+    const first = group.joinRoom({ roomCode: room.code, name: 'First' }).participantId;
+    const second = group.joinRoom({ roomCode: room.code, name: 'Second' }).participantId;
+    room.participants.get(first).connected = false;
+    const res = group.leaveRoom(room.code, host);
+    expect(res.roomClosed).toBe(false);
+    expect(res.promotedId).toBe(second);
+    expect(room.participants.get(second).role).toBe('host');
+    expect(group.getRoom(room.code)).toBe(room);
+    // The last listener leaving still closes the room.
+    group.leaveRoom(room.code, first);
+    expect(group.leaveRoom(room.code, second).roomClosed).toBe(true);
+    expect(group.getRoom(room.code)).toBeNull();
+  });
+
+  it('pending join expiry notifies the joiner without anyone reading the room', async () => {
+    const timed = new RoomStore({ ttlMs: 60000, maxParticipants: 6, pendingJoinTtlMs: 40 });
+    const ended = [];
+    timed.onPendingClosed = (roomCode, request) => ended.push([roomCode, request.id]);
+    const host = timed.createRoom({ name: 'Host', requireApproval: true });
+    const { request } = timed.requestJoin({ roomCode: host.room.code, name: 'Guest', socketId: 's1' });
+    await new Promise((r) => setTimeout(r, 100));
+    expect(ended).toEqual([[host.room.code, request.id]]);
+    expect(host.room.pendingJoins.size).toBe(0);
+  });
+
+  it('host grace expiry with nobody to promote ends pending join requests', async () => {
+    const timed = new RoomStore({ ttlMs: 60000, maxParticipants: 6, hostGraceMs: 30 });
+    const ended = [];
+    timed.onPendingClosed = (roomCode, request) => ended.push(request.id);
+    const host = timed.createRoom({ name: 'Host', requireApproval: true });
+    const { request } = timed.requestJoin({ roomCode: host.room.code, name: 'Guest', socketId: 's1' });
+    timed.markDisconnected(host.room.code, host.participantId);
+    await new Promise((r) => setTimeout(r, 90));
+    expect(ended).toEqual([request.id]);
+    expect(host.room.pendingJoins.size).toBe(0);
+  });
+
+  it('bug 5: room creation is capped globally and per creator', () => {
+    const capped = new RoomStore({ ttlMs: 60000, maxRooms: 2, maxRoomsPerCreator: 1 });
+    const first = capped.createRoom({ name: 'A' }, { creatorKey: 'ip:a' });
+    expect(first.error).toBeUndefined();
+    expect(capped.createRoom({ name: 'A2' }, { creatorKey: 'ip:a' }).code).toBe('CREATOR_ROOM_LIMIT');
+    expect(capped.createRoom({ name: 'B' }, { creatorKey: 'ip:b' }).error).toBeUndefined();
+    expect(capped.createRoom({ name: 'C' }, { creatorKey: 'ip:c' }).code).toBe('ROOM_LIMIT');
+    // Closing a room frees both caps.
+    capped.closeRoom(first.room.code);
+    expect(capped.createRoom({ name: 'A2' }, { creatorKey: 'ip:a' }).error).toBeUndefined();
   });
 });

@@ -17,7 +17,9 @@ export function parseAuthCallback(rawUrl) {
   } catch {
     return null;
   }
-  if (url.protocol !== 'in.sumitjaiswal.duet:' || url.hostname !== 'auth-callback') return null;
+  // Accept the desktop scheme too, so a duet:// callback that lands in the
+  // Android app (or a future manifest entry) still completes sign-in.
+  if (!['in.sumitjaiswal.duet:', 'duet:'].includes(url.protocol) || url.hostname !== 'auth-callback') return null;
   const query = url.searchParams;
   const hash = new URLSearchParams(url.hash.replace(/^#/, ''));
   const error = query.get('error_code') || hash.get('error_code') || query.get('error') || hash.get('error');
@@ -66,7 +68,13 @@ export async function handleAuthCallback(rawUrl, deps = {}) {
 export async function startNativeGoogleSignIn(auth) {
   const result = await auth.signInWithOAuth({
     provider: 'google',
-    options: { redirectTo: NATIVE_AUTH_REDIRECT, skipBrowserRedirect: true },
+    options: {
+      redirectTo: NATIVE_AUTH_REDIRECT,
+      skipBrowserRedirect: true,
+      // Let people pick/switch the Google account instead of silently
+      // reusing whichever account the Custom Tab last signed in with.
+      queryParams: { prompt: 'select_account' },
+    },
   });
   if (result.error) return result;
   const url = result.data?.url;

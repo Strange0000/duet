@@ -124,6 +124,19 @@ describe('offline delivery', () => {
     await run();
     expect(db.offlineEmail.deleteMany).not.toHaveBeenCalledWith({ where: { id: 42n } });
   });
+  it('keeps the queue untouched while email is unconfigured', async () => {
+    const { db, directory, fetcher, config, run } = fixture();
+    config.RESEND_API_KEY = '';
+    await run();
+    expect(fetcher).not.toHaveBeenCalled();
+    expect(db.offlineEmail.deleteMany).not.toHaveBeenCalled();
+  });
+  it('sends a List-Unsubscribe header pointing at settings', async () => {
+    const { run, fetcher } = fixture();
+    await run();
+    const body = JSON.parse(fetcher.mock.calls[0][1].body);
+    expect(body.headers['List-Unsubscribe']).toBe('<https://duet.example/settings>');
+  });
 });
 
 it.runIf(process.env.RUN_POSTGRES_TESTS === '1')('queues one welcome and delayed unread messages for active and offline listeners, respecting opt-out', async () => {
