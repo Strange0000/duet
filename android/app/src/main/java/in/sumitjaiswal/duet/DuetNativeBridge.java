@@ -40,8 +40,8 @@ public class DuetNativeBridge {
     }
 
     @JavascriptInterface
-    public void startMediaSession(String title, String artist, boolean isPlaying, boolean hasMic) {
-        activity.setPipEligible(isPlaying);
+    public void startMediaSession(String title, String artist, boolean isPlaying, boolean hasMic, boolean canControl, boolean hasVideo) {
+        activity.setPipState(isPlaying, canControl, hasVideo);
         Intent intent = new Intent(activity, DuetMediaService.class);
         intent.setAction(DuetMediaService.ACTION_UPDATE);
         intent.putExtra(DuetMediaService.EXTRA_TITLE, title != null ? title : "Duet");

@@ -4,6 +4,7 @@ import {
   compareVersions,
   handleNativeBackButton,
   parseAppDeepLink,
+  syncNativeMediaNotification,
 } from '../src/services/nativePlatform.js';
 
 describe('nativePlatform helpers', () => {
@@ -76,5 +77,15 @@ describe('nativePlatform helpers', () => {
 
     expect(handleNativeBackButton({ canGoBack: false }, { document: emptyDoc, window: { history: { length: 1 } }, exitApp })).toBe('exit');
     expect(exitApp).toHaveBeenCalledOnce();
+  });
+  it('syncNativeMediaNotification forwards PiP control/video state to the bridge', () => {
+    const startMediaSession = vi.fn();
+    globalThis.window = { DuetNative: { startMediaSession } };
+    try {
+      syncNativeMediaNotification({ title: 'Song', artist: 'Artist', isPlaying: true, canControl: true, hasVideo: true });
+      expect(startMediaSession).toHaveBeenCalledWith('Song', 'Artist', true, false, true, true);
+    } finally {
+      delete globalThis.window;
+    }
   });
 });
