@@ -33,7 +33,7 @@ export function parseAuthCallback(rawUrl) {
 }
 
 // Handle one auth-callback deep link: store the session, close the Custom
-// Tab, and land on the profile page. Dependencies are injectable for tests.
+// Tab, and land in the lobby (/studio). Dependencies are injectable for tests.
 export async function handleAuthCallback(rawUrl, deps = {}) {
   const parsed = parseAuthCallback(rawUrl);
   if (!parsed) return false;
@@ -56,7 +56,7 @@ export async function handleAuthCallback(rawUrl, deps = {}) {
     navigate('/?error_code=session_failed');
     return true;
   }
-  navigate('/profile');
+  navigate('/studio');
   return true;
 }
 

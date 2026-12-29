@@ -57,7 +57,7 @@ describe('parseAuthCallback', () => {
 });
 
 describe('handleAuthCallback', () => {
-  it('stores the session, closes the tab and lands on /profile', async () => {
+  it('stores the session, closes the tab and lands in the lobby (/studio)', async () => {
     const auth = { setSession: vi.fn().mockResolvedValue({ error: null }) };
     const navigate = vi.fn();
     await expect(handleAuthCallback(
@@ -66,7 +66,7 @@ describe('handleAuthCallback', () => {
     )).resolves.toBe(true);
     expect(auth.setSession).toHaveBeenCalledWith({ access_token: 'a', refresh_token: 'r' });
     expect(browser.close).toHaveBeenCalled();
-    expect(navigate).toHaveBeenCalledWith('/profile');
+    expect(navigate).toHaveBeenCalledWith('/studio');
   });
 
   it('exchanges a PKCE code for a session', async () => {
@@ -74,7 +74,7 @@ describe('handleAuthCallback', () => {
     const navigate = vi.fn();
     await handleAuthCallback(`${NATIVE_AUTH_REDIRECT}?code=abc`, { auth, navigate, closeBrowser: browser.close });
     expect(auth.exchangeCodeForSession).toHaveBeenCalledWith('abc');
-    expect(navigate).toHaveBeenCalledWith('/profile');
+    expect(navigate).toHaveBeenCalledWith('/studio');
   });
 
   it('routes OAuth errors to the existing web error handling', async () => {
@@ -84,7 +84,7 @@ describe('handleAuthCallback', () => {
     expect(navigate).toHaveBeenCalledWith('/?error_code=access_denied');
   });
 
-  it('routes a failed session store to an error instead of /profile', async () => {
+  it('routes a failed session store to an error instead of the lobby', async () => {
     const auth = { setSession: vi.fn().mockResolvedValue({ error: new Error('bad token') }) };
     const navigate = vi.fn();
     await handleAuthCallback(`${NATIVE_AUTH_REDIRECT}#access_token=a&refresh_token=r`,
@@ -97,7 +97,7 @@ describe('handleAuthCallback', () => {
     const navigate = vi.fn();
     await handleAuthCallback(`${NATIVE_AUTH_REDIRECT}#access_token=a&refresh_token=r`,
       { auth, navigate, closeBrowser: vi.fn().mockRejectedValue(new Error('not open')) });
-    expect(navigate).toHaveBeenCalledWith('/profile');
+    expect(navigate).toHaveBeenCalledWith('/studio');
   });
 
   it('does nothing for unrelated links', async () => {

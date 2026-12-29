@@ -219,6 +219,15 @@ export default function AccountProfile({ startMode = 'login', page = false, acco
 
   const returnUrl = (path = '/profile') => new URL(path, window.location.origin === 'https://duet-music.netlify.app'
     ? 'https://duet-music-app.pages.dev' : window.location.origin).href;
+  // Android app: email confirmation / reset links must deep-link back into
+  // the app. The WebView origin (https://localhost) is not in Supabase's
+  // allowlist, so those links fell back to the website. Web/desktop keep
+  // their existing return URLs unchanged.
+  async function emailRedirectTo(path = '/studio') {
+    if (!Capacitor.isNativePlatform()) return returnUrl(path);
+    const { NATIVE_AUTH_REDIRECT } = await import('../services/nativeAuth.js');
+    return NATIVE_AUTH_REDIRECT;
+  }
   function nextStep(event) {
     event.preventDefault();
     const address = String(new FormData(event.currentTarget).get('email') || '').trim();
@@ -264,12 +273,12 @@ export default function AccountProfile({ startMode = 'login', page = false, acco
     const password = String(data.get('password') ?? '');
     await run(async (auth) => {
       if (mode === 'signup') {
-        const result = await auth.signUp({ email, password, options: { emailRedirectTo: returnUrl('/studio') } });
+        const result = await auth.signUp({ email, password, options: { emailRedirectTo: await emailRedirectTo('/studio') } });
         if (!result.error && !result.data?.session) setConfirmationEmail(email);
         return result;
       }
       if (mode === 'reset') {
-        const result = await auth.resetPasswordForEmail(email, { redirectTo: returnUrl() });
+        const result = await auth.resetPasswordForEmail(email, { redirectTo: await emailRedirectTo('/profile') });
         return { ...result, message: 'If an account exists for that address, check your email for a reset link.' };
       }
       if (mode === 'recovery') {
@@ -296,7 +305,7 @@ export default function AccountProfile({ startMode = 'login', page = false, acco
     <h2 id="confirmation-title">Check your email to confirm your account.</h2>
     <p role="status">Open the verification link sent to <strong>{confirmationEmail}</strong> to finish setting up Duet. If the email is missing, check your spam folder.</p>
     <button type="button" disabled={busy} onClick={() => run(async auth => {
-      const result = await auth.resend({ type: 'signup', email: confirmationEmail, options: { emailRedirectTo: returnUrl('/studio') } });
+      const result = await auth.resend({ type: 'signup', email: confirmationEmail, options: { emailRedirectTo: await emailRedirectTo('/studio') } });
       return { ...result, message: 'Verification email requested. Check your inbox for the latest link.' };
     })}>{busy ? 'Sending…' : 'Resend verification email'}</button>
     {notice && <p role="status">{notice}</p>}
