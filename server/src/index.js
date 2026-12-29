@@ -36,6 +36,10 @@ export function createApp({ store: customStore, persistence, getLyrics, history,
   const trustedHops = /^[1-5]$/.test(hops) ? Number(hops) : 0;
   if (trustedHops) app.set('trust proxy', trustedHops);
   const server = http.createServer(app);
+  // Startup state: while rooms are being restored from Postgres the HTTP
+  // server already answers /health (Render cold start), but room traffic
+  // is gated so nobody creates/joins against a half-restored store.
+  const startup = { restoring: false, restoreFailed: false };
 
   const store =
     customStore ||
@@ -112,6 +116,11 @@ export function createApp({ store: customStore, persistence, getLyrics, history,
       ? uploadLimiter(req, res, next)
       : next()
   ));
+  const restoringGate = (_req, res, next) => (startup.restoring
+    ? res.status(503).json({ error: 'Duet is starting up. Please try again in a few seconds.' })
+    : next());
+  app.use('/api/rooms', restoringGate);
+  app.post('/api/parties', restoringGate);
   const sweepAudio = installRoomAudio(app, store);
   const flags = featureFlags(communityDb);
   app.get('/api/features', async (_req, res) => {
@@ -126,8 +135,12 @@ export function createApp({ store: customStore, persistence, getLyrics, history,
 
   // Health & Readiness endpoints
   app.get('/health', (_req, res) => {
+    // Liveness only: never touches the database, so it stays fast during
+    // cold start and DB outages. Readiness (incl. restore) is /ready.
     res.json({
-      status: 'ok',
+      status: startup.restoring ? 'starting' : 'ok',
+      restoring: startup.restoring,
+      restoreFailed: startup.restoreFailed,
       service: 'duet-server',
       uptimeSec: Math.round(process.uptime()),
       activeRooms: store.rooms.size,
@@ -137,9 +150,10 @@ export function createApp({ store: customStore, persistence, getLyrics, history,
 
   app.get('/ready', async (_req, res) => {
     const database = persistence ? await persistence.isReady() : false;
-    const ready = !persistence || database;
+    const ready = !startup.restoring && (!persistence || database);
     res.status(ready ? 200 : 503).json({
       ready,
+      restoring: startup.restoring,
       storage: persistence ? 'postgresql' : 'in-memory',
       database: { connected: database },
       providers: {
@@ -427,7 +441,30 @@ export function createApp({ store: customStore, persistence, getLyrics, history,
   if (communityDb) app.use('/api/community', createCommunity(communityDb, accounts, () => store.listLiveRooms(),
     (code, token) => Boolean(store.getParticipantBySessionToken(code, token)?.connected), flags, store,
     accounts ? inboxUpdates(io, accounts, flags) : undefined));
+  // Socket.IO clients auto-reconnect, so refusing connections during the
+  // brief restore window is safe and prevents joins against rooms that
+  // have not been loaded yet (false "room not found") or code collisions.
+  io.use((_socket, next) => (startup.restoring
+    ? next(new Error('Duet is starting up. Please try again in a few seconds.'))
+    : next()));
   registerSocketHandlers(io, store, env, { trustedHops, searchSongRequests, autoDj, songNotes, accounts });
+
+  // Unknown API routes and unhandled route errors answer JSON, never
+  // Express's default HTML page (which clients surface as a generic
+  // "something went wrong" with no usable message).
+  app.use('/api', (_req, res) => res.status(404).json({ error: 'Not found.' }));
+  app.use((error, _req, res, _next) => {
+    if (res.headersSent) return;
+    if (error?.message === 'Origin not allowed by CORS') return res.status(403).json({ error: 'This origin cannot access the Duet API.' });
+    if (error?.type === 'entity.too.large') return res.status(413).json({ error: 'This request is too large.' });
+    if (error?.type === 'entity.parse.failed') return res.status(400).json({ error: 'Invalid JSON request.' });
+    console.error(JSON.stringify({
+      event: 'http:handler', outcome: 'error',
+      errorName: error?.name ?? 'Error',
+      databaseCode: typeof error?.code === 'string' && /^P\d{4}$/.test(error.code) ? error.code : undefined,
+    }));
+    return res.status(500).json({ error: 'Something went wrong on the server. Please try again.' });
+  });
 
   const cleanupInterval = setInterval(() => {
     store.cleanupExpired();
@@ -449,6 +486,8 @@ export function createApp({ store: customStore, persistence, getLyrics, history,
   snapshotInterval?.unref?.();
 
   async function restore() {
+    startup.restoring = true;
+    try {
     const broadcast = (room) => {
       const state = store.serializeRoom(room);
       io.to(room.code).emit('room:state', state);
@@ -463,9 +502,16 @@ export function createApp({ store: customStore, persistence, getLyrics, history,
       }
     }, broadcast);
     await persistence.flush();
+    startup.restoring = false;
+    startup.restoreFailed = false;
+    } catch (error) {
+      // Keep the gate closed; the bootstrap retries instead of crash-looping.
+      startup.restoreFailed = true;
+      throw error;
+    }
   }
 
-  return { app, server, io, store, cleanupInterval, snapshotInterval, restore, savePlayback };
+  return { app, server, io, store, cleanupInterval, snapshotInterval, restore, savePlayback, startup };
 }
 
 // Start server when run directly.
@@ -479,14 +525,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const parties = createScheduledParties({ prisma, persistence });
   const accounts = createAccounts(prisma, env);
   const { server, io, cleanupInterval, snapshotInterval, restore, savePlayback } = createApp({ persistence, parties, accounts, communityDb: prisma, songNotes: createSongNotes(prisma), getLyrics: createLyricsService(prisma), history: createListeningHistory(prisma), playlistImport: createPlaylistImporter({ prisma }), autoDj: createAutoDj({ prisma }) });
-  try {
-    await restore();
-  } catch {
-    console.error('Duet could not load rooms from Postgres. Check DATABASE_URL and apply the migrations.');
-    await prisma.$disconnect();
-    process.exit(1);
-  }
-
   server.listen(env.PORT, () => {
     console.log(JSON.stringify({
       level: 'info',
@@ -497,6 +535,25 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       youtubeApiConfigured: Boolean(env.YOUTUBE_API_KEY),
     }));
   });
+
+  // Restore after listen so /health answers during Render cold start
+  // instead of the port staying closed until Postgres responds. Room
+  // traffic stays gated (see startup.restoring) until restore succeeds;
+  // a database blip at boot retries with backoff instead of crash-looping.
+  const restoreWithRetry = async (attempt = 1) => {
+    try {
+      await restore();
+      if (attempt > 1) console.log(JSON.stringify({ event: 'restore', outcome: 'recovered', attempt }));
+    } catch {
+      const delayMs = Math.min(30000, 2000 * attempt);
+      console.error(JSON.stringify({
+        event: 'restore', outcome: 'failed', attempt, retryInMs: delayMs,
+        hint: 'Check DATABASE_URL and apply the migrations.',
+      }));
+      setTimeout(() => void restoreWithRetry(attempt + 1), delayMs).unref?.();
+    }
+  };
+  void restoreWithRetry();
 
   const reminders = cron.schedule('* * * * *', async () => {
     await parties.sendDue().catch(() => console.error('Could not send scheduled party reminders.'));
@@ -525,4 +582,17 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   };
   process.on('SIGINT', shutdown);
   process.on('SIGTERM', shutdown);
+  // Last-resort guard: log and shut down cleanly (saving playback) so
+  // Render restarts a known-good process instead of serving corrupt state
+  // or dying with no log line. Socket/HTTP handlers already ack/respond
+  // on their own errors; reaching here means a bug outside those paths.
+  const fatal = (event) => (error) => {
+    console.error(JSON.stringify({
+      event, outcome: 'fatal', errorName: error?.name ?? 'Error',
+      databaseCode: typeof error?.code === 'string' && /^P\d{4}$/.test(error.code) ? error.code : undefined,
+    }));
+    void shutdown();
+  };
+  process.on('uncaughtException', fatal('process:uncaughtException'));
+  process.on('unhandledRejection', fatal('process:unhandledRejection'));
 }

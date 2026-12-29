@@ -65,12 +65,20 @@ export class RoomPersistence {
     this.writeFailed = false;
   }
 
-  async isReady() {
+  async isReady(timeoutMs = 3000) {
+    let timer;
     try {
-      await this.prisma.$queryRaw`SELECT 1`;
+      // /ready must answer fast even when Postgres is unreachable; a hung
+      // probe would otherwise stall health checks behind the DB timeout.
+      await Promise.race([
+        this.prisma.$queryRaw`SELECT 1`,
+        new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('Database probe timed out')), timeoutMs); }),
+      ]);
       return !this.writeFailed;
     } catch {
       return false;
+    } finally {
+      clearTimeout(timer);
     }
   }
 
