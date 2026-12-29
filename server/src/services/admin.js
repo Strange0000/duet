@@ -1,5 +1,6 @@
 import { emailConfigured, notificationSender } from './offlineEmail.js';
 import { notificationEmail } from './notificationEmail.js';
+import { parseMailbox } from './gmailSender.js';
 import { featureLabels } from './featureFlags.js';
 import { z } from 'zod';
 import express from 'express';
@@ -94,11 +95,17 @@ export function createAdmin({ db, accounts, store, io, flags, emailConfig = {}, 
         metrics: {
           Provider: emailConfig.DUET_EMAIL_PROVIDER === 'gmail' ? 'Gmail' : 'Resend',
           Configuration: emailConfigured(emailConfig) ? 'Configured' : 'Incomplete',
+          // Sender identity is not secret, and the owner needs to see it
+          // here: for Gmail it must be the exact mailbox that authorized
+          // the refresh token, or mail is rewritten/rejected as spoofed.
+          From: parseMailbox(emailConfig.DUET_EMAIL_FROM)?.address ?? 'Not set',
+          'Reply-To': (parseMailbox(emailConfig.DUET_EMAIL_REPLY_TO)
+            ?? parseMailbox(emailConfig.DUET_EMAIL_FROM))?.address ?? 'Not set',
           'Awaiting first attempt': waiting, 'Sending or retrying': attempted,
         },
         previews: [false, true].map(approval => notificationEmail({
           origin: 'https://example.invalid', kind: 'invite', roomCode: 'TEST22',
-          subject: 'You have a new room invitation.', approval,
+          subject: 'Room invitation on Duet', approval,
         }).html),
       };
     },

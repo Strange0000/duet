@@ -23,7 +23,10 @@ describe('offline delivery', () => {
     expect(directory.lookupEmail).toHaveBeenCalledWith('listener', { verifiedOnly: true });
     const request = fetcher.mock.calls[0][1];
     expect(request.headers['Idempotency-Key']).toBe('duet-offline-42');
-    expect(JSON.parse(request.body)).toMatchObject({ to: ['listener@example.test'], subject: 'You have a new direct message.' });
+    expect(JSON.parse(request.body)).toMatchObject({
+      from: 'Duet <duet@example.test>', reply_to: 'duet@example.test',
+      to: ['listener@example.test'], subject: 'New direct message on Duet',
+    });
     expect(db.offlineEmail.deleteMany).toHaveBeenCalledWith({ where: { id: 42n } });
   });
   it('routes a verified offline notification through the authorized Gmail mailbox', async () => {
@@ -36,13 +39,15 @@ describe('offline delivery', () => {
     expect(url).toBe('https://gmail.googleapis.com/gmail/v1/users/me/messages/send');
     expect(request.headers.Authorization).toBe('Bearer access');
     const message = Buffer.from(JSON.parse(request.body).raw, 'base64url').toString();
-    expect(message).toContain('From: Duet <duet@example.test>\r\nTo: listener@example.test');
+    expect(message).toContain('From: Duet <duet@example.test>\r\nReply-To: Duet <duet@example.test>\r\nTo: listener@example.test');
+    expect(message).toContain('Message-ID: <duet-42@example.test>');
+    expect(message).toContain('List-Unsubscribe: <https://duet.example/settings>');
     expect(message).toContain('multipart/alternative');
     const parts = message.split('--duet_42').slice(1, 3).map(part =>
       Buffer.from(part.split('\r\n\r\n')[1], 'base64').toString());
     expect(parts[0]).toContain('https://duet.example/messages');
     expect(parts[1]).toContain('href="https://duet.example/messages"');
-    expect(message).toContain('Subject: You have a new direct message.');
+    expect(message).toContain('Subject: New direct message on Duet');
   });
   it.each([[false, 'Join room'], [true, 'Request to join']])('links directly to the invited room with approval=%s', async (requireApproval, label) => {
     const { row, db, fetcher, run } = fixture();

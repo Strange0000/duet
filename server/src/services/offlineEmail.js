@@ -1,25 +1,36 @@
 import { notificationEmail } from './notificationEmail.js';
-import { gmailSender } from './gmailSender.js';
+import { gmailSender, parseMailbox } from './gmailSender.js';
 import { featureFlags } from './featureFlags.js';
 
+// Subjects name the app and the event plainly, with no urgency, caps,
+// exclamation or vague "you have a new ..." phrasing: consistent,
+// recognizable subjects are what keep a small sender out of Spam and let
+// recipients trust the mail at a glance. The subject doubles as the body
+// heading, so it must read well in both places.
 const notifications = {
   welcome: [null, 'Welcome to Duet'],
-  partySoon: [null, 'Your scheduled listening room starts soon.'],
-  partyStart: [null, 'Your scheduled listening room is starting.'],
-  message: ['messages', 'You have a new direct message.'],
-  invite: ['invites', 'You have a new room invitation.'],
-  follow: ['friends', 'A listener followed you.'],
-  like: ['community', 'A listener liked your post.'],
-  comment: ['community', 'A listener commented on your post.'],
-  dedication: ['dedications', 'You received a song dedication.'],
-  announcement: [null, 'Duet has a new announcement.'],
+  partySoon: [null, 'Your Duet listening room starts soon'],
+  partyStart: [null, 'Your Duet listening room is starting'],
+  message: ['messages', 'New direct message on Duet'],
+  invite: ['invites', 'Room invitation on Duet'],
+  follow: ['friends', 'A listener followed you on Duet'],
+  like: ['community', 'A listener liked your Duet post'],
+  comment: ['community', 'A listener commented on your Duet post'],
+  dedication: ['dedications', 'Song dedication on Duet'],
+  announcement: [null, 'Duet announcement'],
 };
 
 export function emailConfigured(config) {
   const credentials = config.DUET_EMAIL_PROVIDER === 'gmail'
     ? config.GMAIL_CLIENT_ID && config.GMAIL_CLIENT_SECRET && config.GMAIL_REFRESH_TOKEN
     : config.RESEND_API_KEY;
-  return Boolean(credentials && config.DUET_EMAIL_FROM && config.SUPABASE_SERVICE_ROLE_KEY);
+  // A malformed From (or Reply-To) counts as unconfigured so the queue is
+  // held untouched instead of burning retries on a header error. For
+  // Gmail the From must also be the exact mailbox that authorized the
+  // refresh token; that part only the account owner can confirm.
+  const from = parseMailbox(config.DUET_EMAIL_FROM);
+  const replyTo = !config.DUET_EMAIL_REPLY_TO || parseMailbox(config.DUET_EMAIL_REPLY_TO);
+  return Boolean(credentials && from && replyTo && config.SUPABASE_SERVICE_ROLE_KEY);
 }
 
 // Validate the original activity again after a delay or provider retry.
@@ -81,12 +92,20 @@ export function notificationSender(config, fetcher = fetch) {
     // anti-spam signal for Gmail/Yahoo bulk-sender rules.
     const listUnsubscribe = origin + '/settings';
     if (sendGmail) return sendGmail(to, subject, body, id, { listUnsubscribe });
+    // Same identity rules as the Gmail path: a named From and a monitored
+    // Reply-To on the sending mailbox, never a bare or no-reply address.
+    const from = parseMailbox(config.DUET_EMAIL_FROM);
+    const replyTo = parseMailbox(config.DUET_EMAIL_REPLY_TO, from?.name) ?? from;
     const response = await fetcher('https://api.resend.com/emails', {
       method: 'POST', signal: AbortSignal.timeout(8000),
       headers: { Authorization: 'Bearer ' + config.RESEND_API_KEY, 'Content-Type': 'application/json', 'Idempotency-Key': 'duet-offline-' + id },
       body: JSON.stringify({
-        from: config.DUET_EMAIL_FROM, to: [to], subject, ...body,
-        headers: { 'List-Unsubscribe': '<' + listUnsubscribe + '>' },
+        from: from ? from.name + ' <' + from.address + '>' : config.DUET_EMAIL_FROM,
+        reply_to: replyTo?.address, to: [to], subject, ...body,
+        headers: {
+          'List-Unsubscribe': '<' + listUnsubscribe + '>',
+          'Auto-Submitted': 'auto-generated',
+        },
       }),
     });
     // Status only, never the provider body: 401/403 = bad key or unverified
