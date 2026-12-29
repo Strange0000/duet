@@ -1,0 +1,250 @@
+/* Android app first screen (design v2). Plum/lavender glass identity,
+   360px-first, >=44px touch targets, safe-area aware, smooth/stable only.
+   Only loaded with AndroidFirstScreen, which only renders in the
+   installed Android app — website and desktop styles are untouched. */
+
+.android-first-screen {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  color: #fff;
+  font-family: Manrope, system-ui, -apple-system, sans-serif;
+  background:
+    radial-gradient(520px 360px at 85% -8%, rgba(124, 58, 237, 0.34), transparent 65%),
+    radial-gradient(460px 380px at -25% 32%, rgba(219, 39, 119, 0.2), transparent 65%),
+    linear-gradient(180deg, #1c0f31, #120a1f 58%, #0d0716);
+  padding:
+    calc(env(safe-area-inset-top, 0px) + 14px)
+    calc(env(safe-area-inset-right, 0px) + 20px)
+    calc(env(safe-area-inset-bottom, 0px) + 0px)
+    calc(env(safe-area-inset-left, 0px) + 20px);
+  box-sizing: border-box;
+}
+
+.afs-lang {
+  margin: 12px 0 0;
+  text-align: center;
+  color: #cbbcff;
+  font-size: 13px;
+}
+
+.afs-main {
+  flex: 1;
+  width: 100%;
+  max-width: 420px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 24px 12px;
+  box-sizing: border-box;
+}
+
+.afs-logo {
+  width: 84px;
+  height: 84px;
+  border-radius: 24px;
+  box-shadow: 0 18px 44px rgba(168, 85, 247, 0.35);
+}
+
+.afs-title {
+  margin: 20px 0 4px;
+  font-family: "Bricolage Grotesque", Manrope, system-ui, sans-serif;
+  font-size: 52px;
+  font-weight: 800;
+  letter-spacing: -2px;
+  line-height: 1;
+}
+
+.afs-tagline {
+  margin: 0 0 34px;
+  color: #d8ccff;
+  font-size: 16px;
+  line-height: 1.45;
+}
+
+.afs-notice {
+  width: 100%;
+  margin: 0 0 16px;
+  padding: 12px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #f3eaff;
+  font-size: 14px;
+  line-height: 1.45;
+  box-sizing: border-box;
+}
+
+.afs-actions,
+.afs-form {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.afs-btn {
+  width: 100%;
+  min-height: 52px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  border: 0;
+  font: inherit;
+  font-size: 15.5px;
+  font-weight: 800;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  box-sizing: border-box;
+}
+
+.afs-btn:disabled { opacity: 0.55; cursor: default; }
+.afs-btn-google { background: #fff; color: #1f1f1f; }
+.afs-btn-glass {
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  border: 1px solid rgba(255, 255, 255, 0.17);
+}
+.afs-google-mark { width: 20px; height: 20px; flex: none; }
+
+.afs-or {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 14px 0 2px;
+  color: #9d8fc7;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+.afs-or::before,
+.afs-or::after {
+  content: "";
+  height: 1px;
+  background: rgba(255, 255, 255, 0.14);
+  flex: 1;
+}
+
+.afs-join-link {
+  min-height: 44px;
+  padding: 8px;
+  border: 0;
+  background: none;
+  color: #e9b8ff;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.afs-join-link small {
+  display: block;
+  margin-top: 5px;
+  color: #a99bd0;
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.afs-join-link:disabled { opacity: 0.55; }
+
+.afs-form-title {
+  margin: 0 0 4px;
+  font-family: "Bricolage Grotesque", Manrope, system-ui, sans-serif;
+  font-size: 24px;
+  font-weight: 700;
+}
+
+.afs-field {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  text-align: left;
+  color: #e9e2ff;
+  font-size: 13.5px;
+  font-weight: 700;
+}
+.afs-field small { color: #a99bd0; font-weight: 500; }
+.afs-field input {
+  width: 100%;
+  min-height: 52px;
+  padding: 13px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  font: inherit;
+  font-size: 16px; /* >=16px stops Android WebView zoom-on-focus */
+  box-sizing: border-box;
+}
+.afs-field input::placeholder { color: #8f81b5; }
+
+.afs-password { position: relative; display: block; }
+.afs-password input { padding-right: 52px; }
+.afs-password-toggle {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  transform: translateY(-50%);
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: #cbbcff;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.afs-text-btn {
+  min-height: 44px;
+  padding: 8px;
+  border: 0;
+  background: none;
+  color: #e9b8ff;
+  font: inherit;
+  font-size: 14.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.afs-text-btn:disabled { opacity: 0.55; }
+
+.afs-footer {
+  margin: 0 -20px;
+  border-top: 1px solid rgba(255, 255, 255, 0.11);
+  padding: 18px 24px calc(env(safe-area-inset-bottom, 0px) + 22px);
+  text-align: center;
+  font-size: 14px;
+  color: #cbbcff;
+  background: rgba(255, 255, 255, 0.03);
+}
+.afs-footer-btn {
+  min-height: 44px;
+  padding: 8px 4px;
+  border: 0;
+  background: none;
+  color: #fff;
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+}
+.afs-terms {
+  margin: 6px 0 0;
+  color: #8f81b5;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.android-first-screen button:focus-visible,
+.android-first-screen input:focus-visible {
+  outline: 2px solid #e9b8ff;
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .android-first-screen * { transition: none !important; animation: none !important; }
+}
