@@ -1,7 +1,9 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { RoomAudioPlayer, saavnCatalog, trialCatalog, roomPlaybackSource, saavn, saavnSearchEnabled } from '../src/players/SaavnPlayer';
 
-afterEach(() => vi.unstubAllGlobals());
+import { resetSaavnApiState } from '../src/services/saavnApi';
+
+afterEach(() => { vi.unstubAllGlobals(); resetSaavnApiState(); });
 const catalog = saavnCatalog('https://catalog.test/api');
 const song = { id: 'test_42', name: 'Midnight', duration: 190, artists: { primary: [{ name: 'Artist' }] },
   downloadUrl: [{ url: 'https://catalog.test/audio.mp3' }] };
@@ -92,4 +94,25 @@ it('browses English tracks and checks beyond the first ten covers for a typed se
     expect(url.searchParams.get('limit')).toBe('40');
     expect(url.searchParams.get('query')).toBe(term || 'English songs');
   }
+});
+
+it('stops calling a rate-limited catalog and explains the limit', async () => {
+  const limited = saavnCatalog('https://limited.test/api');
+  const request = vi.fn(async () => new Response('error code: 1027', { status: 429 }));
+  vi.stubGlobal('fetch', request);
+  const signal = new AbortController().signal;
+  await expect(limited.search('test', signal)).rejects.toThrow('JioSaavn limit reached');
+  // Circuit breaker: a second search must not spend another upstream request.
+  await expect(limited.search('other', signal)).rejects.toThrow('JioSaavn limit reached');
+  expect(request).toHaveBeenCalledTimes(1);
+});
+
+it('dedupes identical catalog requests across callers', async () => {
+  const shared = saavnCatalog('https://shared.test/api');
+  const request = vi.fn(async () => Response.json({ data: { results: [song] } }));
+  vi.stubGlobal('fetch', request);
+  const signal = new AbortController().signal;
+  const [a, b] = await Promise.all([shared.search('Midnight', signal), shared.search('Midnight', signal)]);
+  expect(a).toEqual(b);
+  expect(request).toHaveBeenCalledTimes(1);
 });

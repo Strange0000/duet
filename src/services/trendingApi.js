@@ -5,7 +5,7 @@ import { availableAudio } from './audioEligibility';
 
 const CACHE_KEY = 'duet_live_trending_free_v5';
 const CACHE_TTL_MS = 15 * 60 * 1000;
-const SAAVN_API = 'https://saavn.sumit.co/api';
+import { fetchSaavnJson } from './saavnApi.js';
 const AUDIUS_API = 'https://api.audius.co/v1';
 
 export const TRENDING_REGIONS = [
@@ -118,10 +118,7 @@ export async function fetchLiveTrendingSongs(region = 'global', signal) {
         live: true,
       }));
   } else {
-    const endpoint = `${SAAVN_API}/search/songs?limit=16&query=${encodeURIComponent(preset.query)}`;
-    const response = await fetch(endpoint, { signal, credentials: 'omit' });
-    if (!response.ok) throw new Error('Chart unavailable');
-    const json = await response.json();
+    const json = await fetchSaavnJson(`/search/songs?limit=16&query=${encodeURIComponent(preset.query)}`, { signal });
     const songs = json?.data?.results || [];
     items = songs
       .filter((s) => s?.id && s?.name && pickBestAudio(s))
