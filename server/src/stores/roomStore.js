@@ -137,7 +137,10 @@ export class RoomStore {
     if (room.queue.length <= 1 || voterIds.length < required) return false;
     const atBoundary = room.queue.at(-1)?.queueItemId === room.currentQueueItemId;
     if (atBoundary) room.playback.endedQueueTrackVersion = room.playback.trackVersion;
-    return this._advanceTrackInternal(room, 1, { preserveState: true }).changed;
+    // Vote-skip keeps the current play/pause state and, on the last song,
+    // stops at the queue boundary instead of wrapping to the first song
+    // (which also bypassed end-of-queue sleep timers).
+    return this._advanceTrackInternal(room, 1, { preserveState: true, stopAtEnd: true }).changed;
   }
 
   _removeParticipantState(room, participantId) {
@@ -1266,7 +1269,14 @@ export class RoomStore {
       member.endedPlayback?.version === version &&
       member.endedPlayback.anchor === room.playback.anchorServerTimeMs);
     const nowMs = this._now();
-    const nowPos = this._computeCurrentPositionMs(room, nowMs);
+    // Bug 1: the clamped position can never pass durationMs, so a
+    // "duration + 3s" quorum check against it was dead code whenever the
+    // duration was known — a driver whose player froze at the end (still
+    // connected, still reporting status, never reporting ended) left
+    // guests stuck forever. Compare against the unclamped room clock.
+    const nowPos = room.playback.playbackState === 'playing' && !room.restoredPlayback
+      ? room.playback.anchorPositionMs + Math.max(0, nowMs - room.playback.anchorServerTimeMs)
+      : this._computeCurrentPositionMs(room, nowMs);
     const driverStale = !driver || !driver.connected ||
       (driver.positionReportedAtMs > 0 && nowMs - driver.positionReportedAtMs >= 6000);
     const driverEnded = ended && p === driver && p.connected && !driver.sleepYield;

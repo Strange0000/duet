@@ -1336,7 +1336,9 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
   // auto-skip) and send expectedTrackVersion so concurrent controllers only skip once.
   const autoSkippedRef = useRef(null);
   useEffect(() => {
-    if (isDemo || !canControl || !playerError || !currentTrack?.id) return;
+    // The DJ (not only host/guest-control) may step tracks server-side, so
+    // a DJ guest must be able to auto-skip when the host is away.
+    if (isDemo || !canControlPlayback || !playerError || !currentTrack?.id) return;
     const trackVersion = roomState?.playback?.trackVersion;
     const skipKey = `${currentTrack.id}:${trackVersion ?? 0}`;
     const unplayable = Boolean(playerError.isEmbedBlocked)
@@ -1344,14 +1346,18 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
       || /verified embeddable|no playable|unavailable|removed|private|embedding/i.test(String(playerError.message || ''));
     if (!unplayable || autoSkippedRef.current === skipKey) return;
     if ((queue?.length || 0) <= 1) return;
-    autoSkippedRef.current = skipKey;
     showToast('Track unavailable — skipping to next song…');
     const timer = setTimeout(() => {
+      // Mark only once the skip is actually sent: marking up front meant
+      // an effect re-run inside the delay (queue length change, error
+      // object refresh) cancelled the timer and blocked every retry,
+      // leaving the unplayable track stuck.
+      autoSkippedRef.current = skipKey;
       setPlayerError(null);
       void sendCommand('player:next', Number.isInteger(trackVersion) ? { expectedTrackVersion: trackVersion } : {});
     }, 1500);
     return () => clearTimeout(timer);
-  }, [isDemo, canControl, playerError, currentTrack?.id, roomState?.playback?.trackVersion, queue?.length, sendCommand, setPlayerError]);
+  }, [isDemo, canControlPlayback, playerError, currentTrack?.id, roomState?.playback?.trackVersion, queue?.length, sendCommand, setPlayerError]);
 
   // Paste-a-YouTube-link: extract the video ID from a pasted URL and add
   // it directly (fetching the title from YouTube's public oEmbed endpoint).
@@ -2352,7 +2358,11 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                 <button
                   onClick={async () => {
                     setPlayerError(null);
-                    await sendCommand('player:next', {});
+                    // Bug 2: pin the skip to the broken track so a second
+                    // controller (or the auto-skip timer) cannot skip the
+                    // following song as well.
+                    const trackVersion = roomState?.playback?.trackVersion;
+                    await sendCommand('player:next', Number.isInteger(trackVersion) ? { expectedTrackVersion: trackVersion } : {});
                   }}
                   className="rounded-full bg-violet-600 px-3 py-1 font-semibold text-white hover:bg-violet-500 cursor-pointer"
                 >

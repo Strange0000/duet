@@ -501,6 +501,42 @@ describe('RoomStore unit tests', () => {
     expect(room.playback.trackId).toBe('trk-2');
   });
 
+  it('bug 1: listener quorum advances past a connected driver frozen at track end', () => {
+    const { room, participantId: host } = store.createRoom({ name: 'Host', initialTracks: [sampleTrack, secondTrack] });
+    const guest = store.joinRoom({ roomCode: room.code, name: 'Guest' }).participantId;
+    store.play(room.code, host, { positionMs: 239000 });
+    const version = room.playback.trackVersion;
+    store.updatePlayerStatus(room.code, guest, { startedTrackVersion: version });
+    // Guest finishes; the host player froze at the end but its tab keeps
+    // reporting status, so the driver is neither disconnected nor stale.
+    expect(store.updatePlayerStatus(room.code, guest, { endedTrackVersion: version }).autoAdvanced).toBe(false);
+    store.updatePlayerStatus(room.code, host, { reportedPositionMs: 240000 });
+    // Room clock runs 4s past the known duration (position is clamped for
+    // display, so this only works against the unclamped clock).
+    room.playback.anchorServerTimeMs -= 5000;
+    room.participants.get(guest).endedPlayback.anchor = room.playback.anchorServerTimeMs;
+    const res = store.updatePlayerStatus(room.code, guest, { reportedPositionMs: 240000 });
+    expect(res.autoAdvanced).toBe(true);
+    expect(room.playback.trackId).toBe('trk-2');
+  });
+
+  it('vote-skip while paused stays paused, and on the last song stops instead of wrapping', () => {
+    const group = new RoomStore({ maxParticipants: 3 });
+    const { room, participantId: host } = group.createRoom({ initialTracks: [sampleTrack, secondTrack] });
+    const guest = group.joinRoom({ roomCode: room.code }).participantId;
+    expect(room.playback.playbackState).toBe('paused');
+    group.voteSkip(room.code, host, room.playback.trackVersion);
+    expect(group.voteSkip(room.code, guest, room.playback.trackVersion).skipped).toBe(true);
+    expect(room.playback.trackId).toBe('trk-2');
+    expect(room.playback.playbackState).toBe('paused');
+    const lastVersion = room.playback.trackVersion;
+    group.voteSkip(room.code, host, lastVersion);
+    expect(group.voteSkip(room.code, guest, lastVersion).skipped).toBe(true);
+    expect(room.playback.trackId).toBe('trk-2');
+    expect(room.playback.playbackState).toBe('paused');
+    expect(room.playback.endedQueueTrackVersion).toBe(lastVersion);
+  });
+
   it('bugs 9 & 10: paused skip stays paused, last song stops instead of wrapping, and manual skip marks sleep-timer end', () => {
     const { room, participantId: host } = store.createRoom({ name: 'Host', initialTracks: [sampleTrack, secondTrack] });
     expect(room.playback.playbackState).toBe('paused');
