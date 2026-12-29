@@ -154,15 +154,40 @@ export function useCommunitySession({ deferGuest = false } = {}) {
         },
       });
     }
+    let watching = false;
+    let started = false;
+    let watchTimer;
+    function stopWatching() {
+      if (!watching) return;
+      watching = false;
+      clearInterval(watchTimer);
+      window.removeEventListener('storage', subscribe);
+      window.removeEventListener('focus', subscribe);
+      document.removeEventListener('visibilitychange', subscribe);
+    }
     function subscribe() {
+      if (!active || started) return;
       if (deferGuest && !mayHaveSession()) {
+        if (watching) return;
+        watching = true;
         settled = true;
         setSessionLoad({ error: '', retry: null });
         setSession(null);
+        // Same-tab sign-in (Android first screen, email form, deep-link
+        // callback) writes the Supabase token to localStorage without a
+        // `storage` event in this tab, so the deferred owner (StudioActivity,
+        // which feeds Inbox its session through CommunityScope) used to stay
+        // signed-out forever and Inbox showed "Sign in to open messages"
+        // right after signing in. Poll the cheap storage hint and re-check
+        // on focus/visibility until a session may exist, then subscribe.
         window.addEventListener('storage', subscribe);
+        window.addEventListener('focus', subscribe);
+        document.addEventListener('visibilitychange', subscribe);
+        watchTimer = setInterval(subscribe, 1000);
         return;
       }
-      window.removeEventListener('storage', subscribe);
+      started = true;
+      stopWatching();
       settled = false;
       clearTimeout(timer);
       timer = setTimeout(
@@ -179,7 +204,7 @@ export function useCommunitySession({ deferGuest = false } = {}) {
     return () => {
       active = false;
       clearTimeout(timer);
-      window.removeEventListener('storage', subscribe);
+      stopWatching();
       subscription?.unsubscribe();
     };
   }, [deferGuest, scope, attempt]);
