@@ -42,6 +42,10 @@ describe('parseAuthCallback', () => {
       .toEqual({ type: 'error', error: 'otp_expired' });
   });
 
+  it('also accepts the duet:// desktop scheme callback', () => {
+    expect(parseAuthCallback('duet://auth-callback?code=abc')).toEqual({ type: 'code', code: 'abc' });
+  });
+
   it('ignores unrelated or malformed links', () => {
     expect(parseAuthCallback('https://duet-music-app.pages.dev/profile#access_token=a')).toBeNull();
     expect(parseAuthCallback('in.sumitjaiswal.duet://room/ABC123')).toBeNull();
@@ -117,7 +121,11 @@ describe('startNativeGoogleSignIn', () => {
     const result = await startNativeGoogleSignIn(auth);
     expect(auth.signInWithOAuth).toHaveBeenCalledWith({
       provider: 'google',
-      options: { redirectTo: NATIVE_AUTH_REDIRECT, skipBrowserRedirect: true },
+      options: {
+        redirectTo: NATIVE_AUTH_REDIRECT,
+        skipBrowserRedirect: true,
+        queryParams: { prompt: 'select_account' },
+      },
     });
     expect(browser.open).toHaveBeenCalledWith({ url: 'https://accounts.google.com/o/oauth2' });
     expect(result.message).toMatch(/come back to Duet/);

@@ -192,4 +192,79 @@ describe('room socket security (v0.3.6)', () => {
     expect(blocked.ok).toBe(false);
     expect(blocked.code).toBe('RATE_LIMITED');
   });
+
+  it('approving a pending request never yanks a socket already in the room', async () => {
+    const host = await connect();
+    const guest = await connect();
+    const created = await emitAck(host, 'room:create', { name: 'Host', requireApproval: true });
+    const pending = await emitAck(guest, 'room:join', { roomCode: created.roomCode, name: 'Guest' });
+    expect(pending.pendingApproval).toBe(true);
+    // Host turns approval off and the same socket joins directly.
+    expect((await emitAck(host, 'room:settings', { requireApproval: false })).ok).toBe(true);
+    const joined = await emitAck(guest, 'room:join', { roomCode: created.roomCode, name: 'Guest' });
+    expect(joined.ok).toBe(true);
+    const room = store.getRoom(created.roomCode);
+    expect(room.participants.size).toBe(2);
+    // Approving the stale pending request must not mint a duplicate slot.
+    const res = await emitAck(host, 'room:join-respond', { requestId: pending.requestId, approve: true });
+    expect(res.ok).toBe(false);
+    expect(res.code).toBe('GUEST_IN_ANOTHER_ROOM');
+    expect(room.participants.size).toBe(2);
+    expect(room.pendingJoins.size).toBe(0);
+    expect((await emitAck(guest, 'sync:request')).ok).toBe(true);
+  });
+
+  it('host leaving over the socket promotes the guest and keeps the room open', async () => {
+    const host = await connect();
+    const guest = await connect();
+    const created = await emitAck(host, 'room:create', { name: 'Host' });
+    const joined = await emitAck(guest, 'room:join', { roomCode: created.roomCode, name: 'Guest' });
+    const promoted = new Promise((resolve) => guest.once('host:promoted', resolve));
+    const closed = [];
+    guest.on('room:closed', (msg) => closed.push(msg));
+    expect((await emitAck(host, 'room:leave')).ok).toBe(true);
+    const notice = await promoted;
+    expect(notice.participantId).toBe(joined.participantId);
+    expect(closed).toEqual([]);
+    const state = await emitAck(guest, 'sync:request');
+    expect(state.ok).toBe(true);
+    expect(state.state.participants).toHaveLength(1);
+    expect(state.state.participants[0].role).toBe('host');
+  });
+
+  it('bug 4: rejoining with a fresh participant does not reset the IP member bucket', async () => {
+    // Rebuild handlers with a tiny IP bucket so the limit is reachable.
+    io.close();
+    await new Promise((resolve) => httpServer.close(resolve));
+    store = new RoomStore({ ttlMs: 60000, maxParticipants: 6, hostGraceMs: 5000 });
+    httpServer = createServer();
+    io = new Server(httpServer);
+    registerSocketHandlers(io, store, {}, { memberIpBucket: { burst: 5, ratePerSec: 0 } });
+    await new Promise((resolve) => httpServer.listen(0, resolve));
+    url = `http://localhost:${httpServer.address().port}`;
+
+    const host = await connect();
+    const created = await emitAck(host, 'room:create', { name: 'Host' });
+    for (let i = 0; i < 5; i += 1) {
+      expect((await emitAck(host, 'player:ready', { ready: true })).ok).toBe(true);
+    }
+    expect((await emitAck(host, 'player:ready', { ready: true })).code).toBe('RATE_LIMITED');
+    // A brand-new socket/participant from the same IP is still limited.
+    const guest = await connect();
+    const joined = await emitAck(guest, 'room:join', { roomCode: created.roomCode, name: 'Guest' });
+    expect(joined.ok).toBe(true);
+    expect(joined.participantId).not.toBe(created.participantId);
+    expect((await emitAck(guest, 'player:ready', { ready: true })).code).toBe('RATE_LIMITED');
+  });
+
+  it('bug 5: room:create acks the cap instead of creating past it', async () => {
+    store.maxRoomsPerCreator = 1;
+    const host = await connect();
+    expect((await emitAck(host, 'room:create', { name: 'Host' })).ok).toBe(true);
+    const second = await connect();
+    const res = await emitAck(second, 'room:create', { name: 'Host 2' });
+    expect(res.ok).toBe(false);
+    expect(res.code).toBe('CREATOR_ROOM_LIMIT');
+    expect(store.rooms.size).toBe(1);
+  });
 });

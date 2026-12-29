@@ -82,10 +82,15 @@ function validate(schema, raw) {
   return { ok: true, data: parsed.data };
 }
 
-export function registerSocketHandlers(io, store, env, { trustedHops = 0, searchSongRequests = searchYouTubeVideos, autoDj, songNotes, accounts } = {}) {
+export function registerSocketHandlers(io, store, env, { trustedHops = 0, searchSongRequests = searchYouTubeVideos, autoDj, songNotes, accounts, memberIpBucket = { burst: 720, ratePerSec: 24 } } = {}) {
   // Waiting sockets have not joined the room broadcast group yet.
   store.onPendingClosed = (roomCode, request) => {
     io.to(request.socketId).emit('room:join-ended', { roomCode, requestId: request.id });
+  };
+  // A pending request expiring on its timer also refreshes the room so the
+  // host's waiting list does not keep showing a ghost request.
+  store.onPendingExpired = (room) => {
+    io.to(room.code).emit('room:state', store.serializeRoom(room));
   };
 
   async function applyAccountProfile(data, creating = false) {
@@ -129,20 +134,29 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
   // 240, sustained 4/s (player:status alone reports ~1/s; typing adds
   // 0.5/s). Specific tighter limiters (chat/seek/typing/…) still apply.
   const participantBuckets = new Map(); // participantId -> { tokens, updatedAtMs }
-  const checkParticipantBucket = (participantId) => {
+  const checkBucket = (buckets, key, burst, ratePerSec) => {
     const now = Date.now();
-    let bucket = participantBuckets.get(participantId);
+    let bucket = buckets.get(key);
     if (!bucket) {
-      if (participantBuckets.size > 5000) participantBuckets.delete(participantBuckets.keys().next().value);
-      bucket = { tokens: 240, updatedAtMs: now };
-      participantBuckets.set(participantId, bucket);
+      if (buckets.size > 5000) buckets.delete(buckets.keys().next().value);
+      bucket = { tokens: burst, updatedAtMs: now };
+      buckets.set(key, bucket);
     }
-    bucket.tokens = Math.min(240, bucket.tokens + ((now - bucket.updatedAtMs) / 1000) * 4);
+    bucket.tokens = Math.min(burst, bucket.tokens + ((now - bucket.updatedAtMs) / 1000) * ratePerSec);
     bucket.updatedAtMs = now;
     if (bucket.tokens < 1) return false;
     bucket.tokens -= 1;
     return true;
   };
+  const checkParticipantBucket = (participantId) =>
+    checkBucket(participantBuckets, participantId, 240, 4);
+  // Bug 4: leaving and rejoining mints a fresh participantId, which used
+  // to reset the member-event bucket (and seek/queue spam caps with it).
+  // A second, generous IP-level bucket survives rejoin; sized for a full
+  // 6-listener room behind one NAT (status ~1/s each plus typing).
+  const ipBuckets = new Map(); // clientIp -> { tokens, updatedAtMs }
+  const checkIpBucket = (clientIp) =>
+    checkBucket(ipBuckets, clientIp, memberIpBucket.burst, memberIpBucket.ratePerSec);
   // E-18: IP-level rate limiters for pre-membership events (room:create,
   // room:join) so a reconnect does not reset the limiter.
   const ipLimiterMap = new Map(); // IP -> { join, create }
@@ -286,8 +300,9 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
         reply(ack, { ok: false, code: 'UNAUTHORIZED', error: 'Participant not found' });
         return null;
       }
-      // S5: every member event draws from the participant's token bucket.
-      if (!checkParticipantBucket(participantId)) {
+      // S5: every member event draws from the participant's token bucket,
+      // plus the IP bucket a fresh participantId cannot reset (bug 4).
+      if (!checkParticipantBucket(participantId) || !checkIpBucket(clientIp)) {
         reply(ack, { ok: false, code: 'RATE_LIMITED', error: 'Too many actions. Please wait a moment.' });
         return null;
       }
@@ -399,7 +414,13 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
       }
 
       const startedAt = performance.now();
-      const created = store.createRoom(v.data, { deferSave: Boolean(store.persistence) });
+      const created = store.createRoom(v.data, {
+        deferSave: Boolean(store.persistence),
+        creatorKey: accountId ? `acct:${accountId}` : ipBanKey,
+      });
+      if (created.error) {
+        return reply(ack, { ok: false, code: created.code, error: created.error });
+      }
       if (store.persistence) {
         try {
           await store.persistence.createRoom(created.room);
@@ -557,7 +578,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
           return reply(ack, { ok: false, code: 'NOT_FOUND', error: 'Join request not found or expired' });
         }
         const guestSocket = pending.socketId ? io.sockets.sockets.get(pending.socketId) : null;
-        if (!guestSocket) {
+        if (!guestSocket?.connected) {
           store.cancelJoinRequest(ctx.room.code, v.data.requestId);
           emitRoomState(ctx.room);
           return reply(ack, {
@@ -566,14 +587,19 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
             error: 'Guest disconnected — ask them to rejoin',
           });
         }
-        // Bug 13: never yank a socket that has since joined a different room.
-        if (guestSocket.data.roomCode && guestSocket.data.roomCode !== ctx.room.code) {
+        // Bug 13: never yank a socket that has since joined a room —
+        // including this one directly (approval toggled off, second tab).
+        // Approving would mint a duplicate participant for the same socket
+        // and strand the first slot as a connected ghost.
+        if (guestSocket.data.roomCode) {
           store.cancelJoinRequest(ctx.room.code, v.data.requestId);
           emitRoomState(ctx.room);
           return reply(ack, {
             ok: false,
             code: 'GUEST_IN_ANOTHER_ROOM',
-            error: 'That listener already joined another room.',
+            error: guestSocket.data.roomCode === ctx.room.code
+              ? 'That listener is already in this room.'
+              : 'That listener already joined another room.',
           });
         }
       }
@@ -674,6 +700,12 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
         io.to(roomCode).emit('room:closed', { reason: 'Host left the room' });
       } else if (res?.room) {
         io.to(roomCode).emit('participant:left', { participantId });
+        if (res.promotedId) {
+          io.to(roomCode).emit('host:promoted', {
+            participantId: res.promotedId,
+            reason: 'The host left. You are now the host.',
+          });
+        }
         if (res.skipped) io.to(roomCode).emit('playback:state', res.room.playback);
         emitRoomState(res.room);
       }
@@ -1215,7 +1247,14 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
       if (room.settings.allowSongRequests === false || request?.status !== 'ready' || request.expiresAt <= Date.now()) {
         return reply(ack, { ok: false, error: 'This song request is no longer available.' });
       }
-      if (participant.role !== 'host' && room.currentDjId !== participant.id && !room.settings.allowGuestControl) {
+      // Bug 6: same DJ model as queue control — while a DJ is active only
+      // the DJ approves song requests into the queue.
+      const canApproveRequest = room.karaoke
+        ? participant.role === 'host'
+        : room.currentDjId
+          ? participant.id === room.currentDjId
+          : participant.role === 'host' || room.settings.allowGuestControl;
+      if (!canApproveRequest) {
         return reply(ack, { ok: false, error: 'Only the host or DJ can add this request.' });
       }
       const result = store.addToQueue(room.code, participant.id, { track: request.track }, { request });

@@ -1,6 +1,6 @@
 /* Keep the grid fixed. Only the rail surface and labels move. */
 #root .studio-application .studio-app-rail[hidden] { display: none; }
-@media (min-width: 761px) {
+@media (min-width: 768px) {
   #root .studio-application[data-sidebar-open][data-theme] {
     grid-template-columns: 4.5rem minmax(0, 1fr);
     transition: none;

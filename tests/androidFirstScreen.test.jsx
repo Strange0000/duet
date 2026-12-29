@@ -108,6 +108,21 @@ describe('AndroidFirstScreen (design v2)', () => {
     expect(host.textContent).toContain('6-character room code');
   });
 
+  it('has no fake language selector and links the real Privacy page', () => {
+    act(() => root.render(<AndroidFirstScreen {...props()} />));
+    expect(host.textContent).not.toContain('English (India)');
+    const privacy = host.querySelector('a[href="/privacy"]');
+    expect(privacy).not.toBeNull();
+    expect(privacy.textContent).toContain('Privacy Policy');
+  });
+
+  it('join placeholder is a code the validator accepts', () => {
+    act(() => root.render(<AndroidFirstScreen {...props()} />));
+    act(() => button('Join a room with code').click());
+    const placeholder = host.querySelector('input').getAttribute('placeholder');
+    expect(placeholder).toMatch(/^[A-Z2-9]{6}$/);
+  });
+
   it('guest button hands over without any auth call', () => {
     const p = props();
     act(() => root.render(<AndroidFirstScreen {...p} />));

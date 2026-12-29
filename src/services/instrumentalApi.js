@@ -11,7 +11,7 @@ function decodeEntities(text = '') {
     .replace(/&gt;/g, '>');
 }
 const CACHE_TTL_MS = 10 * 60 * 1000;
-const SAAVN_API = 'https://saavn.sumit.co/api';
+import { fetchSaavnJson } from './saavnApi.js';
 const AUDIUS_API = 'https://api.audius.co/v1';
 
 export const INSTRUMENTAL_TYPES = [
@@ -81,12 +81,7 @@ function matchesSongTitle(candidateTitle, candidateAlbum, cleanTitle) {
 }
 
 async function querySaavn(term, signal) {
-  const res = await fetch(`${SAAVN_API}/search/songs?limit=12&query=${encodeURIComponent(term)}`, {
-    signal,
-    credentials: 'omit',
-  });
-  if (!res.ok) return [];
-  const json = await res.json();
+  const json = await fetchSaavnJson(`/search/songs?limit=12&query=${encodeURIComponent(term)}`, { signal });
   const list = json?.data?.results;
   return Array.isArray(list) ? list : [];
 }

@@ -1363,7 +1363,7 @@ body {
 }
 
 /* Mobile Dock */
-@media (max-width: 760px) {
+@media (max-width: 767px) {
   #root .studio-mobile-dock {
     background: var(--studio-panel);
     border-top: 1px solid var(--studio-line);

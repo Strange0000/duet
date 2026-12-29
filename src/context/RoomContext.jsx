@@ -21,7 +21,7 @@ import { loadListenerProfile } from '../utils/listenerProfile';
 import { backgroundAudio } from '../utils/backgroundAudio';
 import { ClockSync } from '../utils/clockSync';
 import { VOICE_DUCKING_KEY, readPref, writePref } from '../utils/localFeatures';
-import { computeExpectedPositionMs, computePlaybackSignature, evaluateDriftCorrection, playerHasStarted, resolveNowPlayingDurationSec, resolvePlaybackStatus, shouldReapplyPlayback, shouldReportRealDuration } from '../utils/playbackSync';
+import { computeExpectedPositionMs, computePlaybackSignature, evaluateDriftCorrection, evaluateNativeStateMismatch, playerHasStarted, resolveNowPlayingDurationSec, resolvePlaybackStatus, shouldReapplyPlayback, shouldReportRealDuration } from '../utils/playbackSync';
 
 export const RoomContext = createContext(null);
 
@@ -180,6 +180,7 @@ export function RoomProvider({ children }) {
   // reading can be overruled when the position is in fact advancing.
   const lastPlayerPositionRef = useRef(0);
   const advancingYoutubeSamplesRef = useRef(0);
+  const nativeMismatchRef = useRef({ mismatch: null, count: 0, lastActionAtMs: 0 });
   // R1: first-play stall watchdog — one retry, then a real error instead of
   // spinning on "Loading…" forever.
   const playWatchdogTimerRef = useRef(null);
@@ -1479,6 +1480,39 @@ export function RoomProvider({ children }) {
         return;
       }
 
+      // Bug 7: native YouTube controls can pause/play this tab against the
+      // room. Two consecutive mismatched polls (so an intentional room
+      // pause/play landing in state wins) -> rejoin the room position.
+      // Cooldown keeps an autoplay-blocked player from being hammered.
+      const mismatchEval = evaluateNativeStateMismatch({
+        roomPlaybackState: st.playback.playbackState,
+        playerState: observedPlayerState,
+        positionAdvanced,
+        consecutiveCount: nativeMismatchRef.current.count,
+      });
+      nativeMismatchRef.current.count = mismatchEval.nextConsecutiveCount;
+      if (mismatchEval.action === 'resume' || mismatchEval.action === 'pause') {
+        const nowMs = Date.now();
+        if (nowMs - nativeMismatchRef.current.lastActionAtMs >= 5000) {
+          nativeMismatchRef.current.lastActionAtMs = nowMs;
+          nativeMismatchRef.current.count = 0;
+          if (mismatchEval.action === 'resume') await player.play(Math.round(expectedMs));
+          else {
+            await player.pause();
+            await player.seek(Math.round(expectedMs));
+          }
+          if (playerRef.current !== player ||
+              roomStateRef.current?.playback?.trackVersion !== st.playback.trackVersion) return;
+          setSyncMetrics((prev) => ({
+            ...prev,
+            reportedPositionMs: Math.round(expectedMs),
+            expectedPositionMs: Math.round(expectedMs),
+            driftMs: Math.round(actualMs - expectedMs),
+          }));
+          return;
+        }
+      }
+
       if (st.playback.playbackState !== 'playing') {
         if (Math.round(actualMs) !== st.participants?.find((p) => p.id === sessionRef.current?.participantId)?.reportedPositionMs) {
           reportPosition({ reportedPositionMs: Math.round(actualMs) });
@@ -2049,21 +2083,21 @@ export function RoomProvider({ children }) {
         if (sleepingRef.current) return resumeLocalPlayback();
         if (canControlPlayback) {
           sendCommand('player:play', {
-            positionMs: syncMetrics.reportedPositionMs || 0,
+            positionMs: syncMetrics.expectedPositionMs || 0,
             scheduleLeadMs: getPlaybackLeadMs(),
           });
         }
       },
       onPause: () => {
         if (canControlPlayback) {
-          sendCommand('player:pause', { positionMs: syncMetrics.reportedPositionMs || 0 });
+          sendCommand('player:pause', { positionMs: syncMetrics.expectedPositionMs || 0 });
         }
       },
       onPrevious: () => {
-        if (canControl || isDj) sendCommand('player:previous', {});
+        if (canControlPlayback) sendCommand('player:previous', {});
       },
       onNext: () => {
-        if (canControl || isDj) sendCommand('player:next', {});
+        if (canControlPlayback) sendCommand('player:next', {});
       },
       onSeekTo: (seekSec) => {
         if (canControlPlayback) sendCommand('player:seek', { positionMs: Math.round(seekSec * 1000) });

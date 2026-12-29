@@ -1,6 +1,6 @@
 const artworkCache = new Map();
 const pendingArtwork = new Map();
-const SAAVN_API = 'https://saavn.sumit.co/api';
+import { fetchSaavnJson } from '../services/saavnApi.js';
 const AUDIUS_API = 'https://api.audius.co/v1';
 
 function decodeEntities(text = '') {
@@ -115,9 +115,7 @@ async function resolveSaavnTrack(title, artist = '') {
   try {
     const query = `${title || ''} ${artist || ''}`.trim();
     if (!query) return null;
-    const res = await fetch(`${SAAVN_API}/search/songs?limit=4&query=${encodeURIComponent(query)}`);
-    if (!res.ok) return null;
-    const json = await res.json();
+    const json = await fetchSaavnJson(`/search/songs?limit=4&query=${encodeURIComponent(query)}`);
     const list = json?.data?.results || [];
     const match = list.find((s) => s?.id && Array.isArray(s.downloadUrl) && s.downloadUrl.length);
     if (!match) return null;

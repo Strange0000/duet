@@ -1227,3 +1227,145 @@
 .duet-room .room-listening-stat span, .duet-account .room-listening-stat span {
   font-size: 11px; text-transform: uppercase; letter-spacing: .06em; opacity: .75;
 }
+
+/* ==========================================================================
+   Room UI fixes (2026-12-30 audit): toast position/targets, cover-art
+   play button, Duet fullscreen, chat height on short screens.
+   ========================================================================== */
+/* Toasts: dismiss was a 14px icon, Accept/Decline ~28px tall. 44px now.
+   Incoming stack sits below the sticky header (incl. safe-area) instead
+   of top-20 overlapping it on notched phones; confirmation toast sits
+   above the mobile nav / safe-area instead of under it. */
+#root .room-incoming {
+  top: calc(var(--room-top, 4.5rem) + 0.5rem);
+  right: max(0.75rem, env(safe-area-inset-right));
+  max-width: calc(100vw - 1.5rem);
+}
+#root .room-incoming-card .room-toast-dismiss {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  min-height: 44px;
+  margin: -0.5rem -0.5rem 0 0;
+  border-radius: 999px;
+}
+#root .room-toast-action {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+#root .room-toast {
+  bottom: calc(var(--room-bottom, 1.5rem) + 0.75rem);
+  max-width: calc(100vw - 2rem);
+}
+@media (min-width: 768px) {
+  #root .room-toast { bottom: max(1.5rem, env(safe-area-inset-bottom)); }
+}
+
+/* Cover art is a play/pause button with a visible affordance. */
+#root .room-artwork-button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+#root .room-artwork-button:disabled { cursor: default; }
+#root .room-artwork-toggle {
+  position: absolute;
+  right: 0.6rem;
+  bottom: 0.6rem;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  background: rgb(24 14 34 / 72%);
+  border: 1px solid rgb(236 205 245 / 40%);
+  color: #fff;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  transition: transform 150ms ease, background-color 150ms ease;
+}
+@media (hover: hover) and (pointer: fine) {
+  #root .room-artwork-button:hover:not(:disabled) .room-artwork-toggle {
+    background: rgb(109 67 132 / 88%);
+    transform: scale(1.06);
+  }
+}
+#root .room-artwork-button:focus-visible {
+  outline: 2px solid var(--room-selection, #dcb2e8);
+  outline-offset: 3px;
+}
+
+/* Duet fullscreen button over the YouTube stage (44px, safe-area aware
+   in fullscreen where the notch inset applies). */
+#root .room-video-fullscreen {
+  position: absolute;
+  right: max(0.6rem, env(safe-area-inset-right));
+  bottom: max(0.6rem, env(safe-area-inset-bottom));
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0;
+  border-radius: 12px;
+  border: 1px solid rgb(236 205 245 / 38%);
+  background: rgb(24 14 34 / 72%);
+  color: #fff;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  cursor: pointer;
+}
+#root .room-video:fullscreen {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  background: #000;
+  border-radius: 0;
+}
+#root .room-video:fullscreen .room-video-frame {
+  width: 100%;
+  max-height: 100dvh;
+}
+#root .room-video:fullscreen .studio-video-poster { display: none; }
+
+/* Chat on short screens / with the keyboard open: the message list
+   shrinks (flex) instead of forcing the composer below the fold.
+   Removes the old min-height floors that caused the overflow. */
+@media (max-width: 767px), (max-width: 1023px) and (max-height: 500px) and (pointer: coarse) {
+  #root .studio-room .room-activity-surface:has(.room-chat) {
+    height: calc(100dvh - var(--room-top, 4rem) - var(--room-bottom, 4.25rem) - 1rem);
+    min-height: 0;
+  }
+  #root .studio-room .room-activity-content:has(.room-chat),
+  #root .studio-room .room-chat {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+  #root .studio-room .room-messages {
+    flex: 1 1 0;
+    height: auto;
+    min-height: 0;
+    max-height: none;
+  }
+  #root .studio-room .room-composer { flex: none; }
+  #root .studio-room .room-composer input {
+    min-height: 44px;
+    font-size: 1rem; /* stops iOS focus zoom */
+  }
+  #root .studio-room .room-composer button {
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+    min-height: 44px;
+    flex: none;
+  }
+}

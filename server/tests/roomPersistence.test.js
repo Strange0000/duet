@@ -119,7 +119,7 @@ describe.runIf(process.env.RUN_POSTGRES_TESTS === '1')('Postgres room persistenc
     roomCode = room.code;
     store.updateSettings(roomCode, participantId, { requireApproval: true, allowGuestControl: true, allowGuestQueue: false });
     store.selectQueueItem(roomCode, participantId, { queueItemId: room.queue[1].queueItemId });
-    store.pause(roomCode, participantId, { positionMs: 12500 });
+    store.pause(roomCode, participantId, { positionMs: 12500, exactPosition: true });
     await persistence.flush();
 
     const record = (await persistence.load()).find((row) => row.code === roomCode);

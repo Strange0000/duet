@@ -1,7 +1,9 @@
 import { BasePlayer } from './BasePlayer.js';
 import { applySinkId, getAudioPrefs, subscribeAudioPrefs } from '../utils/audioDevices.js';
 
-const trialApi = 'https://saavn.sumit.co/api';
+import { fetchSaavnJson, SAAVN_DEFAULT_API } from '../services/saavnApi.js';
+
+const trialApi = SAAVN_DEFAULT_API;
 
 // Search is scoped to this tab. Never accept a catalog URL from a link.
 export function trialCatalog(search) {
@@ -35,9 +37,7 @@ export function saavnCatalog(base) {
   const recent = new Map();
   async function read(path, signal) {
     if (!base) throw new Error('JioSaavn is unavailable on this site.');
-    const response = await fetch(base + path, { signal: AbortSignal.any([signal, AbortSignal.timeout(12000)]), credentials: 'omit' });
-    if (!response.ok) throw new Error('JioSaavn is unavailable. Try again later.');
-    const json = await response.json();
+    const json = await fetchSaavnJson(path, { base, signal });
     if (!json.data || json.success === false) throw new Error('JioSaavn returned an invalid response.');
     return json.data;
   }
@@ -65,7 +65,7 @@ export function saavnCatalog(base) {
         coverImage: mediaUrl(s.image?.at(-1)?.url, base), sourceAttribution: 'JioSaavn',
       }));
       if (recent.size >= 15) recent.delete(recent.keys().next().value);
-      recent.set(key, { tracks, expires: Date.now() + 60000 });
+      recent.set(key, { tracks, expires: Date.now() + 10 * 60 * 1000 });
       return tracks;
     },
     async resolve(id, signal) {

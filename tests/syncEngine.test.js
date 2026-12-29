@@ -4,6 +4,7 @@ import {
   computeExpectedPositionMs,
   computePlaybackSignature,
   evaluateDriftCorrection,
+  evaluateNativeStateMismatch,
   playerHasStarted,
   resolvePlaybackStatus,
   shouldReapplyPlayback,
@@ -297,4 +298,31 @@ it('spaces out repeated seeks for a device with a slower buffer', () => {
   const sample = { expectedMs: 20000, actualMs: 17000, lastCorrectionAtMs: 1000, minSeekIntervalMs: 8000 };
   expect(evaluateDriftCorrection({ ...sample, nowMs: 6000 }).action).toBe('cooldown');
   expect(evaluateDriftCorrection({ ...sample, nowMs: 9000 }).action).toBe('seek');
+});
+
+describe('native player mismatch (bug 7)', () => {
+  it('resumes after two polls of native pause while the room plays', () => {
+    const first = evaluateNativeStateMismatch({ roomPlaybackState: 'playing', playerState: 'paused' });
+    expect(first.action).toBe('wait');
+    const second = evaluateNativeStateMismatch({
+      roomPlaybackState: 'playing', playerState: 'paused', consecutiveCount: first.nextConsecutiveCount,
+    });
+    expect(second.action).toBe('resume');
+  });
+
+  it('does not fight an intentional room pause', () => {
+    expect(evaluateNativeStateMismatch({ roomPlaybackState: 'paused', playerState: 'paused' }).action).toBe('none');
+    // Native play against a paused room is paused again after two polls.
+    const first = evaluateNativeStateMismatch({ roomPlaybackState: 'paused', playerState: 'playing' });
+    expect(evaluateNativeStateMismatch({
+      roomPlaybackState: 'paused', playerState: 'playing', consecutiveCount: first.nextConsecutiveCount,
+    }).action).toBe('pause');
+  });
+
+  it('ignores buffering and an advancing position', () => {
+    expect(evaluateNativeStateMismatch({ roomPlaybackState: 'playing', playerState: 'buffering' }).action).toBe('none');
+    expect(evaluateNativeStateMismatch({
+      roomPlaybackState: 'playing', playerState: 'paused', positionAdvanced: true,
+    }).action).toBe('none');
+  });
 });
