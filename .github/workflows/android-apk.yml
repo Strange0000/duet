@@ -16,6 +16,7 @@ on:
       - 'src/services/native*.js'
       - 'scripts/sync-android.mjs'
       - '.github/workflows/android-apk.yml'
+      - '.env.production'
 
 permissions:
   contents: write
@@ -43,6 +44,9 @@ jobs:
         run: npx vitest run tests/nativeAuth.test.js tests/nativePlatform.test.js
 
       - name: Build & sync Android assets
+        env:
+          VITE_API_URL: https://duet-backend-x9tm.onrender.com
+          VITE_SOCKET_URL: https://duet-backend-x9tm.onrender.com
         run: npm run android:sync
 
       - name: Decode release keystore (if configured)
