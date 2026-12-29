@@ -1943,6 +1943,7 @@ export function RoomProvider({ children }) {
       }));
       return res;
     };
+    const startTrackVersion = roomStateRef.current?.playback?.trackVersion;
     let res = await attempt();
     // F2: a membership error means the command landed before the server
     // adopted this socket (refresh / reconnect race) — or the adoption is
@@ -1959,13 +1960,19 @@ export function RoomProvider({ children }) {
     // index-based queue:reorder is excluded because its indices may have
     // shifted under the concurrent change. A second stale result becomes
     // an honest failure below instead of a false success toast.
-    if (res?.ok && res.skipped === 'stale_version' && event !== 'queue:reorder') {
+    // Bug 2: never retry player:next/previous if the track already changed.
+    const isStep = event === 'player:next' || event === 'player:previous';
+    const trackChanged = isStep &&
+      (res.state?.playback?.trackVersion ?? roomStateRef.current?.playback?.trackVersion) !== startTrackVersion;
+    if (res?.ok && res.skipped === 'stale_version' && event !== 'queue:reorder' && !trackChanged) {
       if (res.state?.roomVersion && res.state.roomVersion >= (roomStateRef.current?.roomVersion ?? 0)) {
         roomStateRef.current = res.state;
       } else {
         await new Promise((resolve) => setTimeout(resolve, 200));
       }
-      res = await attempt();
+      if (!isStep || roomStateRef.current?.playback?.trackVersion === startTrackVersion) {
+        res = await attempt();
+      }
     }
     if (res?.ok && res.skipped === 'stale_version') {
       res = {
