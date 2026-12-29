@@ -3,6 +3,7 @@ import { firstPresence } from './services/startup';
 import { useStudioNavigation } from './services/studioNavigation';
 import { useDestinationEnabled } from './services/features';
 import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
 import { RoomProvider, useRoom } from './context/RoomContext';
 import ListenerProfile from './components/ListenerProfile';
 import StudioShell from './components/StudioShell';
@@ -19,6 +20,11 @@ const MonthlyRecap = lazy(() => import('./components/MonthlyRecap'));
 const ListeningHistory = lazy(() => import('./components/ListeningHistory'));
 const JoinRequestDialog = lazy(() => import('./components/JoinRequestDialog'));
 const LandingPage = lazy(() => import('./components/LandingPage'));
+// Android app only: first-screen login (design v2). Lazy so the website
+// and desktop bundles never load it unless the Android gate below passes.
+const AndroidFirstScreen = lazy(() => import('./components/AndroidFirstScreen'));
+const isAndroidApp = Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
+const ANDROID_GUEST_KEY = 'duet-android-guest';
 const InstallPage = lazy(() => import('./components/InstallPage'));
 const AdminPage = lazy(() => import('./components/AdminPage'));
 const AccountPage = lazy(() => import('./components/AccountPage'));
@@ -275,7 +281,7 @@ function DuetAppShell() {
   const [inviteFailure, setInviteFailure] = useState(null);
   const [resolvingInvite, setResolvingInvite] = useState(() => Boolean(getInviteCode()));
   const [demoActive, setDemoActive] = useState(() => window.location.pathname === '/demo');
-  const [accountReturn] = useState(getAccountReturn);
+  const [accountReturn, setAccountReturn] = useState(getAccountReturn);
   const activeCode = roomState?.roomCode;
   const move = useStudioNavigation(!demoActive && !accountReturn && !pendingApproval && (Boolean(activeCode) || !getInviteCode()),activeCode);
   const page = window.location.pathname.replace(/\/+$/, '') || '/';
@@ -285,6 +291,11 @@ function DuetAppShell() {
   // useStudioNavigation (end-room -> Lobby, desktop start -> Lobby) so the
   // pathname-derived page below re-renders at the new route.
   const [, setRouteTick] = useState(0);
+  // Android first screen: a guest who already continued skips it on later
+  // cold opens (and is sent straight to the lobby, never the web landing).
+  const [androidGuest, setAndroidGuest] = useState(() => {
+    try { return localStorage.getItem(ANDROID_GUEST_KEY) === '1'; } catch { return false; }
+  });
   // Code of a room the user just ended: hide its RoomView/dock overlay at
   // once, even while leaveRoom() is still waiting on the server ack.
   const [leavingRoomCode, setLeavingRoomCode] = useState(null);
@@ -332,8 +343,21 @@ function DuetAppShell() {
   const publicReturnPath = useRef(Object.hasOwn(PUBLIC_PAGES, location.pathname) ? location.pathname : '/');
 
   useEffect(() => {
-    if (accountReturn?.error) window.history.replaceState(null, '', '/sign-in');
+    // Android app at '/': the first screen shows the account-return error
+    // itself, so do not bounce to the web /sign-in page there.
+    if (accountReturn?.error && !(isAndroidApp && page === '/')) {
+      window.history.replaceState(null, '', '/sign-in');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [accountReturn]);
+
+  // Returning Android guest cold-opening '/': straight to the lobby.
+  useEffect(() => {
+    if (isAndroidApp && page === '/' && androidGuest && !accountReturn && !roomState) {
+      window.history.replaceState(null, '', '/studio');
+      setRouteTick((n) => n + 1);
+    }
+  }, [page, androidGuest, accountReturn, roomState]);
 
   const clearError = () => {
     if (typeof clearRoomError === 'function') clearRoomError();
@@ -495,6 +519,28 @@ function DuetAppShell() {
       });
   }
 
+  // Android first-screen exits. SPA navigation only (pushState +
+  // routeTick), never a reload: a Capacitor deep-route reload can 404.
+  function spaNavigate(path) {
+    // Leaving the first screen consumes any account-return error it was
+    // showing, so the AccountPage gate cannot hijack the destination.
+    setAccountReturn(null);
+    window.history.pushState(null, '', path);
+    setRouteTick((n) => n + 1);
+  }
+  function handleAndroidGuest() {
+    try { localStorage.setItem(ANDROID_GUEST_KEY, '1'); } catch { /* storage unavailable */ }
+    setAndroidGuest(true);
+    spaNavigate('/studio');
+  }
+  function handleAndroidJoinCode(code) {
+    // Push the room URL, then join directly: the invite effect only runs
+    // on mount/joinRoom change, so navigation alone would not join.
+    joinAttemptedRef.current = code;
+    spaNavigate(`/room/${code}`);
+    openInvitation(code);
+  }
+
   useEffect(() => {
     if (roomState?.roomCode) {
       setRoomNotFound(null);
@@ -592,6 +638,16 @@ function DuetAppShell() {
       window.history.replaceState(null, '', returnTo);
     }
   };
+
+  // Android app first screen (design v2) replaces the web landing page at
+  // '/' only. A non-error account return (code/token) keeps the existing
+  // AccountPage flow; an error return shows on the first screen instead,
+  // even for a returning guest. Website and desktop never pass this gate.
+  const androidAccountError = isAndroidApp && page === '/' && Boolean(accountReturn?.error);
+  const showAndroidFirstScreen = isAndroidApp && page === '/' && !roomNotFound && !demoActive
+    && (!accountReturn || androidAccountError)
+    && (!androidGuest || androidAccountError);
+  const androidGuestHome = isAndroidApp && page === '/' && androidGuest && !accountReturn;
 
   if (isHandlingSpotifyCallback) {
     return <LoadingFallback />;
@@ -694,7 +750,7 @@ function DuetAppShell() {
   if (page === '/admin' || page.startsWith('/admin/')) {
     return <Suspense fallback={<LoadingFallback />}><AdminPage path={page} /></Suspense>;
   }
-  if (accountReturn || /^\/(sign-in|sign-up)(\/details)?\/?$/.test(page)) {
+  if ((accountReturn && !androidAccountError) || /^\/(sign-in|sign-up)(\/details)?\/?$/.test(page)) {
     return <Suspense fallback={<LoadingFallback />}><AccountPage mode={page.startsWith('/sign-up') ? 'signup' : 'login'} accountReturn={accountReturn} /></Suspense>;
   }
   const destination = renderDestination();
@@ -791,6 +847,17 @@ function DuetAppShell() {
             onJoinRoom={handleJoinRoom}
             roomLoading={roomLoading}
           />
+        ) : showAndroidFirstScreen ? (
+          <Suspense fallback={<LoadingFallback message="Opening Duet…" appearance={homeTheme} />}>
+            <AndroidFirstScreen
+              initialError={accountReturn?.error || ''}
+              onGuest={handleAndroidGuest}
+              onJoinCode={handleAndroidJoinCode}
+              onSignedIn={() => spaNavigate('/studio')}
+            />
+          </Suspense>
+        ) : androidGuestHome ? (
+          <LoadingFallback message="Opening Duet…" appearance={homeTheme} />
         ) : (
           <Suspense fallback={<LoadingFallback appearance={homeTheme} />}>
             <LandingPage key={page}
@@ -804,7 +871,7 @@ function DuetAppShell() {
             />
           </Suspense>
         )}
-        <PWAInstallBanner />
+        {!Capacitor.isNativePlatform() && <PWAInstallBanner />}
       </>
     );
   }
