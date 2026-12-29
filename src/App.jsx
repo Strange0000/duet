@@ -8,6 +8,7 @@ import ListenerProfile from './components/ListenerProfile';
 import StudioShell from './components/StudioShell';
 import { availableListenerColours } from './utils/listenerProfile';
 import { accountSessionToken, mayHaveSession, requestAccount } from './services/accountClient';
+import { Capacitor } from '@capacitor/core';
 import { isDesktopApp } from './desktop/desktop.js';
 import { getHomeTheme } from './utils/appearance';
 import { canUseSpotify, handleSpotifyCallback } from './utils/spotifyAuth';
@@ -18,6 +19,7 @@ const MonthlyRecap = lazy(() => import('./components/MonthlyRecap'));
 const ListeningHistory = lazy(() => import('./components/ListeningHistory'));
 const JoinRequestDialog = lazy(() => import('./components/JoinRequestDialog'));
 const LandingPage = lazy(() => import('./components/LandingPage'));
+const AppHome = lazy(() => import('./components/AppHome'));
 const InstallPage = lazy(() => import('./components/InstallPage'));
 const AdminPage = lazy(() => import('./components/AdminPage'));
 const AccountPage = lazy(() => import('./components/AccountPage'));
@@ -359,6 +361,14 @@ function DuetAppShell() {
     } catch { /* storage unavailable */ }
     window.history.replaceState(null, '', '/studio');
     setRouteTick((n) => n + 1);
+  }
+
+  // Native-app home navigation stays inside the SPA: a plain link tap in
+  // Capacitor would reload the bundled page (and can 404 on deep routes).
+  function navigateAppHome(path) {
+    if (window.location.pathname !== path) window.history.pushState(null, '', path);
+    setRouteTick((n) => n + 1);
+    document.documentElement.scrollTop = 0;
   }
 
   function handleRoomLeave() {
@@ -785,6 +795,19 @@ function DuetAppShell() {
             onJoinRoom={handleJoinRoom}
             roomLoading={roomLoading}
           />
+        ) : Capacitor.isNativePlatform() && page === '/' ? (
+          // Installed Android app: app-style home, not the website landing
+          // page. Web and desktop visitors keep the landing page below.
+          <Suspense fallback={<LoadingFallback appearance={homeTheme} />}>
+            <AppHome
+              onCreateRoom={handleCreateRoom}
+              onJoinRoom={handleJoinRoom}
+              onNavigate={navigateAppHome}
+              lastRoomCode={lastRoomCode}
+              roomLoading={roomLoading}
+              roomError={spotifyCallbackError || roomError}
+            />
+          </Suspense>
         ) : (
           <Suspense fallback={<LoadingFallback appearance={homeTheme} />}>
             <LandingPage key={page}
@@ -798,7 +821,7 @@ function DuetAppShell() {
             />
           </Suspense>
         )}
-        <PWAInstallBanner />
+        {!Capacitor.isNativePlatform() && <PWAInstallBanner />}
       </>
     );
   }
