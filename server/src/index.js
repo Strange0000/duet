@@ -46,6 +46,8 @@ export function createApp({ store: customStore, persistence, getLyrics, history,
     new RoomStore({
       ttlMs: env.ROOM_TTL_SECONDS * 1000,
       maxParticipants: env.MAX_ROOM_PARTICIPANTS,
+      maxRooms: env.MAX_ROOMS,
+      maxRoomsPerCreator: env.MAX_ROOMS_PER_IP,
       hostGraceMs: env.HOST_GRACE_MS,
       persistence,
       history,

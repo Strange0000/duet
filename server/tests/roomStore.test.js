@@ -826,4 +826,16 @@ describe('RoomStore unit tests', () => {
     expect(created.room.name).toBe('Lofi Room 1');
     expect(store.serializeRoom(created.room).participants[0].name).toBe('Hostx');
   });
+
+  it('bug 5: room creation is capped globally and per creator', () => {
+    const capped = new RoomStore({ ttlMs: 60000, maxRooms: 2, maxRoomsPerCreator: 1 });
+    const first = capped.createRoom({ name: 'A' }, { creatorKey: 'ip:a' });
+    expect(first.error).toBeUndefined();
+    expect(capped.createRoom({ name: 'A2' }, { creatorKey: 'ip:a' }).code).toBe('CREATOR_ROOM_LIMIT');
+    expect(capped.createRoom({ name: 'B' }, { creatorKey: 'ip:b' }).error).toBeUndefined();
+    expect(capped.createRoom({ name: 'C' }, { creatorKey: 'ip:c' }).code).toBe('ROOM_LIMIT');
+    // Closing a room frees both caps.
+    capped.closeRoom(first.room.code);
+    expect(capped.createRoom({ name: 'A2' }, { creatorKey: 'ip:a' }).error).toBeUndefined();
+  });
 });

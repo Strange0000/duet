@@ -31,6 +31,8 @@ const envSchema = z.object({
   YOUTUBE_API_KEY: z.string().optional().default(''),
   ROOM_TTL_SECONDS: z.coerce.number().int().min(60).default(86400),
   MAX_ROOM_PARTICIPANTS: z.coerce.number().int().min(2).max(10).default(6),
+  MAX_ROOMS: z.coerce.number().int().min(10).max(100000).default(1000),
+  MAX_ROOMS_PER_IP: z.coerce.number().int().min(1).max(1000).default(10),
   ENABLE_SPOTIFY: z
     .string()
     .optional()

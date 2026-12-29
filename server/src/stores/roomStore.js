@@ -49,7 +49,7 @@ function compareQueueVotes(first, second) {
 }
 
 export class RoomStore {
-  constructor({ ttlMs = 86400000, maxParticipants = 2, hostGraceMs = 30000, guestGraceMs = 60000, persistence, history, maxPendingJoins = MAX_PENDING_JOINS, pendingJoinTtlMs = PENDING_JOIN_TTL_MS } = {}) {
+  constructor({ ttlMs = 86400000, maxParticipants = 2, hostGraceMs = 30000, guestGraceMs = 60000, persistence, history, maxPendingJoins = MAX_PENDING_JOINS, pendingJoinTtlMs = PENDING_JOIN_TTL_MS, maxRooms = 1000, maxRoomsPerCreator = 10 } = {}) {
     this.persistence = persistence;
     this.history = history;
     this.rooms = new Map();
@@ -60,6 +60,11 @@ export class RoomStore {
     this.guestGraceMs = guestGraceMs;
     this.maxPendingJoins = maxPendingJoins;
     this.pendingJoinTtlMs = pendingJoinTtlMs;
+    // Bug 5: unauthenticated creation was bounded only per IP per minute,
+    // so distributed creation could grow memory/DB without limit. Cap
+    // total live rooms and live rooms per creator key (hashed IP/device).
+    this.maxRooms = maxRooms;
+    this.maxRoomsPerCreator = maxRoomsPerCreator;
   }
 
   _now() {
@@ -473,7 +478,18 @@ export class RoomStore {
     };
   }
 
-  createRoom({ name = 'Host', roomName, requireApproval = false, source = 'youtube', initialTracks = [], avatar = null, color = listenerColors[0], isPublic = true, appearance } = {}, { deferSave = false } = {}) {
+  createRoom({ name = 'Host', roomName, requireApproval = false, source = 'youtube', initialTracks = [], avatar = null, color = listenerColors[0], isPublic = true, appearance } = {}, { deferSave = false, creatorKey = null } = {}) {
+    this.cleanupExpired();
+    if (this.rooms.size >= this.maxRooms) {
+      return { error: 'Duet is at capacity right now. Please try again in a few minutes.', code: 'ROOM_LIMIT' };
+    }
+    if (creatorKey) {
+      let owned = 0;
+      for (const existing of this.rooms.values()) if (existing.creatorKey === creatorKey) owned += 1;
+      if (owned >= this.maxRoomsPerCreator) {
+        return { error: 'You already have several rooms open. Close one before creating another.', code: 'CREATOR_ROOM_LIMIT' };
+      }
+    }
     const code = generateSecureRoomCode((c) => this.rooms.has(c));
     const now = this._now();
     const participantId = generateId('usr');
@@ -499,6 +515,7 @@ export class RoomStore {
 
     const room = {
       code,
+      creatorKey,
       name: safeRoomName,
       createdAtMs: now,
       updatedAtMs: now,
