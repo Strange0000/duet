@@ -2,8 +2,8 @@
    Visual layer only: same plum/lavender glass theme, same features.
    Phone: small top bar, people in one line, video is the hero,
    song + progress + 3 big controls, pills, then ONE bottom section
-   at a time (Queue / Lyrics / Chat / People) with tabs inside
-   the bottom section. No floating bottom nav bar.
+   at a time (Queue / Lyrics / Chat / People), plus the floating
+   bottom nav bar (Listen / Queue / Lyrics / Chat / Add / Lobby).
    Desktop/Windows: same hierarchy, wider layout untouched. */
 
 .duet-room {
@@ -74,7 +74,8 @@
   .duet-room .room-code { border-radius: 999px; padding: 7px 12px; }
   .duet-room .room-invite { border-radius: 999px; padding: 8px 13px; font-weight: 800; }
 
-  .duet-room .room-main { padding: 10px 12px 28px; }
+  /* extra bottom padding so the floating nav never covers content */
+  .duet-room .room-main { padding: 10px 12px calc(112px + env(safe-area-inset-bottom, 0px)); }
   .duet-room .room-layout { display: grid; grid-template-columns: 1fr; gap: 14px; }
   .duet-room .room-listening { display: grid; gap: 14px; }
   .duet-room .room-player { padding: 14px; }
@@ -153,7 +154,7 @@
 
   /* ---------- bottom section: Queue / Lyrics / Chat / People ---------- */
   .duet-room .room-activity-surface { padding: 14px; }
-  /* tabs live inside the bottom section — no floating bottom bar */
+  /* tabs inside the bottom section, floating nav bar below */
   .duet-room .room-desktop-tabs {
     display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px;
     background: rgba(255, 255, 255, 0.06);
@@ -212,6 +213,16 @@
     box-shadow: 0 12px 26px rgba(168, 85, 247, 0.45);
   }
 
-  /* no bottom Listen/Queue/Lyrics/Chat/Add/Lobby bar (Sumit, 2026-12-30) */
-  .duet-room .room-mobile-nav { display: none !important; }
+  /* bottom Listen/Queue/Lyrics/Chat/Add/Lobby bar — kept (Sumit, 2026-12-30).
+     Base .room-mobile-nav layout/styles stay; declutter only lifts it
+     above content with the plum/lavender glass finish. */
+  .duet-room .room-mobile-nav {
+    display: grid; /* base 5/6-column grid kept */
+    z-index: 60;
+    inset: auto 12px calc(10px + env(safe-area-inset-bottom, 0px));
+    padding: 6px 8px;
+    border: 1px solid var(--declutter-edge);
+    border-radius: 999px;
+    box-shadow: 0 18px 44px rgba(0, 0, 0, 0.5);
+  }
 }
