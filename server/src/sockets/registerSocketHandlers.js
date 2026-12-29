@@ -39,6 +39,38 @@ function reply(ack, payload) {
   }
 }
 
+// A throw inside any socket handler must never leave the client waiting for
+// its ack timeout (the "something went wrong" hang) or escape as an
+// unhandled rejection that can crash the process. Guard every handler:
+// log the failure (event + error name/code only, never payload data) and
+// ack once with a clear, retryable server error.
+export function guardSocketHandler(event, handler) {
+  return (...args) => {
+    let acked = false;
+    const last = args.length - 1;
+    if (typeof args[last] === 'function') {
+      const ack = args[last];
+      args[last] = (payload) => { acked = true; ack(payload); };
+    }
+    const fail = (error) => {
+      console.error(JSON.stringify({
+        event: 'socket:handler', handler: event, outcome: 'error',
+        errorName: error?.name ?? 'Error',
+        databaseCode: typeof error?.code === 'string' && /^P\d{4}$/.test(error.code) ? error.code : undefined,
+      }));
+      if (!acked && typeof args[last] === 'function') {
+        args[last]({ ok: false, code: 'SERVER_ERROR', error: 'Something went wrong on the server. Please try again.' });
+      }
+    };
+    try {
+      const result = handler(...args);
+      if (result && typeof result.catch === 'function') result.catch(fail);
+    } catch (error) {
+      fail(error);
+    }
+  };
+}
+
 function validate(schema, raw) {
   const parsed = schema.safeParse(raw ?? {});
   if (!parsed.success) {
@@ -145,6 +177,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
   };
 
   io.on('connection', (socket) => {
+    const on = (event, handler) => socket.on(event, guardSocketHandler(event, handler));
     socket.data.roomCode = null;
     socket.data.participantId = null;
 
@@ -329,7 +362,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
     };
 
     // ——— Clock Synchronization ———
-    socket.on('sync:ping', (raw, ack) => {
+    on('sync:ping', (raw, ack) => {
       if (!ipLimiters.ping()) return rateLimited(ack, 'clock sync pings');
       const v = validate(syncPingSchema, raw);
       if (!v.ok) return reply(ack, { ok: false, error: v.error });
@@ -345,7 +378,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
       reply(ack, { ok: true, ...pongPayload });
     });
 
-    socket.on('sync:request', (_raw, ack) => {
+    on('sync:request', (_raw, ack) => {
       const ctx = requireMembership(ack);
       if (!ctx) return;
       const state = store.serializeRoom(ctx.room, ctx.participant.id);
@@ -354,7 +387,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
     });
 
     // ——— Room Lifecycle ———
-    socket.on('room:create', async (raw, ack) => {
+    on('room:create', async (raw, ack) => {
       if (!checkCreateRateLimit()) return rateLimited(ack, 'rooms created');
       const v = validate(createRoomSchema, raw);
       if (!v.ok) return reply(ack, { ok: false, error: v.error });
@@ -377,7 +410,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
             elapsedMs: Math.round(performance.now() - startedAt),
             databaseCode: typeof error?.code === 'string' && /^P\d{4}$/.test(error.code) ? error.code : undefined,
           }));
-          return reply(ack, { ok: false, error: 'Could not save the room. Please try again.' });
+          return reply(ack, { ok: false, code: 'ROOM_SAVE_FAILED', error: 'Could not save the room. Please try again.' });
         }
         if (!socket.connected) {
           store.markDisconnected(created.room.code, created.participantId);
@@ -413,7 +446,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
       reply(ack, result);
     });
 
-    socket.on('room:join', async (raw, ack) => {
+    on('room:join', async (raw, ack) => {
       if (!checkJoinRateLimit()) {
         return reply(ack, {
           ok: false,
@@ -493,7 +526,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
       reply(ack, result);
     });
 
-    socket.on('room:join-cancel', (raw, ack) => {
+    on('room:join-cancel', (raw, ack) => {
       const v = validate(joinCancelSchema, raw);
       if (!v.ok) return reply(ack, { ok: false, error: v.error });
       const { roomCode, requestId } = v.data;
@@ -509,7 +542,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
       reply(ack, { ok: true, alreadyJoined });
     });
 
-    socket.on('room:join-respond', (raw, ack) => {
+    on('room:join-respond', (raw, ack) => {
       const ctx = requireMembership(ack);
       if (!ctx) return;
       const v = validate(joinRespondSchema, raw);
@@ -594,7 +627,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
       reply(ack, { ok: true, approved: false, state: store.serializeRoom(res.room) });
     });
 
-    socket.on('room:reconnect', (raw, ack) => {
+    on('room:reconnect', (raw, ack) => {
       if (!ipLimiters.reconnect()) return rateLimited(ack, 'reconnect attempts');
       const v = validate(reconnectRoomSchema, raw);
       if (!v.ok) return reply(ack, { ok: false, error: v.error });
@@ -622,7 +655,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
       reply(ack, result);
     });
 
-    socket.on('room:leave', (_raw, ack) => {
+    on('room:leave', (_raw, ack) => {
       const { roomCode, participantId } = socket.data;
       if (!roomCode || !participantId) return reply(ack, { ok: true });
 
@@ -647,7 +680,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
       reply(ack, { ok: true });
     });
 
-    socket.on('room:close', (_raw, ack) => {
+    on('room:close', (_raw, ack) => {
       const ctx = requireMembership(ack);
       if (!ctx) return;
       if (ctx.participant.role !== 'host') {
@@ -659,7 +692,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
       reply(ack, { ok: true });
     });
 
-    socket.on('room:transfer-host', (raw, ack) => {
+    on('room:transfer-host', (raw, ack) => {
       const ctx = requireMembership(ack);
       if (!ctx) return;
       const v = validate(transferHostSchema, raw);
@@ -677,7 +710,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
       reply(ack, { ok: true, state: store.serializeRoom(res.room), skipped: res.skipped });
     });
 
-    socket.on('room:kick', (raw, ack) => {
+    on('room:kick', (raw, ack) => {
       const ctx = requireMembership(ack);
       if (!ctx) return;
       const v = validate(kickParticipantSchema, raw);
@@ -713,7 +746,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
       reply(ack, { ok: true, state: store.serializeRoom(res.room, ctx.participant.id), skipped: res.skipped });
     });
 
-    socket.on('room:settings', (raw, ack) => {
+    on('room:settings', (raw, ack) => {
       const ctx = requireMembership(ack);
       if (!ctx) return;
       const v = validate(roomSettingsSchema, raw);
@@ -726,7 +759,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
     });
 
     // ——— Participant Updates ———
-    socket.on('participant:update', async (raw, ack) => {
+    on('participant:update', async (raw, ack) => {
       let ctx = requireMembership(ack);
       if (!ctx) return;
       const v = validate(participantUpdateSchema, raw);
@@ -767,7 +800,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
       reply(ack, { ok: true, state: serialized, skipped: res.skipped });
     });
 
-    socket.on('voice:mic-state', (payload, ack) => {
+    on('voice:mic-state', (payload, ack) => {
       const ctx = requireMembership(ack);
       if (!ctx) return;
       if (typeof payload?.on !== 'boolean') return reply(ack, { ok: false, error: 'Invalid microphone state' });
@@ -779,13 +812,13 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
     });
 
     // ——— Player Status & Transport Controls ———
-    socket.on('history:identify', (payload) => {
+    on('history:identify', (payload) => {
       const ctx = requireMembership();
       const key = payload?.key;
       if (ctx && isHistoryKey(key)) ctx.participant.historyKey = hashHistoryKey(key);
     });
 
-    socket.on('player:ready', (raw, ack) => {
+    on('player:ready', (raw, ack) => {
       const ctx = requireMembership(ack);
       if (!ctx) return;
       const res = store.updatePlayerStatus(ctx.room.code, ctx.participant.id, {
@@ -796,7 +829,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
       reply(ack, { ok: true });
     });
 
-    socket.on('player:status', (raw, ack) => {
+    on('player:status', (raw, ack) => {
       const ctx = requireMembership(ack);
       if (!ctx) return;
       const v = validate(playerStatusSchema, raw);
@@ -819,7 +852,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
 
     // N-02: client reports the real duration from player.getDuration() once a
     // track starts playing; the server corrects an unknown (oEmbed) duration.
-    socket.on('player:duration', (raw, ack) => {
+    on('player:duration', (raw, ack) => {
       const ctx = requireMembership(ack);
       if (!ctx) return;
       const v = validate(playerDurationSchema, raw);
@@ -836,7 +869,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
       reply(ack, { ok: true, playback: serialized.playback, state: serialized });
     });
 
-    socket.on('room:transfer-dj', (raw, ack) => {
+    on('room:transfer-dj', (raw, ack) => {
       const ctx = requireMembership(ack);
       if (!ctx) return;
       const v = validate(transferDjSchema, raw);
@@ -847,7 +880,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
       reply(ack, { ok: true, state: store.serializeRoom(result.room) });
     });
 
-    socket.on('room:vote-skip', (raw, ack) => {
+    on('room:vote-skip', (raw, ack) => {
       const ctx = requireMembership(ack);
       if (!ctx) return;
       const v = validate(voteSkipSchema, raw);
@@ -861,7 +894,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
     });
 
     const stageLimit = createSlidingWindowLimiter(90);
-    socket.on('karaoke:update', (raw, ack) => {
+    on('karaoke:update', (raw, ack) => {
       const ctx = requireMembership(ack);
       if (!ctx) return;
       if (!stageLimit()) return rateLimited(ack, 'karaoke updates');
@@ -881,7 +914,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
       reply(ack, { ok: true, state: store.serializeRoom(ctx.room) });
     });
 
-    socket.on('player:play', (raw, ack) => {
+    on('player:play', (raw, ack) => {
       const ctx = requireMembership(ack);
       if (!ctx) return;
       const v = validate(playerPlaySchema, raw);
@@ -902,7 +935,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
       reply(ack, { ok: true, playback: serialized.playback, skipped: res.skipped });
     });
 
-    socket.on('player:pause', (raw, ack) => {
+    on('player:pause', (raw, ack) => {
       const ctx = requireMembership(ack);
       if (!ctx) return;
       const v = validate(playerPauseSchema, raw);
@@ -919,7 +952,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
       reply(ack, { ok: true, playback: serialized.playback, skipped: res.skipped });
     });
 
-    socket.on('player:seek', (raw, ack) => {
+    on('player:seek', (raw, ack) => {
       const ctx = requireMembership(ack);
       if (!ctx) return;
       // N-06/M5: scrubber drags can spam seeks — 60/min per participant
@@ -942,7 +975,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
       reply(ack, { ok: true, playback: serialized.playback, skipped: res.skipped });
     });
 
-    socket.on('player:next', (raw, ack) => {
+    on('player:next', (raw, ack) => {
       const ctx = requireMembership(ack);
       if (!ctx) return;
       const v = validate(playerStepSchema, raw);
@@ -962,7 +995,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
       reply(ack, { ok: true, state: serialized, skipped: res.skipped });
     });
 
-    socket.on('player:previous', (raw, ack) => {
+    on('player:previous', (raw, ack) => {
       const ctx = requireMembership(ack);
       if (!ctx) return;
       const v = validate(playerStepSchema, raw);
@@ -983,7 +1016,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
     });
 
     // ——— Queue Management ———
-    socket.on('queue:add', (raw, ack) => {
+    on('queue:add', (raw, ack) => {
       const ctx = requireMembership(ack);
       if (!ctx) return;
       const v = validate(queueAddSchema, raw);
@@ -1010,7 +1043,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
       });
     });
 
-    socket.on('queue:import', (raw, ack) => {
+    on('queue:import', (raw, ack) => {
       const ctx = requireMembership(ack);
       if (!ctx) return;
       const v = validate(queueImportSchema, raw);
@@ -1026,7 +1059,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
       reply(ack, { ok: true, added, failures });
     });
 
-    socket.on('queue:upvote', (raw, ack) => {
+    on('queue:upvote', (raw, ack) => {
       const ctx = requireMembership(ack);
       if (!ctx) return;
       const v = validate(queueUpvoteSchema, raw);
@@ -1038,7 +1071,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
       reply(ack, { ok: true, state: store.serializeRoom(result.room), skipped: result.skipped });
     });
 
-    socket.on('queue:remove', (raw, ack) => {
+    on('queue:remove', (raw, ack) => {
       const ctx = requireMembership(ack);
       if (!ctx) return;
       const v = validate(queueRemoveSchema, raw);
@@ -1059,7 +1092,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
       reply(ack, { ok: true, state: serialized, skipped: res.skipped });
     });
 
-    socket.on('queue:reorder', (raw, ack) => {
+    on('queue:reorder', (raw, ack) => {
       const ctx = requireMembership(ack);
       if (!ctx) return;
       const v = validate(queueReorderSchema, raw);
@@ -1079,7 +1112,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
       reply(ack, { ok: true, state: serialized, skipped: res.skipped });
     });
 
-    socket.on('queue:select', (raw, ack) => {
+    on('queue:select', (raw, ack) => {
       const ctx = requireMembership(ack);
       if (!ctx) return;
       const v = validate(queueSelectSchema, raw);
@@ -1101,7 +1134,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
     });
 
     // ——— Typing Indicators ———
-    socket.on('chat:typing', (_raw, ack) => {
+    on('chat:typing', (_raw, ack) => {
       const ctx = requireMembership(ack);
       if (!ctx) return;
       // N-11/M5: typing indicators are rate-limited at 40/min per
@@ -1118,7 +1151,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
     });
 
     // ——— Queue Clear ———
-    socket.on('queue:clear', (raw, ack) => {
+    on('queue:clear', (raw, ack) => {
       const ctx = requireMembership(ack);
       if (!ctx) return;
       const v = validate(commandSchema, raw);
@@ -1140,7 +1173,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
     });
 
     // ——— Social Features (Chat & Live Reactions) ———
-    socket.on('chat:send', (raw, ack) => {
+    on('chat:send', (raw, ack) => {
       const ctx = requireMembership(ack);
       if (!ctx) return;
       if (!checkParticipantLimit(ctx.participant.id, 'chat', 30) || !ipLimiters.chat()) {
@@ -1174,7 +1207,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
       });
     });
 
-    socket.on('chat:request-add', (raw, ack) => {
+    on('chat:request-add', (raw, ack) => {
       const ctx = requireMembership(ack);
       if (!ctx) return;
       const { room, participant } = ctx;
@@ -1195,7 +1228,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
       reply(ack, { ok: true });
     });
 
-    socket.on('room:reaction', (raw) => {
+    on('room:reaction', (raw) => {
       const ctx = requireMembership();
       if (!ctx) return;
       const v = validate(reactionSendSchema, raw);
@@ -1215,7 +1248,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
     // Handling this immediately starts the disconnect grace timer so host
     // vanishing takes exactly the grace period (30s) instead of waiting for
     // socket ping timeouts (~15s) first.
-    socket.on('room:tab-close', (_raw, ack) => {
+    on('room:tab-close', (_raw, ack) => {
       const { roomCode, participantId } = socket.data;
       if (!roomCode || !participantId) return reply(ack, { ok: true });
       // S2: only the socket currently attached to the participant may
@@ -1230,7 +1263,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
     });
 
     // ——— Disconnect ———
-    socket.on('disconnect', (reason) => {
+    on('disconnect', (reason) => {
       const pendingRooms = store.removePendingSocket(socket.id);
       for (const pendingRoom of pendingRooms) {
         emitRoomState(pendingRoom);

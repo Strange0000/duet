@@ -51,7 +51,13 @@ export function createErrorReports(db) {
         data: { ...fields, errors: JSON.stringify(errors), screenshot: attachment },
       });
       return res.status(201).json({ ok: true, id: saved.id });
-    } catch {
+    } catch (error) {
+      // Log the failure class only — never the report text or screenshot.
+      console.error(JSON.stringify({
+        event: 'error-reports', outcome: 'save_failed',
+        errorName: error?.name ?? 'Error',
+        databaseCode: typeof error?.code === 'string' && /^P\d{4}$/.test(error.code) ? error.code : undefined,
+      }));
       return res.status(503).json({ error: 'Reports are temporarily unavailable.' });
     }
   });
