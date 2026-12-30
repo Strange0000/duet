@@ -68,6 +68,11 @@ services:
       # JioSaavn search for hosts/guests; set "true" in the dashboard.
       - key: ENABLE_JIOSAAVN
         sync: false
+      # JioSaavn catalog upstream for the /api/jiosaavn backend proxy.
+      # Blank = current third-party catalog; set to a self-hosted
+      # catalog's /api base to swap upstream with no frontend change.
+      - key: JIOSAAVN_API_URL
+        sync: false
 
 # NOTE: there is intentionally no frontend service here. The frontend is
 # deployed on Cloudflare Pages (https://duet-music-app.pages.dev/); a Render static

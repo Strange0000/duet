@@ -67,6 +67,7 @@ it('adds only at the playing queue boundary and keeps human songs ahead of picks
     await send(host, 'room:settings', { autoDj: true });
     await vi.waitFor(() => expect(room.queue.at(-1).track.autoDj).toBe(true));
     expect(autoDj).toHaveBeenCalledOnce();
+    expect(autoDj.mock.calls[0][1].exclude.map((t) => t.id)).toContain(first.id);
     await send(host, 'queue:add', { track: human });
     expect(room.queue.map(({ track }) => track.id)).toEqual(['first', 'human', 'pick']);
   }, { autoDj });

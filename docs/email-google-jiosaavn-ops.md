@@ -5,19 +5,22 @@ step only the account owner can do. No secret values belong in git or chat.
 
 ## 1. JioSaavn catalog returns HTTP 429 (Cloudflare error 1027)
 
-`https://saavn.sumit.co/api` is rate-limited/quota-exhausted at Cloudflare,
-so every search/playback request fails before it reaches the catalog.
-PR #114 (shared cached client, dedupe, 429 circuit breaker,
-`VITE_JIOSAAVN_API_URL`) reduces request volume but cannot un-limit the
-deployment. Pick one:
-
-- Cloudflare dashboard → the `saavn.sumit.co` zone/Worker → raise or remove
-  the rate-limiting rule / Workers quota that returns error 1027, then
-  re-test `GET /api/search/songs?query=test&limit=1` expecting HTTP 200.
-- Or deploy the catalog API somewhere else, set `VITE_JIOSAAVN_API_URL` to
-  its `/api` base in Cloudflare Pages (frontend) env, and redeploy Pages.
-- Also confirm `ENABLE_JIOSAAVN=true` on the Render backend (now declared
-  in `render.yaml`), otherwise hosts/guests do not see JioSaavn search.
+Clients no longer call `https://saavn.sumit.co/api` (a third-party
+deployment, not Sumit's domain) directly. The backend proxy
+`/api/jiosaavn` on duet-backend caches (10 min), dedupes and circuit-breaks
+on upstream 429 for all clients at once, so one rate-limit window no longer
+gets multiplied by every phone. To move off the third-party upstream
+entirely, self-host the catalog API and set `JIOSAAVN_API_URL` on Render
+(duet-backend → Environment) to its `/api` base, then redeploy the backend;
+no frontend change or redeploy is needed. Also confirm
+`ENABLE_JIOSAAVN=true` on Render, otherwise rooms do not offer JioSaavn
+search and `ENABLE_JIOSAAVN=false` disables the proxy too. Auto-DJ needs
+no key and no payment (Last.fm was skipped 2026-12-30 — its API is
+Pro-only): picks come free from JioSaavn/Audius same-artist songs plus
+iTunes artist/genre discovery resolved to YouTube, so `/api/providers`
+reports `autoDj.available: true` and the room toggle works. A
+`LASTFM_API_KEY` on Render is only an optional enhancement if one is ever
+added; nothing is pending on it.
 
 ## 2. Email landing in Spam / not arriving
 

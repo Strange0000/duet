@@ -65,9 +65,15 @@ it('reuses every saved Spotify match and stops uncached searches on quota exhaus
   expect(failed.entries.every((entry) => entry.reason.includes('quota'))).toBe(true);
 });
 
-it('Auto-DJ reads Last.fm only when configured and reuses both caches', async () => {
+it('Auto-DJ is free without a Last.fm key; a key only adds Last.fm picks, caches reused', async () => {
   const getTrack = vi.fn().mockResolvedValue({ item: song });
-  const fetcher = vi.fn(async () => response({ similartracks: { track: [{ name: song.title, artist: { name: song.artist } }] } }));
+  const fetcher = vi.fn(async (url) => {
+    const u = String(url);
+    if (u.includes('audioscrobbler')) return response({ similartracks: { track: [{ name: song.title, artist: { name: song.artist } }] } });
+    if (u.includes('api.audius.co')) return response({ data: [] });
+    if (u.includes('itunes.apple.com')) return response({ results: [] });
+    throw new Error(`Unexpected fetch ${u}`);
+  });
   let row;
   const similarTrackCache = {
     findUnique: vi.fn(async () => row),
@@ -76,10 +82,15 @@ it('Auto-DJ reads Last.fm only when configured and reuses both caches', async ()
   };
   const spotifyTrackMatch = { findMany: vi.fn().mockResolvedValue([{ track: song }]) };
   const prisma = { similarTrackCache, spotifyTrackMatch };
-  expect(createAutoDj({ prisma, apiKey: '' })).toBeNull();
-  const find = createAutoDj({ prisma, apiKey: 'fixture', fetcher, resolve: getTrack });
-  expect(await find({ title: 'A song', artist: 'An artist' })).toEqual({ tracks: [song] });
-  expect(await find({ title: 'A song', artist: 'An artist' })).toEqual({ tracks: [song] });
-  expect(fetcher).toHaveBeenCalledTimes(1);
+  const noKey = createAutoDj({ prisma, apiKey: '', fetcher, resolve: getTrack,
+    searchYouTube: vi.fn(async () => ({ items: [], configured: false })) });
+  expect(noKey).toBeTypeOf('function'); // free path: available with no key
+  expect(await noKey({ title: 'A song', artist: 'An artist' })).toEqual({ tracks: [] });
+  expect(fetcher.mock.calls.some(([url]) => String(url).includes('audioscrobbler'))).toBe(false);
+  const find = createAutoDj({ prisma, apiKey: 'fixture', fetcher, resolve: getTrack,
+    searchYouTube: vi.fn(async () => ({ items: [], configured: false })) });
+  expect((await find({ title: 'A song', artist: 'An artist' })).tracks).toEqual([expect.objectContaining(song)]);
+  expect((await find({ title: 'A song', artist: 'An artist' })).tracks).toEqual([expect.objectContaining(song)]);
+  expect(fetcher.mock.calls.filter(([url]) => String(url).includes('audioscrobbler'))).toHaveLength(1);
   expect(getTrack).not.toHaveBeenCalled();
 });
