@@ -1,6 +1,6 @@
 import { useFeature } from '../services/features';
 import React, { useEffect, useRef, useState } from 'react';
-import { Bookmark, CalendarDays, Clock, Disc3, Headphones, MessageCircle, Plus, Radio, Settings, Share2, Sparkles, Trash2, UsersRound, X } from 'lucide-react';
+import { Bookmark, CalendarDays, Clock, Disc3, Headphones, LayoutGrid, MessageCircle, Plus, Radio, Rows3, Settings, Share2, Sparkles, Trash2, UsersRound, X } from 'lucide-react';
 import { isAndroidApp } from '../utils/androidApp';
 import { accountClient, accountsAvailable, requestAccount, saveAccountProfile } from '../services/accountClient';
 import { communityPhoto, communityRequest, shareCommunityPath, useCommunityData, useCommunitySession, useCommunitySessionLoad } from '../services/communityClient';
@@ -244,8 +244,8 @@ function ProfileContent({ handle, viewer, token, onListen }) {
           <section className="duet-profile-section" aria-label="Moments">
             {Boolean(posts.data?.posts.length) && (
               <div className="social-profile-layout" aria-label="Post layout" role="group">
-                <button type="button" aria-pressed={layout === 'feed'} onClick={() => setLayout('feed')}>Feed</button>
-                <button type="button" aria-pressed={layout === 'grid'} onClick={() => setLayout('grid')}>Grid</button>
+                <button type="button" aria-pressed={layout === 'feed'} onClick={() => setLayout('feed')}><Rows3 size={15} aria-hidden="true" /> Feed</button>
+                <button type="button" aria-pressed={layout === 'grid'} onClick={() => setLayout('grid')}><LayoutGrid size={15} aria-hidden="true" /> Grid</button>
               </div>
             )}
             {layout === 'grid' && posts.data?.posts.length ? (
@@ -327,8 +327,8 @@ function ProfileContent({ handle, viewer, token, onListen }) {
     </section>}
     {tab === 'posts' && <>
       {Boolean(posts.data?.posts.length) && <div className="social-profile-layout" aria-label="Post layout" role="group">
-        <button type="button" aria-pressed={layout === 'grid'} onClick={() => setLayout('grid')}>Grid</button>
-        <button type="button" aria-pressed={layout === 'feed'} onClick={() => setLayout('feed')}>Feed</button>
+        <button type="button" aria-pressed={layout === 'grid'} onClick={() => setLayout('grid')}><LayoutGrid size={15} aria-hidden="true" /> Grid</button>
+        <button type="button" aria-pressed={layout === 'feed'} onClick={() => setLayout('feed')}><Rows3 size={15} aria-hidden="true" /> Feed</button>
       </div>}
       {layout === 'grid' && posts.data?.posts.length ? <ul className="social-profile-grid" aria-label="Posts">
         {posts.data.posts.map(({ id, text, song, hasPhoto, hasVideo }) => <li key={id}>
