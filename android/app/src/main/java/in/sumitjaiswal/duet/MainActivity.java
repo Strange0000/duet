@@ -450,8 +450,6 @@ public class MainActivity extends BridgeActivity {
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             builder.setAutoEnterEnabled(pipEligible && pipPlaying && !screenShareActive);
-            // Seamless resize without a source rect crossfades the whole
-            // activity (cropped room text); only morph from the stage rect.
             builder.setSeamlessResizeEnabled(pipSourceRect != null);
         }
         return builder.build();
@@ -467,7 +465,7 @@ public class MainActivity extends BridgeActivity {
     }
 
     public void enterPipMode() {
-        if (!isPipSupported()) return;
+        if (!isPipSupported() || isFinishing() || isChangingConfigurations() || isInPictureInPictureMode()) return;
         try {
             enterPictureInPictureMode(buildPipParams());
         } catch (Exception ignored) {
@@ -479,6 +477,16 @@ public class MainActivity extends BridgeActivity {
     public void onResume() {
         super.onResume();
         refreshPipParams();
+    }
+
+    @Override
+    public void onTopResumedActivityChanged(boolean isTopResumedActivity) {
+        super.onTopResumedActivityChanged(isTopResumedActivity);
+        if (!isTopResumedActivity && pipEligible && pipPlaying && !screenShareActive
+                && !isFinishing() && !isChangingConfigurations()
+                && !isInPictureInPictureMode() && isPipSupported()) {
+            enterPipMode();
+        }
     }
 
     @Override

@@ -1,21 +1,17 @@
-/* Duet-native Android listener profile (replaces the old Instagram clone).
-   Scoped strictly to [data-android-profile="true"] / .duet-profile so
-   website and Windows desktop keep their existing profile untouched.
-   Palette follows DESIGN.md: warm paper (#f3f2ea) in light, deep Atlantic
-   (#0d1b2a) in dark, cobalt action (#274fca), Manrope + Bricolage Grotesque. */
+/* Duet Android listener profile — aligned with Editorial Dark-First Plum palette. */
 
 #root .studio-application[data-android-profile="true"] {
-  --dp-bg: #f3f2ea;
-  --dp-surface: #fffdf7;
-  --dp-surface-soft: rgba(16, 36, 57, 0.055);
-  --dp-ink: #102439;
-  --dp-muted: #4b5f73;
-  --dp-line: rgba(16, 36, 57, 0.12);
-  --dp-accent: #274fca;
-  --dp-accent-hover: #1d3fa8;
-  --dp-accent-ink: #fffdf6;
-  --dp-chip-bg: rgba(39, 79, 202, 0.09);
-  --dp-chip-ink: #1f3ea0;
+  --dp-bg: var(--duet-ed-bg, #f7f6f9);
+  --dp-surface: var(--duet-ed-surface, #ffffff);
+  --dp-surface-soft: var(--duet-ed-surface-raised, #efedf3);
+  --dp-ink: var(--duet-ed-ink, #19161d);
+  --dp-muted: var(--duet-ed-muted, #5d5568);
+  --dp-line: var(--duet-ed-border, rgb(25 22 29 / 11%));
+  --dp-accent: var(--duet-ed-accent, #6d4384);
+  --dp-accent-hover: var(--duet-ed-accent-hover, #5b3670);
+  --dp-accent-ink: #ffffff;
+  --dp-chip-bg: color-mix(in srgb, #6d4384 12%, transparent);
+  --dp-chip-ink: #5b3670;
   background: var(--dp-bg) !important;
   background-image: none !important;
   color: var(--dp-ink);
@@ -24,17 +20,17 @@
 }
 
 #root .studio-application[data-android-profile="true"][data-theme="dark"] {
-  --dp-bg: #0d1b2a;
-  --dp-surface: #15283d;
-  --dp-surface-soft: rgba(190, 213, 223, 0.08);
-  --dp-ink: #fffdf6;
-  --dp-muted: #9eb7c9;
-  --dp-line: rgba(190, 213, 223, 0.16);
-  --dp-accent: #3a61d4;
-  --dp-accent-hover: #3154bd;
-  --dp-accent-ink: #fffdf6;
-  --dp-chip-bg: rgba(91, 131, 242, 0.18);
-  --dp-chip-ink: #d5e2ff;
+  --dp-bg: var(--duet-ed-bg, #0f0d13);
+  --dp-surface: var(--duet-ed-surface, #16131c);
+  --dp-surface-soft: var(--duet-ed-surface-raised, #1f1b27);
+  --dp-ink: var(--duet-ed-ink, #f4f2f7);
+  --dp-muted: var(--duet-ed-muted, #a69fb2);
+  --dp-line: var(--duet-ed-border, rgb(244 242 247 / 10%));
+  --dp-accent: var(--duet-ed-accent, #8b5ca8);
+  --dp-accent-hover: var(--duet-ed-accent-hover, #9e6fbe);
+  --dp-accent-ink: #ffffff;
+  --dp-chip-bg: color-mix(in srgb, #8b5ca8 22%, transparent);
+  --dp-chip-ink: #e4d4ef;
 }
 
 #root .studio-application[data-android-profile="true"]::before { display: none !important; }
@@ -43,6 +39,14 @@
 #root .studio-application[data-android-profile="true"] .studio-app-content {
   grid-area: 1 / 1;
   padding: 0 0 calc(72px + env(safe-area-inset-bottom, 0px)) !important;
+}
+#root .studio-application[data-android-profile="true"] .social-page > p[role="status"] {
+  min-height: 60dvh;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  color: var(--dp-muted);
+  font-weight: 600;
 }
 
 /* Main page container */

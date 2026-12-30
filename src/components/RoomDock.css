@@ -1,12 +1,15 @@
 /* Retain the original frame and room session across Studio route changes. */
 #root .studio-room[data-docked=true] {
-  position:fixed!important;inset:auto 16px max(18px,env(safe-area-inset-bottom)) auto!important;
-  z-index:9000!important;display:flex!important;flex-direction:column;width:min(370px,calc(100vw - 32px))!important;
+  position:fixed!important;inset:auto 16px max(82px,calc(env(safe-area-inset-bottom) + 68px)) auto!important;
+  z-index:9000!important;display:flex!important;flex-direction:column;width:min(320px,calc(100vw - 24px))!important;
   min-height:0!important;height:auto!important;margin:0!important;padding:0!important;
-  background:#211928!important;color:white;border:1px solid #ffffff33;overflow:hidden!important;
-  box-shadow:0 12px 44px #08041066;border-radius:18px;
+  background:#16131c!important;color:#f4f2f7;border:1px solid rgb(244 242 247 / 18%);overflow:hidden!important;
+  box-shadow:0 16px 48px rgb(8 4 16 / 68%);border-radius:16px;
+  touch-action:none;user-select:none;-webkit-user-select:none;
 }
-#root .studio-room[data-docked=true][data-dock-top=true] {top:max(72px,env(safe-area-inset-top))!important;bottom:auto!important}
+#root .studio-room[data-docked=true][data-dock-free=true] {
+  right:auto!important;bottom:auto!important;
+}
 #root .studio-room[data-docked=true] > :not(.room-dock-bar,.room-main,.room-incoming-has-join),
 #root .studio-room[data-docked=true] :is(.room-main,.room-layout,.room-listening,.room-player,.room-stage,.room-stage>div:has(.room-video)) > :not(.room-share-slot,.room-layout,.room-listening,.room-player,.room-stage,.room-video,:has(.room-video)),
 #root .studio-room[data-docked=true] .room-main:not(:has(.room-video,.screen-view)) {display:none!important}
@@ -18,19 +21,44 @@
 #root .studio-room[data-docked=true] :is(.room-main,.room-layout,.room-listening,.room-player,.room-stage,.room-stage>div:has(.room-video)) {
   display:contents!important;margin:0!important;padding:0!important
 }
-#root .studio-room[data-docked=true] .room-video {margin:0!important;border:0!important;min-height:200px!important;border-radius:0!important}
+#root .studio-room[data-docked=true] .room-video {
+  position:relative!important;margin:0!important;border:0!important;border-radius:0!important;
+  width:100%!important;aspect-ratio:16 / 9!important;height:auto!important;min-height:0!important;max-height:none!important;
+  background:#000!important;
+}
+#root .studio-room[data-docked=true] .room-video-frame {
+  position:absolute!important;inset:0!important;width:100%!important;height:100%!important;
+  min-height:0!important;aspect-ratio:auto!important;
+}
+#root .studio-room[data-docked=true] .room-video-frame iframe {
+  position:absolute!important;inset:0!important;width:100%!important;height:100%!important;
+}
+#root .studio-room[data-docked=true] .room-video-fullscreen {
+  width:34px!important;height:34px!important;min-width:34px!important;min-height:34px!important;
+  bottom:8px!important;right:8px!important;border-radius:10px!important;
+  background:rgb(15 13 19 / 78%)!important;border:1px solid rgb(244 242 247 / 24%)!important;
+}
 #root .studio-room[data-docked=true] .room-dock-bar {
-  display:flex;align-items:center;gap:3px;padding:7px;width:100%;background:#251d30;color:#fff
+  display:flex;align-items:center;gap:4px;padding:6px 7px;width:100%;
+  background:#1f1b27;color:#f4f2f7;cursor:grab;touch-action:none;
 }
+#root .studio-room[data-docked=true] .room-dock-bar:active {cursor:grabbing}
 #root .room-dock-bar button,.dock-warning button {
-  display:flex;align-items:center;justify-content:center;min-width:36px;min-height:38px;
-  border-radius:12px;padding:5px;background:#ffffff10;color:#fff;cursor:pointer;font-size:13px
+  display:flex;align-items:center;justify-content:center;min-width:34px;min-height:34px;
+  border-radius:10px;padding:4px 6px;background:rgb(244 242 247 / 9%);color:#f4f2f7;
+  cursor:pointer;font-size:12px;border:0;
 }
-#root .room-dock-bar .dock-restore {min-width:0;flex:1;align-items:flex-start;flex-direction:column;background:transparent}
-.dock-restore :is(strong,span) {display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.dock-restore span {font-size:12px;color:#d5bfec}
+#root .room-dock-bar .dock-end {
+  background:rgb(220 38 38 / 24%);color:#fecaca;
+}
+#root .room-dock-bar .dock-end[data-armed="true"] {
+  background:#dc2626;color:#fff;padding-inline:8px;font-weight:700;white-space:nowrap;
+}
+#root .room-dock-bar .dock-restore {min-width:0;flex:1;align-items:flex-start;flex-direction:column;background:transparent;padding-inline:4px}
+.dock-restore :is(strong,span) {display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
+.dock-restore span {font-size:11px;color:#c8bdd6}
 #root .room-dock-bar .dock-badge {
-  flex:none;display:inline-flex;align-items:center;gap:4px;min-height:30px;padding:2px 9px;
+  flex:none;display:inline-flex;align-items:center;gap:4px;min-height:28px;padding:2px 8px;
   border-radius:999px;background:#8b5ca8;color:#fff;font-size:11px;font-weight:800;white-space:nowrap;
 }
 #root .room-dock-bar .dock-badge[data-urgent="true"] {background:#c23b72}
@@ -42,10 +70,8 @@
 body:has(.studio-room[data-docked=true]) .screen-view:not(:fullscreen) {top:70px;bottom:auto;right:auto;left:12px}
 body:has(.studio-room[data-docked=true]) .screen-view[data-top=true]:not(:fullscreen) {top:auto;bottom:80px}
 @media(max-width:680px) {
-  #root .studio-room[data-docked=true] {bottom:max(76px,calc(env(safe-area-inset-bottom) + 64px))!important}
   #root .studio-room[data-docked=true] .room-incoming-has-join {
     bottom:calc(max(76px,calc(env(safe-area-inset-bottom) + 64px)) + 68px)!important;
   }
-  #root .studio-room[data-docked=true] .room-video {max-height:32dvh!important}
   #root .room-header-row:has(.room-browse) .room-header-actions {flex-wrap:wrap}
 }

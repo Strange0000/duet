@@ -299,7 +299,7 @@ function ShellContent({ path, theme, onThemeChange, toolbar, children }) {
           data-tooltip={`${nextTheme === 'light' ? 'Light' : 'Dark'} mode`} data-tooltip-edge="end" onClick={onThemeChange || toggleUncontrolledTheme}>
           {nextTheme === 'light' ? <Sun size={18} aria-hidden="true" /> : <Moon size={18} aria-hidden="true" />}
         </button>}
-        <StudioProfileMenu identity={identity} />
+        {!isAndroidApp() && <StudioProfileMenu identity={identity} />}
       </div>
     </header>
     <aside className="studio-app-rail" id="studio-navigation" hidden={compact && !navigationOpen}
@@ -317,10 +317,9 @@ function ShellContent({ path, theme, onThemeChange, toolbar, children }) {
       }}>
       {destinations.map(([heading, links]) => [
         heading === 'Community' && !communityEnabled ? 'Social' : heading,
-        // Android: Lobby/Live/Community/Messages live in the bottom
-        // nav (Lobby/Live/Feed/Inbox) — not duplicated in the sidebar.
+        // Android: Lobby/Live/Messages live in the bottom nav (Feed lives in sidebar).
         links.filter(([href]) => enabled(href)
-          && (!isAndroidApp() || !['/studio', '/live', '/community', '/messages'].includes(href))),
+          && (!isAndroidApp() || !['/studio', '/live', '/messages'].includes(href))),
       ]).filter(([, links]) => links.length).map(([heading, items]) => <nav key={heading} aria-label={heading}>
         <h2>{heading}</h2>
         {items.map(([href, label, Icon]) => <a key={href} href={href} aria-label={label}
@@ -380,7 +379,7 @@ function ShellContent({ path, theme, onThemeChange, toolbar, children }) {
     </aside>
     <div className="studio-app-content">{typeof children === 'function' ? children(appearance, { glass, chooseGlass, toggleTheme: onThemeChange || toggleUncontrolledTheme }) : children}</div>
     <nav className="studio-mobile-dock" aria-label="Quick navigation">
-      {[[House, 'Lobby', '/studio'], [Radio, 'Live', '/live'], [UsersRound, 'Feed', '/community'], [MessageCircle, 'Inbox', '/messages']].filter(([, , href]) => enabled(href)).map(([Icon, label, href]) =>
+      {[[House, 'Lobby', '/studio'], [Radio, 'Live', '/live'], [MessageCircle, 'Inbox', '/messages']].filter(([, , href]) => enabled(href)).map(([Icon, label, href]) =>
         <a key={href} href={href} aria-current={path === href ? 'page' : undefined} onClick={() => { if (isAndroidApp()) triggerNativeHaptic(); }}><Icon size={19} aria-hidden="true" />{label}</a>)}
       {isAndroidApp() && <a href="/profile" aria-current={path === '/profile' ? 'page' : undefined} onClick={triggerNativeHaptic}>
         <span className="studio-dock-avatar" aria-hidden="true">

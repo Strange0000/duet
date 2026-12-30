@@ -10,9 +10,11 @@ import {
   BarChart3,
   Bell,
   Bookmark,
+  CalendarDays,
   ChevronRight,
   History,
   KeyRound,
+  Radio,
   LogOut,
   Moon,
   Search,
@@ -109,7 +111,9 @@ export default function ListeningHistory({
   const usageRows = [
     enabled('/history') && { href: '/history', icon: History, label: 'Listening history', subtitle: 'Browse and replay past sessions' },
     enabled('/recap') && { href: '/recap', icon: BarChart3, label: 'Monthly recap', subtitle: 'Top tracks, artists, and hours listened' },
-    { href: '/profile?tab=saved', icon: Bookmark, label: 'Saved posts & drafts', subtitle: 'Quick access to bookmarks and drafts' },
+    { href: '/scheduled', icon: CalendarDays, label: 'Scheduled rooms', subtitle: 'View and plan upcoming listening sessions' },
+    enabled('/live') && { href: '/live', icon: Radio, label: 'Live rooms', subtitle: 'Browse active public rooms' },
+    { href: '/profile?tab=saved', icon: Bookmark, label: 'Saved posts', subtitle: 'Quick access to your bookmarked posts' },
   ].filter(Boolean).filter((item) => matchesFilter(item.label, item.subtitle));
 
   const showInlineAccount = matchesFilter(

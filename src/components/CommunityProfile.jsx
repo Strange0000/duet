@@ -70,22 +70,22 @@ function ProfileContent({ handle, viewer, token, onListen }) {
   const androidProfile = isAndroidApp();
   const [selected, setTab] = useState(() => {
     const param = typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('tab');
-    const allowed = androidProfile ? ['rooms', 'posts', 'saved'] : ['posts', 'rooms', 'about', 'saved'];
+    const allowed = androidProfile ? ['posts', 'saved'] : ['posts', 'rooms', 'about', 'saved'];
     if (allowed.includes(param)) return param;
-    return androidProfile ? 'rooms' : 'posts';
+    return 'posts';
   });
   const [layout, setLayout] = useState('grid');
   const [showPeople, setShowPeople] = useState(null);
   const path = '/profiles/' + encodeURIComponent(handle);
   const own = viewer?.handle === handle;
-  const tab = selected === 'saved' && !own ? (androidProfile ? 'rooms' : 'posts')
-    : !feed && ['posts', 'saved'].includes(selected) ? 'rooms' : selected;
+  const tab = selected === 'saved' && !own ? 'posts'
+    : !feed && ['posts', 'saved'].includes(selected) ? 'posts' : selected;
   const ownSummary = own && viewer.counts ? viewer : null;
   const resource = useCommunityData(ownSummary ? null : path, token);
   const posts = useCommunityData(tab === 'posts' ? '/posts?author=' + encodeURIComponent(handle) + '&pageSize=50' : null, token);
   const [savedPages, setSavedPages] = useState(['']);
   const saved = useCommunityData(own && tab === 'saved' ? '/saved' + savedPages.at(-1) : null, token);
-  const hosted = useCommunityData(tab === 'rooms' ? path + '/rooms' : null, token);
+  const hosted = useCommunityData(!androidProfile && tab === 'rooms' ? path + '/rooms' : null, token);
   const profile = ownSummary ?? resource.data?.profile;
   if (resource.error) return <main className="social-page"><h1>Profile</h1><p role="alert">{resource.error} <button type="button" onClick={resource.refresh}>Try again</button></p></main>;
   if (!profile) return <main className="social-page"><p role="status">Loading profile…</p></main>;
@@ -111,8 +111,8 @@ function ProfileContent({ handle, viewer, token, onListen }) {
 
   if (androidProfile) {
     const androidTabs = (own
-      ? [['rooms', 'Rooms', Radio], ['posts', 'Moments', Disc3], ['saved', 'Saved', Bookmark]]
-      : [['rooms', 'Rooms', Radio], ['posts', 'Moments', Disc3]]
+      ? [['posts', 'Posts', Disc3], ['saved', 'Saved', Bookmark]]
+      : [['posts', 'Posts', Disc3]]
     ).filter(([key]) => feed || !['posts', 'saved'].includes(key));
 
     return (
@@ -164,7 +164,7 @@ function ProfileContent({ handle, viewer, token, onListen }) {
             </button>
             {feed && (
               <button type="button" onClick={() => setTab('posts')}>
-                <strong>{profile.counts.posts}</strong><span>Moments</span>
+                <strong>{profile.counts.posts}</strong><span>Posts</span>
               </button>
             )}
           </div>
@@ -192,9 +192,7 @@ function ProfileContent({ handle, viewer, token, onListen }) {
           )}
         </section>
 
-        {own && <DuetShortcuts />}
-
-        <nav className="duet-profile-tabs" aria-label="Profile sections">
+        {androidTabs.length > 1 && <nav className="duet-profile-tabs" aria-label="Profile sections">
           {androidTabs.map(([value, label, Icon]) => (
             <button type="button" key={value} aria-pressed={tab === value}
               onClick={() => { triggerNativeHaptic(); setTab(value); }}>
@@ -202,7 +200,7 @@ function ProfileContent({ handle, viewer, token, onListen }) {
               <span>{label}</span>
             </button>
           ))}
-        </nav>
+        </nav>}
 
         {tab === 'rooms' && (
           <section className="duet-profile-section" aria-label="Rooms hosted">
@@ -472,8 +470,6 @@ function GuestProfile({ unavailable }) {
           </div>
           <a className="duet-profile-text-link" href="/settings/profile" onClick={triggerNativeHaptic}>Edit guest profile</a>
         </section>
-
-        <DuetShortcuts />
 
         <nav className="duet-profile-tabs" aria-label="Profile content">
           {[['posts', 'Song notes', Disc3], ['saved', 'Saved', Bookmark]].map(([value, label, Icon]) => (

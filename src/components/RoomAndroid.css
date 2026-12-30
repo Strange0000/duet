@@ -1191,12 +1191,30 @@
 #root .studio-room.duet-android-room .room-video-fullscreen {
   z-index: 12;
 }
+#root .studio-room.duet-android-room:not([data-docked="true"]) .room-video:not([data-android-fullscreen="true"]) {
+  position: relative !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  aspect-ratio: 16 / 9 !important;
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: 36dvh !important;
+}
+#root .studio-room.duet-android-room:not([data-docked="true"]) .room-video:not([data-android-fullscreen="true"]) .room-video-frame {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  aspect-ratio: auto !important;
+  min-height: 0 !important;
+}
 #root .studio-room.duet-android-room .room-video[data-android-fullscreen="true"] {
   position: fixed !important;
   inset: 0 !important;
-  z-index: 120 !important;
+  z-index: 9999 !important;
   width: 100vw !important;
   height: 100dvh !important;
+  aspect-ratio: auto !important;
   max-width: none !important;
   max-height: none !important;
   margin: 0 !important;
@@ -1212,13 +1230,15 @@
 }
 #root .studio-room.duet-android-room .room-video[data-android-fullscreen="true"] .room-video-frame {
   position: relative !important;
+  inset: auto !important;
   width: 100% !important;
-  max-width: 100vw !important;
+  max-width: min(100vw, calc(100dvh * 16 / 9)) !important;
   height: auto !important;
   max-height: 100dvh !important;
   aspect-ratio: 16 / 9 !important;
   min-height: 0 !important;
-  margin: 0 auto !important;
+  flex: 0 0 auto !important;
+  margin: auto !important;
 }
 #root .studio-room.duet-android-room .room-video[data-android-fullscreen="true"] .room-video-frame iframe {
   position: absolute !important;
@@ -1231,7 +1251,7 @@
   top: max(1rem, env(safe-area-inset-top, 0px)) !important;
   right: max(1rem, env(safe-area-inset-right, 0px)) !important;
   bottom: auto !important;
-  z-index: 130 !important;
+  z-index: 10010 !important;
   width: auto !important;
   min-width: 44px !important;
   height: 44px !important;
@@ -1240,7 +1260,7 @@
   align-items: center !important;
   gap: 0.35rem !important;
   border-radius: 999px !important;
-  background: rgb(15 10 24 / 86%) !important;
+  background: rgb(15 10 24 / 88%) !important;
   border: 1px solid rgb(255 255 255 / 35%) !important;
   color: #fff !important;
   font-size: 0.85rem !important;
@@ -1250,7 +1270,16 @@
 #root .studio-room.duet-android-room .room-video[data-android-fullscreen="true"] .studio-video-poster {
   display: none !important;
 }
-body:has(.room-video[data-android-fullscreen="true"]) :is(.room-header, .room-mobile-nav, .room-android-mini) {
+body:has(.room-video[data-android-fullscreen="true"]) .room-main {
+  position: static !important;
+  z-index: auto !important;
+  transform: none !important;
+  filter: none !important;
+  backdrop-filter: none !important;
+  contain: none !important;
+}
+body:has(.room-video[data-android-fullscreen="true"]) :is(.room-header, .room-reconnect-banner, .room-android-people, .room-mobile-nav, .room-android-mini, .room-toast) {
+  display: none !important;
   visibility: hidden !important;
   pointer-events: none !important;
 }
