@@ -1953,8 +1953,74 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
   }
   const [toolDetails, setToolDetails] = useState(null);
   const [demoStage, setDemoStage] = useState(false);
-  const [dockTop,setDockTop] = useState(false);
+  const dockRef = useRef(null);
+  const [dockPos, setDockPos] = useState(null);
+  const [dockWidth, setDockWidth] = useState(null);
+  const dockDragRef = useRef(null);
+  const dockPinchRef = useRef(null);
   const [dockVoice,setDockVoice] = useState(null);
+
+  const clampDockPos = (x, y, el = dockRef.current) => {
+    const w = el?.offsetWidth || dockWidth || 320;
+    const h = el?.offsetHeight || 240;
+    const maxX = Math.max(8, (window.innerWidth || 390) - w - 8);
+    const maxY = Math.max(8, (window.innerHeight || 844) - h - 8);
+    return { x: Math.min(maxX, Math.max(8, x)), y: Math.min(maxY, Math.max(8, y)) };
+  };
+
+  const handleDockBarPointerDown = (e) => {
+    if (!docked || e.target.closest('button')) return;
+    const rect = dockRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    dockDragRef.current = {
+      id: e.pointerId,
+      offsetX: e.clientX - rect.left,
+      offsetY: e.clientY - rect.top,
+    };
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+  };
+
+  const handleDockBarPointerMove = (e) => {
+    const drag = dockDragRef.current;
+    if (!drag || drag.id !== e.pointerId) return;
+    setDockPos(clampDockPos(e.clientX - drag.offsetX, e.clientY - drag.offsetY));
+  };
+
+  const handleDockBarPointerUp = (e) => {
+    if (dockDragRef.current?.id === e.pointerId) {
+      dockDragRef.current = null;
+      e.currentTarget.releasePointerCapture?.(e.pointerId);
+    }
+  };
+
+  const touchDist = (t1, t2) => Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
+
+  const handleDockTouchStart = (e) => {
+    if (!docked || e.touches.length !== 2) return;
+    const rect = dockRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    dockDragRef.current = null;
+    dockPinchRef.current = {
+      dist: Math.max(20, touchDist(e.touches[0], e.touches[1])),
+      width: rect.width,
+    };
+  };
+
+  const handleDockTouchMove = (e) => {
+    const pinch = dockPinchRef.current;
+    if (!docked || !pinch || e.touches.length !== 2) return;
+    e.preventDefault();
+    const scale = touchDist(e.touches[0], e.touches[1]) / pinch.dist;
+    const minW = 180;
+    const maxW = Math.max(minW, (window.innerWidth || 390) - 16);
+    const nextW = Math.round(Math.min(maxW, Math.max(minW, pinch.width * scale)));
+    setDockWidth(nextW);
+    setDockPos((prev) => (prev ? clampDockPos(prev.x, prev.y) : prev));
+  };
+
+  const handleDockTouchEnd = (e) => {
+    if (e.touches.length < 2) dockPinchRef.current = null;
+  };
   const [screenNode, setScreenNode] = useState(null);
   const [stageVoice, setStageVoice] = useState(null);
   const [hiddenStage, setHiddenStage] = useState(null);
@@ -2257,16 +2323,25 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
 
   return (
     <div
+      ref={dockRef}
       className={`duet-room studio-room relative min-h-screen overflow-x-hidden${androidRoom ? ' duet-android-room' : ''}`}
       data-android-tab={androidRoom ? (activityInView ? activeTab : 'player') : undefined}
       data-docked={docked || undefined}
-      data-dock-top={dockTop}
+      data-dock-free={docked && dockPos ? 'true' : undefined}
       data-compact={isMobileLayout}
       data-demo={isDemo}
       data-appearance={activeAppearance}
       data-glass={glass ? 'on' : 'off'}
       data-art-tint={artTintEnabled ? 'on' : 'off'}
-      style={artTintEnabled ? { '--art-tint': tintCss(artTint), '--art-tint-soft': tintCss(artTint, 0.45) } : undefined}
+      onTouchStart={docked ? handleDockTouchStart : undefined}
+      onTouchMove={docked ? handleDockTouchMove : undefined}
+      onTouchEnd={docked ? handleDockTouchEnd : undefined}
+      onTouchCancel={docked ? handleDockTouchEnd : undefined}
+      style={{
+        ...(artTintEnabled ? { '--art-tint': tintCss(artTint), '--art-tint-soft': tintCss(artTint, 0.45) } : {}),
+        ...(docked && dockPos ? { left: `${dockPos.x}px`, top: `${dockPos.y}px` } : {}),
+        ...(docked && dockWidth ? { width: `${dockWidth}px` } : {}),
+      }}
     >
       {isDesktopApp && !docked && (
         <nav className="duet-desktop-rail" aria-label="Duet desktop navigation">
@@ -2293,7 +2368,13 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
           </button>
         </nav>
       )}
-      {docked && <div className="room-dock-bar">
+      {docked && <div
+        className="room-dock-bar"
+        onPointerDown={handleDockBarPointerDown}
+        onPointerMove={handleDockBarPointerMove}
+        onPointerUp={handleDockBarPointerUp}
+        onPointerCancel={handleDockBarPointerUp}
+      >
         <button className="dock-restore" type="button" onClick={onRestoreRoom}>
           <strong>{roomConnected ? 'Return to room' : 'Reconnecting…'}</strong>
           <span>{currentTrack?.title || 'Waiting for a song'}</span>
@@ -2322,8 +2403,31 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
         <button type="button" aria-label={muted ? 'Unmute song' : 'Mute song'} onClick={applyToggleMute}>
           {muted ? <VolumeX size={17}/> : <Volume2 size={17}/>}
         </button>
-        <button type="button" aria-label={dockTop ? 'Move player down' : 'Move player up'} onClick={()=>setDockTop(!dockTop)}>
-          {dockTop ? <ArrowDown size={16}/> : <ArrowUp size={16}/>}
+        <button
+          type="button"
+          className="dock-end"
+          data-armed={armedAction === 'dock-end'}
+          aria-label={!isDemo && isHost ? (armedAction === 'dock-end' ? 'Confirm end room' : 'End room') : 'Leave room'}
+          title={!isDemo && isHost ? 'End room' : 'Leave room'}
+          onClick={() => {
+            if (!isDemo && isHost) {
+              armOrRun('dock-end', () => {
+                void (async () => {
+                  try {
+                    await Promise.race([
+                      sendCommand('room:close', {}),
+                      new Promise((resolve) => setTimeout(resolve, 1500)),
+                    ]);
+                  } catch { /* leave anyway */ }
+                  onLeave?.();
+                })();
+              });
+            } else {
+              onLeave?.();
+            }
+          }}
+        >
+          {armedAction === 'dock-end' ? 'End?' : <X size={16} aria-hidden="true" />}
         </button>
       </div>}
       {/* Theme Living Ambient Stage */}
@@ -3116,9 +3220,15 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                         <button
                           type="button"
                           className="room-video-fullscreen"
-                          onClick={() => void toggleVideoFullscreen()}
-                          aria-label={videoFullscreen ? 'Exit Duet fullscreen' : 'Watch in Duet fullscreen'}
-                          title={videoFullscreen ? 'Exit fullscreen' : 'Duet fullscreen'}
+                          onClick={() => {
+                            if (docked) {
+                              onRestoreRoom?.();
+                              return;
+                            }
+                            void toggleVideoFullscreen();
+                          }}
+                          aria-label={docked ? 'Open full room' : (videoFullscreen ? 'Exit Duet fullscreen' : 'Watch in Duet fullscreen')}
+                          title={docked ? 'Open full room' : (videoFullscreen ? 'Exit fullscreen' : 'Duet fullscreen')}
                         >
                           {androidRoom && androidFullscreen
                             ? <><X size={18} aria-hidden="true" /><span>Close</span></>

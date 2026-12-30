@@ -65,7 +65,7 @@ async function render(element) {
 }
 
 describe('Duet-native Android profile redesign', () => {
-  it('own signed-in profile: music-first hero, labelled Rooms/Moments/Saved tabs, zero IG clutter', async () => {
+  it('own signed-in profile: music-first hero, labelled Posts/Saved tabs, zero IG or shortcut clutter', async () => {
     authState.session = { user: { id: 'u1' }, access_token: 'token' };
     await render(<CommunityProfile />);
     const main = node.querySelector('main');
@@ -89,7 +89,7 @@ describe('Duet-native Android profile redesign', () => {
     expect(node.querySelector('.duet-profile-bio').textContent).toContain('Late-night synth listener');
     expect([...node.querySelectorAll('.duet-profile-genres li')].map((el) => el.textContent)).toEqual(['Synthwave', 'Indie']);
     expect([...node.querySelectorAll('.duet-profile-stats button')].map((b) => b.textContent)).toEqual([
-      '10Followers', '5Following', '2Moments',
+      '10Followers', '5Following', '2Posts',
     ]);
 
     // 2 calm actions
@@ -97,21 +97,16 @@ describe('Duet-native Android profile redesign', () => {
     expect(actions.textContent).toContain('Edit profile');
     expect(actions.textContent).toContain('Share');
 
-    // Compact Duet listening shortcuts (no fake highlight circles)
-    const shortcuts = [...node.querySelectorAll('.duet-profile-shortcuts a')].map((a) => a.textContent);
-    expect(shortcuts).toEqual(['History', 'Recap', 'Scheduled']);
+    // History/Recap/Scheduled moved to Settings
+    expect(node.querySelector('.duet-profile-shortcuts')).toBeNull();
 
-    // Labelled pill tabs, Rooms active by default, no duplicate About tab
+    // Labelled tabs: only Posts and Saved (no Rooms / Moments tabs)
     const tabButtons = [...node.querySelectorAll('nav.duet-profile-tabs button')];
-    expect(tabButtons.map((b) => b.textContent)).toEqual(['Rooms', 'Moments', 'Saved']);
+    expect(tabButtons.map((b) => b.textContent)).toEqual(['Posts', 'Saved']);
     expect(tabButtons[0].getAttribute('aria-pressed')).toBe('true');
-
-    // Music-first empty state for Rooms
-    expect(node.querySelector('.duet-profile-empty').textContent).toContain('No rooms hosted yet');
-    expect(node.querySelector('.duet-profile-empty a[href="/studio/create"]')).toBeTruthy();
   });
 
-  it('other listener profile: clean header with Share + Compare, Follow + Message, Rooms/Moments tabs', async () => {
+  it('other listener profile: clean header with Share + Compare, Follow + Message, no extra tabs', async () => {
     authState.session = { user: { id: 'u1' }, access_token: 'token' };
     await render(<CommunityProfile handle="friend" />);
     const main = node.querySelector('main');
@@ -125,8 +120,8 @@ describe('Duet-native Android profile redesign', () => {
     expect(actions.textContent).toContain('Follow');
     expect(actions.textContent).toContain('Message');
 
-    const tabButtons = [...node.querySelectorAll('nav.duet-profile-tabs button')];
-    expect(tabButtons.map((b) => b.textContent)).toEqual(['Rooms', 'Moments']);
+    // Single section (Posts) — no redundant single-tab bar
+    expect(node.querySelector('nav.duet-profile-tabs')).toBeNull();
   });
 
   it('guest profile: minimal hero with Create account/Log in up front, Song notes & Saved tabs, no Drafts or duplicate footer card', async () => {
@@ -139,6 +134,7 @@ describe('Duet-native Android profile redesign', () => {
     expect(node.querySelector('.ig-avatar-ring')).toBeNull();
     expect(node.querySelector('.ig-guest-signin')).toBeNull();
     expect(node.querySelector('.duet-profile-stats')).toBeNull();
+    expect(node.querySelector('.duet-profile-shortcuts')).toBeNull();
 
     expect(node.querySelector('.duet-profile-actions a[href="/sign-up"]')).toBeTruthy();
     expect(node.querySelector('.duet-profile-actions a[href="/sign-in"]')).toBeTruthy();
@@ -149,21 +145,21 @@ describe('Duet-native Android profile redesign', () => {
     expect(node.querySelector('.duet-profile-empty').textContent).toContain('No song notes yet');
   });
 
-  it('DuetProfile.css uses Duet Atlantic/paper palette and no Instagram #000/#fff clone', () => {
+  it('DuetProfile.css uses Duet Editorial Plum palette and no Instagram #000/#fff clone', () => {
     const css = readFileSync('src/components/DuetProfile.css', 'utf8');
-    expect(css).toContain('--dp-bg: #f3f2ea');
-    expect(css).toContain('--dp-bg: #0d1b2a');
-    expect(css).toContain('--dp-accent: #274fca');
+    expect(css).toContain('#f7f6f9');
+    expect(css).toContain('#0f0d13');
+    expect(css).toContain('#8b5ca8');
     expect(css).not.toContain('conic-gradient(from 210deg');
     const glass = readFileSync('src/glass-themes.css', 'utf8');
     expect(glass).not.toContain('--ig-bg: #ffffff');
     expect(glass).not.toContain('--ig-bg: #000000');
   });
 
-  it('version is 1.0.10 / 409', () => {
+  it('version is 1.0.11 / 410', () => {
     const gradle = readFileSync('android/app/build.gradle', 'utf8');
-    expect(gradle).toContain("appVersionName = '1.0.10'");
-    expect(gradle).toContain('appVersionCode = 409');
+    expect(gradle).toContain("appVersionName = '1.0.11'");
+    expect(gradle).toContain('appVersionCode = 410');
   });
 });
 
