@@ -31,10 +31,21 @@ describe('listening history', () => {
     expect(record).toHaveBeenCalledTimes(1);
     expect(record.mock.calls[0][1]).toMatchObject({ finished: true, secondsListened: 6 });
 
+    // Wrap back to track 0 while paused -> explicitly play, finish track 0 (auto-advances
+    // to track 1 playing), then skip track 1 (last track, stopAtEnd) and verify history records.
+    store.stepTrack(code, participantId, -1);
+    store.play(code, participantId);
+    const firstVersion = room.playback.trackVersion;
+    store.updatePlayerStatus(code, participantId, { startedTrackVersion: firstVersion });
+    now += 5000;
+    store.updatePlayerStatus(code, participantId, { endedTrackVersion: firstVersion });
+    expect(room.playback.playbackState).toBe('playing');
+
     store.updatePlayerStatus(code, participantId, { startedTrackVersion: room.playback.trackVersion });
     now += 7000;
     store.stepTrack(code, participantId, 1);
-    expect(record.mock.calls[1][1]).toMatchObject({ finished: false, secondsListened: 7 });
+    expect(record).toHaveBeenCalledTimes(3);
+    expect(record.mock.calls[2][1]).toMatchObject({ finished: false, secondsListened: 7 });
   });
 
   it.runIf(process.env.RUN_POSTGRES_TESTS === '1')('keeps guest history private to the listening device and lists sessions newest first', async () => {
