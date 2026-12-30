@@ -1,5 +1,6 @@
 import { displayHandle } from './CommunityIdentity';
 import { coverArt } from '../utils/coverArt';
+import { addRecentSearch, cleanRecentSearches } from '../utils/recentSearches';
 import { useFeature } from '../services/features';
 import ListenerProfile, { ListenerAvatar, ListenerDot } from './ListenerProfile';
 import { listenerColours } from '../utils/listenerProfile';
@@ -623,7 +624,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
   const [dataSaver, setDataSaver] = useState(() => { try { return localStorage.getItem('duet-data-saver') === '1'; } catch { return false; } });
   const toggleDataSaver = (on) => { setDataSaver(on); try { localStorage.setItem('duet-data-saver', on ? '1' : '0'); } catch { /* ignore */ } };
   const [recentSongs, setRecentSongs] = useState(() => { try { const v = JSON.parse(localStorage.getItem('duet-recent-songs') || '[]'); return Array.isArray(v) ? v : []; } catch { return []; } });
-  const [recentSearches, setRecentSearches] = useState(() => { try { const v = JSON.parse(localStorage.getItem('duet-recent-searches') || '[]'); return Array.isArray(v) ? v.filter((q) => typeof q === 'string') : []; } catch { return []; } });
+  const [recentSearches, setRecentSearches] = useState(() => { try { const v = JSON.parse(localStorage.getItem('duet-recent-searches') || '[]'); return cleanRecentSearches(Array.isArray(v) ? v : []); } catch { return []; } });
   // Keep the FULL source identity, not youtubeId only: a JioSaavn/Audius/
   // upload recent must re-add as that source, not fall through to a
   // YouTube re-resolve (or fail) because only title/artist survived.
@@ -661,14 +662,26 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
       return next;
     });
   };
+  // Only submitted (Enter) or selected (song added from results)
+  // searches are saved — never partial typing. Prefix junk already
+  // stored by older builds is cleaned on load.
   const rememberSearch = (query) => {
-    const clean = String(query || '').trim();
-    if (clean.length < 3 || /^https?:\/\//i.test(clean)) return;
     setRecentSearches((prev) => {
-      const next = [clean, ...prev.filter((q) => q.toLowerCase() !== clean.toLowerCase())].slice(0, 8);
+      const next = addRecentSearch(prev, query);
       try { localStorage.setItem('duet-recent-searches', JSON.stringify(next)); } catch { /* ignore */ }
       return next;
     });
+  };
+  const forgetSearch = (query) => {
+    setRecentSearches((prev) => {
+      const next = prev.filter((q) => q !== query);
+      try { localStorage.setItem('duet-recent-searches', JSON.stringify(next)); } catch { /* ignore */ }
+      return next;
+    });
+  };
+  const clearSearches = () => {
+    setRecentSearches([]);
+    try { localStorage.setItem('duet-recent-searches', '[]'); } catch { /* ignore */ }
   };
   const applyVolume = (v) => {
     if (typeof ctxSetVolume === 'function') ctxSetVolume(v);
@@ -1074,7 +1087,6 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
     const { signal } = controller;
     setIsSearching(true);
     const timer = setTimeout(async () => {
-      rememberSearch(q);
       const link = /^(?:https?:|(?:www\.)?youtu(?:be\.com|\.be)\/)/i.test(q);
       const sources = searchSource !== 'All' ? [searchSource]
         : link ? ['YouTube'] : ['YouTube', ...(showSaavnSearch ? ['JioSaavn'] : []), 'Audius'];
@@ -1717,6 +1729,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
     let res = await sendCommand('queue:add', { track: trackPayload });
     if (res?.ok) {
       rememberSong(trackPayload);
+      if (searchQuery.trim()) rememberSearch(searchQuery);
       setDedication('');
       navigateRoom('queue');
       showToast(res.alreadyInQueue ? 'Already in the queue' : 'Added to queue');
@@ -1732,6 +1745,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
       res = await sendCommand('queue:add', { track: trackPayload });
       if (res?.ok) {
         rememberSong(trackPayload);
+        if (searchQuery.trim()) rememberSearch(searchQuery);
         setDedication('');
         navigateRoom('queue');
         showToast(res.alreadyInQueue ? 'Already in the queue' : 'Added to queue');
@@ -3433,6 +3447,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                         // add a song, and previously Enter did nothing.
                         if (e.key === 'Enter' && canAddTracks) {
                           e.preventDefault();
+                          rememberSearch(searchQuery);
                           // A pasted YouTube link adds directly (no waiting
                           // for the search round-trip).
                           if (saavnSearch || searchSource === 'Audius') {
@@ -3463,14 +3478,23 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                   </div>}
                   {androidRoom && !searchQuery.trim() && (recentSongs.length > 0 || recentSearches.length > 0) && (
                     <div className="room-recents" aria-label="Recent songs and searches">
-                      {recentSearches.length > 0 && <><p className="room-recents-title">Recent searches</p>
+                      {recentSearches.length > 0 && <>
+                      <p className="room-recents-title">Recent searches
+                        <button type="button" className="room-recents-clear"
+                          onClick={clearSearches}>Clear all</button>
+                      </p>
                       <div className="room-recent-searches">
                         {recentSearches.map((query) => (
-                          <button key={query} type="button"
-                            aria-label={`Search again: ${query}`}
-                            onClick={() => { haptic(); setSearchQuery(query); }}>
-                            {query}
-                          </button>
+                          <span key={query} className="room-recent-chip">
+                            <button type="button"
+                              aria-label={`Search again: ${query}`}
+                              onClick={() => { haptic(); setSearchQuery(query); }}>
+                              {query}
+                            </button>
+                            <button type="button" className="room-recent-chip-remove"
+                              aria-label={`Remove recent search ${query}`}
+                              onClick={() => forgetSearch(query)}>×</button>
+                          </span>
                         ))}
                       </div></>}
                       {recentSongs.length > 0 && <><p className="room-recents-title">Recent songs</p>
@@ -3482,11 +3506,13 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                             <img src={coverArt(track.coverImage || track.artwork)} alt="" width="36" height="36"
                               style={{ borderRadius: '0.6rem', objectFit: 'cover', flex: 'none' }} />
                           )}
-                          <span className="room-recent-title">{track.title}</span>
-                          <small className="room-recent-artist">{track.artist}{track.saavnId || track.source === 'jiosaavn' ? ' · JioSaavn'
-                            : track.audiusId || track.source === 'audius' ? ' · Audius'
-                              : track.uploadId || track.source === 'upload' ? ' · Upload'
-                                : track.youtubeId || track.source === 'youtube' ? ' · YouTube' : ''}</small>
+                          <span className="room-recent-copy">
+                            <span className="room-recent-title">{track.title}</span>
+                            <small className="room-recent-artist">{track.artist}{track.saavnId || track.source === 'jiosaavn' ? ' · JioSaavn'
+                              : track.audiusId || track.source === 'audius' ? ' · Audius'
+                                : track.uploadId || track.source === 'upload' ? ' · Upload'
+                                  : track.youtubeId || track.source === 'youtube' ? ' · YouTube' : ''}</small>
+                          </span>
                           <span className="room-recent-add" aria-hidden="true">＋ Add</span>
                         </button>
                       ))}</>}
@@ -3798,6 +3824,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                             </span>
                           </span>
                           <div
+                            data-mine={mine ? 'true' : 'false'}
                             className={`room-message max-w-[85%] rounded-2xl px-3.5 py-2 text-xs leading-relaxed ${
                               mine ? 'bg-violet-600 text-white' : 'bg-white/10 text-zinc-100'
                             }`}

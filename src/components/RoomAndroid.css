@@ -1299,3 +1299,263 @@
     min-height: 0;
   }
 }
+
+/* ---- Light/dark contrast system (1.0.6, Sumit 2026-12-30) ----
+   --room-surface/--room-ink combos could pair a dark surface with
+   dark ink in light mode (mini-player title invisible, black
+   composer rectangle, pale own-bubble). Android room now carries
+   explicit surface/ink/muted per appearance and every tab surface
+   uses them. */
+#root .studio-room.duet-android-room {
+  --android-surface: #241631;
+  --android-ink: #fbf6ff;
+  --android-muted: #d8c6e4;
+  --android-edge: rgb(236 205 245 / 22%);
+}
+#root .studio-room.duet-android-room[data-appearance="light"] {
+  --android-surface: #fffafd;
+  --android-ink: #1e1326;
+  --android-muted: #4f3a5c;
+  --android-edge: rgb(93 60 112 / 24%);
+}
+
+/* Mini-player on every tab: surface + ink always paired. */
+#root .studio-room.duet-android-room .room-android-mini {
+  background: var(--android-surface) !important;
+  color: var(--android-ink) !important;
+  border: 1px solid var(--android-edge);
+}
+#root .studio-room.duet-android-room .room-android-mini-text strong {
+  color: var(--android-ink) !important;
+}
+#root .studio-room.duet-android-room .room-android-mini-text span {
+  color: var(--android-muted) !important;
+}
+#root .studio-room.duet-android-room .room-android-mini-speaker {
+  color: var(--android-ink) !important;
+}
+#root .studio-room.duet-android-room .room-android-mini-progress {
+  background: color-mix(in srgb, var(--android-ink) 18%, transparent);
+}
+
+/* Chat: readable bubbles, byline, hint, composer in both modes. */
+#root .studio-room.duet-android-room .room-chat { color: var(--android-ink); }
+#root .studio-room.duet-android-room .room-message {
+  background: color-mix(in srgb, var(--android-ink) 9%, var(--android-surface)) !important;
+  color: var(--android-ink) !important;
+  border: 1px solid var(--android-edge) !important;
+  border-radius: 18px 18px 18px 6px !important;
+  font-size: 0.875rem;
+  padding: 0.6rem 0.85rem;
+  width: fit-content;
+  max-width: 85%;
+}
+#root .studio-room.duet-android-room .room-message[data-mine="true"] {
+  background: linear-gradient(135deg, #9333ea, #db2777) !important;
+  color: #fff !important;
+  border-color: transparent !important;
+  border-radius: 18px 18px 6px 18px !important;
+}
+#root .studio-room.duet-android-room .room-message-byline {
+  display: inline-flex; align-items: center; gap: 0.35rem;
+  color: var(--android-muted) !important;
+  font-size: 0.7rem;
+}
+#root .studio-room.duet-android-room .room-message-byline .listener-avatar,
+#root .studio-room.duet-android-room .room-message-byline img {
+  width: 18px; height: 18px; border-radius: 50%;
+}
+#root .studio-room.duet-android-room .room-typing-status,
+#root .studio-room.duet-android-room .room-chat > p {
+  color: var(--android-muted) !important;
+}
+#root .studio-room.duet-android-room .room-chat .room-composer {
+  background: transparent !important;
+  padding: 0.5rem 0;
+}
+#root .studio-room.duet-android-room .room-composer input {
+  background: var(--android-surface) !important;
+  color: var(--android-ink) !important;
+  border: 1px solid var(--android-edge) !important;
+}
+#root .studio-room.duet-android-room .room-composer input::placeholder {
+  color: var(--android-muted) !important;
+}
+
+/* Queue / Lyrics / Add / Lobby text pairing. */
+#root .studio-room.duet-android-room :is(
+  .room-queue-title, .room-lobby-person strong, .room-search-result strong,
+  .room-lyrics-panel, .room-recent-song, .room-activity h2, .room-activity h3
+) { color: var(--android-ink) !important; }
+#root .studio-room.duet-android-room :is(
+  .room-queue-artist, .room-lobby-person small, .room-search-result small,
+  .room-lyrics-status, .room-time, .room-sync-status
+) { color: var(--android-muted) !important; }
+#root .studio-room.duet-android-room :is(.room-lobby-person, .room-search-result, .room-queue-row) {
+  background: color-mix(in srgb, var(--android-ink) 5%, transparent) !important;
+  border: 1px solid var(--android-edge) !important;
+}
+
+/* Add tab recents (1.0.6): stacked title/artist, fixed Add button,
+   chips with remove, nothing clipped under mini-player. */
+#root .studio-room.duet-android-room .room-recent-song {
+  display: flex; align-items: center; gap: 0.7rem; width: 100%;
+  text-align: left;
+  background: var(--android-surface) !important;
+  color: var(--android-ink) !important;
+  border: 1px solid var(--android-edge) !important;
+  border-radius: 18px; padding: 0.65rem 0.8rem;
+}
+#root .studio-room.duet-android-room .room-recent-song img {
+  width: 44px; height: 44px; flex: 0 0 44px; border-radius: 12px; object-fit: cover;
+}
+#root .studio-room.duet-android-room .room-recent-copy {
+  flex: 1 1 auto; min-width: 0; display: grid; gap: 0.1rem;
+}
+#root .studio-room.duet-android-room .room-recent-title {
+  font-weight: 800; color: var(--android-ink);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+#root .studio-room.duet-android-room .room-recent-artist {
+  color: var(--android-muted);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+#root .studio-room.duet-android-room .room-recent-add {
+  flex: 0 0 auto; white-space: nowrap; font-weight: 800;
+  padding: 0.45rem 0.8rem; border-radius: 999px;
+  background: linear-gradient(135deg, #9333ea, #db2777); color: #fff;
+}
+#root .studio-room.duet-android-room .room-recents-title {
+  display: flex; align-items: center; justify-content: space-between;
+  color: var(--android-ink);
+}
+#root .studio-room.duet-android-room .room-recents-clear {
+  border: 0; background: none; cursor: pointer;
+  font-weight: 800; color: #9333ea; font-size: 0.82rem;
+}
+#root .studio-room.duet-android-room .room-recent-chip {
+  display: inline-flex; align-items: center; gap: 0.15rem;
+  border-radius: 999px; padding: 0.2rem 0.35rem 0.2rem 0.8rem;
+  background: var(--android-surface);
+  border: 1px solid var(--android-edge);
+  color: var(--android-ink);
+  max-width: 100%;
+}
+#root .studio-room.duet-android-room .room-recent-chip button {
+  border: 0; background: none; cursor: pointer; color: inherit;
+  font-weight: 700; white-space: nowrap; overflow: hidden;
+  text-overflow: ellipsis; max-width: 12rem; padding: 0.3rem 0;
+}
+#root .studio-room.duet-android-room .room-recent-chip-remove {
+  flex: 0 0 auto; width: 26px; height: 26px; border-radius: 50%;
+  color: var(--android-muted) !important; font-size: 1rem; line-height: 1;
+}
+#root .studio-room.duet-android-room .room-search-results {
+  padding-bottom: calc(var(--android-mini, 5.25rem) + 1rem);
+}
+#root .studio-room.duet-android-room .room-search-input {
+  background: var(--android-surface) !important;
+  color: var(--android-ink) !important;
+  border: 1px solid var(--android-edge) !important;
+}
+#root .studio-room.duet-android-room .room-search-input::placeholder {
+  color: var(--android-muted) !important;
+}
+#root .studio-room.duet-android-room .room-recent-song .room-android-mini-art {
+  width: 44px; min-width: 44px; height: 44px; flex: 0 0 44px;
+  display: grid; place-items: center; border-radius: 12px;
+  background: linear-gradient(135deg, #e05299, #7c3aed); color: #fff;
+}
+#root .studio-room.duet-android-room .room-recent-song > .room-android-mini-art,
+#root .studio-room.duet-android-room .room-recent-song > img {
+  flex: 0 0 44px !important; width: 44px !important; min-width: 44px;
+}
+#root .studio-room.duet-android-room .room-recent-song > .room-recent-copy {
+  flex: 1 1 auto !important; min-width: 0;
+}
+
+/* Listen fits exactly one screen, no scroll (Sumit 2026-12-30):
+   video/artwork hero keeps full height — sections just come closer.
+   Overflow hidden on Listen only; other tabs keep their scroll. */
+#root .studio-room.duet-android-room[data-android-tab="player"] .room-main {
+  padding-top: 0.35rem !important;
+  padding-bottom: calc(var(--room-bottom, 4.5rem) + 0.75rem) !important;
+  overflow: hidden;
+}
+#root .studio-room.duet-android-room[data-android-tab="player"] .room-android-people {
+  margin: 0 0 0.4rem;
+  min-height: 1.6rem;
+  display: flex; align-items: center; gap: 0.45rem;
+}
+#root .studio-room.duet-android-room[data-android-tab="player"] .room-listening {
+  overflow: hidden;
+}
+#root .studio-room.duet-android-room[data-android-tab="player"] .room-listening > * + * {
+  margin-top: 0 !important;
+}
+#root .studio-room.duet-android-room[data-android-tab="player"] .room-player {
+  display: flex; flex-direction: column;
+  padding: 0.7rem 0.85rem 0.6rem !important;
+  overflow: hidden;
+}
+#root .studio-room.duet-android-room[data-android-tab="player"] .room-stage {
+  margin-top: 0 !important;
+}
+#root .studio-room.duet-android-room[data-android-tab="player"] .room-stage > * + * {
+  margin-top: 0.4rem !important;
+}
+#root .studio-room.duet-android-room[data-android-tab="player"] .room-player-heading {
+  margin-block: 0.55rem 0 !important;
+}
+#root .studio-room.duet-android-room[data-android-tab="player"] .room-track-title {
+  font-size: 1.35rem; line-height: 1.15;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+#root .studio-room.duet-android-room[data-android-tab="player"] .room-playback-deck {
+  margin-top: 0.3rem !important;
+}
+#root .studio-room.duet-android-room[data-android-tab="player"] .room-progress {
+  margin-top: 0.45rem !important;
+}
+#root .studio-room.duet-android-room[data-android-tab="player"] .room-transport {
+  margin-top: 0.3rem !important;
+}
+#root .studio-room.duet-android-room[data-android-tab="player"] .room-transport-support,
+#root .studio-room.duet-android-room[data-android-tab="player"] .room-icon-toolbar {
+  margin-top: 0.45rem !important;
+  gap: 0.4rem;
+}
+#root .studio-room.duet-android-room[data-android-tab="player"] .room-up-next {
+  margin-top: 0.55rem !important;
+  min-height: 2.4rem;
+}
+
+/* Short phones (360x740): closer still, video height unchanged. */
+@media (max-height: 780px) {
+  #root .studio-room.duet-android-room[data-android-tab="player"] .room-player {
+    padding: 0.5rem 0.7rem 0.45rem !important;
+  }
+  #root .studio-room.duet-android-room[data-android-tab="player"] .room-track-title {
+    font-size: 1.15rem;
+  }
+  #root .studio-room.duet-android-room[data-android-tab="player"] .room-player-heading {
+    margin-block: 0.4rem 0 !important;
+  }
+  #root .studio-room.duet-android-room[data-android-tab="player"] .room-progress {
+    margin-top: 0.3rem !important;
+  }
+  #root .studio-room.duet-android-room[data-android-tab="player"] .room-playback-deck .room-play {
+    width: 56px !important; height: 56px !important;
+  }
+  #root .studio-room.duet-android-room[data-android-tab="player"] .room-transport-support .room-button,
+  #root .studio-room.duet-android-room[data-android-tab="player"] .room-icon-toolbar .room-button {
+    min-height: 38px;
+  }
+  #root .studio-room.duet-android-room[data-android-tab="player"] .room-up-next {
+    margin-top: 0.4rem !important; min-height: 2.1rem;
+  }
+  #root .studio-room.duet-android-room[data-android-tab="player"] .room-android-people {
+    min-height: 1.35rem; margin-bottom: 0.25rem;
+  }
+}
