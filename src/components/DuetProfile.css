@@ -742,3 +742,16 @@
  background:rgb(167 139 250 / 34%) !important; color:#fff !important;
 }
 }
+
+/* 1.0.20 Edit profile + sidebar Appearance: opaque, inner scroll, no ghost/clip */
+@media (max-width:767px){
+ .studio-app-content:has(.ig-edit-form){overflow:hidden !important;height:100dvh;max-height:100dvh;background:#17101f}
+ .ig-edit-form{display:flex;flex-direction:column;min-height:0;height:calc(100dvh - 140px);overflow-y:auto !important;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y;background:#17101f;contain:layout paint;padding-bottom:6rem}
+ .ig-edit-form :is(.ig-edit-photo-card,.ig-edit-fields,.ig-edit-actions){background:#241832 !important;animation:none !important;will-change:auto;transform:none !important;flex:none}
+ .ig-edit-actions{position:sticky;bottom:0;z-index:3;background:#17101f !important;padding:.6rem 0}
+ .studio-app-rail{overflow-y:auto !important;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;background:#1d1229 !important;contain:layout paint}
+ .studio-sidebar-appearance{position:relative;overflow:visible !important;background:#241832;border-radius:16px;padding:.5rem}
+ .studio-sidebar-appearance-row{background:#2e1d42 !important;animation:none !important;will-change:auto;transform:none !important;min-height:52px}
+ .studio-sidebar-appearance .backdrop-picker{position:static !important}
+ .studio-sidebar-appearance .backdrop-picker :is([role="listbox"],[role="menu"],.backdrop-menu,.backdrop-options){position:absolute !important;left:.5rem !important;right:.5rem !important;top:auto !important;bottom:calc(100% + .5rem) !important;max-height:46dvh;overflow-y:auto !important;z-index:90;background:#241832 !important;opacity:1 !important;box-shadow:0 18px 44px rgb(0 0 0 / 60%)}
+}
