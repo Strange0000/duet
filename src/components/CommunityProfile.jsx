@@ -16,29 +16,55 @@ import './DuetProfile.css';
 const tabs = [['posts', 'Posts'], ['rooms', 'Rooms hosted'], ['about', 'About']];
 const when = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
 
-function PeopleDialog({ handle, kind, token, close }) {
-  const dialog = useRef(null);
+function PeopleList({ handle, kind, token, viewer }) {
   const result = useCommunityData('/profiles/' + encodeURIComponent(handle) + '/' + kind, token);
-  useEffect(() => { dialog.current?.showModal(); }, []);
-  return <dialog ref={dialog} className="social-dialog" aria-labelledby="people-title" onClose={close}>
-    <header><h2 id="people-title">{kind === 'followers' ? 'Followers' : 'Following'}</h2>
-      <button type="button" aria-label="Close list" onClick={() => dialog.current.close()}><X size={18} aria-hidden="true" /></button></header>
-    {result.error ? <p role="alert">{result.error} <button type="button" onClick={result.refresh}>Retry</button></p>
-      : !result.data ? <p role="status">Loading listeners…</p>
-        : result.data.profiles.length ? <ul>{result.data.profiles.map((profile) => <li key={profile.handle}>
-          <a className="social-person" href={profilePath(profile.handle)}><CommunityAvatar profile={profile} />
-          <span><strong>{profile.name}</strong>{displayHandle(profile) && <small>{displayHandle(profile)}</small>}</span></a>
-        </li>)}</ul> : <p>{kind === 'followers' ? 'No followers yet.' : 'This listener hasn’t followed anyone yet.'}</p>}
-    {result.data?.hasMore && <LoadMore hasMore label={'Load more ' + kind} onLoad={async () => {
+  if (result.error) return <p role="alert">{result.error} <button type="button" onClick={result.refresh}>Retry</button></p>;
+  if (!result.data) return <p role="status">Loading listeners…</p>;
+  if (!result.data.profiles.length) return <p className="duet-people-empty">{kind === 'followers' ? 'No followers yet.' : 'This listener hasn’t followed anyone yet.'}</p>;
+  return <>
+    <ul className="duet-people-list">{result.data.profiles.map((profile) => <li key={profile.handle}>
+      <a className="social-person" href={profilePath(profile.handle)}><CommunityAvatar profile={profile} />
+      <span><strong>{profile.name}</strong>{displayHandle(profile) && <small>{displayHandle(profile)}</small>}</span></a>
+      {viewer && viewer.handle !== profile.handle && (
+        <FollowControl subject={profile} viewer={viewer} token={token} onChange={(state) => result.update((previous) => ({
+          ...previous, profiles: previous.profiles.map((entry) => entry.handle === profile.handle ? { ...entry, ...state } : entry),
+        }))} />
+      )}
+    </li>)}</ul>
+    {result.data.hasMore && <LoadMore hasMore label={'Load more ' + kind} onLoad={async () => {
       const offset = result.data.profiles.length;
-      const page = await communityRequest('/profiles/' + encodeURIComponent(handle) + '/' + kind
-        + '?offset=' + offset + '&limit=100', token);
-      result.update((previous) => ({
-        profiles: mergePage(previous.profiles, page.profiles, (profile) => profile.handle),
-        hasMore: page.hasMore,
-      }));
+      const page = await communityRequest('/profiles/' + encodeURIComponent(handle) + '/' + kind + '?offset=' + offset + '&limit=100', token);
+      result.update((previous) => ({ profiles: mergePage(previous.profiles, page.profiles, (profile) => profile.handle), hasMore: page.hasMore }));
     }} />}
-  </dialog>;
+  </>;
+}
+
+function PeopleDialog({ handle, kind, token, viewer, close }) {
+  const [active, setActive] = useState(kind);
+  const trackRef = useRef(null);
+  useEffect(() => { if (kind === 'following' && trackRef.current) trackRef.current.scrollLeft = trackRef.current.clientWidth; }, [kind]);
+  const go = (next) => {
+    setActive(next);
+    trackRef.current?.scrollTo({ left: next === 'following' ? trackRef.current.clientWidth : 0, behavior: 'smooth' });
+  };
+  return <div className="duet-people-page" role="dialog" aria-label="Followers and following">
+    <header>
+      <button type="button" aria-label="Back to profile" onClick={close}><X size={20} aria-hidden="true" /></button>
+      <strong>{handle}</strong>
+    </header>
+    <nav className="duet-people-tabs" aria-label="People">
+      {['followers', 'following'].map((value) => (
+        <button key={value} type="button" aria-pressed={active === value} onClick={() => go(value)}>
+          {value === 'followers' ? 'Followers' : 'Following'}
+        </button>
+      ))}
+    </nav>
+    <div className="duet-people-track" ref={trackRef}
+      onScroll={(e) => setActive(e.currentTarget.scrollLeft > e.currentTarget.clientWidth / 2 ? 'following' : 'followers')}>
+      <section aria-label="Followers"><PeopleList handle={handle} kind="followers" token={token} viewer={viewer} /></section>
+      <section aria-label="Following"><PeopleList handle={handle} kind="following" token={token} viewer={viewer} /></section>
+    </div>
+  </div>;
 }
 
 // --- Duet-native Android profile helpers ---
@@ -299,7 +325,7 @@ function ProfileContent({ handle, viewer, token, onListen }) {
             </div>
           </div>
         )}
-        {showPeople && <PeopleDialog handle={handle} kind={showPeople} token={token} close={() => setShowPeople(null)} />}
+        {showPeople && <PeopleDialog handle={handle} kind={showPeople} token={token} viewer={viewer} close={() => setShowPeople(null)} />}
       </main>
     );
   }
@@ -364,7 +390,7 @@ function ProfileContent({ handle, viewer, token, onListen }) {
       <p>{profile.bio || 'No bio yet.'}</p>
       {profile.genres.length > 0 && <p>Favourite genres: {profile.genres.join(', ')}</p>}
     </section>}
-    {showPeople && <PeopleDialog handle={handle} kind={showPeople} token={token} close={() => setShowPeople(null)} />}
+    {showPeople && <PeopleDialog handle={handle} kind={showPeople} token={token} viewer={viewer} close={() => setShowPeople(null)} />}
   </main>;
 }
 

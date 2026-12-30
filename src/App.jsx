@@ -973,7 +973,16 @@ export default function App() {
   // query is ignored in production, matching ?androidRoom=1.
   const devSplash = import.meta.env.DEV
     && new URLSearchParams(window.location.search).get('androidSplash') === '1';
-  const [showSplash, setShowSplash] = useState(isAndroidApp || devSplash);
+  const [showSplash, setShowSplash] = useState(() => {
+    // Once per cold open only: Edit profile etc. are full-page links in
+    // the WebView, remounting App — sessionStorage survives navigation
+    // but clears when the app process is killed (true cold open).
+    try {
+      if (sessionStorage.getItem('duet-splash-shown')) return false;
+      sessionStorage.setItem('duet-splash-shown', '1');
+    } catch { /* storage unavailable: show once this mount */ }
+    return isAndroidApp || devSplash;
+  });
   return (
     <RoomProvider>
       <DuetAppShell />
