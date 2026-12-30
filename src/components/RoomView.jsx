@@ -3976,14 +3976,19 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
 
       {androidRoom && activityInView && currentTrack && (
         <div className="room-android-mini" role="group" aria-label="Now playing">
-          <button type="button" className="room-android-mini-main" onClick={() => navigateRoom('player')}
+          <button type="button" className="room-android-mini-main" onClick={() => { haptic(); navigateRoom('player'); }}
             aria-label={`Open Listen: ${currentTrack.title}`}>
             {currentTrack.coverImage
               ? <img src={coverArt(currentTrack.coverImage)} alt="" />
               : <span className="room-android-mini-art" aria-hidden="true"><Disc3 size={20} /></span>}
             <span className="room-android-mini-text">
               <strong>{currentTrack.title}</strong>
-              <span>{currentTrack.artist} · {syncLabel}</span>
+              <span className="room-android-mini-meta">
+                <span className="room-android-eq" data-playing={isPlaying ? 'true' : 'false'} aria-hidden="true">
+                  <i /><i /><i />
+                </span>
+                <span className="room-android-mini-sub">{currentTrack.artist} · {syncLabel}</span>
+              </span>
             </span>
           </button>
           <button type="button" className="room-android-mini-speaker" onClick={applyToggleMute}
@@ -3991,6 +3996,12 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
             title={muted ? 'Unmute song' : 'Mute song'}>
             {muted ? <VolumeX size={19} aria-hidden="true" /> : <Volume2 size={19} aria-hidden="true" />}
           </button>
+          {showTransport && canStep && (
+            <button type="button" className="room-android-mini-next" onClick={() => { haptic(); handleStep(1); }}
+              aria-label="Next song" title="Next song">
+              <SkipForward size={18} aria-hidden="true" />
+            </button>
+          )}
           <button type="button" className="room-android-mini-play" onClick={handlePlayPause}
             disabled={!canPlay || playLoading} aria-busy={playLoading}
             aria-label={playLoading ? 'Loading…' : isPlaying ? 'Pause' : 'Play'}>

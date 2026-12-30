@@ -1599,3 +1599,130 @@
 #root .studio-room.duet-android-room .room-video-tap-catcher {
   background: transparent !important;
 }
+
+/* ---- 1.0.8 Android UX polish & contrast fixes ----
+   - Readable sync status in light mode (#047857 vs pale mint #6ee7b7)
+   - Readable active lyric line in light mode (var(--android-ink) vs #fff)
+   - Live animated mini-player equalizer bars (reuses @keyframes eqBounce)
+   - Permission-gated quick Next button in the mini-player
+   - Subtle Material 3 tactile press states across touch controls */
+#root .studio-room.duet-android-room[data-appearance="light"] .room-android-people .room-android-sync {
+  color: #047857 !important;
+}
+#root .studio-room.duet-android-room .room-lyrics-lines [aria-current] {
+  color: var(--android-ink) !important;
+  background: color-mix(in srgb, #a855f7 18%, transparent) !important;
+  border-left: 3px solid #a855f7;
+  padding-inline: 0.75rem;
+}
+#root .studio-room.duet-android-room .room-android-mini-meta {
+  display: flex !important;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+}
+#root .studio-room.duet-android-room .room-android-mini-sub {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#root .studio-room.duet-android-room .room-android-eq {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 11px;
+  flex: none;
+}
+#root .studio-room.duet-android-room .room-android-eq i {
+  display: block;
+  width: 2.5px;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #e05299, #9333ea);
+  transform-origin: bottom center;
+  transform: scaleY(0.32);
+}
+#root .studio-room.duet-android-room .room-android-eq[data-playing="true"] i {
+  animation: eqBounce 0.9s ease-in-out infinite;
+}
+#root .studio-room.duet-android-room .room-android-eq[data-playing="true"] i:nth-child(2) {
+  animation-duration: 0.72s;
+  animation-delay: -0.25s;
+}
+#root .studio-room.duet-android-room .room-android-eq[data-playing="true"] i:nth-child(3) {
+  animation-duration: 1.05s;
+  animation-delay: -0.5s;
+}
+.duet-reduce-motion #root .studio-room.duet-android-room .room-android-eq i {
+  animation: none !important;
+  transform: scaleY(0.65);
+}
+@media (prefers-reduced-motion: reduce) {
+  #root .studio-room.duet-android-room .room-android-eq i {
+    animation: none !important;
+    transform: scaleY(0.65);
+  }
+}
+#root .studio-room.duet-android-room .room-android-mini-next {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  flex: none;
+  place-items: center;
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--android-ink) 8%, transparent);
+  color: var(--android-ink);
+  cursor: pointer;
+}
+#root .studio-room.duet-android-room .room-android-mini-play,
+#root .studio-room.duet-android-room .room-android-mini-next,
+#root .studio-room.duet-android-room .room-android-mini-speaker,
+#root .studio-room.duet-android-room .room-mobile-nav button,
+#root .studio-room.duet-android-room .room-playback-deck .room-play,
+#root .studio-room.duet-android-room .room-android-add-song {
+  transition: transform 110ms cubic-bezier(0.22, 1, 0.36, 1), opacity 120ms ease;
+}
+#root .studio-room.duet-android-room :is(
+  .room-android-mini-play,
+  .room-android-mini-next,
+  .room-android-mini-speaker,
+  .room-mobile-nav button,
+  .room-playback-deck .room-play,
+  .room-android-add-song
+):not(:disabled):active {
+  transform: scale(0.93);
+}
+#root .studio-room.duet-android-room .room-mobile-nav button[aria-current="location"] {
+  font-weight: 800;
+}
+#root .studio-room.duet-android-room .room-android-mini-play {
+  box-shadow: 0 6px 18px -6px rgb(197 63 214 / 65%);
+}
+#root .studio-room.duet-android-room .room-playback-deck .room-play {
+  box-shadow: 0 12px 28px -8px rgb(197 63 214 / 62%);
+}
+.duet-reduce-motion #root .studio-room.duet-android-room * {
+  transition: none !important;
+}
+@media (max-width: 389px) {
+  #root .studio-room.duet-android-room .room-android-mini {
+    gap: 0.45rem;
+    padding: 0.55rem 0.6rem;
+  }
+  #root .studio-room.duet-android-room .room-android-mini-main {
+    gap: 0.55rem;
+  }
+  #root .studio-room.duet-android-room .room-android-mini :is(.room-android-mini-speaker, .room-android-mini-next) {
+    width: 36px;
+    height: 36px;
+    min-width: 36px;
+  }
+  #root .studio-room.duet-android-room .room-android-mini-play {
+    width: 42px;
+    height: 42px;
+  }
+}

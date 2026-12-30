@@ -9,6 +9,7 @@ import { loadListenerProfile } from '../utils/listenerProfile';
 import { ListenerAvatar, ListenerDot } from './ListenerProfile';
 import BackdropPicker from './BackdropPicker';
 import { isAndroidApp } from '../utils/androidApp';
+import { triggerNativeHaptic } from '../services/nativePlatform';
 import { THEME_CONFIG } from './ThemeBackground';
 
 import './HoverRail.css';
@@ -332,7 +333,7 @@ function ShellContent({ path, theme, onThemeChange, toolbar, children }) {
           <h2>Appearance</h2>
           <button type="button" role="switch" aria-checked={appearance === 'dark'}
             className="studio-sidebar-appearance-row studio-sidebar-darkmode-row"
-            aria-label="Dark mode" onClick={onThemeChange || toggleUncontrolledTheme}>
+            aria-label="Dark mode" onClick={() => { triggerNativeHaptic(); (onThemeChange || toggleUncontrolledTheme)(); }}>
             <Moon size={20} aria-hidden="true" />
             <span className="studio-sidebar-appearance-label">Dark mode
               <small>{appearance === 'dark' ? 'On' : 'Off — light mode'}</small>
@@ -379,8 +380,8 @@ function ShellContent({ path, theme, onThemeChange, toolbar, children }) {
     <div className="studio-app-content">{typeof children === 'function' ? children(appearance, { glass, chooseGlass, toggleTheme: onThemeChange || toggleUncontrolledTheme }) : children}</div>
     <nav className="studio-mobile-dock" aria-label="Quick navigation">
       {[[House, 'Lobby', '/studio'], [Radio, 'Live', '/live'], [UsersRound, 'Feed', '/community'], [MessageCircle, 'Inbox', '/messages']].filter(([, , href]) => enabled(href)).map(([Icon, label, href]) =>
-        <a key={href} href={href} aria-current={path === href ? 'page' : undefined}><Icon size={19} aria-hidden="true" />{label}</a>)}
-      {isAndroidApp() && <a href="/profile" aria-current={path === '/profile' ? 'page' : undefined}>
+        <a key={href} href={href} aria-current={path === href ? 'page' : undefined} onClick={() => { if (isAndroidApp()) triggerNativeHaptic(); }}><Icon size={19} aria-hidden="true" />{label}</a>)}
+      {isAndroidApp() && <a href="/profile" aria-current={path === '/profile' ? 'page' : undefined} onClick={triggerNativeHaptic}>
         <span className="studio-dock-avatar" aria-hidden="true">
           {profile?.avatar ? <ListenerAvatar avatar={profile.avatar} />
             : (profile?.name?.[0]?.toUpperCase() || <UserRound size={15} />)}

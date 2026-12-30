@@ -30,6 +30,7 @@ const AdminPage = lazy(() => import('./components/AdminPage'));
 const AccountPage = lazy(() => import('./components/AccountPage'));
 const AndroidNotificationSettings = lazy(() => import('./components/AndroidNotificationSettings'));
 const AndroidUpdateBanner = lazy(() => import('./components/AndroidUpdateBanner'));
+const AndroidOfflineBar = lazy(() => import('./components/AndroidOfflineBar'));
 const KaraokeEntry = lazy(() => import('./components/KaraokeEntry'));
 import { communityRequest } from './services/communityClient';
 const MusicFriends = lazy(() => import('./components/MusicFriends'));
@@ -743,7 +744,7 @@ function DuetAppShell() {
       {docked && roomNotice && <div className="dock-warning" role="alert"><p className="dock-warning-text">{roomNotice}</p>
         <button onClick={returnToRoom}>Return to room</button><button onClick={()=>setRoomNotice('')}>Dismiss</button>
       </div>}
-      <Suspense fallback={null}><AndroidUpdateBanner /></Suspense>
+      <Suspense fallback={null}><AndroidUpdateBanner /><AndroidOfflineBar /></Suspense>
     </>;
   }
 
@@ -822,7 +823,7 @@ function DuetAppShell() {
   const guarded = <ErrorBoundary key={page} variant="panel" scope="page" label="This page">{destination}</ErrorBoundary>;
   return <>
     {studio ? <StudioActivity page={roomLoading ? null : page}>{guarded}</StudioActivity> : guarded}
-    <Suspense fallback={null}><AndroidUpdateBanner /></Suspense>
+    <Suspense fallback={null}><AndroidUpdateBanner /><AndroidOfflineBar /></Suspense>
   </>;
 
   function renderDestination() {

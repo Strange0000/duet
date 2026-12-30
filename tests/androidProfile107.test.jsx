@@ -161,10 +161,12 @@ describe('Android profile layout (1.0.7)', () => {
     expect(css).toContain('grid-template-columns: 1fr 1fr');
   });
 
-  it('version is 1.0.7 / 406', () => {
+  it('version is 1.0.7+ / 406+', () => {
     const gradle = readFileSync('android/app/build.gradle', 'utf8');
-    expect(gradle).toContain("appVersionName = '1.0.7'");
-    expect(gradle).toContain('appVersionCode = 406');
+    const nameMatch = gradle.match(/appVersionName = '(\d+\.\d+\.\d+)'/);
+    const codeMatch = gradle.match(/appVersionCode = (\d+)/);
+    expect(nameMatch).toBeTruthy();
+    expect(Number(codeMatch?.[1])).toBeGreaterThanOrEqual(406);
   });
 });
 

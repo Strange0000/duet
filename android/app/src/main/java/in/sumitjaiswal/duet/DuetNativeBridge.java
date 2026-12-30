@@ -230,6 +230,54 @@ public class DuetNativeBridge {
         });
     }
 
+    /** Share a base64 PNG data URL (e.g. invite QR) via FileProvider + Android share sheet. */
+    @JavascriptInterface
+    public boolean shareImageDataUrl(String dataUrl, String filename, String title, String text) {
+        if (dataUrl == null || !dataUrl.startsWith("data:image/png;base64,")) return false;
+        String base64 = dataUrl.substring("data:image/png;base64,".length());
+        if (base64.isEmpty() || base64.length() > 2_000_000) return false;
+        String safeName = (filename == null ? "duet-qr.png" : filename)
+                .replaceAll("[^A-Za-z0-9._-]", "_");
+        if (!safeName.endsWith(".png")) safeName = safeName + ".png";
+        final String finalName = safeName;
+        try {
+            byte[] bytes = android.util.Base64.decode(base64, android.util.Base64.DEFAULT);
+            java.io.File dir = new java.io.File(activity.getCacheDir(), "shared_qr");
+            if (!dir.exists() && !dir.mkdirs()) return false;
+            java.io.File[] existing = dir.listFiles();
+            if (existing != null) {
+                for (java.io.File old : existing) {
+                    if (old.isFile()) old.delete();
+                }
+            }
+            java.io.File out = new java.io.File(dir, finalName);
+            try (java.io.FileOutputStream fos = new java.io.FileOutputStream(out)) {
+                fos.write(bytes);
+                fos.flush();
+            }
+            Uri uri = androidx.core.content.FileProvider.getUriForFile(
+                    activity, activity.getPackageName() + ".fileprovider", out);
+            activity.runOnUiThread(() -> {
+                Intent sendIntent = new Intent(Intent.ACTION_SEND);
+                sendIntent.setType("image/png");
+                sendIntent.putExtra(Intent.EXTRA_STREAM, uri);
+                if (title != null && !title.isEmpty()) {
+                    sendIntent.putExtra(Intent.EXTRA_SUBJECT, title);
+                }
+                if (text != null && !text.isEmpty()) {
+                    sendIntent.putExtra(Intent.EXTRA_TEXT, text);
+                }
+                sendIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                sendIntent.setClipData(android.content.ClipData.newRawUri("QR invite", uri));
+                Intent chooser = Intent.createChooser(sendIntent, title != null ? title : "Share QR code");
+                activity.startActivity(chooser);
+            });
+            return true;
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
     @JavascriptInterface
     public void requestNotificationAndBluetoothPermissions() {
         activity.runOnUiThread(() -> {

@@ -291,3 +291,72 @@
   .afs-footer { padding-block: 8px calc(env(safe-area-inset-bottom, 0px) + 10px); }
   .afs-footer-btn { min-height: 44px; }
 }
+
+/* 1.0.8 tactile press feedback, entrance motion, and paste-code polish. */
+.afs-btn {
+  transition: transform 120ms cubic-bezier(0.22, 1, 0.36, 1), opacity 140ms ease, background-color 140ms ease;
+}
+.afs-btn:not(:disabled):active { transform: scale(0.972); }
+.afs-btn-google {
+  box-shadow: 0 10px 26px -12px rgba(255, 255, 255, 0.45);
+}
+.afs-join-link:not(:disabled):active,
+.afs-text-btn:not(:disabled):active { opacity: 0.72; }
+
+.afs-field-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.afs-code-count {
+  font-size: 12px;
+  font-weight: 700;
+  color: #cbbcff;
+  font-variant-numeric: tabular-nums;
+}
+.afs-code-row {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+}
+.afs-code-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  text-align: center;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace !important;
+  font-size: 20px !important;
+  font-weight: 800;
+  letter-spacing: 0.24em;
+  text-indent: 0.24em;
+}
+.afs-paste-btn {
+  flex: 0 0 auto;
+  min-height: 52px;
+  padding: 0 14px;
+  border: 1px solid rgba(233, 184, 255, 0.32);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.09);
+  color: #f5e8ff;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  transition: transform 120ms ease, background-color 140ms ease;
+}
+.afs-paste-btn:active { transform: scale(0.95); background: rgba(255, 255, 255, 0.16); }
+
+.afs-logo { animation: afs-fade-rise 420ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+.afs-title, .afs-tagline { animation: afs-fade-rise 460ms cubic-bezier(0.16, 1, 0.3, 1) 50ms both; }
+.afs-actions, .afs-form { animation: afs-fade-rise 480ms cubic-bezier(0.16, 1, 0.3, 1) 90ms both; }
+@keyframes afs-fade-rise {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.duet-reduce-motion .android-first-screen * {
+  transition: none !important;
+  animation: none !important;
+}
