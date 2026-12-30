@@ -10,6 +10,6 @@ describe('1.0.15 popup + profile grid',()=>{
  it('profile grid only, tap opens viewer, version',()=>{
   const prof=read('src/components/CommunityProfile.jsx');
   expect(prof).not.toContain('social-profile-layout');expect(prof).toContain('duet-post-viewer');expect(prof).toContain('setOpenPostId(id)');
-  expect(read('android/app/build.gradle')).toContain("appVersionName = '1.0.15'");
+  expect(read('android/app/build.gradle')).toContain("appVersionName = '1.0.16'");
  });
 });

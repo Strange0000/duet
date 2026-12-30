@@ -1863,3 +1863,68 @@ body:has(.room-video[data-android-fullscreen="true"]) :is(.room-header, .room-re
 .duet-android-room .room-android-avatar-initial{width:100%;height:100%;display:grid;place-items:center;background:#8b5ca8}
 .duet-android-room .room-android-avatar-more{background:#8b5ca8;font-size:10px}
 .duet-android-room .room-android-avatar[data-speaking="true"]{box-shadow:0 0 0 2px #c084fc}
+
+/* ---- 1.0.16: Listen rearrange (approved preview), Lobby scroll,
+   Queue single row. Android only; top/bottom bars unchanged. ---- */
+/* Transport: prev / play-pause / next are symbol icons only, one row,
+   mute + resync as round icon buttons beside them. */
+#root .studio-room.duet-android-room[data-android-tab="player"] .room-transport {
+  display: flex; flex-direction: column; align-items: center; gap: 0.35rem;
+}
+#root .studio-room.duet-android-room[data-android-tab="player"] .room-transport-buttons {
+  display: flex; align-items: center; justify-content: center; gap: 1.1rem;
+  width: auto; margin-inline: auto;
+}
+#root .studio-room.duet-android-room[data-android-tab="player"] .room-transport-buttons > button {
+  display: inline-grid; place-items: center; padding: 0; border-radius: 999px;
+}
+#root .studio-room.duet-android-room[data-android-tab="player"] .room-transport-buttons > button:not(.room-play) {
+  width: 52px; height: 52px; min-height: 52px;
+}
+#root .studio-room.duet-android-room[data-android-tab="player"] .room-transport-buttons .room-play {
+  width: 68px; height: 68px; min-height: 68px;
+}
+#root .studio-room.duet-android-room[data-android-tab="player"] .room-transport-support {
+  display: flex; align-items: center; justify-content: center; gap: 0.6rem; flex-wrap: wrap;
+}
+#root .studio-room.duet-android-room[data-android-tab="player"] :is(.room-android-speaker, .room-resync) {
+  display: inline-grid; place-items: center;
+  width: 44px; height: 44px; min-height: 44px; padding: 0; border-radius: 999px;
+}
+#root .studio-room.duet-android-room[data-android-tab="player"] .room-icon-toolbar {
+  display: flex; align-items: center; justify-content: center; gap: 0.45rem; flex-wrap: wrap;
+}
+
+/* Lobby: Waiting to join + approval fixed at top, In this room list
+   scrolls as people join, invite below the scroll area. The whole
+   panel is height-capped above mini-player + bottom bar. */
+#root .studio-room.duet-android-room[data-android-tab="lobby"] .room-lobby {
+  display: flex; flex-direction: column; gap: 0.75rem;
+  max-height: calc(100dvh - var(--room-top, 4rem) - var(--room-bottom, 4.5rem) - var(--android-mini, 96px) - 5.5rem);
+  min-height: 0;
+}
+#root .studio-room.duet-android-room[data-android-tab="lobby"] .room-lobby-waiting-section {
+  flex: none; position: sticky; top: 0; z-index: 2;
+}
+#root .studio-room.duet-android-room[data-android-tab="lobby"] .room-lobby-waiting-section .room-lobby-list {
+  max-height: 30dvh; overflow-y: auto; overscroll-behavior: contain;
+}
+#root .studio-room.duet-android-room[data-android-tab="lobby"] .room-lobby-people-section {
+  flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column;
+}
+#root .studio-room.duet-android-room[data-android-tab="lobby"] .room-lobby-people-section .room-lobby-list {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  scroll-padding-bottom: 0.5rem; padding-bottom: 0.25rem;
+}
+#root .studio-room.duet-android-room[data-android-tab="lobby"] .room-lobby-invite-section {
+  flex: none; margin-bottom: 0.25rem;
+}
+
+/* Queue: one clean row — no outer+inner duplicate border/box. */
+#root .studio-room.duet-android-room .room-queue-row {
+  border: 1px solid var(--android-edge, rgb(236 205 245 / 22%)) !important;
+  box-shadow: none !important; outline: none !important;
+}
+#root .studio-room.duet-android-room .room-queue-row :is(.room-queue-track, .room-queue-actions) {
+  border: 0 !important; box-shadow: none !important; background: transparent !important;
+}

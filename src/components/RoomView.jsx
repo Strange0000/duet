@@ -3416,19 +3416,18 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                   <div className="room-transport-buttons" role="group" aria-label="Track controls">
                     {showTransport && <>
                     <button type="button" className="room-button" onClick={() => handleStep(-1)} disabled={!canStep} aria-label="Previous">
-                      <SkipBack size={18} aria-hidden="true" /> <span className="room-transport-step-label">Previous</span>
+                      <SkipBack size={22} aria-hidden="true" />
                     </button>
                     <button type="button" className="room-button room-play" onClick={handlePlayPause}
                       disabled={!canPlay || playLoading} aria-busy={playLoading}
                       aria-label={playLoading ? 'Loading…' : isPlaying ? 'Pause' : 'Play'}>
-                      {playLoading ? <Loader2 size={18} className="motion-safe:animate-spin" aria-hidden="true" />
-                        : isPlaying ? <Pause size={18} aria-hidden="true" /> : <Play size={18} aria-hidden="true" />}
-                      {playLoading ? 'Loading…' : isPlaying ? 'Pause' : 'Play'}
+                      {playLoading ? <Loader2 size={26} className="motion-safe:animate-spin" aria-hidden="true" />
+                        : isPlaying ? <Pause size={26} aria-hidden="true" /> : <Play size={26} aria-hidden="true" />}
                     </button>
                     </>}
 
                     {showTransport && <button type="button" className="room-button" onClick={() => handleStep(1)} disabled={!canStep} aria-label="Next">
-                      <SkipForward size={18} aria-hidden="true" /> <span className="room-transport-step-label">Next</span>
+                      <SkipForward size={22} aria-hidden="true" />
                     </button>}
                   </div>
                   <div className="room-transport-support">
@@ -3451,12 +3450,11 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                       <button type="button" onClick={applyToggleMute} className="room-button room-android-speaker"
                         aria-label={muted ? 'Unmute song' : 'Mute song'} aria-pressed={muted}
                         title={muted ? 'Unmute song' : 'Mute song'}>
-                        {muted ? <VolumeX size={15} aria-hidden="true" /> : <Volume2 size={15} aria-hidden="true" />}
-                        {muted ? 'Unmute' : 'Mute'}
+                        {muted ? <VolumeX size={18} aria-hidden="true" /> : <Volume2 size={18} aria-hidden="true" />}
                       </button>
                     )}
-                    <button type="button" onClick={handleResync} className="room-button room-resync">
-                      <RefreshCw size={15} aria-hidden="true" /> Resync
+                    <button type="button" onClick={handleResync} className="room-button room-resync" aria-label="Resync" title="Resync">
+                      <RefreshCw size={18} aria-hidden="true" />
                     </button>
                   </div>
                   <div className="room-icon-toolbar" role="group" aria-label="Player tools">
