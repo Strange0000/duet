@@ -23,6 +23,8 @@ const LATEST_JSON = process.env.DUET_LATEST_JSON_URL
   || 'https://github.com/Strange0000/duet/releases/latest/download/latest.json';
 const RELEASES_API = process.env.DUET_RELEASES_API_URL
   || 'https://api.github.com/repos/Strange0000/duet/releases/latest';
+const RELEASES_LIST_API = process.env.DUET_RELEASES_LIST_API_URL
+  || 'https://api.github.com/repos/Strange0000/duet/releases?per_page=30';
 
 // Magic bytes: Windows executables start "MZ"; an APK is a zip ("PK\x03\x04").
 const MAGIC = {
@@ -107,11 +109,16 @@ export async function main(env = process.env) {
     failures.push({ label: 'Windows installer', error: e, strict: strict.exe, present: manifest.windows });
   }
 
-  // Android APK: latest release asset ending .apk, if one is published.
+  // Android APK: newest android-v* release (published --latest=false so
+  // Windows stays the latest release), fallback latest release asset.
   try {
-    const rel = release || {};
+    const releases = await fetchJson(RELEASES_LIST_API, { accept: 'application/vnd.github+json' }).catch(() => []);
+    const androidRel = (Array.isArray(releases) ? releases : [])
+      .filter((r) => !r.draft && /^android-v\d+\.\d+\.\d+$/.test(r.tag_name || ''))
+      .sort((a, b) => String(b.tag_name).localeCompare(String(a.tag_name), undefined, { numeric: true }))[0];
+    const rel = androidRel || release || {};
     const apk = (rel.assets || []).find((a) => a.name?.toLowerCase().endsWith('.apk'));
-    if (!apk) throw new Error('no *.apk asset on the latest GitHub release — upload one '
+    if (!apk) throw new Error('no *.apk asset on an android-v* GitHub release — publish one '
       + '(see DESKTOP.md "Website downloads")');
     await download(apk.browser_download_url, 'Duet.apk', 'apk', outDir, apk);
     manifest.android = true;
