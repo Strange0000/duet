@@ -33,8 +33,14 @@ export function notificationEmail({ origin, kind, subject, roomCode, approval })
     ? (approval ? 'Send a request to the host. You’ll enter the room once they approve.'
       : 'Join the room to hear what’s playing and add songs to the shared queue.')
     : 'Open Duet for the details. We keep private content out of email.';
+  // The plain-text part carries the same words and links as the HTML part:
+  // an empty or link-only text alternative is a classic spam signal, and
+  // some recipients only ever see this version. The footer says why the
+  // mail arrived and how to stop it, in plain words.
+  const footer = 'You are receiving this email because email alerts are on for your Duet account. '
+    + 'Reply to this email if you need help.';
   const text = [heading, detail, invite && 'Room code: ' + roomCode, action + ': ' + url,
-    'Manage email preferences: ' + settings].filter(Boolean).join('\n\n');
+    footer, 'Turn off email alerts: ' + settings].filter(Boolean).join('\n\n');
   // Inline styles and table layout survive email clients that strip stylesheets and remote images.
   const bars = [10,18,28,16,38,24,12,20,34,44,26,16,30,20,8].map(height =>
     `<td style="padding:0 2px;vertical-align:middle"><div style="width:4px;height:${height}px;background:#e4c4f4;border-radius:4px;font-size:0;line-height:0">&nbsp;</div></td>`).join('');
@@ -52,7 +58,7 @@ export function notificationEmail({ origin, kind, subject, roomCode, approval })
 ${invite ? `<div style="background:#f5f0f6;border-radius:12px;padding:16px 10px;text-align:center;margin-bottom:16px"><div style="font:14px Arial,sans-serif;color:#615268;margin-bottom:6px">Room code</div><strong style="font:bold 26px monospace;letter-spacing:5px;color:#382443">${roomCode}</strong></div>` : ''}
 <a href="${escapeHtml(url)}" style="display:block;text-align:center;background:#75458a;color:#ffffff;text-decoration:none;font:bold 16px/22px Arial,sans-serif;padding:15px 8px;border-radius:12px">${action}</a>
 </td></tr>
-<tr><td style="border-top:1px solid #ede6ef;padding:20px 28px;font:14px/1.55 Arial,sans-serif;color:#695b70">You’re receiving this email because Duet email alerts are on.<br><a style="color:#69397d;text-decoration:underline" href="${escapeHtml(settings)}">Manage email preferences</a></td></tr>
+<tr><td style="border-top:1px solid #ede6ef;padding:20px 28px;font:14px/1.55 Arial,sans-serif;color:#695b70">You are receiving this email because email alerts are on for your Duet account. Reply to this email if you need help.<br><a style="color:#69397d;text-decoration:underline" href="${escapeHtml(settings)}">Turn off email alerts</a></td></tr>
 </table></td></tr></table></body></html>`;
   return { text, html };
 }

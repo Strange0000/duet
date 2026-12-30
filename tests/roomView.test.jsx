@@ -1119,3 +1119,32 @@ describe('Group E join toast and dock badge', () => {
     }
   });
 });
+
+describe('Auto-DJ capability', () => {
+  it('disables the Auto-DJ toggle with an honest message only when the server reports it unavailable', async () => {
+    const ctx = makeCtx();
+    ctx.roomState = { ...ctx.roomState, autoDjAvailable: false, settings: { ...ctx.roomState.settings, autoDj: false } };
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    document.body.appendChild(container);
+    try {
+      await act(async () => root.render(
+        <RoomContext.Provider value={ctx}><RoomView onLeave={() => {}} /></RoomContext.Provider>
+      ));
+      const queueTab = [...container.querySelectorAll('button')]
+        .find((button) => button.textContent.trim() === 'Queue');
+      expect(queueTab).toBeTruthy();
+      await act(async () => queueTab.click());
+      expect(container.textContent).toContain('Auto-DJ is unavailable.');
+      const toggle = [...container.querySelectorAll('button[role="switch"]')]
+        .find((el) => el.textContent.includes('Auto-DJ'));
+      expect(toggle).toBeTruthy();
+      expect(toggle.disabled || toggle.getAttribute('aria-disabled') === 'true').toBe(true);
+      // No fake Auto-DJ picks are invented while unavailable.
+      expect(container.textContent).not.toContain('Next Auto-DJ picks');
+    } finally {
+      act(() => root.unmount());
+      container.remove();
+    }
+  });
+});

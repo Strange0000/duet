@@ -1,20 +1,33 @@
 // Single entry point for the JioSaavn catalog API.
 //
-// Why: saavn.sumit.co is a small self-hosted deployment. On 2026-12-29 it
-// returned HTTP 429 (Cloudflare error 1027) for every request, which broke
-// JioSaavn search and playback in Duet. Four modules each hardcoded the
-// endpoint and fetched independently, multiplying quota use and ignoring
-// VITE_JIOSAAVN_API_URL. This client fixes that:
-//  - one configurable base URL for every caller,
-//  - in-flight dedupe + a short response cache (fewer upstream requests),
-//  - a circuit breaker on 429: stop calling a rate-limited API (retries only
-//    burn more quota) and surface a clear, actionable error instead.
+// Clients talk to the Duet backend proxy (/api/jiosaavn on the Render
+// backend), never to the third-party catalog deployment directly — that
+// host is not Sumit's domain and rate-limited every client at once
+// (HTTP 429 / Cloudflare 1027, 2026-12-29). The backend shares one
+// cache/dedupe/429-breaker across all clients and can swap upstream via
+// its JIOSAAVN_API_URL env with no frontend redeploy. This client keeps
+// its own short cache/dedupe/breaker on top so repeat searches in one
+// tab still cost nothing. VITE_JIOSAAVN_API_URL remains an explicit
+// override for pointing a build at a different catalog base.
 
-export const SAAVN_DEFAULT_API = 'https://saavn.sumit.co/api';
+import { API_URL } from './apiClient.js';
+
+export const SAAVN_PROXY_PATH = '/api/jiosaavn';
+
+// Pure resolution, exported for tests: explicit override wins, otherwise
+// the backend proxy under VITE_API_URL (relative when same-origin).
+export function resolveSaavnApiBase({ override, apiUrl } = {}) {
+  const configured = override?.trim().replace(/\/+$/, '');
+  if (configured) return configured;
+  const backend = apiUrl?.trim().replace(/\/+$/, '');
+  return (backend || '') + SAAVN_PROXY_PATH;
+}
 
 export function saavnApiBase() {
-  const configured = import.meta.env?.VITE_JIOSAAVN_API_URL?.replace(/\/+$/, '');
-  return configured || SAAVN_DEFAULT_API;
+  return resolveSaavnApiBase({
+    override: import.meta.env?.VITE_JIOSAAVN_API_URL,
+    apiUrl: API_URL,
+  });
 }
 
 const CACHE_TTL_MS = 10 * 60 * 1000;

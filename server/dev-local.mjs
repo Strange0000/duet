@@ -69,7 +69,8 @@ const memoryParties = createPreviewParties();
 async function memoryAutoDj(track) {
   try {
     const query = `${track?.artist || ''} ${track?.title || ''}`.trim() || 'indie synthwave';
-    const res = await fetch(`https://saavn.sumit.co/api/search/songs?limit=6&query=${encodeURIComponent(query)}`);
+    const upstream = (process.env.JIOSAAVN_API_URL || 'https://saavn.sumit.co/api').replace(/\/+$/, '');
+    const res = await fetch(`${upstream}/search/songs?limit=6&query=${encodeURIComponent(query)}`);
     if (!res.ok) return { tracks: [] };
     const json = await res.json();
     const results = json?.data?.results || [];
