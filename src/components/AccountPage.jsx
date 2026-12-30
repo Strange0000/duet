@@ -73,7 +73,7 @@ export default function AccountPage({ mode, accountReturn }) {
           <AuthVinylArc />
           <p>One song.<br /><em>Same second.</em></p>
           <span className="studio-auth-art-sub">
-            Host private listening rooms, sing live synced karaoke, and stream free full-length tracks with friends.
+            Private rooms, synced karaoke, and shared queues with friends.
           </span>
           <ul className="studio-auth-perks">
             <li><Radio size={14} /><span>Real-time sync</span></li>
@@ -101,7 +101,7 @@ export default function AccountPage({ mode, accountReturn }) {
 
         <div className="studio-auth-heading ig-auth-heading">
           <h1>{isSignup ? 'Create your account' : 'Sign in to Duet'}</h1>
-          <p>{isSignup ? 'Listen together in sync, sing karaoke, and share songs.' : 'Welcome back. Sign in to continue.'}</p>
+          <p>{isSignup ? 'Keep your rooms and profile synced across devices.' : 'Welcome back.'}</p>
         </div>
 
         <AccountProfile startMode={mode} page accountReturn={effectiveReturn} />
