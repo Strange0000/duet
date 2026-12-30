@@ -189,7 +189,7 @@ export class YouTubePlayer extends BasePlayer {
             // Android phone: cap quality so the small stage does not
             // pull HD video and stall on "Buffering" (audio-first app).
             if (isAndroidApp()) {
-              try { this.player.setPlaybackQuality?.('medium'); } catch { /* quality API optional */ }
+              try { this.player.setPlaybackQuality?.(localStorage.getItem('duet-data-saver') === '1' ? 'small' : 'medium'); } catch { /* quality API optional */ }
             }
             this.callbacks.onReady?.();
             if (this.pendingVideo) {

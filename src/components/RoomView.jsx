@@ -600,6 +600,20 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
     if (actionToastTimerRef.current) clearTimeout(actionToastTimerRef.current);
     actionToastTimerRef.current = setTimeout(() => setToast(null), action ? 8000 : 2500);
   };
+  const haptic = () => { if (androidRoom) { try { window.DuetNative?.hapticTap?.(); } catch { /* optional */ } } };
+  const [dataSaver, setDataSaver] = useState(() => { try { return localStorage.getItem('duet-data-saver') === '1'; } catch { return false; } });
+  const toggleDataSaver = (on) => { setDataSaver(on); try { localStorage.setItem('duet-data-saver', on ? '1' : '0'); } catch { /* ignore */ } };
+  const [recentSongs, setRecentSongs] = useState(() => { try { return JSON.parse(localStorage.getItem('duet-recent-songs') || '[]'); } catch { return []; } });
+  const [recentSearches] = useState(() => { try { return JSON.parse(localStorage.getItem('duet-recent-searches') || '[]'); } catch { return []; } });
+  const rememberSong = (track) => {
+    if (!track?.title) return;
+    setRecentSongs((prev) => {
+      const next = [{ title: track.title, artist: track.artist, youtubeId: track.youtubeId, coverImage: track.coverImage, durationSec: track.durationSec },
+        ...prev.filter((t) => t.title !== track.title || t.artist !== track.artist)].slice(0, 8);
+      try { localStorage.setItem('duet-recent-songs', JSON.stringify(next)); } catch { /* ignore */ }
+      return next;
+    });
+  };
   const applyVolume = (v) => {
     if (typeof ctxSetVolume === 'function') ctxSetVolume(v);
     else setLocalVolume(v);
@@ -1054,7 +1068,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
     await sendCommand('participant:update', { source: nextSource });
   };
 
-  const handlePlayPause = async () => {
+  const handlePlayPause = async () => { haptic();
     if (locallySleeping) return resumeLocalPlayback();
     if (!canPlay) return;
     if (isDemo) {
@@ -1106,6 +1120,16 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
     }
     showToast('Resynced — clocks re-measured');
   };
+  const wasConnectedRef = useRef(true);
+  useEffect(() => {
+    if (isDemo) return;
+    if (!roomConnected) { wasConnectedRef.current = false; return; }
+    if (!wasConnectedRef.current) {
+      wasConnectedRef.current = true;
+      void runClockSync?.().catch?.(() => {});
+      showToast('Reconnected — playback resynced');
+    }
+  }, [roomConnected, isDemo]);
 
   // Bug 19: removing the PLAYING song needs a confirming second tap and
   // says what happens next (next song starts, same play/pause state; the
@@ -1494,6 +1518,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
 
   const handleAddTrack = async (track) => {
     if (!canAddTracks) return;
+    rememberSong(track);
     const trackPayload = {
       ...track,
       durationSec: track.durationSec > 0 ? track.durationSec : null,
@@ -2128,6 +2153,9 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
         </div>
       )}
 
+      {androidRoom && !isDemo && !roomConnected && (
+        <div className="room-reconnect-banner" role="status">Reconnecting… playback will resync automatically</div>
+      )}
       {/* Header */}
       <header ref={headerRef} className="room-header sticky top-0 z-30 border-b border-white/5 bg-zinc-950/90 backdrop-blur-xl">
         {/* Room identity and actions */}
@@ -2420,6 +2448,9 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                       }}>
                       Screen share
                     </button>
+                    <RoomSwitch checked={dataSaver} onChange={toggleDataSaver}>
+                      Data saver (lower video quality)
+                    </RoomSwitch>
                     <div className="room-android-menu-theme">
                       <span>Room theme</span>
                       <BackdropPicker inline theme={theme} canChoose={isDemo || (isHost && roomConnected)} onChange={changeTheme} />
@@ -2497,7 +2528,13 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                   {!isDemo && isHost && (
                     <button
                       type="button"
-                      onClick={() => armOrRun('end', () => sendCommand('room:close', {}))}
+                      onClick={() => armOrRun('end', () => {
+                        // Navigate straight to the Lobby now; waiting for
+                        // the server close cleared roomState at the
+                        // /room/<code> URL and flashed the landing page.
+                        void sendCommand('room:close', {});
+                        onLeave?.();
+                      })}
                       className="room-button"
                       data-tone="danger"
                       disabled={!roomConnected}
@@ -2945,7 +2982,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                       <button type="button" className="room-button room-vote-skip"
                         aria-label={`Vote to skip ${skipVote.voterIds.length}/${skipVote.required}`}
                         disabled={!roomConnected || skipVote.voterIds.includes(session?.participantId)}
-                        onClick={() => sendCommand('room:vote-skip', { trackVersion: roomState.playback.trackVersion })}>
+                        onClick={() => { haptic(); sendCommand('room:vote-skip', { trackVersion: roomState.playback.trackVersion }); }}>
                         <SkipForward size={15} aria-hidden="true" /> Vote skip
                         {skipVote.voterIds.length > 0 ? ` ${skipVote.voterIds.length}/${skipVote.required}` : ''}
                       </button>
@@ -2955,7 +2992,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                     </button>
                   </div>
                   <div className="room-icon-toolbar" role="group" aria-label="Player tools">
-                    <RoomReactionBar disabled={!roomConnected} onReaction={isDemo ? sendDemoReaction : sendReaction}
+                    <RoomReactionBar disabled={!roomConnected} onReaction={(r) => { haptic(); (isDemo ? sendDemoReaction : sendReaction)(r); }}
                       lastReceivedReaction={lastReceivedReaction} senderName={lastReactionSender ?? lastReceivedReaction?.senderName}
                       senderColor={roomState?.participants?.find(({ id }) => id === lastReceivedReaction?.senderId)?.color}
                       detailsTarget={toolDetails} />
@@ -3195,6 +3232,17 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                       Missing the original? Choose YouTube above to keep your search.
                     </p>}
                   </div>}
+                  {androidRoom && !searchQuery.trim() && (recentSongs.length > 0 || recentSearches.length > 0) && (
+                    <div className="room-recents" aria-label="Recent songs and searches">
+                      {recentSongs.length > 0 && <><p className="room-recents-title">Recent songs</p>
+                      {recentSongs.map((track, i) => (
+                        <button key={i} type="button" className="room-recent-song" disabled={!canAddTracks}
+                          onClick={() => handleAddTrack(track)}>
+                          <span>{track.title}</span><small>{track.artist}</small><span aria-hidden="true">＋ Add</span>
+                        </button>
+                      ))}</>}
+                    </div>
+                  )}
                   {!isDemo && isHost && canAddTracks && session?.sessionToken && !searchQuery.trim() &&
                     <RoomUpload session={session} onAdd={handleAddTrack} />}
                   {!canAddTracks && (
@@ -3289,7 +3337,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                         aria-label={`Vote to Skip ${skipVote.voterIds.length}/${skipVote.required}`}
                         title={`Vote to Skip ${skipVote.voterIds.length}/${skipVote.required}`}
                         disabled={!roomConnected || skipVote.voterIds.includes(session?.participantId)}
-                        onClick={() => sendCommand('room:vote-skip', { trackVersion: roomState.playback.trackVersion })}>
+                        onClick={() => { haptic(); sendCommand('room:vote-skip', { trackVersion: roomState.playback.trackVersion }); }}>
                         <SkipForward size={16} aria-hidden="true" /> Vote to skip
                       </button>
                     )}
@@ -3476,6 +3524,8 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                         {isDemo
                           ? 'Demo chat — messages are local-only in the demo.'
                           : 'Private room chat — messages clear when the room closes.'}
+                        {androidRoom && <><br /><button type="button" className="room-empty-action"
+                          onClick={() => setChatText('Hi everyone 👋')}>Say hi</button></>}
                       </p>
                     )}
                     {(chatMessages || []).map((msg) => {
@@ -3619,7 +3669,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
           if (isDemo) setDemoTime(sec);
           else if (canControlPlayback) sendCommand('player:seek', { positionMs: Math.round(sec * 1000) });
         }}
-        onReaction={isDemo ? sendDemoReaction : sendReaction}
+        onReaction={(r) => { haptic(); (isDemo ? sendDemoReaction : sendReaction)(r); }}
         participants={stage ? stage.order.map(id => roomState.participants.find(p => p.id === id)).filter(Boolean) : lobbyParticipants}
         isDemo={isDemo}
       />

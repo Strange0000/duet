@@ -8,6 +8,7 @@ import { getGlassAppearance, getHomeTheme, LANDING_THEME_KEY, saveGlassAppearanc
 import { loadListenerProfile } from '../utils/listenerProfile';
 import { ListenerAvatar, ListenerDot } from './ListenerProfile';
 import BackdropPicker from './BackdropPicker';
+import { isAndroidApp } from '../utils/androidApp';
 import { THEME_CONFIG } from './ThemeBackground';
 
 import './HoverRail.css';
@@ -321,7 +322,7 @@ function ShellContent({ path, theme, onThemeChange, toolbar, children }) {
               <small>{profile?.username ? `@${profile.username}` : loading ? '…' : signedIn ? 'Signed in' : 'View profile'}</small>
           </span>
         </a>
-        <a className="studio-app-site-link" href="/" aria-label="Visit Duet website"><span>Visit Duet website</span><ArrowUpRight size={15} aria-hidden="true" /></a>
+        {!isAndroidApp() && <a className="studio-app-site-link" href="/" aria-label="Visit Duet website"><span>Visit Duet website</span><ArrowUpRight size={15} aria-hidden="true" /></a>}
       </div>
     </aside>
     <div className="studio-app-content">{typeof children === 'function' ? children(appearance, { glass, chooseGlass, toggleTheme: onThemeChange || toggleUncontrolledTheme }) : children}</div>

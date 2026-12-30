@@ -25,6 +25,7 @@ public class DuetMediaService extends Service {
     public static final String ACTION_STOP = "in.sumitjaiswal.duet.MEDIA_STOP";
     public static final String ACTION_TOGGLE = "in.sumitjaiswal.duet.MEDIA_TOGGLE";
     public static final String ACTION_NEXT = "in.sumitjaiswal.duet.MEDIA_NEXT";
+    public static final String ACTION_PREVIOUS = "in.sumitjaiswal.duet.MEDIA_PREVIOUS";
 
     public static final String EXTRA_TITLE = "title";
     public static final String EXTRA_ARTIST = "artist";
@@ -62,6 +63,10 @@ public class DuetMediaService extends Service {
         }
         if (ACTION_TOGGLE.equals(action)) {
             MainActivity.dispatchMediaAction(isPlaying ? "pause" : "play");
+            return START_STICKY;
+        }
+        if (ACTION_PREVIOUS.equals(action)) {
+            MainActivity.dispatchMediaAction("previous");
             return START_STICKY;
         }
         if (ACTION_NEXT.equals(action)) {
@@ -146,6 +151,12 @@ public class DuetMediaService extends Service {
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
         );
 
+        Intent prevIntent = new Intent(this, DuetMediaService.class).setAction(ACTION_PREVIOUS);
+        PendingIntent prevPending = PendingIntent.getService(
+                this, 3, prevIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+        );
+
         String subtitle = hasMic ? currentArtist + " · Mic on" : currentArtist;
 
         return new NotificationCompat.Builder(this, CHANNEL_ID)
@@ -157,6 +168,7 @@ public class DuetMediaService extends Service {
                 .setOnlyAlertOnce(true)
                 .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                 .setCategory(NotificationCompat.CATEGORY_TRANSPORT)
+                .addAction(0, "Previous", prevPending)
                 .addAction(0, isPlaying ? "Pause" : "Play", togglePending)
                 .addAction(0, "Next", nextPending)
                 .build();

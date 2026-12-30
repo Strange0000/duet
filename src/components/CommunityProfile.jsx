@@ -1,6 +1,7 @@
 import { useFeature } from '../services/features';
 import React, { useEffect, useRef, useState } from 'react';
-import { Bookmark, Disc3, FileEdit, Grid3X3, MessageCircle, Plus, Settings, Trash2, X } from 'lucide-react';
+import { Bell, Bookmark, Disc3, FileEdit, Grid3X3, MessageCircle, Plus, Settings, Trash2, X } from 'lucide-react';
+import { isAndroidApp } from '../utils/androidApp';
 import { accountClient, accountsAvailable, requestAccount, saveAccountProfile } from '../services/accountClient';
 import { communityPhoto, communityRequest, useCommunityData, useCommunitySession, useCommunitySessionLoad } from '../services/communityClient';
 import { LoadMore, mergePage } from './LoadMore';
@@ -58,7 +59,49 @@ function ProfileContent({ handle, viewer, token, onListen }) {
   if (resource.error) return <main className="social-page"><h1>Profile</h1><p role="alert">{resource.error} <button type="button" onClick={resource.refresh}>Try again</button></p></main>;
   if (!profile) return <main className="social-page"><p role="status">Loading profile…</p></main>;
 
-  return <main className="social-page">
+  const androidProfile = isAndroidApp();
+  const profileActions = own ? <><a className="studio-app-button" data-variant="primary" href="/settings/profile">Edit profile</a><ShareControl path={profilePath(handle)} label="Share profile" /></>
+    : <>
+      {friends && viewer && <a className="studio-app-button" href={'/friends?with=' + encodeURIComponent(handle)}>Compare music</a>}
+      <FollowControl subject={profile} viewer={viewer} token={token} onChange={(state) => resource.update(({ profile: current }) => ({
+        profile: { ...current, ...state, counts: { ...current.counts,
+          followers: current.counts.followers + Number(state.following) - Number(current.following) } },
+      }))} />
+      {messages && (profile.following ? <a className="studio-app-button" href={'/messages?to=' + encodeURIComponent(handle)}><MessageCircle size={16} aria-hidden="true" /> Message</a>
+        : <button type="button" disabled aria-describedby="message-reason">Message</button>)}
+      <ShareControl path={profilePath(handle)} label="Share profile" />
+    </>;
+  const profileStats = <>
+    {feed && <button type="button" onClick={() => setTab('posts')}><strong>{profile.counts.posts}</strong><span>Posts</span></button>}
+    <button type="button" onClick={() => setShowPeople('followers')}><strong>{profile.counts.followers}</strong><span>Followers</span></button>
+    <button type="button" onClick={() => setShowPeople('following')}><strong>{profile.counts.following}</strong><span>Following</span></button>
+  </>;
+  return <main className={androidProfile ? 'social-page ig-profile-page duet-android-profile' : 'social-page'}>
+    {androidProfile ? (
+    <section className="social-card ig-profile-header" aria-labelledby="listener-profile-title">
+      <div className="ig-profile-topbar">
+        <strong>@{profile.username || profile.handle}</strong>
+        <span>
+          <a href="/notifications" aria-label="Notifications"><Bell size={20} aria-hidden="true" /></a>
+          {own && <a href="/settings" aria-label="Settings" title="Settings"><Settings size={20} aria-hidden="true" /></a>}
+        </span>
+      </div>
+      <div className="ig-profile-top">
+        <div className="ig-profile-avatar"><CommunityAvatar profile={profile} /></div>
+        <div className="ig-profile-stats" aria-label="Profile statistics">{profileStats}</div>
+      </div>
+      <h1 id="listener-profile-title" className="ig-profile-name">{profile.name}</h1>
+      {profile.bio && <p className="ig-profile-bio">{profile.bio}</p>}
+      {profile.genres.length > 0 && <ul className="social-genres" aria-label="Favourite genres">{profile.genres.map((genre) => <li key={genre}>{genre}</li>)}</ul>}
+      <div className="ig-profile-actions">{profileActions}</div>
+      {messages && !own && !profile.following && <p className="social-muted" id="message-reason">Follow this listener to start a conversation.</p>}
+      {own && <nav className="ig-profile-highlights" aria-label="Shortcuts">
+        <a href="/history"><span aria-hidden="true">◷</span>History</a>
+        <a href="/recap"><span aria-hidden="true">✦</span>Recap</a>
+        <a href="/scheduled"><span aria-hidden="true">▦</span>Scheduled</a>
+      </nav>}
+    </section>
+    ) : (
     <section className="social-card social-profile" aria-labelledby="listener-profile-title">
       <div className="social-profile-info">
         <CommunityAvatar profile={profile} />
@@ -67,26 +110,11 @@ function ProfileContent({ handle, viewer, token, onListen }) {
       </div>
       {profile.bio && <p className="social-bio">{profile.bio}</p>}
       {profile.genres.length > 0 && <ul className="social-genres" aria-label="Favourite genres">{profile.genres.map((genre) => <li key={genre}>{genre}</li>)}</ul>}
-      <div className="social-profile-actions">
-        {own ? <><a className="studio-app-button" data-variant="primary" href="/settings/profile">Edit profile</a><ShareControl path={profilePath(handle)} label="Share profile" /></>
-          : <>
-            {friends && viewer && <a className="studio-app-button" href={'/friends?with=' + encodeURIComponent(handle)}>Compare music</a>}
-            <FollowControl subject={profile} viewer={viewer} token={token} onChange={(state) => resource.update(({ profile: current }) => ({
-              profile: { ...current, ...state, counts: { ...current.counts,
-                followers: current.counts.followers + Number(state.following) - Number(current.following) } },
-            }))} />
-            {messages && (profile.following ? <a className="studio-app-button" href={'/messages?to=' + encodeURIComponent(handle)}><MessageCircle size={16} aria-hidden="true" /> Message</a>
-              : <button type="button" disabled aria-describedby="message-reason">Message</button>)}
-            <ShareControl path={profilePath(handle)} label="Share profile" />
-          </>}
-      </div>
+      <div className="social-profile-actions">{profileActions}</div>
       {messages && !own && !profile.following && <p className="social-muted" id="message-reason">Follow this listener to start a conversation.</p>}
-      <div className="social-stats" aria-label="Profile statistics">
-        {feed && <button type="button" onClick={() => setTab('posts')}><strong>{profile.counts.posts}</strong> Posts</button>}
-        <button type="button" onClick={() => setShowPeople('followers')}><strong>{profile.counts.followers}</strong> Followers</button>
-        <button type="button" onClick={() => setShowPeople('following')}><strong>{profile.counts.following}</strong> Following</button>
-      </div>
+      <div className="social-stats" aria-label="Profile statistics">{profileStats}</div>
     </section>
+    )}
     <nav className="social-tabs" aria-label="Profile sections">
       {(own ? [...tabs, ['saved', 'Saved']] : tabs).filter(([key]) => feed || !['posts', 'saved'].includes(key)).map(([value, label]) => <button type="button" key={value} aria-pressed={tab === value} onClick={() => setTab(value)}>{label}</button>)}
     </nav>
@@ -198,23 +226,25 @@ function GuestProfile({ unavailable }) {
 
   return <main className="social-page ig-profile-page">
     <section className="social-card ig-profile-header" aria-labelledby="guest-profile-name">
+      <div className="ig-profile-topbar">
+        <strong>{guest?.username ? `@${guest.username}` : 'Duet listener'}</strong>
+        <span>
+          <a href="/notifications" aria-label="Notifications"><Bell size={20} aria-hidden="true" /></a>
+          <a href="/settings" aria-label="Settings"><Settings size={20} aria-hidden="true" /></a>
+        </span>
+      </div>
       <div className="ig-profile-top">
         <div className="ig-profile-avatar">
           {guest?.avatar ? <ListenerAvatar avatar={guest.avatar} /> : <span>{(guest?.name || 'D')[0].toUpperCase()}</span>}
         </div>
-        <div className="ig-profile-meta">
-          <div className="ig-profile-title-row">
-            <h1 id="guest-profile-name">{guest?.name || 'Duet listener'}</h1>
-            <a href="/settings" className="profile-gear-btn" aria-label="Settings"><Settings size={17} aria-hidden="true" /></a>
-          </div>
-          <p className="ig-profile-handle">{guest?.username ? `@${guest.username}` : 'Add a @username in Edit profile'}</p>
-          <div className="ig-profile-stats" aria-label="Profile counts">
-            <button type="button" onClick={() => setActiveTab('posts')}><strong>{posts.length}</strong><span>{posts.length === 1 ? 'post' : 'posts'}</span></button>
-            <button type="button" onClick={() => setActiveTab('saved')}><strong>{saved.length}</strong><span>saved</span></button>
-            <button type="button" onClick={() => setActiveTab('drafts')}><strong>{drafts.length}</strong><span>{drafts.length === 1 ? 'draft' : 'drafts'}</span></button>
-          </div>
+        <div className="ig-profile-stats" aria-label="Profile counts">
+          <button type="button" onClick={() => setActiveTab('posts')}><strong>{posts.length}</strong><span>{posts.length === 1 ? 'post' : 'posts'}</span></button>
+          <button type="button" onClick={() => setActiveTab('saved')}><strong>{saved.length}</strong><span>saved</span></button>
+          <button type="button" onClick={() => setActiveTab('drafts')}><strong>{drafts.length}</strong><span>{drafts.length === 1 ? 'draft' : 'drafts'}</span></button>
         </div>
       </div>
+      <h1 id="guest-profile-name" className="ig-profile-name">{guest?.name || 'Duet listener'}</h1>
+      {!guest?.username && <p className="ig-profile-handle">Add a @username in Edit profile</p>}
 
       {guest?.bio && <p className="ig-profile-bio">{guest.bio}</p>}
 

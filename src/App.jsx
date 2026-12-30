@@ -740,6 +740,10 @@ function DuetAppShell() {
     </main>}</StudioShell>;
   }
 
+  // Room ended/left but URL not yet rewritten: never flash landing.
+  if (/^\/room\//.test(page) && !roomState && !roomNotFound) {
+    return <LoadingFallback message="Opening your lobby…" appearance={homeTheme} />;
+  }
   if (resolvingInvite && !roomNotFound) {
     return <LoadingFallback message="Joining your room…" appearance={homeTheme} />;
   }

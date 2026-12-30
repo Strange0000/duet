@@ -905,3 +905,27 @@
   font-weight: 800;
   cursor: pointer;
 }
+#root.duet-android-room .room-reconnect-banner {
+  position: sticky; top: 0; z-index: 40; text-align: center;
+  padding: 0.55rem 1rem; font-weight: 700; font-size: 0.85rem;
+  background: linear-gradient(90deg, #7c3aed, #c53fd6); color: #fff;
+}
+#root.duet-android-room .room-recents { display: flex; flex-direction: column; gap: 0.4rem; }
+#root.duet-android-room .room-recents-title { font-weight: 800; margin: 0.4rem 0 0; }
+#root.duet-android-room .room-recent-song {
+  display: flex; align-items: center; gap: 0.6rem; text-align: left;
+  min-height: 48px; padding: 0.5rem 0.8rem; border-radius: 0.9rem;
+  border: 1px solid var(--room-edge, rgb(255 255 255 / 14%));
+  background: color-mix(in srgb, var(--room-surface, #1d1229) 92%, #7c3aed);
+  color: var(--room-ink, #fff); cursor: pointer;
+}
+#root.duet-android-room .room-recent-song span:first-child { font-weight: 700; flex: 1; min-width: 0; }
+#root.duet-android-room .room-recent-searches { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+#root.duet-android-room .room-recent-searches button {
+  min-height: 40px; padding: 0.35rem 0.8rem; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--room-edge, rgb(255 255 255 / 14%)); background: transparent; color: inherit;
+}
+#root.duet-android-room .room-empty-action {
+  margin-top: 0.8rem; min-height: 44px; padding: 0.5rem 1.2rem; border-radius: 999px;
+  border: 0; background: linear-gradient(90deg, #c53fd6, #e05299); color: #fff; font-weight: 800; cursor: pointer;
+}

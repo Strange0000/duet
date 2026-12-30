@@ -4994,3 +4994,55 @@ html[data-android-pip="true"] #root .studio-room .room-cover {
     min-height: 44px !important;
   }
 }
+
+/* Android Instagram-style profile (1.0.5): plum/lavender, real stats only */
+.duet-android-profile .ig-profile-topbar {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 1rem; margin-bottom: 1rem; font-size: 1.05rem;
+}
+.duet-android-profile .ig-profile-topbar span { display: flex; gap: 1rem; }
+.duet-android-profile .ig-profile-topbar a { color: inherit; display: grid; place-items: center; min-width: 44px; min-height: 44px; }
+.duet-android-profile .ig-profile-top { display: flex; align-items: center; gap: 1.25rem; }
+.duet-android-profile .ig-profile-avatar { flex: none; }
+.duet-android-profile .ig-profile-avatar > * {
+  width: 84px !important; height: 84px !important; border-radius: 50% !important;
+  outline: 3px solid #c53fd6; outline-offset: 3px;
+}
+.duet-android-profile .ig-profile-stats {
+  flex: 1; display: flex; justify-content: space-around; text-align: center;
+}
+.duet-android-profile .ig-profile-stats button {
+  display: flex; flex-direction: column; gap: 0.15rem; background: none; border: 0;
+  color: inherit; cursor: pointer; min-height: 44px; font: inherit;
+}
+.duet-android-profile .ig-profile-stats strong { font-size: 1.1rem; }
+.duet-android-profile .ig-profile-name { margin: 0.9rem 0 0.25rem; font-size: 1rem; }
+.duet-android-profile .ig-profile-actions {
+  display: flex; gap: 0.5rem; margin-top: 0.9rem;
+}
+.duet-android-profile .ig-profile-actions > * { flex: 1; justify-content: center; min-height: 44px; }
+.duet-android-profile .ig-profile-highlights {
+  display: flex; gap: 1.25rem; margin-top: 1.1rem; overflow-x: auto; padding-bottom: 0.25rem;
+}
+.duet-android-profile .ig-profile-highlights a {
+  display: flex; flex-direction: column; align-items: center; gap: 0.35rem;
+  color: inherit; text-decoration: none; font-size: 0.78rem; font-weight: 600;
+}
+.duet-android-profile .ig-profile-highlights span {
+  width: 58px; height: 58px; border-radius: 50%; display: grid; place-items: center;
+  font-size: 1.3rem; border: 2px solid rgb(197 63 214 / 55%);
+  background: color-mix(in srgb, #7c3aed 22%, transparent);
+}
+/* Guest profile: same Instagram row (avatar left, real counts right) */
+.ig-profile-page .ig-profile-top { display: flex; align-items: center; gap: 1.25rem; }
+.ig-profile-page .ig-profile-avatar { flex: none; }
+.ig-profile-page .ig-profile-meta { flex: 1; min-width: 0; }
+.ig-profile-page .ig-profile-stats { display: flex; justify-content: space-around; text-align: center; margin-top: 0.6rem; }
+.ig-profile-page .ig-profile-stats button { display: flex; flex-direction: column; background: none; border: 0; color: inherit; font: inherit; cursor: pointer; min-height: 44px; }
+.ig-profile-page .ig-profile-topbar { display:flex; align-items:center; justify-content:space-between; margin-bottom:1rem; font-size:1.05rem; }
+.ig-profile-page .ig-profile-topbar span { display:flex; gap:1rem; }
+.ig-profile-page .ig-profile-topbar a { color:inherit; display:grid; place-items:center; min-width:44px; min-height:44px; }
+.ig-profile-page .ig-profile-stats { flex:1; }
+.ig-profile-page .ig-profile-name { margin:0.9rem 0 0.25rem; font-size:1rem; }
+#root .ig-profile-page .ig-profile-top { flex-direction: row; align-items: center; }
+#root .duet-android-profile .ig-profile-top { flex-direction: row; align-items: center; }
