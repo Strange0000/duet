@@ -396,7 +396,7 @@
   #root .studio-room[data-compact="false"] .room-stage { margin-top:.65rem; }
   #root .studio-room[data-compact="false"] .room-video-frame { min-height:0; max-height:none; }
   #root .studio-room[data-compact="false"] .room-cover { max-height:21dvh; width:auto; max-width:100%; }
-  #root .studio-room[data-compact="false"] .room-desktop-tabs { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  #root .studio-room[data-compact="false"] .room-desktop-tabs { grid-template-columns:repeat(4,minmax(0,1fr)); gap:.25rem; }
 }
 @media(min-width:1380px) {
   #root .studio-room[data-compact="false"] .room-desktop-tabs { grid-template-columns:repeat(4,minmax(0,1fr)); gap:.25rem; }

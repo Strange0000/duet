@@ -572,8 +572,18 @@ html, body, #root { margin: 0; border: 0; }
     position: sticky;
     top: 5.25rem;
   }
-  #root .studio-room[data-compact="false"] .room-desktop-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  #root .studio-room[data-compact="false"] .room-desktop-tabs button { padding-inline: .75rem; font-size: .875rem; }
+  #root .studio-room[data-compact="false"] .room-desktop-tabs { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.25rem; }
+  #root .studio-room[data-compact="false"] .room-desktop-tabs button {
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    gap: 0.2rem;
+    min-height: 48px;
+    padding: 0.35rem 0.2rem;
+    font-size: 0.72rem;
+    line-height: 1.1;
+    white-space: nowrap;
+  }
 }
 @media (min-width: 1380px) {
   #root .studio-room[data-compact="false"] .room-desktop-tabs { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .25rem; }
