@@ -4,6 +4,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { partyLocalTime, partyPushSubscription, requestParties } from '../services/partyClient';
 import { getHomeTheme } from '../utils/appearance';
 import { publicOrigin } from '../desktop/desktop.js';
+import { isAndroidApp } from '../utils/androidApp';
+import { postAndroidNotification } from '../services/androidNotifications';
 
 const button = 'inline-flex min-h-12 items-center rounded-xl border border-green-200 px-4 font-bold text-green-900 disabled:opacity-50';
 const input = 'block min-h-12 w-full rounded-xl border border-green-200 px-3';
@@ -77,6 +79,25 @@ function usePartyClock(parties) {
 
 function PartyList({ parties, limit, onPlanAgain }) {
   const now = usePartyClock(parties);
+  // Event reminder in the Android bar when the server flags a party as
+  // starting soon / just started (party.reminder). Once per party.
+  useEffect(() => {
+    if (!isAndroidApp()) return;
+    for (const party of parties) {
+      if (!party.reminder) continue;
+      const key = `duet-event-notified-${party.roomId}`;
+      try {
+        if (localStorage.getItem(key)) continue;
+        localStorage.setItem(key, '1');
+      } catch { /* still notify once this session */ }
+      postAndroidNotification('event', {
+        eventId: party.roomId,
+        title: party.title || 'Scheduled party',
+        body: `${party.reminder} · ${partyLocalTime(party.startsAt)}`,
+        route: `/party/${party.roomId}`,
+      });
+    }
+  }, [parties]);
   return <ul className="space-y-3">
     {(limit ? parties.slice(0, limit) : parties).map((party) => {
       const start = Date.parse(party.startsAt);

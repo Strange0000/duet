@@ -58,16 +58,77 @@ export function syncSystemBarAppearance(isLight) {
   } catch { /* Non-native or bridge unavailable. */ }
 }
 
-export function syncNativeMediaNotification({ title, artist, isPlaying = false, hasMic = false, canControl = false, canStep = false, hasVideo = false } = {}) {
+export function syncNativeMediaNotification({ title, artist, isPlaying = false, hasMic = false, canControl = false, canStep = false, hasVideo = false, artwork = '', roomCode = '', hostName = '', positionMs = 0, durationMs = 0 } = {}) {
   const bridge = getBridge();
   if (!bridge) return;
   try {
     if (!title && !isPlaying && !hasMic) {
       bridge.stopMediaSession?.();
+    } else if (bridge.startMediaSessionRich) {
+      bridge.startMediaSessionRich(JSON.stringify({
+        title: title || 'Duet', artist: artist || 'Listening together',
+        isPlaying: Boolean(isPlaying), hasMic: Boolean(hasMic),
+        canControl: Boolean(canControl), canStep: Boolean(canStep), hasVideo: Boolean(hasVideo),
+        artwork: artwork || '', roomCode: roomCode || '', hostName: hostName || '',
+        positionMs: Math.max(0, Math.round(positionMs || 0)),
+        durationMs: Math.max(0, Math.round(durationMs || 0)),
+      }));
     } else {
       bridge.startMediaSession?.(title || 'Duet', artist || 'Listening together', Boolean(isPlaying), Boolean(hasMic), Boolean(canControl), Boolean(canStep), Boolean(hasVideo));
     }
   } catch { /* Ignore on unsupported platforms. */ }
+}
+
+let notificationPermissionAsked = false;
+/** Ask for notification permission at first room play, not on app launch. */
+export function requestNotificationPermissionOnce() {
+  if (notificationPermissionAsked) return;
+  notificationPermissionAsked = true;
+  try { getBridge()?.requestNotificationPermission?.(); } catch { /* ignore */ }
+}
+
+const PENDING_ROOM_ACTION_KEY = 'duet-pending-room-action';
+
+/**
+ * Handle one queued lock-screen/bar action. Room actions run in RoomView
+ * (live socket); DM reply / follow-back / mark-read run in studioActivity
+ * (has the account token). Anything that needs a room we are not in is
+ * stored and the room is opened — never faked as sent.
+ */
+export function handleNotificationAction(action, win = globalThis.window) {
+  if (!action?.id || !win) return 'ignored';
+  const data = action.data ?? {};
+  const roomActions = ['reply-room-chat', 'join-approve', 'join-decline', 'karaoke-sing', 'karaoke-pass'];
+  if (roomActions.includes(action.id)) {
+    const inRoom = data.roomCode && win.location.pathname === `/room/${data.roomCode}`;
+    if (inRoom) {
+      win.dispatchEvent(new CustomEvent('duet:notification-room-action', { detail: action }));
+      return 'room';
+    }
+    try { win.localStorage?.setItem(PENDING_ROOM_ACTION_KEY, JSON.stringify(action)); } catch { /* ignore */ }
+    if (data.roomCode) win.location.assign(`/room/${data.roomCode}`);
+    return 'queued-room';
+  }
+  if (['reply-dm', 'follow-back'].includes(action.id) || data.markRead) {
+    win.dispatchEvent(new CustomEvent('duet:notification-account-action', { detail: action }));
+  }
+  if (action.id === 'open' && data.route
+      && `${win.location.pathname}${win.location.search}` !== data.route) {
+    win.location.assign(data.route);
+    return 'open';
+  }
+  return 'account';
+}
+
+export function drainNotificationActions() {
+  try {
+    const raw = getBridge()?.drainPendingNotificationActions?.();
+    const actions = raw ? JSON.parse(raw) : [];
+    for (const action of Array.isArray(actions) ? actions : []) handleNotificationAction(action);
+    return actions;
+  } catch {
+    return [];
+  }
 }
 
 export function triggerNativeHaptic() {
@@ -251,8 +312,13 @@ export function registerNativePlatform() {
     });
   }
 
-  // 5. Request runtime Bluetooth & notification permissions on first native launch
-  requestNativeAudioPermissions();
+  // 5. Notification actions from lock screen / bar (queued natively so
+  // they survive the app being killed). Permission is asked at first
+  // room play (RoomView), not on launch.
+  if (typeof window !== 'undefined') {
+    window.addEventListener('duet:native-notification', () => drainNotificationActions());
+    drainNotificationActions();
+  }
 
   // 6. Non-blocking APK update check
   checkAndroidUpdate().then((update) => {

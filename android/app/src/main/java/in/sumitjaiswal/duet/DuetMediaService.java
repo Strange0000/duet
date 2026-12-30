@@ -9,7 +9,12 @@ import android.content.Intent;
 import android.content.pm.ServiceInfo;
 import android.os.Build;
 import android.os.IBinder;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.os.PowerManager;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import androidx.core.app.NotificationCompat;
 
 /**
@@ -31,12 +36,28 @@ public class DuetMediaService extends Service {
     public static final String EXTRA_ARTIST = "artist";
     public static final String EXTRA_PLAYING = "playing";
     public static final String EXTRA_HAS_MIC = "hasMic";
+    public static final String EXTRA_ARTWORK = "artwork";
+    public static final String EXTRA_ROOM = "roomCode";
+    public static final String EXTRA_HOST = "hostName";
+    public static final String EXTRA_POSITION_MS = "positionMs";
+    public static final String EXTRA_DURATION_MS = "durationMs";
+    public static final String EXTRA_CAN_CONTROL = "canControl";
+    public static final String EXTRA_CAN_STEP = "canStep";
 
     private PowerManager.WakeLock wakeLock;
     private String currentTitle = "Duet";
     private String currentArtist = "Listening together";
     private boolean isPlaying = false;
     private boolean hasMic = false;
+    private String artworkUrl = "";
+    private Bitmap artworkBitmap = null;
+    private String roomCode = "";
+    private String hostName = "";
+    private long positionMs = 0;
+    private long durationMs = 0;
+    // Bug #8: notification transport must respect host/DJ control rules.
+    private boolean canControl = false;
+    private boolean canStep = false;
 
     @Override
     public void onCreate() {
@@ -62,15 +83,15 @@ public class DuetMediaService extends Service {
             return START_NOT_STICKY;
         }
         if (ACTION_TOGGLE.equals(action)) {
-            MainActivity.dispatchMediaAction(isPlaying ? "pause" : "play");
+            if (canControl) MainActivity.dispatchMediaAction(isPlaying ? "pause" : "play");
             return START_STICKY;
         }
         if (ACTION_PREVIOUS.equals(action)) {
-            MainActivity.dispatchMediaAction("previous");
+            if (canStep) MainActivity.dispatchMediaAction("previous");
             return START_STICKY;
         }
         if (ACTION_NEXT.equals(action)) {
-            MainActivity.dispatchMediaAction("next");
+            if (canStep) MainActivity.dispatchMediaAction("next");
             return START_STICKY;
         }
 
@@ -84,6 +105,20 @@ public class DuetMediaService extends Service {
         }
         isPlaying = intent.getBooleanExtra(EXTRA_PLAYING, isPlaying);
         hasMic = intent.getBooleanExtra(EXTRA_HAS_MIC, hasMic);
+        if (intent.hasExtra(EXTRA_ARTWORK)) {
+            String next = intent.getStringExtra(EXTRA_ARTWORK);
+            if (next != null && !next.equals(artworkUrl)) {
+                artworkUrl = next;
+                artworkBitmap = null;
+                loadArtworkAsync(next);
+            }
+        }
+        if (intent.hasExtra(EXTRA_ROOM)) roomCode = intent.getStringExtra(EXTRA_ROOM);
+        if (intent.hasExtra(EXTRA_HOST)) hostName = intent.getStringExtra(EXTRA_HOST);
+        positionMs = intent.getLongExtra(EXTRA_POSITION_MS, positionMs);
+        durationMs = intent.getLongExtra(EXTRA_DURATION_MS, durationMs);
+        canControl = intent.getBooleanExtra(EXTRA_CAN_CONTROL, canControl);
+        canStep = intent.getBooleanExtra(EXTRA_CAN_STEP, canStep);
 
         Notification notification = buildNotification();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -158,20 +193,60 @@ public class DuetMediaService extends Service {
         );
 
         String subtitle = hasMic ? currentArtist + " · Mic on" : currentArtist;
+        String roomLine = "";
+        if (roomCode != null && !roomCode.isEmpty()) {
+            roomLine = "Room " + roomCode;
+            if (hostName != null && !hostName.isEmpty()) roomLine += " · Host " + hostName;
+        }
 
-        return new NotificationCompat.Builder(this, CHANNEL_ID)
+        NotificationCompat.Builder builder = new NotificationCompat.Builder(this, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle(currentTitle)
                 .setContentText(subtitle)
+                .setSubText(roomLine.isEmpty() ? "Duet · Now playing" : roomLine)
                 .setContentIntent(contentPending)
                 .setOngoing(isPlaying || hasMic)
                 .setOnlyAlertOnce(true)
-                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-                .setCategory(NotificationCompat.CATEGORY_TRANSPORT)
-                .addAction(0, "Previous", prevPending)
-                .addAction(0, isPlaying ? "Pause" : "Play", togglePending)
-                .addAction(0, "Next", nextPending)
-                .build();
+                .setShowWhen(false)
+                // Lock screen visible; Android privacy setting controls detail.
+                .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                .setPublicVersion(new NotificationCompat.Builder(this, CHANNEL_ID)
+                        .setSmallIcon(R.drawable.ic_notification)
+                        .setContentTitle("Duet")
+                        .setContentText(isPlaying ? "Music playing" : "Music paused")
+                        .build())
+                .setCategory(NotificationCompat.CATEGORY_TRANSPORT);
+        if (artworkBitmap != null) builder.setLargeIcon(artworkBitmap);
+        if (durationMs > 0) {
+            builder.setProgress((int) Math.min(durationMs, Integer.MAX_VALUE),
+                    (int) Math.max(0, Math.min(positionMs, durationMs)), false);
+        }
+        // Only offer transport the user is allowed to use (host/DJ rules).
+        if (canStep) builder.addAction(0, "Previous", prevPending);
+        if (canControl) builder.addAction(0, isPlaying ? "Pause" : "Play", togglePending);
+        if (canStep) builder.addAction(0, "Next", nextPending);
+        return builder.build();
+    }
+
+    private void loadArtworkAsync(String url) {
+        if (url == null || !url.startsWith("http")) return;
+        new Thread(() -> {
+            try {
+                HttpURLConnection connection = (HttpURLConnection) new URL(url).openConnection();
+                connection.setConnectTimeout(4000);
+                connection.setReadTimeout(4000);
+                try (InputStream stream = connection.getInputStream()) {
+                    Bitmap bitmap = BitmapFactory.decodeStream(stream);
+                    if (bitmap != null && url.equals(artworkUrl)) {
+                        artworkBitmap = bitmap;
+                        NotificationManager manager = getSystemService(NotificationManager.class);
+                        if (manager != null) manager.notify(NOTIFICATION_ID, buildNotification());
+                    }
+                }
+            } catch (Exception ignored) {
+                // Text-only notification already posted.
+            }
+        }).start();
     }
 
     private void createNotificationChannel() {

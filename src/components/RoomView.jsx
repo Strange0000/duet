@@ -86,6 +86,8 @@ import './RoomDesktop.css';
 import './RoomGlass.css';
 import './RoomAndroid.css';
 import { isAndroidApp } from '../utils/androidApp';
+import AndroidNotificationSettings from './AndroidNotificationSettings';
+import { postAndroidNotification, cancelAndroidNotification, notificationId, loadNotificationPrefs, saveNotificationPrefs, NOTIFICATION_TOGGLES, notificationPermissionState, openAndroidNotificationSettings, relativeNotificationTime } from '../services/androidNotifications';
 import { isDesktopApp, notifyDesktop, publicOrigin } from '../desktop/desktop.js';
 import { getGlassAppearance, getHomeTheme, getRoomAppearance, saveGlassAppearance, ROOM_APPEARANCE_KEY } from '../utils/appearance';
 import ListeningStats from './ListeningStats';
@@ -814,7 +816,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
     for (const message of messages) {
       if (known.has(message.id)) continue;
       known.add(message.id);
-      if (message.senderId !== session.participantId) received.push({ type: 'chat', ...message });
+      if (message.senderId !== session.participantId) received.push({ type: 'chat', createdAt: message.createdAt || new Date().toISOString(), ...message });
     }
     chatNotificationHistoryRef.current = {
       roomCode: roomState.roomCode,
@@ -829,6 +831,13 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
         type: 'chat', avatar: latest.senderAvatar,
         context: `Room ${roomState.roomCode}`, roomCode: roomState.roomCode, route: `/room/${roomState.roomCode}`,
       });
+      if (isAndroidApp() && (document.hidden || !chatInView)) {
+        postAndroidNotification('chat', {
+          senderName: latest.senderName, text: latest.text, avatar: latest.senderAvatar,
+          roomCode: roomState.roomCode, messageId: latest.id,
+          songTitle: currentTrack?.title ? `${currentTrack.title} playing` : '',
+        });
+      }
       setChatToast(latest);
       clearTimeout(toastTimerRef.current);
       toastTimerRef.current = setTimeout(() => setChatToast(null), 5000);
@@ -848,6 +857,13 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
           type: 'join_request', avatar: req.avatar,
           context: `Room ${roomState.roomCode}`, roomCode: roomState.roomCode, route: `/room/${roomState.roomCode}`,
         });
+        if (isAndroidApp()) {
+          postAndroidNotification('join', {
+            name: req.name, avatar: req.avatar, requestId: req.id,
+            roomCode: roomState.roomCode,
+            listening: (roomState.participants || []).filter((person) => person.connected !== false).length,
+          });
+        }
       }
     }
 
@@ -862,6 +878,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
         const note = {
           id: `join_${p.id}_${Date.now()}`,
           type: 'joined',
+          createdAt: new Date().toISOString(),
           senderName: p.name,
           text: `${p.name} joined the room`,
         };
@@ -877,6 +894,33 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
     }
     knownParticipantIdsRef.current = currentIds;
   }, [isDemo, roomState, session?.participantId]);
+
+  // A resolved join request must not stay actionable in the shade.
+  const pendingJoinIdsRef = useRef(new Set());
+  useEffect(() => {
+    if (!isAndroidApp()) return;
+    const current = new Set((roomState?.pendingJoins || []).map((req) => req.id));
+    for (const id of pendingJoinIdsRef.current) {
+      if (!current.has(id)) cancelAndroidNotification(notificationId(`join:${id}`));
+    }
+    pendingJoinIdsRef.current = current;
+  }, [roomState?.pendingJoins]);
+
+  // Karaoke turn: mic passed to me (stage order head changed to me).
+  const karaokeTurnRef = useRef(null);
+  useEffect(() => {
+    if (isDemo || !isAndroidApp() || !stage?.order?.length || !session?.participantId) return;
+    const head = stage.order[0];
+    const previous = karaokeTurnRef.current;
+    karaokeTurnRef.current = head;
+    if (head === session.participantId && previous && previous !== head) {
+      const from = roomState?.participants?.find((person) => person.id === previous);
+      postAndroidNotification('karaoke', {
+        roomCode: roomState?.roomCode, fromName: from?.name, avatar: from?.avatar,
+        turnId: `${stage.sessionId}:${Date.now()}`,
+      });
+    }
+  }, [isDemo, stage?.order, stage?.sessionId, session?.participantId, roomState?.roomCode, roomState?.participants]);
 
   // Close notification popover on outside click
   useEffect(() => {
@@ -1289,13 +1333,23 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
           canControl: Boolean(canPlay),
           canStep: Boolean(canStep),
           hasVideo: Boolean(hasVideo),
+          artwork: currentTrack?.coverImage ? coverArt(currentTrack.coverImage, 240) : '',
+          roomCode: isDemo ? '' : roomCode,
+          hostName: roomState?.participants?.find((person) => person.role === 'host')?.name || '',
+          positionMs: Math.round((currentSec || 0) * 1000),
+          durationMs: Math.round((durationSec || 0) * 1000),
         });
+        if (currentTrack && isPlaying) {
+          import('../services/nativePlatform.js')
+            .then(({ requestNotificationPermissionOnce }) => requestNotificationPermissionOnce())
+            .catch(() => {});
+        }
         // PiP morphs from the stage rect; re-measure after layout settles.
         requestAnimationFrame(() => syncNativePipSourceRect());
       })
       .catch(() => {});
     return undefined;
-  }, [currentTrack?.id, currentTrack?.title, currentTrack?.artist, isPlaying, myParticipant?.micOn, canPlay, canStep, hasVideo, activeTab]);
+  }, [currentTrack?.id, currentTrack?.title, currentTrack?.artist, currentTrack?.coverImage, isPlaying, myParticipant?.micOn, canPlay, canStep, hasVideo, activeTab, roomCode, isDemo, durationSec]);
   useEffect(() => () => {
     if (typeof window !== 'undefined' && window.DuetNative) {
       import('../services/nativePlatform.js')
@@ -1778,6 +1832,41 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
       setRespondingToJoin(false);
     }
   };
+
+  // Lock-screen / shade actions for this room (reply, approve, karaoke).
+  const notificationActionRef = useRef(null);
+  notificationActionRef.current = async (action) => {
+    if (!action?.id || isDemo) return;
+    if (action.id === 'reply-room-chat' && action.replyText?.trim()) {
+      const res = await sendCommand('chat:send', { text: action.replyText.trim() });
+      if (!res?.ok) showToast('Reply could not be sent — check your connection.');
+    } else if (action.id === 'join-approve' || action.id === 'join-decline') {
+      await respondToJoin(action.data?.requestId, action.id === 'join-approve');
+    } else if (action.id === 'karaoke-sing') {
+      setHiddenStage(null);
+    } else if (action.id === 'karaoke-pass') {
+      const next = stage?.order?.[1];
+      if (isHost && next) void updateStage('singer', { singerId: next });
+      else { setHiddenStage(null); showToast('Only the host can pass the mic — karaoke opened.'); }
+    }
+  };
+  useEffect(() => {
+    if (!isAndroidApp()) return undefined;
+    const onAction = (event) => void notificationActionRef.current?.(event.detail);
+    window.addEventListener('duet:notification-room-action', onAction);
+    // Action queued before this room opened (app was killed / elsewhere).
+    try {
+      const raw = localStorage.getItem('duet-pending-room-action');
+      if (raw) {
+        const action = JSON.parse(raw);
+        if (action?.data?.roomCode === roomCode && session?.participantId) {
+          localStorage.removeItem('duet-pending-room-action');
+          void notificationActionRef.current?.(action);
+        }
+      }
+    } catch { /* ignore */ }
+    return () => window.removeEventListener('duet:notification-room-action', onAction);
+  }, [roomCode, session?.participantId]);
 
   const lobbyParticipants = [{
     id: session?.participantId || 'self',
@@ -2291,7 +2380,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                         {pendingJoins.map((req) => (
                           <div key={req.id} className="rounded-xl bg-violet-500/10 p-2.5">
                             <p className="text-xs font-bold text-white">{req.name} wants to join</p>
-                            <p className="text-[11px] text-zinc-400">Source: {req.source}</p>
+                            <p className="text-[11px] text-zinc-400">{androidRoom ? `Your room ${roomState?.roomCode}` : `Source: ${req.source}`}</p>
                             <div className="mt-2 flex gap-2">
                               <button
                                 disabled={respondingToJoin}
@@ -2315,7 +2404,13 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
 
                     <PersonalRoomInvites />
                     {notifications.length === 0 && pendingJoins.length === 0 ? (
-                      <p className="px-3 py-6 text-center text-xs text-zinc-500">No new room updates</p>
+                      androidRoom ? (
+                        <div className="duet-notif-empty">
+                          <span className="duet-notif-bell" aria-hidden="true">🔔</span>
+                          <h3>All caught up</h3>
+                          <p>Join requests, chat messages and karaoke turns will show up here.</p>
+                        </div>
+                      ) : <p className="px-3 py-6 text-center text-xs text-zinc-500">No new room updates</p>
                     ) : (
                       <div className="max-h-64 space-y-1 overflow-y-auto">
                         {notifications.map((n) => (
@@ -2331,11 +2426,13 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                             <div className="min-w-0 flex-1">
                               <p className="truncate text-xs font-bold text-white">{n.senderName}</p>
                               <p className="truncate text-xs text-zinc-400">{n.text}</p>
+                              {androidRoom && n.createdAt && <p className="text-[11px] text-zinc-500">{relativeNotificationTime(n.createdAt)}</p>}
                             </div>
                           </button>
                         ))}
                       </div>
                     )}
+                    {androidRoom && <div className="mt-2 border-t border-white/5 pt-2"><AndroidNotificationSettings /></div>}
                   </div>
                 )}
 

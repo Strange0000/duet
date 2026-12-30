@@ -57,6 +57,11 @@
             android:exported="false"
             android:foregroundServiceType="mediaPlayback|microphone" />
 
+        <!-- Notification taps/actions from lock screen & notification bar -->
+        <receiver
+            android:name=".DuetNotificationActionReceiver"
+            android:exported="false" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

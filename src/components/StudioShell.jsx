@@ -56,8 +56,9 @@ export function useStudioAppearance() {
 const NotificationList = lazy(() => import('./CommunityInbox').then(module => ({ default: module.NotificationList })));
 
 export function NotificationBell() {
-  const { entries } = useStudioActivity();
-  const count = entries.filter(entry => entry.unread).length;
+  const { entries, dmUnread } = useStudioActivity();
+  // Bell count includes unread DMs, not only activity (bug #30).
+  const count = entries.filter(entry => entry.unread).length + (dmUnread || 0);
   return <StudioPopover label="Notifications" icon={Bell} count={count}><NotificationList /></StudioPopover>;
 }
 

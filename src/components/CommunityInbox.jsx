@@ -8,6 +8,9 @@ import { communityRequest, useCommunityData, useCommunitySession, useCommunitySe
 import { LoadMore, mergePage } from './LoadMore';
 import { CommunityAvatar, postLink, profilePath } from './CommunityIdentity';
 import './Community.css';
+import { isAndroidApp } from '../utils/androidApp';
+import { groupNotificationsByDay, relativeNotificationTime } from '../services/androidNotifications';
+import AndroidNotificationSettings from './AndroidNotificationSettings';
 
 const formatDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'short', timeStyle: 'short' });
 const messagePath = (handle) => '/messages?to=' + encodeURIComponent(handle);
@@ -287,6 +290,57 @@ function Activity({ token, entries, resource }) {
       resource.refresh();
     } catch (failure) { setError(failure.message); }
     finally { setBusy(false); }
+  }
+
+  const entryHref = ({ type, postId, roomCode, actor, id }) => type === 'dedication' ? '/friends?view=received&id=' + encodeURIComponent(id) : type === 'announcement' ? '/studio' : type === 'roomInvite' ? '/room/' + encodeURIComponent(roomCode) : postId ? postLink(postId) : profilePath(actor.handle);
+  const unreadCount = allEntries.filter((entry) => entry.unread).length;
+
+  // Android bell panel per the approved notification design: Today/Earlier,
+  // unread dot + tint, photo + name + detail + time, mark all read,
+  // "All caught up" empty state and per-type switches.
+  if (isAndroidApp()) {
+    return <div className="duet-android-notifications">
+      <div className="duet-notif-toolbar">
+        {unreadCount > 0 && <span className="duet-notif-count" aria-label={`${unreadCount} unread`}>{unreadCount}</span>}
+        {unreadCount > 0 && <button type="button" onClick={() => changeActivity(false)} disabled={busy}>Mark all read</button>}
+      </div>
+      {error && <p role="alert">{error}</p>}
+      {allEntries.length ? groupNotificationsByDay(allEntries).map((group) => (
+        <section key={group.label} aria-label={group.label}>
+          <h3 className="duet-notif-group-label">{group.label}</h3>
+          <ul className="duet-notif-list">
+            {group.entries.map((entry) => (
+              <li key={entry.id}>
+                <a className="duet-notif-row" href={entryHref(entry)} data-unread={entry.unread}>
+                  <CommunityAvatar profile={entry.actor} />
+                  <span className="duet-notif-copy">
+                    <strong>{entry.actor.name} {activityText[entry.type] || 'sent you an update'}</strong>
+                    {entry.text && <span>{entry.text}</span>}
+                    {entry.roomCode && <span>Room {entry.roomCode}</span>}
+                    <time dateTime={entry.createdAt}>{relativeNotificationTime(entry.createdAt)}</time>
+                  </span>
+                  {entry.unread && <span className="duet-notif-dot" aria-label="Unread" />}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )) : (
+        <div className="duet-notif-empty">
+          <span className="duet-notif-bell" aria-hidden="true">🔔</span>
+          <h3>All caught up</h3>
+          <p>Join requests, chat messages and karaoke turns will show up here.</p>
+          <a href="/studio/create">Create a room</a>
+        </div>
+      )}
+      <LoadMore hasMore={extraHasMore ?? resource.data.hasMore} label="Load more notifications" onLoad={async () => {
+        const offset = (resource.data.entries?.length ?? 0) + extra.length;
+        const page = await communityRequest('/activity?offset=' + offset + '&limit=50', token);
+        setExtra((previous) => mergePage(previous, page.entries, (entry) => entry.id));
+        setExtraHasMore(page.hasMore);
+      }} />
+      <AndroidNotificationSettings />
+    </div>;
   }
 
   return <>

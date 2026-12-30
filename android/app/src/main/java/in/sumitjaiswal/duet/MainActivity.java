@@ -67,6 +67,14 @@ public class MainActivity extends BridgeActivity {
         }
     };
 
+    /** Tell JS queued notification actions are waiting to be drained. */
+    public static void pingNotificationActions() {
+        MainActivity activity = activeInstance.get();
+        if (activity != null) {
+            activity.emitJsEvent("duet:native-notification", "{}");
+        }
+    }
+
     public static void dispatchMediaAction(String action) {
         MainActivity activity = activeInstance.get();
         if (activity != null && action != null) {
