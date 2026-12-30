@@ -25,6 +25,8 @@ services:
         sync: false
       - key: DUET_EMAIL_FROM
         sync: false
+      - key: DUET_EMAIL_REPLY_TO
+        sync: false
       # Email: set RESEND_API_KEY (preferred) or the three GMAIL_* secrets.
       # Names only here; values live in the Render dashboard, never in git.
       # See docs/email-google-jiosaavn-ops.md for the full checklist.

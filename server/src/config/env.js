@@ -34,6 +34,7 @@ const envSchema = z.object({
   GMAIL_REFRESH_TOKEN: z.string().optional(),
   RESEND_API_KEY: z.string().optional(),
   DUET_EMAIL_FROM: z.string().optional(),
+  DUET_EMAIL_REPLY_TO: z.string().optional(),
   VAPID_SUBJECT: z.string().optional(),
   LIVEKIT_URL: z.string().optional(),
   LIVEKIT_API_KEY: z.string().optional(),
