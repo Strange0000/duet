@@ -3120,9 +3120,11 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                           aria-label={videoFullscreen ? 'Exit Duet fullscreen' : 'Watch in Duet fullscreen'}
                           title={videoFullscreen ? 'Exit fullscreen' : 'Duet fullscreen'}
                         >
-                          {videoFullscreen
-                            ? <Minimize size={18} aria-hidden="true" />
-                            : <Maximize size={18} aria-hidden="true" />}
+                          {androidRoom && androidFullscreen
+                            ? <><X size={18} aria-hidden="true" /><span>Close</span></>
+                            : videoFullscreen
+                              ? <Minimize size={18} aria-hidden="true" />
+                              : <Maximize size={18} aria-hidden="true" />}
                         </button>
                         {reactionFloats}
                       </div>
