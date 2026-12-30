@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Long-press app-icon shortcuts (improvements A, 2026-12-30).
+     Each shortcut opens MainActivity with a
+     in.sumitjaiswal.duet://shortcut/<action> deep link; JS routes it
+     (services/nativePlatform.js SHORTCUT_ROUTES):
+       create  -> /studio/create   (Create room form)
+       join    -> /studio/join     (Join with a code form)
+       karaoke -> /studio/karaoke  (Karaoke entry; karaoke itself
+                                    starts inside the room)
+     Rank order is the order shown on long-press. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="create_room"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_create"
+        android:shortcutShortLabel="@string/shortcut_create_short"
+        android:shortcutLongLabel="@string/shortcut_create_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="in.sumitjaiswal.duet://shortcut/create"
+            android:targetPackage="in.sumitjaiswal.duet"
+            android:targetClass="in.sumitjaiswal.duet.MainActivity" />
+        <categories android:name="android.shortcut.conversation" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="join_code"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_join"
+        android:shortcutShortLabel="@string/shortcut_join_short"
+        android:shortcutLongLabel="@string/shortcut_join_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="in.sumitjaiswal.duet://shortcut/join"
+            android:targetPackage="in.sumitjaiswal.duet"
+            android:targetClass="in.sumitjaiswal.duet.MainActivity" />
+        <categories android:name="android.shortcut.conversation" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="karaoke"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_karaoke"
+        android:shortcutShortLabel="@string/shortcut_karaoke_short"
+        android:shortcutLongLabel="@string/shortcut_karaoke_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="in.sumitjaiswal.duet://shortcut/karaoke"
+            android:targetPackage="in.sumitjaiswal.duet"
+            android:targetClass="in.sumitjaiswal.duet.MainActivity" />
+        <categories android:name="android.shortcut.conversation" />
+    </shortcut>
+</shortcuts>

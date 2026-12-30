@@ -4,4 +4,11 @@
     <string name="title_activity_main">Duet</string>
     <string name="package_name">in.sumitjaiswal.duet</string>
     <string name="custom_url_scheme">in.sumitjaiswal.duet</string>
+    <!-- Long-press app-icon shortcuts (improvements A) -->
+    <string name="shortcut_create_short">Create room</string>
+    <string name="shortcut_create_long">Create a listening room</string>
+    <string name="shortcut_join_short">Join code</string>
+    <string name="shortcut_join_long">Join a room with a code</string>
+    <string name="shortcut_karaoke_short">Karaoke</string>
+    <string name="shortcut_karaoke_long">Start karaoke with friends</string>
 </resources>

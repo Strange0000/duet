@@ -16,6 +16,7 @@ import android.graphics.Color;
 import android.content.res.Configuration;
 import android.media.AudioManager;
 import android.media.projection.MediaProjectionConfig;
+import android.net.Uri;
 import android.media.projection.MediaProjectionManager;
 import android.os.Build;
 import android.os.Bundle;
@@ -211,9 +212,47 @@ public class MainActivity extends BridgeActivity {
 
         registerNoisyReceiver();
         registerPipReceiver();
+        // Cold start from a long-press shortcut: JS is not listening
+        // yet, so routing happens via Capacitor getLaunchUrl +
+        // parseAppDeepLink. Nothing to emit here.
         // Create the _v2 chime channels (and delete legacy ids) at
         // launch so Android settings + first notification are correct.
         DuetNotifications.ensureChannels(this);
+    }
+
+    /**
+     * Long-press app-icon shortcut tapped while Duet is already
+     * running (singleTask): forward the action to JS, which routes
+     * create/join/karaoke (services/nativePlatform.js). super handles
+     * Capacitor's appUrlOpen for the same intent; the JS side guards
+     * against navigating to the route it is already on, so the two
+     * paths cannot double-navigate.
+     */
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        String action = shortcutAction(intent);
+        if (action != null) {
+            emitJsEvent("duet:native-shortcut",
+                    "{\"action\":" + org.json.JSONObject.quote(action) + "}");
+        }
+    }
+
+    /** "create" | "join" | "karaoke" for shortcut intents, else null. */
+    static String shortcutAction(Intent intent) {
+        if (intent == null) return null;
+        Uri data = intent.getData();
+        if (data == null
+                || !"in.sumitjaiswal.duet".equals(data.getScheme())
+                || !"shortcut".equals(data.getHost())) {
+            return null;
+        }
+        String action = data.getLastPathSegment();
+        if ("create".equals(action) || "join".equals(action) || "karaoke".equals(action)) {
+            return action;
+        }
+        return null;
     }
 
     private void registerNoisyReceiver() {

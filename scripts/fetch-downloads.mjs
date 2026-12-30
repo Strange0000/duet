@@ -38,6 +38,17 @@ export function hasMagic(buf, kind) {
 
 const enabled = (value) => value !== undefined && !['', '0', 'false'].includes(String(value).toLowerCase());
 
+// Android version for the in-app update check (manifest.androidVersion).
+// The release tag tracks the desktop 0.4.x line, NOT the Android 1.0.x
+// line, so the version must come from the APK asset name itself
+// (e.g. "Duet-1.0.7.apk"). No version in the name -> null, and the app
+// honestly reports the latest version as unpublished instead of
+// comparing against a wrong number.
+export function parseAndroidVersion(assetName) {
+  const match = /(\d+\.\d+\.\d+)/.exec(String(assetName ?? ''));
+  return match ? match[1] : null;
+}
+
 export function strictness(env = process.env) {
   const all = enabled(env.DUET_DOWNLOADS_STRICT);
   return { exe: all || enabled(env.CF_PAGES) || enabled(env.CI), apk: all };
@@ -104,6 +115,14 @@ export async function main(env = process.env) {
       + '(see DESKTOP.md "Website downloads")');
     await download(apk.browser_download_url, 'Duet.apk', 'apk', outDir, apk);
     manifest.android = true;
+    // In-app update check fields: where the APK lives on this site and
+    // which Android version it is (from the asset name, see above).
+    manifest.androidUrl = '/downloads/Duet.apk';
+    const androidVersion = parseAndroidVersion(apk.name);
+    if (androidVersion) manifest.androidVersion = androidVersion;
+    else console.warn(`[downloads] WARNING: APK asset "${apk.name}" has no x.y.z version in its name — `
+      + 'in-app update check will report the latest version as unpublished. '
+      + 'Name the asset like Duet-1.0.7.apk to fix this.');
   } catch (e) {
     manifest.android = !strict.apk && !strict.exe && await existingValid('Duet.apk', 'apk', outDir);
     failures.push({ label: 'Android APK', error: e, strict: strict.apk, present: manifest.android });
