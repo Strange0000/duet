@@ -200,7 +200,10 @@ export function AndroidFirstScreen({ initialError = '', onGuest, onJoinCode, onS
     markInteracted();
     try {
       const text = await navigator.clipboard?.readText?.();
-      const cleaned = String(text ?? '').replace(/[\s-]/g, '').toUpperCase().slice(0, 6);
+      const raw = String(text ?? '').trim();
+      const urlMatch = raw.match(/\/room\/([A-Za-z2-9-]{6,9})(?:[/?#\s]|$)/i);
+      const source = urlMatch ? urlMatch[1] : raw;
+      const cleaned = source.replace(/[\s-]/g, '').toUpperCase().slice(0, 6);
       if (!cleaned) {
         setJoinError('Nothing found on your clipboard — type the 6-character code.');
         return;

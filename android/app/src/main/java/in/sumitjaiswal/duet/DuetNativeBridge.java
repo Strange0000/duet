@@ -270,7 +270,11 @@ public class DuetNativeBridge {
                 sendIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                 sendIntent.setClipData(android.content.ClipData.newRawUri("QR invite", uri));
                 Intent chooser = Intent.createChooser(sendIntent, title != null ? title : "Share QR code");
-                activity.startActivity(chooser);
+                try {
+                    activity.startActivity(chooser);
+                } catch (Exception ignored) {
+                    // No app available to receive PNG share intents.
+                }
             });
             return true;
         } catch (Exception ignored) {

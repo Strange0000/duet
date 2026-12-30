@@ -153,12 +153,23 @@ describe('Android 1.0.8 UI, UX & version', () => {
     expect(readText).toHaveBeenCalledTimes(1);
     expect(container.querySelector('.afs-code-input')?.value).toBe('ABC234');
     expect(container.querySelector('.afs-code-count')?.textContent).toBe('6/6');
+
+    readText.mockResolvedValueOnce('https://duet-music-app.pages.dev/room/XYZ789?ref=share');
+    await act(async () => { pasteBtn.click(); });
+    expect(container.querySelector('.afs-code-input')?.value).toBe('XYZ789');
   });
 
-  it('ships version 1.0.8 / 407, FileProvider bridge, and contrast/eq fixes', () => {
+  it('ships version 1.0.8 / 407, FileProvider bridge, R8 keep rule, and contrast/eq fixes', () => {
     const gradle = readFileSync('android/app/build.gradle', 'utf8');
     expect(gradle).toContain("appVersionName = '1.0.8'");
     expect(gradle).toContain('appVersionCode = 407');
+
+    const proguard = readFileSync('android/app/proguard-rules.pro', 'utf8');
+    expect(proguard).toContain('in.sumitjaiswal.duet.DuetNativeBridge');
+
+    const notifs = readFileSync('android/app/src/main/java/in/sumitjaiswal/duet/DuetNotifications.java', 'utf8');
+    expect(notifs).toContain('builder.setOnlyAlertOnce(true);');
+    expect(notifs).toContain('GROUP_ALERT_ALL');
 
     const bridge = readFileSync('android/app/src/main/java/in/sumitjaiswal/duet/DuetNativeBridge.java', 'utf8');
     expect(bridge).toContain('public boolean shareImageDataUrl(');

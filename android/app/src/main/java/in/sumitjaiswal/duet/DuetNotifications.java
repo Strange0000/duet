@@ -8,16 +8,12 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
 import android.media.AudioAttributes;
 import android.net.Uri;
 import android.os.Build;
 import androidx.core.app.NotificationCompat;
 import androidx.core.app.NotificationManagerCompat;
 import androidx.core.app.RemoteInput;
-import java.io.InputStream;
-import java.net.HttpURLConnection;
-import java.net.URL;
 import java.util.Map;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -274,6 +270,8 @@ public final class DuetNotifications {
             int accentColor = accentColorFor(context, kind, baseChannel);
             int badgeIcon = badgeIconFor(kind, baseChannel);
             boolean messaging = useMessagingStyle(kind, baseChannel);
+            boolean groupConversation = "chat".equals(kind) || baseChannel.startsWith("duet_chat");
+            long postedAtMs = System.currentTimeMillis();
             Bitmap initialLargeIcon = isSystemLogoKind(kind, avatar)
                     ? DuetNotificationArtwork.duetLogoTile(DuetNotificationArtwork.AVATAR_SIZE_PX)
                     : DuetNotificationArtwork.circleInitialAvatar(
@@ -285,8 +283,10 @@ public final class DuetNotifications {
                     .setContentTitle(title)
                     .setContentText(body)
                     .setSubText(subText)
+                    .setWhen(postedAtMs)
                     .setLargeIcon(initialLargeIcon)
                     .setGroup(groupKeyFor(baseChannel))
+                    .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_ALL)
                     .setAutoCancel(true)
                     .setCategory(messaging
                             ? NotificationCompat.CATEGORY_MESSAGE
@@ -307,7 +307,7 @@ public final class DuetNotifications {
 
             if (messaging) {
                 applyMessagingStyle(builder, title, body, subText, initialLargeIcon,
-                        "chat".equals(kind) || baseChannel.startsWith("duet_chat"));
+                        groupConversation, postedAtMs);
             } else {
                 builder.setStyle(new NotificationCompat.BigTextStyle()
                         .bigText(body)
@@ -333,8 +333,7 @@ public final class DuetNotifications {
             }
             if (avatar.startsWith("http")) {
                 loadAvatarAsync(context, id, builder, avatar, title, body, subText,
-                        accentColor, badgeIcon, messaging,
-                        "chat".equals(kind) || baseChannel.startsWith("duet_chat"));
+                        accentColor, badgeIcon, messaging, groupConversation, postedAtMs);
             }
         } catch (Exception ignored) {
             // Malformed payload must never crash the app.
@@ -343,7 +342,8 @@ public final class DuetNotifications {
 
     private static void applyMessagingStyle(NotificationCompat.Builder builder,
                                             String senderName, String body, String subText,
-                                            Bitmap senderAvatar, boolean groupConversation) {
+                                            Bitmap senderAvatar, boolean groupConversation,
+                                            long postedAtMs) {
         androidx.core.app.Person self = new androidx.core.app.Person.Builder()
                 .setName("You").build();
         androidx.core.app.Person sender = new androidx.core.app.Person.Builder()
@@ -354,7 +354,7 @@ public final class DuetNotifications {
                 .build();
         NotificationCompat.MessagingStyle style = new NotificationCompat.MessagingStyle(self)
                 .setGroupConversation(groupConversation)
-                .addMessage(body, System.currentTimeMillis(), sender);
+                .addMessage(body, postedAtMs, sender);
         if (groupConversation && subText != null && !subText.isEmpty()) {
             style.setConversationTitle(subText);
         }
@@ -410,15 +410,17 @@ public final class DuetNotifications {
                                         NotificationCompat.Builder builder, String avatarUrl,
                                         String senderName, String body, String subText,
                                         int accentColor, int badgeIcon, boolean messaging,
-                                        boolean groupConversation) {
+                                        boolean groupConversation, long postedAtMs) {
         new Thread(() -> {
             Bitmap raw = DuetNotificationArtwork.fetchBitmap(avatarUrl, DuetNotificationArtwork.AVATAR_SIZE_PX);
             if (raw == null) return;
             Bitmap circle = DuetNotificationArtwork.circlePhotoAvatar(
                     context, raw, accentColor, badgeIcon, DuetNotificationArtwork.AVATAR_SIZE_PX);
+            // Prevent a second chime/buzz/heads-up flash when swapping in the photo.
+            builder.setOnlyAlertOnce(true);
             builder.setLargeIcon(circle);
             if (messaging) {
-                applyMessagingStyle(builder, senderName, body, subText, circle, groupConversation);
+                applyMessagingStyle(builder, senderName, body, subText, circle, groupConversation, postedAtMs);
             }
             try {
                 NotificationManagerCompat.from(context).notify(id, builder.build());
