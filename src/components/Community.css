@@ -231,3 +231,12 @@
  .social-inbox-row{background:#241832 !important;animation:none !important;will-change:auto;transform:none !important}
  .social-inbox-row[data-unread="true"]{background:#33204a !important}
 }
+
+/* 1.0.20 Community: fixed header/tabs, inner feed scroll, opaque no ghost */
+@media (max-width:767px){
+ .studio-app-content:has(.social-page){overflow:hidden !important;height:100dvh;max-height:100dvh;background:#17101f}
+ .social-page{display:flex;flex-direction:column;min-height:0;height:calc(100dvh - 130px);overflow:hidden;background:#17101f;contain:layout paint}
+ .social-page-header,.social-tabs{flex:none;background:#17101f !important;position:sticky;top:0;z-index:4}
+ .social-feed{flex:1 1 auto;min-height:0;overflow-y:auto !important;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y;padding-bottom:6rem;background:#17101f}
+ .social-page :is(.social-card,.social-composer,.social-empty){background:#241832 !important;animation:none !important;will-change:auto;transform:none !important}
+}
