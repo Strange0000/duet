@@ -7,7 +7,7 @@ const studioBackdrop = { id: 'studio', name: 'Studio', image: '/home/studio/lobb
 const roomBackdrops = Object.values(THEME_CONFIG);
 const lobbyBackdrops = [studioBackdrop, ...roomBackdrops];
 
-export default function BackdropPicker({ theme, onChange, lobby = false, canChoose = true, glass, onGlassChange }) {
+export default function BackdropPicker({ theme, onChange, lobby = false, canChoose = true, glass, onGlassChange, inline = false }) {
   const [open, setOpen] = useState(false);
   const picker = useRef(null);
   const trigger = useRef(null);
@@ -31,18 +31,24 @@ export default function BackdropPicker({ theme, onChange, lobby = false, canChoo
     return () => document.removeEventListener('pointerdown', dismiss);
   }, [open]);
 
-  return <div className="backdrop-picker" ref={picker} onKeyDown={(event) => {
+  // Inline mode (Android Settings sheet): the popover panel is positioned
+  // absolute inside a scrolling, clipped sheet, so on the phone it never
+  // showed — only the palette icon was visible and themes "did not work".
+  // Inline renders every theme in flow, always visible and tappable.
+  return <div className={inline ? 'backdrop-picker backdrop-picker-inline' : 'backdrop-picker'} ref={picker} onKeyDown={(event) => {
     if (open && event.key === 'Escape') close();
   }}>
-    <button ref={trigger} type="button" className={lobby ? 'studio-app-icon' : 'room-button room-theme-trigger'}
-      aria-label={label} data-tooltip={label} data-tooltip-edge={lobby ? 'end' : undefined} aria-expanded={open} aria-controls={panelId} onClick={() => setOpen(!open)}>
-      <Palette size={18} aria-hidden="true" />
-    </button>
-    <div id={panelId} className="room-theme-options" role="group" aria-label={lobby ? 'Lobby themes' : 'Room themes'} hidden={!open}>
+    {!inline && (
+      <button ref={trigger} type="button" className={lobby ? 'studio-app-icon' : 'room-button room-theme-trigger'}
+        aria-label={label} data-tooltip={label} data-tooltip-edge={lobby ? 'end' : undefined} aria-expanded={open} aria-controls={panelId} onClick={() => setOpen(!open)}>
+        <Palette size={18} aria-hidden="true" />
+      </button>
+    )}
+    <div id={panelId} className="room-theme-options" role="group" aria-label={lobby ? 'Lobby themes' : 'Room themes'} hidden={!inline && !open}>
       {!canChoose && <p>The host chooses the room theme.</p>}
       {options.map((option) => (
         <button key={option.id} type="button" className="backdrop-option" aria-pressed={current.id === option.id} disabled={!canChoose}
-          onClick={() => { onChange(option.id); close(); }}>
+          onClick={() => { onChange(option.id); if (!inline) close(); }}>
           {option.swatch ? (
             <span className="room-theme-swatch room-theme-swatch-gradient" style={{ background: option.swatch }} aria-hidden="true" />
           ) : (

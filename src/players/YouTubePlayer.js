@@ -1,4 +1,5 @@
 import { BasePlayer } from './BasePlayer.js';
+import { isAndroidApp } from '../utils/androidApp.js';
 
 let ytApiPromise = null;
 
@@ -185,6 +186,11 @@ export class YouTubePlayer extends BasePlayer {
             }
             this.isReady = true;
             this.state = 'ready';
+            // Android phone: cap quality so the small stage does not
+            // pull HD video and stall on "Buffering" (audio-first app).
+            if (isAndroidApp()) {
+              try { this.player.setPlaybackQuality?.('medium'); } catch { /* quality API optional */ }
+            }
             this.callbacks.onReady?.();
             if (this.pendingVideo) {
               const { videoId, startSec, shouldPlay } = this.pendingVideo;

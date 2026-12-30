@@ -1256,19 +1256,22 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
   useEffect(() => {
     if (typeof window === 'undefined' || !window.DuetNative) return undefined;
     import('../services/nativePlatform.js')
-      .then(({ syncNativeMediaNotification }) => {
+      .then(({ syncNativeMediaNotification, syncNativePipSourceRect }) => {
         syncNativeMediaNotification({
           title: currentTrack?.title,
           artist: currentTrack?.artist,
           isPlaying: Boolean(currentTrack && isPlaying),
           hasMic: Boolean(myParticipant?.micOn),
-          canControl: Boolean(canControlPlayback),
+          canControl: Boolean(canPlay),
+          canStep: Boolean(canStep),
           hasVideo: Boolean(hasVideo),
         });
+        // PiP morphs from the stage rect; re-measure after layout settles.
+        requestAnimationFrame(() => syncNativePipSourceRect());
       })
       .catch(() => {});
     return undefined;
-  }, [currentTrack?.id, currentTrack?.title, currentTrack?.artist, isPlaying, myParticipant?.micOn, canControlPlayback, hasVideo]);
+  }, [currentTrack?.id, currentTrack?.title, currentTrack?.artist, isPlaying, myParticipant?.micOn, canPlay, canStep, hasVideo, activeTab]);
   useEffect(() => () => {
     if (typeof window !== 'undefined' && window.DuetNative) {
       import('../services/nativePlatform.js')
@@ -2408,7 +2411,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                     )}
                     <div className="room-android-menu-theme">
                       <span>Room theme</span>
-                      <BackdropPicker theme={theme} canChoose={isDemo || (isHost && roomConnected)} onChange={changeTheme} />
+                      <BackdropPicker inline theme={theme} canChoose={isDemo || (isHost && roomConnected)} onChange={changeTheme} />
                     </div>
                     {volumeControl}
                     {playbackOptions}
@@ -3546,7 +3549,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
             {playLoading ? <Loader2 size={20} className="motion-safe:animate-spin" aria-hidden="true" />
               : isPlaying ? <Pause size={20} aria-hidden="true" /> : <Play size={20} aria-hidden="true" />}
           </button>
-          <span className="room-android-mini-progress" aria-hidden="true"><i style={{ width: `${progressPct}%` }} /></span>
+          <span className="room-android-mini-progress" aria-hidden="true"><i style={{ transform: `scaleX(${Math.min(100, Math.max(0, progressPct)) / 100})` }} /></span>
         </div>
       )}
 

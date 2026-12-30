@@ -3,7 +3,9 @@ package in.sumitjaiswal.duet;
 import android.app.PendingIntent;
 import android.app.PictureInPictureParams;
 import android.app.RemoteAction;
+import android.graphics.Rect;
 import android.graphics.drawable.Icon;
+import android.util.Log;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
@@ -38,7 +40,9 @@ public class MainActivity extends BridgeActivity {
     private boolean pipEligible = false;
     private boolean pipPlaying = false;
     private boolean pipCanControl = false;
+    private boolean pipCanStep = false;
     private boolean pipHasVideo = false;
+    private Rect pipSourceRect = null;
     private boolean pipReceiverRegistered = false;
     static final String ACTION_PIP_CONTROL = "in.sumitjaiswal.duet.PIP_CONTROL";
     static final String EXTRA_PIP_ACTION = "pip_action";
@@ -91,7 +95,11 @@ public class MainActivity extends BridgeActivity {
                 Insets bars = windowInsets.getInsets(
                         WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout()
                 );
-                view.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+                if (isInPictureInPictureMode()) {
+                    view.setPadding(0, 0, 0, 0);
+                } else {
+                    view.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+                }
                 return WindowInsetsCompat.CONSUMED;
             });
         }
@@ -153,17 +161,33 @@ public class MainActivity extends BridgeActivity {
     }
 
     public void setPipEligible(boolean eligible) {
-        this.pipEligible = eligible;
-        refreshPipParams();
+        // Bridge calls arrive on the JS bridge thread; PiP params must be
+        // set on the UI thread or they can silently fail / go stale.
+        runOnUiThread(() -> {
+            this.pipEligible = eligible;
+            refreshPipParams();
+        });
     }
 
     /** Sync playback state from JS so PiP shows the right controls/aspect. */
-    public void setPipState(boolean playing, boolean canControl, boolean hasVideo) {
-        this.pipPlaying = playing;
-        this.pipCanControl = canControl;
-        this.pipHasVideo = hasVideo;
-        this.pipEligible = playing;
-        refreshPipParams();
+    public void setPipState(boolean playing, boolean canControl, boolean canStep, boolean hasVideo) {
+        runOnUiThread(() -> {
+            this.pipPlaying = playing;
+            this.pipCanControl = canControl;
+            this.pipCanStep = canStep;
+            this.pipHasVideo = hasVideo;
+            this.pipEligible = playing;
+            refreshPipParams();
+        });
+    }
+
+    /** Video/artwork rect (device px) so PiP morphs from the stage. */
+    public void setPipSourceRect(int left, int top, int right, int bottom) {
+        runOnUiThread(() -> {
+            this.pipSourceRect = (right - left >= 40 && bottom - top >= 40)
+                    ? new Rect(left, top, right, bottom) : null;
+            refreshPipParams();
+        });
     }
 
     private final BroadcastReceiver pipControlReceiver = new BroadcastReceiver() {
@@ -187,7 +211,7 @@ public class MainActivity extends BridgeActivity {
         pipReceiverRegistered = true;
     }
 
-    private RemoteAction pipAction(int iconRes, String title, String action, int requestCode) {
+    private RemoteAction pipAction(int iconRes, String title, String action, int requestCode, boolean enabled) {
         Intent intent = new Intent(ACTION_PIP_CONTROL).setPackage(getPackageName());
         intent.putExtra(EXTRA_PIP_ACTION, action);
         PendingIntent pending = PendingIntent.getBroadcast(
@@ -197,7 +221,7 @@ public class MainActivity extends BridgeActivity {
         RemoteAction remote = new RemoteAction(
                 Icon.createWithResource(this, iconRes), title, title, pending
         );
-        remote.setEnabled(pipCanControl);
+        remote.setEnabled(enabled);
         return remote;
     }
 
@@ -207,16 +231,21 @@ public class MainActivity extends BridgeActivity {
                 .setAspectRatio(pipHasVideo ? new Rational(16, 9) : new Rational(1, 1));
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             List<RemoteAction> actions = new ArrayList<>();
-            actions.add(pipAction(R.drawable.ic_pip_previous, "Previous", "previous", 1));
+            actions.add(pipAction(R.drawable.ic_pip_previous, "Previous", "previous", 1, pipCanStep));
             actions.add(pipPlaying
-                    ? pipAction(R.drawable.ic_pip_pause, "Pause", "pause", 2)
-                    : pipAction(R.drawable.ic_pip_play, "Play", "play", 2));
-            actions.add(pipAction(R.drawable.ic_pip_next, "Next", "next", 3));
+                    ? pipAction(R.drawable.ic_pip_pause, "Pause", "pause", 2, pipCanControl)
+                    : pipAction(R.drawable.ic_pip_play, "Play", "play", 2, pipCanControl));
+            actions.add(pipAction(R.drawable.ic_pip_next, "Next", "next", 3, pipCanStep));
             builder.setActions(actions);
+        }
+        if (pipSourceRect != null) {
+            builder.setSourceRectHint(pipSourceRect);
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             builder.setAutoEnterEnabled(pipEligible);
-            builder.setSeamlessResizeEnabled(true);
+            // Seamless resize without a source rect crossfades the whole
+            // activity (cropped room text); only morph from the stage rect.
+            builder.setSeamlessResizeEnabled(pipSourceRect != null);
         }
         return builder.build();
     }
@@ -225,8 +254,8 @@ public class MainActivity extends BridgeActivity {
         if (!isPipSupported()) return;
         try {
             setPictureInPictureParams(buildPipParams());
-        } catch (Exception ignored) {
-            // Not in a state that accepts PiP params yet.
+        } catch (Exception e) {
+            Log.w("DuetPip", "refreshPipParams failed", e);
         }
     }
 
@@ -250,6 +279,16 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onPictureInPictureModeChanged(boolean isInPictureInPictureMode, Configuration newConfig) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig);
+        // Set the CSS gate directly too: if the event delivery is missed,
+        // the full room would render cropped inside the PiP window.
+        runOnUiThread(() -> {
+            if (getBridge() != null && getBridge().getWebView() != null) {
+                getBridge().getWebView().evaluateJavascript(
+                        "document.documentElement.dataset.androidPip='"
+                                + (isInPictureInPictureMode ? "true" : "false") + "';", null);
+            }
+            if (isInPictureInPictureMode) refreshPipParams();
+        });
         emitJsEvent(
                 "duet:native-pip-change",
                 "{\"active\":" + (isInPictureInPictureMode ? "true" : "false") + "}"

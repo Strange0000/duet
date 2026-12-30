@@ -4905,34 +4905,42 @@ html[data-glass-level="off"] #root .studio-application[data-theme="light"] :is(
   }
 }
 
-/* Native Android Picture-in-Picture mode: show only the stage/artwork/video cleanly */
-html[data-android-pip="true"] #root .studio-room :is(
-  .room-header,
-  .room-mobile-nav,
-  .room-activity,
-  .room-console-listeners,
-  .room-settings,
-  .room-metrics,
-  .room-incoming,
-  .room-progress,
-  .room-transport,
-  .room-playback-options,
-  .room-volume,
-  .room-dock-bar
-) {
+/* Native Android Picture-in-Picture: ONLY video/artwork, full-bleed.
+   Allowlist (not denylist): the old denylist missed the Android room's
+   people line / player heading / mini-player, so PiP showed cropped room
+   text with the stage squeezed out (phone screenshot 2026-12-30). */
+html[data-android-pip="true"] body { margin: 0; overflow: hidden; background: #000; }
+html[data-android-pip="true"] #root .studio-room {
+  position: fixed !important; inset: 0; width: 100vw; height: 100dvh; min-height: 0 !important;
+  margin: 0 !important; padding: 0 !important; border: 0 !important; border-radius: 0 !important;
+  overflow: hidden !important; background: #000;
+}
+html[data-android-pip="true"] #root .studio-room > :not(.room-main),
+html[data-android-pip="true"] #root .studio-room .room-main > :not(.room-layout),
+html[data-android-pip="true"] #root .studio-room .room-layout > :not(.room-listening),
+html[data-android-pip="true"] #root .studio-room .room-listening > :not(.room-player),
+html[data-android-pip="true"] #root .studio-room .room-player > :not(.room-stage),
+html[data-android-pip="true"] #root .studio-room .room-stage > :not(:has(.room-video)):not(.room-track),
+html[data-android-pip="true"] #root .studio-room :is(.room-unlock, .room-video-fullscreen, .room-track-details, .room-artwork-toggle, .room-ambient) {
   display: none !important;
 }
-html[data-android-pip="true"] #root .studio-room,
-html[data-android-pip="true"] #root .studio-room .room-main,
-html[data-android-pip="true"] #root .studio-room .room-player,
-html[data-android-pip="true"] #root .studio-room .room-stage {
-  padding: 0 !important;
-  margin: 0 !important;
-  height: 100dvh !important;
-  min-height: 0 !important;
-  border: 0 !important;
-  border-radius: 0 !important;
-  overflow: hidden !important;
+html[data-android-pip="true"] #root .studio-room :is(.room-main, .room-layout, .room-listening, .room-player, .room-stage) {
+  display: block !important; position: static !important;
+  width: 100% !important; height: 100% !important; max-width: none !important;
+  margin: 0 !important; padding: 0 !important; opacity: 1 !important; overflow: hidden !important;
+}
+html[data-android-pip="true"] #root .studio-room :is(.room-stage > div:has(.room-video), .room-video, .room-video-frame) {
+  width: 100% !important; height: 100% !important; min-height: 0 !important;
+  aspect-ratio: auto !important; border: 0 !important; border-radius: 0 !important;
+}
+html[data-android-pip="true"] #root .studio-room :is(.room-track, .room-artwork-wrap, .room-artwork) {
+  display: block !important; width: 100% !important; height: 100% !important;
+  max-width: none !important; max-height: none !important;
+  margin: 0 !important; padding: 0 !important;
+  aspect-ratio: auto !important; border: 0 !important; border-radius: 0 !important;
+}
+html[data-android-pip="true"] #root .studio-room .room-cover {
+  width: 100%; height: 100%; object-fit: cover;
 }
 
 /* ==========================================================================

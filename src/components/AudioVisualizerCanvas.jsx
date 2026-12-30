@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from 'react';
+import { isAndroidApp } from '../utils/androidApp';
 
 export default function AudioVisualizerCanvas({
   isPlaying = true,
@@ -26,8 +27,11 @@ export default function AudioVisualizerCanvas({
     const onMotionChange = (e) => { prefersReducedMotion = e.matches; };
     motionQuery.addEventListener('change', onMotionChange);
 
+    // Android WebView: cap DPR + frame rate — the visualizer is decoration
+    // over artwork and must not compete with playback/scroll for the GPU.
+    const android = isAndroidApp();
     const resize = () => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const dpr = Math.min(window.devicePixelRatio || 1, android ? 1.5 : 2);
       const rect = canvas.getBoundingClientRect();
       width = rect.width;
       height = rect.height;
@@ -49,7 +53,7 @@ export default function AudioVisualizerCanvas({
       }
 
       // Throttle to ~30fps when prefers-reduced-motion or not playing
-      const targetInterval = prefersReducedMotion || !isPlaying ? 33.3 : 16.6;
+      const targetInterval = prefersReducedMotion || !isPlaying || android ? 33.3 : 16.6;
       if (timestamp - lastDrawTime < targetInterval) {
         animId = requestAnimationFrame(draw);
         return;

@@ -2720,3 +2720,42 @@ html[data-karaoke="true"] .duet-youtube-frame {
   padding: 0.85rem 1.1rem !important;
   border-radius: 18px;
 }
+
+/* ---------- 1.0.5 Android smoothness ----------
+   The ••• sheet scroll was very laggy: every sheet button carried glass
+   backdrop-blur over a full-screen blurred backdrop while the stage
+   re-rendered ~30x/s behind it. No blur inside the sheet, no blurred
+   backdrop, compositor-friendly scroll, static backdrop drift. */
+.karaoke-android .karaoke-backdrop-art {
+  animation: none !important;
+  filter: none !important;
+}
+.karaoke-android-sheet-backdrop {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.karaoke-android-sheet {
+  will-change: transform;
+  box-shadow: 0 16px 40px -16px rgb(0 0 0 / 75%);
+}
+.karaoke-android-sheet[data-open="true"] { will-change: auto; }
+.karaoke-android-sheet-scroll {
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+.karaoke-android-sheet-scroll::-webkit-scrollbar { display: none; }
+#root .karaoke-stage.karaoke-android .karaoke-android-sheet :is(button, select, input) {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  box-shadow: none;
+}
+.karaoke-android .karaoke-progress-track span,
+.karaoke-android .karaoke-inst-progress i {
+  transition: none;
+}
+.karaoke-android :is(.karaoke-dock, .karaoke-reactions-strip, .karaoke-spotlight-pill) {
+  backdrop-filter: blur(12px) saturate(140%);
+  -webkit-backdrop-filter: blur(12px) saturate(140%);
+}

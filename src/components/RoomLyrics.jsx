@@ -77,6 +77,21 @@ export default function RoomLyrics({ track, duration, playback, getSyncedPositio
   const [playingLine, setPlayingLine] = useState(null);
   const viewport = useRef(null);
   const currentLine = useRef(null);
+  // Manual scroll pauses following only temporarily (auto-resume after 4s),
+  // same behaviour as karaoke; clicking/scrolling must not kill it.
+  const [autoScrollPaused, setAutoScrollPaused] = useState(false);
+  const programmaticScrollRef = useRef(false);
+  const resumeTimerRef = useRef(null);
+  const pauseAutoScrollTemporarily = () => {
+    setAutoScrollPaused(true);
+    window.clearTimeout(resumeTimerRef.current);
+    resumeTimerRef.current = window.setTimeout(() => setAutoScrollPaused(false), 4000);
+  };
+  const resumeAutoScrollNow = () => {
+    window.clearTimeout(resumeTimerRef.current);
+    setAutoScrollPaused(false);
+  };
+  useEffect(() => () => window.clearTimeout(resumeTimerRef.current), []);
 
   useEffect(() => {
     if (!signature) return;
@@ -120,10 +135,12 @@ export default function RoomLyrics({ track, duration, playback, getSyncedPositio
   const following = index >= 0 && (playing ? playingLine !== null : position >= 1000);
   useLayoutEffect(() => {
     const container = viewport.current;
-    if (!container) return;
+    if (!container || autoScrollPaused) return;
     const line = currentLine.current;
+    programmaticScrollRef.current = true;
     if (!following || !line) {
       container.scrollTop = 0;
+      requestAnimationFrame(() => { programmaticScrollRef.current = false; });
       return;
     }
     const centeredTop = line.offsetTop - Math.max(0, (container.clientHeight - line.offsetHeight) / 2);
@@ -134,14 +151,21 @@ export default function RoomLyrics({ track, duration, playback, getSyncedPositio
       firstVisible = firstVisible.previousElementSibling;
     }
     container.scrollTop = firstVisible?.offsetTop ?? 0;
-  }, [following, index, result, signature, playback]);
+    requestAnimationFrame(() => { programmaticScrollRef.current = false; });
+  }, [following, index, result, signature, playback, autoScrollPaused]);
 
   if (signature && result?.signature !== signature) return <p className="room-lyrics-status" role="status">Loading lyrics…</p>;
   if (!lines?.some((line) => line.text)) return <p className="room-lyrics-status" role="status">{unavailable}</p>;
 
   const canRomanise = lines.some((line) => hasRomanisableScript(line.text));
   return (
-    <div ref={viewport} className="room-lyrics-scroll" data-started={following} aria-label="Synced lyrics" role="region" tabIndex={0}>
+    <div ref={viewport} className="room-lyrics-scroll" data-started={following} aria-label="Synced lyrics" role="region" tabIndex={0}
+      onScroll={() => { if (!programmaticScrollRef.current && playing) pauseAutoScrollTemporarily(); }}>
+      {autoScrollPaused && index >= 0 && (
+        <button type="button" className="room-button room-lyrics-resume" onClick={resumeAutoScrollNow}>
+          Back to current line
+        </button>
+      )}
       {canRomanise && (
         <button type="button" className="room-button room-lyrics-romanise" aria-pressed={romanise}
           onClick={() => { setRomanise(!romanise); writePref(ROMANISE_KEY, !romanise); }}>

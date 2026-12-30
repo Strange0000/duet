@@ -58,14 +58,14 @@ export function syncSystemBarAppearance(isLight) {
   } catch { /* Non-native or bridge unavailable. */ }
 }
 
-export function syncNativeMediaNotification({ title, artist, isPlaying = false, hasMic = false, canControl = false, hasVideo = false } = {}) {
+export function syncNativeMediaNotification({ title, artist, isPlaying = false, hasMic = false, canControl = false, canStep = false, hasVideo = false } = {}) {
   const bridge = getBridge();
   if (!bridge) return;
   try {
     if (!title && !isPlaying && !hasMic) {
       bridge.stopMediaSession?.();
     } else {
-      bridge.startMediaSession?.(title || 'Duet', artist || 'Listening together', Boolean(isPlaying), Boolean(hasMic), Boolean(canControl), Boolean(hasVideo));
+      bridge.startMediaSession?.(title || 'Duet', artist || 'Listening together', Boolean(isPlaying), Boolean(hasMic), Boolean(canControl), Boolean(canStep), Boolean(hasVideo));
     }
   } catch { /* Ignore on unsupported platforms. */ }
 }
@@ -99,6 +99,35 @@ export function isNativePipSupported() {
   } catch {
     return false;
   }
+}
+
+/** Clamp a CSS-pixel rect to device px for PiP sourceRectHint; null if tiny/off-screen. */
+export function pipSourceRect(rect, dpr = 1, viewport = null) {
+  if (!rect) return null;
+  const scale = Number.isFinite(dpr) && dpr > 0 ? dpr : 1;
+  let { left, top, right, bottom } = rect;
+  if (![left, top, right, bottom].every(Number.isFinite)) return null;
+  if (viewport) {
+    left = Math.max(0, left); top = Math.max(0, top);
+    right = Math.min(viewport.width, right); bottom = Math.min(viewport.height, bottom);
+  }
+  if (right - left < 40 || bottom - top < 40) return null;
+  return {
+    left: Math.round(left * scale), top: Math.round(top * scale),
+    right: Math.round(right * scale), bottom: Math.round(bottom * scale),
+  };
+}
+
+/** Measure the stage (video/artwork, else mini-player art) and send its rect to native PiP. */
+export function syncNativePipSourceRect(doc = globalThis.document, win = globalThis.window) {
+  try {
+    const el = doc?.querySelector?.('.room-video, .room-artwork, .room-android-mini img');
+    const rect = el?.getBoundingClientRect?.();
+    const out = pipSourceRect(rect, win?.devicePixelRatio || 1,
+      win ? { width: win.innerWidth, height: win.innerHeight } : null);
+    getBridge()?.setPipSourceRect?.(out?.left ?? 0, out?.top ?? 0, out?.right ?? 0, out?.bottom ?? 0);
+    return out;
+  } catch { return null; }
 }
 
 export function enterNativePip() {

@@ -4,6 +4,7 @@ import {
   compareVersions,
   handleNativeBackButton,
   parseAppDeepLink,
+  pipSourceRect,
   syncNativeMediaNotification,
 } from '../src/services/nativePlatform.js';
 
@@ -82,10 +83,19 @@ describe('nativePlatform helpers', () => {
     const startMediaSession = vi.fn();
     globalThis.window = { DuetNative: { startMediaSession } };
     try {
-      syncNativeMediaNotification({ title: 'Song', artist: 'Artist', isPlaying: true, canControl: true, hasVideo: true });
-      expect(startMediaSession).toHaveBeenCalledWith('Song', 'Artist', true, false, true, true);
+      syncNativeMediaNotification({ title: 'Song', artist: 'Artist', isPlaying: true, canControl: true, canStep: false, hasVideo: true });
+      expect(startMediaSession).toHaveBeenCalledWith('Song', 'Artist', true, false, true, false, true);
     } finally {
       delete globalThis.window;
     }
+  });
+
+  it('pipSourceRect clamps to viewport, scales by DPR, rejects tiny rects', () => {
+    expect(pipSourceRect({ left: 10, top: 20, right: 210, bottom: 132 }, 2, { width: 390, height: 844 }))
+      .toEqual({ left: 20, top: 40, right: 420, bottom: 264 });
+    expect(pipSourceRect({ left: -50, top: 0, right: 500, bottom: 200 }, 1, { width: 390, height: 844 }))
+      .toEqual({ left: 0, top: 0, right: 390, bottom: 200 });
+    expect(pipSourceRect({ left: 0, top: 0, right: 2, bottom: 2 }, 2, { width: 390, height: 844 })).toBeNull();
+    expect(pipSourceRect(null)).toBeNull();
   });
 });
