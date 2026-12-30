@@ -219,3 +219,15 @@
   background: linear-gradient(135deg, rgba(168, 85, 247, .18), rgba(236, 72, 153, .12));
   border-color: rgba(168, 85, 247, .4);
 }
+
+/* 1.0.19 Inbox: fixed header/search, inner list only, no ghosting.
+   Ghost = translucent rows + outer scroll repaint. Opaque + contain. */
+@media (max-width:767px){
+ .studio-app-content:has(.social-inbox-pane){overflow:hidden !important;height:100dvh;max-height:100dvh}
+ .social-inbox-pane{display:flex;flex-direction:column;min-height:0;height:calc(100dvh - 150px);overflow:hidden;background:#17101f;contain:layout paint}
+ .social-inbox-pane>*{flex:none}
+ .social-inbox-filter{position:sticky;top:0;z-index:3;background:#17101f;padding:.5rem 0}
+ .social-inbox-pane .social-inbox-list{flex:1 1 auto;min-height:0;overflow-y:auto !important;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y;padding-bottom:6rem;background:#17101f}
+ .social-inbox-row{background:#241832 !important;animation:none !important;will-change:auto;transform:none !important}
+ .social-inbox-row[data-unread="true"]{background:#33204a !important}
+}
