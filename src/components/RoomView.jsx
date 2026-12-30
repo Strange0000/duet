@@ -1993,33 +1993,45 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
     }
   };
 
-  const touchDist = (t1, t2) => Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
-
-  const handleDockTouchStart = (e) => {
-    if (!docked || e.touches.length !== 2) return;
+  const dockPointersRef = useRef(new Map());
+  const handleDockPointerDown = (e) => {
+    if (!docked) return;
+    dockPointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     const rect = dockRef.current?.getBoundingClientRect();
     if (!rect) return;
-    dockDragRef.current = null;
-    dockPinchRef.current = {
-      dist: Math.max(20, touchDist(e.touches[0], e.touches[1])),
-      width: rect.width,
-    };
+    if (dockPointersRef.current.size === 2) {
+      const [a, b] = [...dockPointersRef.current.values()];
+      dockDragRef.current = null;
+      dockPinchRef.current = { dist: Math.max(20, Math.hypot(b.x - a.x, b.y - a.y)), width: rect.width };
+    } else if (e.target.closest('.dock-catcher, .dock-grip, .dock-resize')) {
+      const resizing = Boolean(e.target.closest('.dock-resize'));
+      dockDragRef.current = { id: e.pointerId, offsetX: e.clientX - rect.left, offsetY: e.clientY - rect.top, startX: e.clientX, width: rect.width, resizing };
+      e.currentTarget.setPointerCapture?.(e.pointerId);
+    }
   };
-
-  const handleDockTouchMove = (e) => {
-    const pinch = dockPinchRef.current;
-    if (!docked || !pinch || e.touches.length !== 2) return;
-    e.preventDefault();
-    const scale = touchDist(e.touches[0], e.touches[1]) / pinch.dist;
-    const minW = 180;
-    const maxW = Math.max(minW, (window.innerWidth || 390) - 16);
-    const nextW = Math.round(Math.min(maxW, Math.max(minW, pinch.width * scale)));
-    setDockWidth(nextW);
-    setDockPos((prev) => (prev ? clampDockPos(prev.x, prev.y) : prev));
+  const handleDockPointerMove = (e) => {
+    if (!docked || !dockPointersRef.current.has(e.pointerId)) return;
+    dockPointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (dockPointersRef.current.size === 2 && dockPinchRef.current) {
+      const [a, b] = [...dockPointersRef.current.values()];
+      const scale = Math.hypot(b.x - a.x, b.y - a.y) / dockPinchRef.current.dist;
+      const maxW = Math.max(180, (window.innerWidth || 390) - 16);
+      setDockWidth(Math.round(Math.min(maxW, Math.max(180, dockPinchRef.current.width * scale))));
+      return;
+    }
+    const drag = dockDragRef.current;
+    if (!drag || drag.id !== e.pointerId) return;
+    if (drag.resizing) {
+      const maxW = Math.max(180, (window.innerWidth || 390) - 16);
+      setDockWidth(Math.round(Math.min(maxW, Math.max(180, drag.width + (e.clientX - drag.startX)))));
+    } else {
+      setDockPos(clampDockPos(e.clientX - drag.offsetX, e.clientY - drag.offsetY));
+    }
   };
-
-  const handleDockTouchEnd = (e) => {
-    if (e.touches.length < 2) dockPinchRef.current = null;
+  const handleDockPointerUp = (e) => {
+    dockPointersRef.current.delete(e.pointerId);
+    if (dockPointersRef.current.size < 2) dockPinchRef.current = null;
+    if (dockDragRef.current?.id === e.pointerId) dockDragRef.current = null;
   };
   const [screenNode, setScreenNode] = useState(null);
   const [stageVoice, setStageVoice] = useState(null);
@@ -2333,14 +2345,14 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
       data-appearance={activeAppearance}
       data-glass={glass ? 'on' : 'off'}
       data-art-tint={artTintEnabled ? 'on' : 'off'}
-      onTouchStart={docked ? handleDockTouchStart : undefined}
-      onTouchMove={docked ? handleDockTouchMove : undefined}
-      onTouchEnd={docked ? handleDockTouchEnd : undefined}
-      onTouchCancel={docked ? handleDockTouchEnd : undefined}
+      onPointerDown={docked ? handleDockPointerDown : undefined}
+      onPointerMove={docked ? handleDockPointerMove : undefined}
+      onPointerUp={docked ? handleDockPointerUp : undefined}
+      onPointerCancel={docked ? handleDockPointerUp : undefined}
       style={{
         ...(artTintEnabled ? { '--art-tint': tintCss(artTint), '--art-tint-soft': tintCss(artTint, 0.45) } : {}),
         ...(docked && dockPos ? { left: `${dockPos.x}px`, top: `${dockPos.y}px` } : {}),
-        ...(docked && dockWidth ? { width: `${dockWidth}px` } : {}),
+        ...(docked && dockWidth ? { '--dock-w': `${dockWidth}px` } : {}),
       }}
     >
       {isDesktopApp && !docked && (
@@ -2368,6 +2380,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
           </button>
         </nav>
       )}
+      {docked && <><div className="dock-catcher" aria-hidden="true" /><div className="dock-resize" aria-hidden="true" /></>}
       {docked && <div
         className="room-dock-bar"
         onPointerDown={handleDockBarPointerDown}
@@ -2375,7 +2388,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
         onPointerUp={handleDockBarPointerUp}
         onPointerCancel={handleDockBarPointerUp}
       >
-        <button className="dock-restore" type="button" onClick={onRestoreRoom}>
+        <span className="dock-grip" aria-hidden="true">⠿</span><button className="dock-restore" type="button" onClick={onRestoreRoom}>
           <strong>{roomConnected ? 'Return to room' : 'Reconnecting…'}</strong>
           <span>{currentTrack?.title || 'Waiting for a song'}</span>
         </button>

@@ -1,7 +1,7 @@
 /* Retain the original frame and room session across Studio route changes. */
 #root .studio-room[data-docked=true] {
   position:fixed!important;inset:auto 16px max(82px,calc(env(safe-area-inset-bottom) + 68px)) auto!important;
-  z-index:9000!important;display:flex!important;flex-direction:column;width:min(320px,calc(100vw - 24px))!important;
+  z-index:9000!important;display:flex!important;flex-direction:column;width:var(--dock-w,min(320px,calc(100vw - 24px)))!important;
   min-height:0!important;height:auto!important;margin:0!important;padding:0!important;
   background:#16131c!important;color:#f4f2f7;border:1px solid rgb(244 242 247 / 18%);overflow:hidden!important;
   box-shadow:0 16px 48px rgb(8 4 16 / 68%);border-radius:16px;
@@ -75,3 +75,10 @@ body:has(.studio-room[data-docked=true]) .screen-view[data-top=true]:not(:fullsc
   }
   #root .room-header-row:has(.room-browse) .room-header-actions {flex-wrap:wrap}
 }
+
+/* 1.0.14: finger drag anywhere on bar/grip, pinch + corner resize.
+   Catcher sits over iframe (iframe ate touches) for drag/pinch. */
+#root .studio-room[data-docked=true] .dock-grip{flex:none;width:26px;height:34px;display:grid;place-items:center;color:#a69fb2;cursor:grab;touch-action:none;font-size:16px}
+#root .studio-room[data-docked=true] .dock-catcher{position:absolute;inset:0;z-index:5;touch-action:none;background:transparent}
+#root .studio-room[data-docked=true] .dock-resize{position:absolute;right:0;bottom:0;z-index:6;width:34px;height:34px;touch-action:none;cursor:nwse-resize;background:linear-gradient(135deg,transparent 55%,rgb(244 242 247 / 45%) 56%,transparent 62%,rgb(244 242 247 / 45%) 68%,transparent 74%)}
+#root .studio-room[data-docked=true] .room-dock-bar{position:relative;z-index:7}

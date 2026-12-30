@@ -384,7 +384,7 @@ export function Posts({ resource, token, viewer, onListen, empty, onFollow, show
   if (!resource.data) return <p role="status" className="social-empty">Loading posts…</p>;
   if (!resource.data.posts.length) return empty;
   return <div className="social-feed">
-    {resource.data.posts.map((post) => <CommunityPost key={post.id} post={post} viewer={viewer} token={token} onListen={onListen} showFollow={showFollow}
+    {resource.data.posts.map((post) => <div key={post.id} data-post-id={post.id}><CommunityPost post={post} viewer={viewer} token={token} onListen={onListen} showFollow={showFollow}
       onFollow={(handle, state) => {
         onFollow?.(handle, state);
         resource.update((current) => ({ ...current, posts: current.posts.map((entry) => entry.author.handle === handle
@@ -392,7 +392,7 @@ export function Posts({ resource, token, viewer, onListen, empty, onFollow, show
       }}
       onUpdate={(next) => resource.update((current) => ({ ...current, posts: savedOnly && !next.saved ? current.posts.filter(entry => entry.id !== next.id) : current.posts.map((entry) => entry.id === next.id ? next : entry) }))}
       onDelete={(id) => resource.update((current) => ({ ...current, posts: current.posts.filter((entry) => entry.id !== id) }))}
-    />)}
+    /></div>)}
   </div>;
 }
 

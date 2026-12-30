@@ -57,12 +57,12 @@ describe('Android splash v5', () => {
     expect(onDone).toHaveBeenCalledTimes(1);
   });
 
-  it('is gated to Android in App.jsx and ships 1.0.13 / 412', () => {
+  it('is gated to Android in App.jsx and ships 1.0.14 / 413', () => {
     const app = readFileSync('src/App.jsx', 'utf8');
     expect(app).toContain('useState(isAndroidApp || devSplash)');
     expect(app).toContain("lazy(() => import('./components/AndroidSplash'))");
     const gradle = readFileSync('android/app/build.gradle', 'utf8');
-    expect(gradle).toContain("appVersionName = '1.0.13'");
-    expect(gradle).toContain('appVersionCode = 412');
+    expect(gradle).toContain("appVersionName = '1.0.14'");
+    expect(gradle).toContain('appVersionCode = 413');
   });
 });
