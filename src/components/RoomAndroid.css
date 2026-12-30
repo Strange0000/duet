@@ -1928,3 +1928,16 @@ body:has(.room-video[data-android-fullscreen="true"]) :is(.room-header, .room-re
 #root .studio-room.duet-android-room .room-queue-row :is(.room-queue-track, .room-queue-actions) {
   border: 0 !important; box-shadow: none !important; background: transparent !important;
 }
+
+/* ---- 1.0.17: Queue page scrolls (was stuck). Heading/tools fixed,
+   song list scrolls inside, capped above mini-player + bottom bar. ---- */
+#root .studio-room.duet-android-room[data-android-tab="queue"] .room-activity-content {
+  display: flex; flex-direction: column; min-height: 0;
+}
+#root .studio-room.duet-android-room[data-android-tab="queue"] .room-queue {
+  flex: 1 1 auto; min-height: 0;
+  max-height: calc(100dvh - var(--room-top, 4rem) - var(--room-bottom, 4.5rem) - var(--android-mini, 96px) - 7rem);
+  overflow-y: auto !important; overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch; touch-action: pan-y;
+  scroll-padding-bottom: 0.75rem; padding-bottom: 0.75rem;
+}
