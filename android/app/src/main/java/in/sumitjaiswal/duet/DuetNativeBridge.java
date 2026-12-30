@@ -108,6 +108,28 @@ public class DuetNativeBridge {
         DuetNotifications.cancel(activity, id);
     }
 
+    /** Mirror JS notification toggles natively for killed-app FCM pushes. */
+    @JavascriptInterface
+    public void setNotificationPrefs(String prefsJson) {
+        DuetNotifications.setNotificationPrefs(activity, prefsJson);
+    }
+
+    /**
+     * Current FCM registration identifier (Firebase Installation ID), or ""
+     * before Firebase is configured. Also nudges FCM to (re)register; the
+     * fresh ID arrives via the duet:native-push-token JS event.
+     */
+    @JavascriptInterface
+    public String getPushToken() {
+        DuetPush.requestRegistration(activity);
+        return DuetPush.getFid(activity);
+    }
+
+    @JavascriptInterface
+    public void requestPushRegistration() {
+        DuetPush.requestRegistration(activity);
+    }
+
     /** Queued lock-screen/bar actions for JS; clears the queue. */
     @JavascriptInterface
     public String drainPendingNotificationActions() {

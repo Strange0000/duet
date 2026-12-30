@@ -8,6 +8,7 @@ import { localPreview } from '../services/apiClient';
 import InstagramLocalAuth from './InstagramLocalAuth';
 import { DESKTOP_AUTH_REDIRECT, isDesktopApp } from '../desktop/desktop.js';
 import ListeningStats from './ListeningStats';
+import { unregisterPushDevice } from '../services/pushRegistration';
 
 export function consumeAdminReturn() {
   try {
@@ -362,6 +363,11 @@ export default function AccountProfile({ startMode = 'login', page = false, acco
       {session && (settings || account?.profile) && mode !== 'recovery' && <div className="duet-account-logout">
         <button type="button" data-tone="danger" disabled={busy} aria-busy={busy}
           onClick={() => run(async (auth) => {
+            // Stop this account's FCM pushes on this phone first, while
+            // the session can still authenticate the unregister call.
+            if (session?.access_token) {
+              await unregisterPushDevice(session.access_token).catch(() => false);
+            }
             const result = await auth.signOut({ scope: 'local' });
             if (!result.error) {
               // Android: logging out must bring back the app first screen,

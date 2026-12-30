@@ -16,6 +16,7 @@ import androidx.core.app.RemoteInput;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.util.Map;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -182,6 +183,165 @@ public final class DuetNotifications {
 
     public static void cancel(Context context, int id) {
         NotificationManagerCompat.from(context).cancel(id);
+    }
+
+    // ---- Per-type toggles, synced from JS -------------------------------
+    // Toggles live in JS localStorage (duet-notification-prefs); JS mirrors
+    // them here via DuetNative.setNotificationPrefs so an FCM push that
+    // arrives while the app is killed still respects the user's switches.
+    private static final String PREFS_TOGGLES = "duet_notification_toggles";
+    private static final String[] TOGGLE_KEYS =
+            {"chat", "join", "karaoke", "messages", "social", "events"};
+
+    public static void setNotificationPrefs(Context context, String prefsJson) {
+        try {
+            JSONObject prefs = new JSONObject(prefsJson != null ? prefsJson : "{}");
+            SharedPreferences.Editor editor =
+                    context.getSharedPreferences(PREFS_TOGGLES, Context.MODE_PRIVATE).edit();
+            for (String key : TOGGLE_KEYS) {
+                if (prefs.has(key)) editor.putBoolean(key, prefs.optBoolean(key, true));
+            }
+            editor.apply();
+        } catch (Exception ignored) {
+            // Malformed prefs must never crash the bridge; defaults stay on.
+        }
+    }
+
+    public static boolean toggleEnabled(Context context, String toggle) {
+        if (toggle == null || toggle.isEmpty()) return true;
+        return context.getSharedPreferences(PREFS_TOGGLES, Context.MODE_PRIVATE)
+                .getBoolean(toggle, true);
+    }
+
+    /**
+     * Same hash as notificationId() in androidNotifications.js, so an FCM
+     * push and its socket/polling twin share one notification id and
+     * replace each other in the shade instead of doubling.
+     */
+    public static int notificationIdForKey(String key) {
+        String text = key != null && !key.isEmpty() ? key : "duet";
+        int hash = 0;
+        for (int i = 0; i < text.length(); i++) {
+            hash = (hash << 5) - hash + text.charAt(i);
+        }
+        return 10000 + (int) (Math.abs((long) hash) % 900000);
+    }
+
+    /**
+     * Show one FCM data payload (see pushEventData in
+     * server/src/services/pushNotifications.js) through the same builder
+     * the JS path uses: same channels/design/actions/tap routing.
+     */
+    public static void showPush(Context context, Map<String, String> data) {
+        try {
+            if (!toggleEnabled(context, data.get("toggle"))) return;
+            String type = value(data, "type");
+            String route = value(data, "route");
+            if (!route.startsWith("/") || route.startsWith("//")) route = "/notifications";
+            String channel = value(data, "channel");
+            switch (channel) {
+                case "duet_chat":
+                case "duet_join_requests":
+                case "duet_karaoke":
+                case "duet_messages":
+                case "duet_social":
+                case "duet_events":
+                    break;
+                default:
+                    channel = "duet_social";
+            }
+
+            JSONObject payload = new JSONObject();
+            payload.put("id", notificationIdForKey(value(data, "notificationKey")));
+            payload.put("channel", channel);
+            payload.put("title", value(data, "title").isEmpty() ? "Duet" : value(data, "title"));
+            payload.put("body", value(data, "body"));
+            payload.put("subText", value(data, "subText").isEmpty() ? "Duet" : value(data, "subText"));
+            payload.put("route", route);
+            payload.put("avatar", value(data, "avatar"));
+
+            // Tap-marks-read, same shapes the JS builders emit.
+            if ("message".equals(type) && !value(data, "messageId").isEmpty()) {
+                JSONObject markRead = new JSONObject();
+                markRead.put("kind", "dm");
+                markRead.put("handle", value(data, "handle"));
+                markRead.put("through", value(data, "messageId"));
+                payload.put("markRead", markRead);
+            } else if (!value(data, "entryId").isEmpty() && !value(data, "createdAt").isEmpty()) {
+                JSONObject markRead = new JSONObject();
+                markRead.put("kind", "activity");
+                markRead.put("through", value(data, "createdAt"));
+                payload.put("markRead", markRead);
+            }
+
+            JSONArray actions = new JSONArray();
+            switch (type) {
+                case "message": {
+                    JSONObject reply = new JSONObject();
+                    reply.put("id", "reply-dm");
+                    reply.put("label", "Reply");
+                    reply.put("reply", true);
+                    reply.put("data", new JSONObject().put("handle", value(data, "handle")));
+                    actions.put(reply);
+                    actions.put(openAction("Open", route));
+                    break;
+                }
+                case "follow": {
+                    if (!value(data, "handle").isEmpty()) {
+                        JSONObject followBack = new JSONObject();
+                        followBack.put("id", "follow-back");
+                        followBack.put("label", "Follow back");
+                        followBack.put("data", new JSONObject().put("handle", value(data, "handle")));
+                        actions.put(followBack);
+                    }
+                    actions.put(openAction("View profile", route));
+                    break;
+                }
+                case "join": {
+                    JSONObject approve = new JSONObject();
+                    approve.put("id", "join-approve");
+                    approve.put("label", "Approve");
+                    approve.put("data", joinData(data));
+                    actions.put(approve);
+                    JSONObject decline = new JSONObject();
+                    decline.put("id", "join-decline");
+                    decline.put("label", "Decline");
+                    decline.put("data", joinData(data));
+                    actions.put(decline);
+                    break;
+                }
+                case "event":
+                case "roomInvite":
+                    actions.put(openAction("View event", route));
+                    break;
+                default:
+                    actions.put(openAction("View", route));
+            }
+            payload.put("actions", actions);
+            show(context, payload.toString());
+        } catch (Exception ignored) {
+            // A malformed push must never crash the messaging service.
+        }
+    }
+
+    private static String value(Map<String, String> data, String key) {
+        String value = data.get(key);
+        return value != null ? value : "";
+    }
+
+    private static JSONObject openAction(String label, String route) throws Exception {
+        JSONObject action = new JSONObject();
+        action.put("id", "open");
+        action.put("label", label);
+        action.put("data", new JSONObject().put("route", route));
+        return action;
+    }
+
+    private static JSONObject joinData(Map<String, String> data) throws Exception {
+        JSONObject join = new JSONObject();
+        join.put("requestId", value(data, "requestId"));
+        join.put("roomCode", value(data, "roomCode"));
+        return join;
     }
 
     /** Queue an action for JS (survives app being killed) and ping if alive. */

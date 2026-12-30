@@ -44,6 +44,9 @@ export function saveNotificationPrefs(prefs, storage = globalThis.localStorage) 
   const clean = { ...DEFAULT_PREFS };
   for (const { key } of NOTIFICATION_TOGGLES) clean[key] = prefs?.[key] !== false;
   try { storage?.setItem(PREFS_KEY, JSON.stringify(clean)); } catch { /* in-memory only */ }
+  // Mirror into native prefs so a killed-app FCM push respects the same
+  // switches (DuetNotifications.toggleEnabled reads SharedPreferences).
+  try { bridge()?.setNotificationPrefs?.(JSON.stringify(clean)); } catch { /* web/desktop */ }
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('duet:notification-prefs', { detail: clean }));
   }
@@ -147,7 +150,9 @@ export function buildNotificationPayload(kind, data = {}, prefs = loadNotificati
       };
     case 'event':
       return {
-        id: notificationId(`event:${data.eventId ?? data.title}`),
+        // entryId (room invites) keeps the id identical to the FCM push
+        // notificationKey (event:invite-<room>-<handle>) for shade dedupe.
+        id: notificationId(`event:${data.eventId ?? data.entryId ?? data.title}`),
         channel: NOTIFICATION_CHANNELS.events,
         title: data.title || 'Scheduled party',
         body: data.body || 'You are invited to a listening party',

@@ -18,6 +18,9 @@ const envSchema = z.object({
   LASTFM_API_KEY: z.string().optional(),
   VAPID_PUBLIC_KEY: z.string().optional(),
   VAPID_PRIVATE_KEY: z.string().optional(),
+  // FCM push (Android): whole Firebase service-account JSON, set by Sumit
+  // directly in Render. Never commit or log this value.
+  FIREBASE_SERVICE_ACCOUNT_JSON: z.string().optional(),
   DUET_EMAIL_PROVIDER: z.enum(['gmail', 'resend']).default('resend'),
   GMAIL_CLIENT_ID: z.string().optional(),
   GMAIL_CLIENT_SECRET: z.string().optional(),

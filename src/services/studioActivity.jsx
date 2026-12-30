@@ -11,6 +11,7 @@ import { isAndroidApp } from '../utils/androidApp';
 import { communityRequest, useCommunityData, useCommunitySession } from './communityClient';
 import { useFeature } from './features';
 import { postAndroidNotification } from './androidNotifications';
+import { createPushRegistration } from './pushRegistration';
 
 const ActivityContext = createContext(null);
 
@@ -24,6 +25,27 @@ export function StudioActivity({ children, page }) {
 function ActivityOwner({ children, page }) {
   const session = useCommunitySession({ deferGuest: true });
   const token = session?.access_token;
+  // FCM push (Android): register this install's Firebase ID with the
+  // backend while signed in; unregister on sign-out. Guests register
+  // nothing. Native token refresh arrives as duet:native-push-token.
+  const pushRegistration = useRef(null);
+  if (!pushRegistration.current) pushRegistration.current = createPushRegistration();
+  useEffect(() => {
+    void pushRegistration.current.update(token, session?.user?.id);
+  }, [token, session?.user?.id]);
+  useEffect(() => {
+    if (!isAndroidApp()) return undefined;
+    const onToken = (event) => { void pushRegistration.current.handleNativeToken(event.detail?.token); };
+    const onFocus = () => { void pushRegistration.current.retry(); };
+    window.addEventListener('duet:native-push-token', onToken);
+    window.addEventListener('focus', onFocus);
+    window.addEventListener('duet:notification-prefs', onFocus);
+    return () => {
+      window.removeEventListener('duet:native-push-token', onToken);
+      window.removeEventListener('focus', onFocus);
+      window.removeEventListener('duet:notification-prefs', onFocus);
+    };
+  }, []);
   const cache = useMemo(() => new Map(), [token, session?.user?.id]);
   const drafts = useMemo(() => new Map(), [cache]);
   const view = useMemo(() => ({}), [cache]);

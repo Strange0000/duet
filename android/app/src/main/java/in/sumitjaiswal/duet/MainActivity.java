@@ -75,6 +75,15 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    /** Tell JS the FCM registration id (FID) so it can register it. */
+    public static void pingPushToken(String fid) {
+        MainActivity activity = activeInstance.get();
+        if (activity != null && fid != null) {
+            activity.emitJsEvent("duet:native-push-token",
+                    "{\"token\":" + org.json.JSONObject.quote(fid) + "}");
+        }
+    }
+
     public static void dispatchMediaAction(String action) {
         MainActivity activity = activeInstance.get();
         if (activity != null && action != null) {

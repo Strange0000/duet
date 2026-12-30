@@ -82,7 +82,7 @@ function validate(schema, raw) {
   return { ok: true, data: parsed.data };
 }
 
-export function registerSocketHandlers(io, store, env, { trustedHops = 0, searchSongRequests = searchYouTubeVideos, autoDj, songNotes, accounts, memberIpBucket = { burst: 720, ratePerSec: 24 } } = {}) {
+export function registerSocketHandlers(io, store, env, { trustedHops = 0, searchSongRequests = searchYouTubeVideos, autoDj, songNotes, accounts, push, memberIpBucket = { burst: 720, ratePerSec: 24 } } = {}) {
   // Waiting sockets have not joined the room broadcast group yet.
   store.onPendingClosed = (roomCode, request) => {
     io.to(request.socketId).emit('room:join-ended', { roomCode, requestId: request.id });
@@ -516,6 +516,17 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
           source: reqRes.request.source,
           requestedAtMs: reqRes.request.requestedAtMs,
         });
+        // FCM to the signed-in host's phone (lock screen/bar, Approve /
+        // Decline). Same notification id as the in-room socket path, so
+        // the shade never shows the request twice. Fire-and-forget.
+        try {
+          void push?.notifyJoinRequest?.({
+            roomCode: reqRes.room.code,
+            request: reqRes.request,
+            listening: Array.from(reqRes.room.participants.values())
+              .filter((person) => person.connected).length,
+          })?.catch?.(() => {});
+        } catch { /* push is best-effort */ }
         emitRoomState(reqRes.room);
         return;
       }
