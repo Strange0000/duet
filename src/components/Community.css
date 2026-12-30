@@ -252,3 +252,12 @@
  #root .studio-app-content :is(section,article,li,form){animation:none !important;will-change:auto}
  #root .studio-app-content :is(.social-card,.social-empty,.studio-library-panel,.party-card,.social-song){background:#241832 !important;backdrop-filter:none !important;-webkit-backdrop-filter:none !important;transform:none !important}
 }
+
+/* 1.0.21 audit: Notifications + sheets/popovers/dialogs opaque,
+   inner scroll only, pill nav above content, no ghost repaint */
+@media (max-width:767px){
+ #root :is(.studio-notification-popover,.duet-android-notifications,.studio-profile-popover,[role="dialog"],.room-settings,.karaoke-settings){background:#241832 !important;backdrop-filter:none !important;-webkit-backdrop-filter:none !important;animation:none !important;transform:none !important;will-change:auto;contain:layout paint}
+ #root .studio-notification-popover{max-height:calc(100dvh - 8rem);overflow-y:auto !important;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y}
+ #root .studio-notification-popover>header{position:sticky;top:0;z-index:2;background:#241832}
+ #root :is(.studio-notification-popover,.duet-android-notifications) :is(li,article,section){background:#2c1e40 !important;animation:none !important;transform:none !important}
+}
