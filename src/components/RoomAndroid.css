@@ -1849,3 +1849,17 @@ body:has(.room-video[data-android-fullscreen="true"]) :is(.room-header, .room-re
   min-height:48px; border-radius:14px; padding:0 0.8rem;
   background: rgb(255 255 255 / 7%); border:1px solid rgb(255 255 255 / 12%); color:#f4f2f7;
 }
+
+/* 1.0.15 avatar stack: same-size overlapping profile circles */
+.duet-android-room .room-android-avatar-stack{display:inline-flex;align-items:center;flex:none}
+.duet-android-room .room-android-avatar{
+  width:26px;height:26px;border-radius:50%;overflow:hidden;flex:none;
+  display:grid;place-items:center;margin-left:-8px;
+  border:2px solid #17101f;background:#3a2450;color:#fff;
+  font-size:11px;font-weight:800;position:relative;
+}
+.duet-android-room .room-android-avatar:first-child{margin-left:0}
+.duet-android-room .room-android-avatar :is(img,.listener-avatar){width:100%;height:100%;object-fit:cover;display:block}
+.duet-android-room .room-android-avatar-initial{width:100%;height:100%;display:grid;place-items:center;background:#8b5ca8}
+.duet-android-room .room-android-avatar-more{background:#8b5ca8;font-size:10px}
+.duet-android-room .room-android-avatar[data-speaking="true"]{box-shadow:0 0 0 2px #c084fc}

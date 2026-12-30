@@ -3019,11 +3019,20 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
       <main className="room-main relative z-10 mx-auto max-w-7xl px-3 py-4 sm:px-8 sm:py-8">
         {androidRoom && (
           <p className="room-android-people">
-            <span className="room-android-people-dots" aria-hidden="true">
+            <span className="room-android-avatar-stack" aria-hidden="true">
               {lobbyParticipants.slice(0, 4).map((person) => (
-                <i key={person.id} data-speaking={Boolean(person.speaking)}
-                  style={person.color ? { background: listenerColours[person.color] || undefined } : undefined} />
+                <span key={person.id} className="room-android-avatar" data-speaking={Boolean(person.speaking)}
+                  title={person.name}>
+                  {person.avatar ? <ListenerAvatar avatar={person.avatar} />
+                    : <span className="room-android-avatar-initial"
+                        style={person.color ? { background: listenerColours[person.color] || undefined } : undefined}>
+                        {(person.name || '?').trim().charAt(0).toUpperCase()}
+                      </span>}
+                </span>
               ))}
+              {lobbyParticipants.length > 4 && (
+                <span className="room-android-avatar room-android-avatar-more">+{lobbyParticipants.length - 4}</span>
+              )}
             </span>
             <span><strong>{connectedCount} listening</strong>{' · '}<span className="room-android-sync">{syncLabel}</span></span>
             {/* Reserved slot (fixed flex basis): speaking text fades in
