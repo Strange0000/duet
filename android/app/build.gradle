@@ -11,8 +11,8 @@ def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
 // the desktop/web 0.4.x line). The previous package.json override shipped
 // versionName 0.4.0 / versionCode 400, so the next code must exceed 400 or
 // Android will refuse to install it over the signed APK already on phones.
-def appVersionName = '1.0.5'
-def appVersionCode = 404
+def appVersionName = '1.0.6'
+def appVersionCode = 405
 
 def releaseKeystorePath = System.getenv('ANDROID_KEYSTORE_PATH')
 def releaseKeystorePassword = System.getenv('ANDROID_KEYSTORE_PASSWORD')
@@ -83,4 +83,20 @@ try {
     }
 } catch(Exception e) {
     logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
+}
+
+// Signature Duet notification chime (1.0.6): res/raw/duet_chime.wav is
+// generated from scripts/generate-notification-sound.py at build time
+// (the binary is not committed), so every APK build ships the exact
+// A4->C#5->E5 plum chime the _v2 notification channels reference.
+tasks.register('generateDuetChime', Exec) {
+    description = 'Generate res/raw/duet_chime.wav (Duet notification chime)'
+    def script = file('../../scripts/generate-notification-sound.py')
+    def output = file('src/main/res/raw/duet_chime.wav')
+    inputs.file(script)
+    outputs.file(output)
+    commandLine 'python3', script.absolutePath
+}
+tasks.named('preBuild').configure {
+    dependsOn tasks.named('generateDuetChime')
 }

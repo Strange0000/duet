@@ -2761,3 +2761,33 @@ html[data-karaoke="true"] .duet-youtube-frame {
 }
 .karaoke-stage:has(.karaoke-android-sheet[data-open="true"]) :is(.stage-rim, .karaoke-backdrop-art) { animation-play-state: paused; }
 .karaoke-android-sheet-scroll { will-change: scroll-position; contain: content; }
+
+/* ---------- 1.0.6 phone-test fixes (Android karaoke) ---------- */
+/* Controls sheet: fully opaque, safe-area bottom padding so Paste LRC
+   is not clipped, scroll padding for the last rows. */
+.karaoke-android .karaoke-android-sheet {
+  background: rgb(38 22 58);
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 1rem);
+}
+.karaoke-android .karaoke-android-sheet-scroll {
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 0.75rem);
+  scroll-padding-bottom: 1rem;
+}
+.karaoke-android .karaoke-android-sheet-backdrop {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+/* Lyric sweep: drop-shadow + scale over background-clip:text repainted
+   badly on Android (letters ghosting in the video). Keep the gradient
+   fill, drop the expensive effects; fill is quantized in JS. */
+.karaoke-android .karaoke-line[data-current="true"] .karaoke-line-btn {
+  transform: none;
+}
+.karaoke-android .karaoke-line[data-current="true"] .karaoke-line-text,
+.karaoke-android .karaoke-line[data-current="true"][data-part="guest"] .karaoke-line-text,
+.karaoke-android .karaoke-line[data-current="true"][data-part="both"] .karaoke-line-text {
+  filter: none;
+}
+.karaoke-android .karaoke-line-text {
+  transition: color 160ms ease;
+}

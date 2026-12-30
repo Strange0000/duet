@@ -10,11 +10,13 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
+import android.graphics.Color;
 import android.content.res.Configuration;
-import android.media.AudioAttributes;
-import android.media.AudioFocusRequest;
 import android.media.AudioManager;
+import android.media.projection.MediaProjectionConfig;
+import android.media.projection.MediaProjectionManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.util.Rational;
@@ -25,6 +27,7 @@ import androidx.core.content.ContextCompat;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
@@ -32,10 +35,10 @@ import java.util.List;
 
 public class MainActivity extends BridgeActivity {
     public static final int REQ_MEDIA_PERMISSIONS = 4202;
+    public static final int REQ_SCREEN_SHARE = 4203;
+    private boolean pendingScreenShareDataSaver = false;
 
     private static WeakReference<MainActivity> activeInstance = new WeakReference<>(null);
-    private AudioManager audioManager;
-    private AudioFocusRequest audioFocusRequest;
     private boolean noisyReceiverRegistered = false;
     private boolean pipEligible = false;
     private boolean pipPlaying = false;
@@ -47,17 +50,17 @@ public class MainActivity extends BridgeActivity {
     static final String ACTION_PIP_CONTROL = "in.sumitjaiswal.duet.PIP_CONTROL";
     static final String EXTRA_PIP_ACTION = "pip_action";
 
-    private final AudioManager.OnAudioFocusChangeListener focusChangeListener = focusChange -> {
-        if (focusChange == AudioManager.AUDIOFOCUS_LOSS
-                || focusChange == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
-            emitJsEvent("duet:native-audio-focus", "{\"state\":\"pause\"}");
-        } else if (focusChange == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK) {
-            emitJsEvent("duet:native-audio-focus", "{\"state\":\"duck\"}");
-        } else if (focusChange == AudioManager.AUDIOFOCUS_GAIN) {
-            emitJsEvent("duet:native-audio-focus", "{\"state\":\"resume\"}");
-        }
-    };
-
+    // NOTE (1.0.6): MainActivity deliberately does NOT request audio
+    // focus. The audible stream lives in the Chromium WebView (YouTube
+    // iframe / <audio>), and Chromium requests focus for itself when
+    // playback starts. A second native AUDIOFOCUS_GAIN request held
+    // from onCreate made Android deliver AUDIOFOCUS_LOSS to this
+    // activity the moment the song started — the app stole focus from
+    // itself, JS muted the player ("Audio interrupted" toast) and the
+    // phone went silent. Requesting after play starts would be worse:
+    // it would steal from Chromium and pause the video. Chromium owns
+    // focus for calls/other apps; the noisy receiver below still
+    // covers headphone disconnect, and JS keeps a self-steal guard.
     private final BroadcastReceiver becomingNoisyReceiver = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
@@ -91,6 +94,87 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    /** Screen-share state for JS: started / denied / stopped / error. */
+    public static void dispatchScreenShareEvent(String state, String extraJson) {
+        MainActivity activity = activeInstance.get();
+        if (activity != null && state != null) {
+            String detail = "{\"state\":\"" + state + "\""
+                    + (extraJson != null && !extraJson.isEmpty() ? "," + extraJson : "") + "}";
+            activity.emitJsEvent("duet:native-screen-share", detail);
+        }
+    }
+
+    /** One captured JPEG frame (base64) for the JS canvas track. */
+    public static void emitScreenFrame(String base64Jpeg) {
+        MainActivity activity = activeInstance.get();
+        if (activity == null || base64Jpeg == null) return;
+        activity.runOnUiThread(() -> {
+            if (activity.getBridge() == null || activity.getBridge().getWebView() == null) return;
+            // Base64 alphabet has no quote/backslash, safe to inline.
+            activity.getBridge().getWebView().evaluateJavascript(
+                    "window.__duetScreenFrame&&window.__duetScreenFrame('" + base64Jpeg + "');",
+                    null);
+        });
+    }
+
+    /**
+     * Show the system screen-capture consent dialog (every session).
+     * The result starts DuetScreenShareService, which owns capture.
+     */
+    public void requestScreenShare(boolean dataSaver) {
+        runOnUiThread(() -> {
+            try {
+                pendingScreenShareDataSaver = dataSaver;
+                MediaProjectionManager manager =
+                        (MediaProjectionManager) getSystemService(Context.MEDIA_PROJECTION_SERVICE);
+                Intent consent;
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                    // Android 14+: let the user choose whole screen or
+                    // a single app; default config would force one app.
+                    consent = manager.createScreenCaptureIntent(
+                            MediaProjectionConfig.createConfigForUserChoice());
+                } else {
+                    consent = manager.createScreenCaptureIntent();
+                }
+                startActivityForResult(consent, REQ_SCREEN_SHARE);
+            } catch (Exception e) {
+                dispatchScreenShareEvent("error",
+                        "\"message\":\"Screen share is not available on this phone.\"");
+            }
+        });
+    }
+
+    public void stopScreenShare() {
+        Intent intent = new Intent(this, DuetScreenShareService.class);
+        intent.setAction(DuetScreenShareService.ACTION_STOP);
+        try {
+            startService(intent);
+        } catch (Exception ignored) {
+            // Service may already be stopped.
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != REQ_SCREEN_SHARE) return;
+        if (resultCode != RESULT_OK || data == null) {
+            dispatchScreenShareEvent("denied", "");
+            return;
+        }
+        Intent intent = new Intent(this, DuetScreenShareService.class);
+        intent.setAction(DuetScreenShareService.ACTION_START);
+        intent.putExtra(DuetScreenShareService.EXTRA_RESULT_CODE, resultCode);
+        intent.putExtra(DuetScreenShareService.EXTRA_RESULT_DATA, data);
+        intent.putExtra(DuetScreenShareService.EXTRA_DATA_SAVER, pendingScreenShareDataSaver);
+        try {
+            ContextCompat.startForegroundService(this, intent);
+        } catch (Exception e) {
+            dispatchScreenShareEvent("error",
+                    "\"message\":\"Screen share could not start on this phone.\"");
+        }
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -99,8 +183,12 @@ public class MainActivity extends BridgeActivity {
 
         if (getBridge() != null && getBridge().getWebView() != null) {
             WebView webView = getBridge().getWebView();
+            // Plum, not black, behind the WebView during PiP/fullscreen
+            // transitions (PiP-return showed a black screen in 1.0.5).
+            webView.setBackgroundColor(Color.parseColor("#17101f"));
             webView.addJavascriptInterface(new DuetNativeBridge(this), "DuetNative");
         }
+        getWindow().getDecorView().setBackgroundColor(Color.parseColor("#17101f"));
 
         // Apply safe-area system bar insets only. Do NOT pad for the IME:
         // windowSoftInputMode=adjustResize already shrinks the WebView when
@@ -121,41 +209,11 @@ public class MainActivity extends BridgeActivity {
             });
         }
 
-        audioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
-        requestAudioFocus();
         registerNoisyReceiver();
         registerPipReceiver();
-    }
-
-    private void requestAudioFocus() {
-        if (audioManager == null) return;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            AudioAttributes attrs = new AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_MEDIA)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                    .build();
-            audioFocusRequest = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
-                    .setAudioAttributes(attrs)
-                    .setWillPauseWhenDucked(false)
-                    .setOnAudioFocusChangeListener(focusChangeListener)
-                    .build();
-            audioManager.requestAudioFocus(audioFocusRequest);
-        } else {
-            audioManager.requestAudioFocus(
-                    focusChangeListener,
-                    AudioManager.STREAM_MUSIC,
-                    AudioManager.AUDIOFOCUS_GAIN
-            );
-        }
-    }
-
-    private void abandonAudioFocus() {
-        if (audioManager == null) return;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && audioFocusRequest != null) {
-            audioManager.abandonAudioFocusRequest(audioFocusRequest);
-        } else {
-            audioManager.abandonAudioFocus(focusChangeListener);
-        }
+        // Create the _v2 chime channels (and delete legacy ids) at
+        // launch so Android settings + first notification are correct.
+        DuetNotifications.ensureChannels(this);
     }
 
     private void registerNoisyReceiver() {
@@ -170,6 +228,55 @@ public class MainActivity extends BridgeActivity {
             String js = "window.dispatchEvent(new CustomEvent('" + eventName + "',{detail:" + detailJson + "}));";
             getBridge().getWebView().evaluateJavascript(js, null);
         });
+    }
+
+    /**
+     * Native immersive portrait for the video stage (Android WebView
+     * has no element fullscreen). The app is portrait-locked (Sumit,
+     * 1.0.6), so fullscreen fills the portrait screen: JS pins the
+     * stage full-screen in CSS, native hides the system bars and
+     * keeps portrait. Exit restores the bars.
+     */
+    public void setImmersiveFullscreen(boolean enabled) {
+        runOnUiThread(() -> {
+            try {
+                setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+                WindowInsetsControllerCompat controller = new WindowInsetsControllerCompat(
+                        getWindow(), getWindow().getDecorView());
+                if (enabled) {
+                    controller.setSystemBarsBehavior(
+                            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                    controller.hide(WindowInsetsCompat.Type.systemBars());
+                } else {
+                    controller.show(WindowInsetsCompat.Type.systemBars());
+                }
+                if (getBridge() != null && getBridge().getWebView() != null) {
+                    getBridge().getWebView().requestLayout();
+                    getBridge().getWebView().invalidate();
+                }
+            } catch (Exception ignored) {
+                // Rotation/bars are best-effort; CSS stage still fills.
+            }
+        });
+    }
+
+    /**
+     * Rotation must never pause/mute/leave: configChanges in the
+     * manifest already prevents activity recreation (WebView + player
+     * survive), and here we only force a repaint at the new size so
+     * the room does not show a stretched/ghosted frame.
+     */
+    @Override
+    public void onConfigurationChanged(android.content.res.Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        if (getBridge() != null && getBridge().getWebView() != null) {
+            WebView webView = getBridge().getWebView();
+            webView.requestLayout();
+            webView.invalidate();
+            webView.evaluateJavascript(
+                    "requestAnimationFrame(function(){window.dispatchEvent(new Event('resize'));});",
+                    null);
+        }
     }
 
     public boolean isPipSupported() {
@@ -304,7 +411,20 @@ public class MainActivity extends BridgeActivity {
                         "document.documentElement.dataset.androidPip='"
                                 + (isInPictureInPictureMode ? "true" : "false") + "';", null);
             }
-            if (isInPictureInPictureMode) refreshPipParams();
+            if (isInPictureInPictureMode) {
+                refreshPipParams();
+            } else if (getBridge() != null && getBridge().getWebView() != null) {
+                // PiP-return black screen (1.0.5 video): the WebView
+                // surface came back unpainted. Force layout + repaint
+                // natively and a resize/repaint pass in JS.
+                WebView webView = getBridge().getWebView();
+                webView.setBackgroundColor(Color.parseColor("#17101f"));
+                webView.requestLayout();
+                webView.invalidate();
+                webView.evaluateJavascript(
+                        "requestAnimationFrame(function(){window.dispatchEvent(new Event('resize'));});",
+                        null);
+            }
         });
         emitJsEvent(
                 "duet:native-pip-change",
@@ -330,7 +450,7 @@ public class MainActivity extends BridgeActivity {
             }
             pipReceiverRegistered = false;
         }
-        abandonAudioFocus();
+        stopScreenShare();
         if (activeInstance.get() == this) {
             activeInstance.clear();
         }

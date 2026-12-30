@@ -65,6 +65,9 @@ function makeCtx() {
     runClockSync: vi.fn().mockResolvedValue(undefined),
     sendCommand: vi.fn().mockResolvedValue({ ok: true }),
     sendMicState: vi.fn(),
+    setVoiceDucking: vi.fn(),
+    voiceDuckingEnabled: true,
+    setVoiceDuckingEnabled: vi.fn(),
     setPlayerError: vi.fn(),
     setRoomError: vi.fn(),
   };
@@ -212,17 +215,27 @@ describe('RoomView Android fixes', () => {
     }
   });
 
-  it('screen share before voice shows the honest Android limit (bug 2)', async () => {
+  it('screen share before voice joins voice first (bug 2, single top-bar entry)', async () => {
     const ctx = makeCtx();
+    // Voice token fetch stays pending: share tap must show join-first.
+    vi.stubGlobal('fetch', vi.fn(() => new Promise(() => {})));
     const { container, root } = await renderRoom(ctx);
     try {
-      await act(async () => container.querySelector('[aria-label="Room menu"]').click());
-      const share = [...container.querySelectorAll('button')]
-        .find((b) => b.textContent.trim() === 'Screen share');
+      // 1.0.6 duplicate fix: top-bar icon only, no ••• copy. Real
+      // Android screen share: tapping before voice joins joins voice
+      // first, then opens the native consent dialog (no dead banner).
+      const share = container.querySelector('[aria-label="Share screen"]');
       expect(share).toBeTruthy();
       await act(async () => share.click());
-      expect(container.textContent).toContain('Screen sharing is not available in the Android app yet');
+      expect(container.textContent).not.toContain('Screen share is not in the Android app yet');
+      expect(container.textContent).toContain('Joining voice, then screen share will open');
+      const menu = container.querySelector('[aria-label="Room menu"]');
+      await act(async () => menu.click());
+      const labels = [...container.querySelectorAll('.room-settings button')]
+        .map((b) => b.textContent.trim());
+      expect(labels).not.toContain('Screen share');
     } finally {
+      vi.unstubAllGlobals();
       await act(async () => root.unmount());
       container.remove();
     }
@@ -263,6 +276,7 @@ describe('RoomView Android fixes', () => {
       container.remove();
     }
   });
+
 
   it('Say hi sends the message (bug 26) with chat haptic', async () => {
     const ctx = makeCtx();

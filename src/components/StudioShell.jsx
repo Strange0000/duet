@@ -183,6 +183,12 @@ function StudioProfileMenu({ identity }) {
     };
   }, [open]);
 
+  if (isAndroidApp()) {
+    return <a className="studio-app-icon studio-profile-trigger" href="/profile"
+      aria-label="Open your profile" data-tooltip="Profile" data-tooltip-edge="end">
+      {profile?.avatar ? <ListenerAvatar avatar={profile.avatar} /> : <UserRound size={19} aria-hidden="true" />}
+    </a>;
+  }
   return <div className="studio-profile-menu" ref={menu}>
     <button type="button" ref={trigger} className="studio-app-icon studio-profile-trigger" aria-label="Your profile"
       data-tooltip="Your profile" data-tooltip-edge="end" aria-controls={panelId} aria-expanded={open} onClick={() => {
@@ -282,11 +288,11 @@ function ShellContent({ path, theme, onThemeChange, toolbar, children }) {
       <div className="studio-app-toolbar-actions">
         {toolbar}
         <NotificationBell />
-        <BackdropPicker lobby theme={backdrop} onChange={chooseBackdrop} glass={glass} onGlassChange={chooseGlass} />
-        <button type="button" className="studio-app-icon studio-app-theme" aria-label={`Switch to ${nextTheme} mode`}
+        {!isAndroidApp() && <BackdropPicker lobby theme={backdrop} onChange={chooseBackdrop} glass={glass} onGlassChange={chooseGlass} />}
+        {!isAndroidApp() && <button type="button" className="studio-app-icon studio-app-theme" aria-label={`Switch to ${nextTheme} mode`}
           data-tooltip={`${nextTheme === 'light' ? 'Light' : 'Dark'} mode`} data-tooltip-edge="end" onClick={onThemeChange || toggleUncontrolledTheme}>
           {nextTheme === 'light' ? <Sun size={18} aria-hidden="true" /> : <Moon size={18} aria-hidden="true" />}
-        </button>
+        </button>}
         <StudioProfileMenu identity={identity} />
       </div>
     </header>
@@ -304,7 +310,11 @@ function ShellContent({ path, theme, onThemeChange, toolbar, children }) {
         }
       }}>
       {destinations.map(([heading, links]) => [
-        heading === 'Community' && !communityEnabled ? 'Social' : heading, links.filter(([href]) => enabled(href)),
+        heading === 'Community' && !communityEnabled ? 'Social' : heading,
+        // Android: Lobby/Live/Community/Messages live in the bottom
+        // nav (Lobby/Live/Feed/Inbox) — not duplicated in the sidebar.
+        links.filter(([href]) => enabled(href)
+          && (!isAndroidApp() || !['/studio', '/live', '/community', '/messages'].includes(href))),
       ]).filter(([, links]) => links.length).map(([heading, items]) => <nav key={heading} aria-label={heading}>
         <h2>{heading}</h2>
         {items.map(([href, label, Icon]) => <a key={href} href={href} aria-label={label}
@@ -312,6 +322,20 @@ function ShellContent({ path, theme, onThemeChange, toolbar, children }) {
           <Icon size={20} aria-hidden="true" /><span>{label}</span>
         </a>)}
       </nav>)}
+      {isAndroidApp() && (
+        <nav aria-label="Appearance" className="studio-sidebar-appearance">
+          <h2>Appearance</h2>
+          <button type="button" className="studio-sidebar-appearance-row"
+            aria-label={`Switch to ${nextTheme} mode`} onClick={onThemeChange || toggleUncontrolledTheme}>
+            {nextTheme === 'light' ? <Sun size={20} aria-hidden="true" /> : <Moon size={20} aria-hidden="true" />}
+            <span>{appearance === 'light' ? 'Light mode' : 'Dark mode'}</span>
+          </button>
+          <div className="studio-sidebar-appearance-row studio-sidebar-theme-row">
+            <span>Theme</span>
+            <BackdropPicker lobby theme={backdrop} onChange={chooseBackdrop} glass={glass} onGlassChange={chooseGlass} />
+          </div>
+        </nav>
+      )}
       <div className="studio-rail-footer">
         <a className="studio-rail-profile-chip" href="/profile" aria-label="Open your profile"
           aria-current={path === '/profile' ? 'page' : undefined}>

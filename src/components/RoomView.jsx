@@ -1,4 +1,6 @@
+import { displayHandle } from './CommunityIdentity';
 import { coverArt } from '../utils/coverArt';
+import { addRecentSearch, cleanRecentSearches } from '../utils/recentSearches';
 import { useFeature } from '../services/features';
 import ListenerProfile, { ListenerAvatar, ListenerDot } from './ListenerProfile';
 import { listenerColours } from '../utils/listenerProfile';
@@ -60,6 +62,7 @@ import {
 import { INITIAL_TRACKS, SEARCH_CATALOG, formatTime } from '../data/mockTracks';
 import { usesAppleMobilePlayback } from '../players/YouTubePlayer';
 import { resolveNowPlayingDurationSec } from '../utils/playbackSync';
+import { createAudioFocusState, handleAudioFocus, notePlaybackStarted, notePlaybackStopped, noteUserMuteToggle } from '../utils/audioFocus';
 import { useRoom } from '../context/RoomContext';
 import RoomUpload from './RoomUpload';
 import { mixResults, searchAudius } from '../services/roomAudio';
@@ -86,7 +89,6 @@ import './RoomDesktop.css';
 import './RoomGlass.css';
 import './RoomAndroid.css';
 import { isAndroidApp } from '../utils/androidApp';
-import AndroidNotificationSettings from './AndroidNotificationSettings';
 import { postAndroidNotification, cancelAndroidNotification, notificationId, loadNotificationPrefs, saveNotificationPrefs, NOTIFICATION_TOGGLES, notificationPermissionState, openAndroidNotificationSettings, relativeNotificationTime } from '../services/androidNotifications';
 import { isDesktopApp, notifyDesktop, publicOrigin } from '../desktop/desktop.js';
 import { getGlassAppearance, getHomeTheme, getRoomAppearance, saveGlassAppearance, ROOM_APPEARANCE_KEY } from '../utils/appearance';
@@ -206,7 +208,7 @@ function InviteDialog({ invite, roomSession, onClose, isPublic }) {
         <label htmlFor="room-invite-recipient">Invite someone you follow</label>
         <select id="room-invite-recipient" value={recipient} disabled={busy} onChange={e => { setRecipient(e.target.value); setNotice(''); }}>
           <option value="">Select a listener</option>
-          {friends.data?.profiles.map(friend => <option key={friend.handle} value={friend.handle}>{friend.name} (@{friend.handle})</option>)}
+          {friends.data?.profiles.map(friend => <option key={friend.handle} value={friend.handle}>{friend.name}{displayHandle(friend) ? ` (${displayHandle(friend)})` : ''}</option>)}
         </select>
         <button type="submit" className="room-button" disabled={!recipient || busy}>{busy ? 'Sending…' : 'Send invite'}</button>
         <p role="status">{notice || me.error || friends.error || (friends.data && !friends.data.profiles.length ? 'Follow a listener to invite them here.' : me.data && !handle ? 'Set up your listener profile to invite friends.' : '')}</p>
@@ -569,6 +571,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
   // (reactions + our controls stay), not the bare YouTube iframe.
   const videoStageRef = useRef(null);
   const [videoFullscreen, setVideoFullscreen] = useState(false);
+  const [androidFullscreen, setAndroidFullscreen] = useState(false);
   useEffect(() => {
     const onChange = () => setVideoFullscreen(
       Boolean(document.fullscreenElement) && document.fullscreenElement === videoStageRef.current,
@@ -577,6 +580,17 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
     return () => document.removeEventListener('fullscreenchange', onChange);
   }, []);
   const toggleVideoFullscreen = async () => {
+    // Android WebView has no element fullscreen (requestFullscreen
+    // rejects -> the old "not available in this browser" toast in the
+    // app). Use a native immersive landscape stage instead: CSS pins
+    // the stage full-screen, the bridge rotates + hides system bars.
+    if (androidRoom) {
+      const next = !androidFullscreen;
+      setAndroidFullscreen(next);
+      setVideoFullscreen(next);
+      try { window.DuetNative?.setImmersiveFullscreen?.(next); } catch { /* older APK bridge */ }
+      return;
+    }
     try {
       if (document.fullscreenElement) await document.exitFullscreen();
       else if (videoStageRef.current?.requestFullscreen) await videoStageRef.current.requestFullscreen();
@@ -585,6 +599,10 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
       showToast('Fullscreen is not available in this browser');
     }
   };
+  // Leaving the room / unmounting must not leave the phone rotated.
+  useEffect(() => () => {
+    try { window.DuetNative?.setImmersiveFullscreen?.(false); } catch { /* ignore */ }
+  }, []);
   // N-06: local scrub position while dragging, so the slider follows the
   // drag immediately while the server seek is debounced (see handleSeek).
   const [scrubSec, setScrubSec] = useState(null);
@@ -606,7 +624,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
   const [dataSaver, setDataSaver] = useState(() => { try { return localStorage.getItem('duet-data-saver') === '1'; } catch { return false; } });
   const toggleDataSaver = (on) => { setDataSaver(on); try { localStorage.setItem('duet-data-saver', on ? '1' : '0'); } catch { /* ignore */ } };
   const [recentSongs, setRecentSongs] = useState(() => { try { const v = JSON.parse(localStorage.getItem('duet-recent-songs') || '[]'); return Array.isArray(v) ? v : []; } catch { return []; } });
-  const [recentSearches, setRecentSearches] = useState(() => { try { const v = JSON.parse(localStorage.getItem('duet-recent-searches') || '[]'); return Array.isArray(v) ? v.filter((q) => typeof q === 'string') : []; } catch { return []; } });
+  const [recentSearches, setRecentSearches] = useState(() => { try { const v = JSON.parse(localStorage.getItem('duet-recent-searches') || '[]'); return cleanRecentSearches(Array.isArray(v) ? v : []); } catch { return []; } });
   // Keep the FULL source identity, not youtubeId only: a JioSaavn/Audius/
   // upload recent must re-add as that source, not fall through to a
   // YouTube re-resolve (or fail) because only title/artist survived.
@@ -644,23 +662,42 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
       return next;
     });
   };
+  // Only submitted (Enter) or selected (song added from results)
+  // searches are saved — never partial typing. Prefix junk already
+  // stored by older builds is cleaned on load.
   const rememberSearch = (query) => {
-    const clean = String(query || '').trim();
-    if (clean.length < 3 || /^https?:\/\//i.test(clean)) return;
     setRecentSearches((prev) => {
-      const next = [clean, ...prev.filter((q) => q.toLowerCase() !== clean.toLowerCase())].slice(0, 8);
+      const next = addRecentSearch(prev, query);
       try { localStorage.setItem('duet-recent-searches', JSON.stringify(next)); } catch { /* ignore */ }
       return next;
     });
+  };
+  const forgetSearch = (query) => {
+    setRecentSearches((prev) => {
+      const next = prev.filter((q) => q !== query);
+      try { localStorage.setItem('duet-recent-searches', JSON.stringify(next)); } catch { /* ignore */ }
+      return next;
+    });
+  };
+  const clearSearches = () => {
+    setRecentSearches([]);
+    try { localStorage.setItem('duet-recent-searches', '[]'); } catch { /* ignore */ }
   };
   const applyVolume = (v) => {
     if (typeof ctxSetVolume === 'function') ctxSetVolume(v);
     else setLocalVolume(v);
     if (v > 0) setLocalMuted(false);
   };
-  const applyToggleMute = () => {
+  const audioFocusStateRef = useRef(createAudioFocusState());
+  const toggleMuteRaw = () => {
     if (typeof ctxToggleMute === 'function') ctxToggleMute();
     else setLocalMuted((m) => !m);
+  };
+  // User taps: their mute choice is theirs — an interruption-resume
+  // must never override it (see utils/audioFocus.js).
+  const applyToggleMute = () => {
+    noteUserMuteToggle(audioFocusStateRef.current);
+    toggleMuteRaw();
   };
   // N-24: tap once to arm, tap again to confirm a destructive action.
   const armOrRun = (action, run) => {
@@ -1050,7 +1087,6 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
     const { signal } = controller;
     setIsSearching(true);
     const timer = setTimeout(async () => {
-      rememberSearch(q);
       const link = /^(?:https?:|(?:www\.)?youtu(?:be\.com|\.be)\/)/i.test(q);
       const sources = searchSource !== 'All' ? [searchSource]
         : link ? ['YouTube'] : ['YouTube', ...(showSaavnSearch ? ['JioSaavn'] : []), 'Audius'];
@@ -1327,7 +1363,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
 
   // Media keys + desktop mini-player bridge + last-room memory.
   const transportRef = useRef({});
-  transportRef.current = { handlePlayPause, handleStep, isPlaying, hasTrack: Boolean(currentTrack), muted, toggleMute: applyToggleMute };
+  transportRef.current = { handlePlayPause, handleStep, isPlaying, hasTrack: Boolean(currentTrack), muted, toggleMute: toggleMuteRaw };
   // PiP bridge: heartbeat while a track is loaded, playing OR paused, so
   // pause / next-while-paused update the mini player instead of leaving a
   // stale title/icon (the old effect removed the entry on pause and the
@@ -1377,7 +1413,11 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
     // handlers/metadata that overwrote them with different rules.
     return undefined;
   }, [currentTrack?.id, currentTrack?.title, isPlaying, roomCode, isDemo]);
-  const duckRestoreRef = useRef(null);
+  // Arm the audio self-steal guard on every play start / track change.
+  useEffect(() => {
+    if (isPlaying && currentTrack) notePlaybackStarted(audioFocusStateRef.current);
+    else notePlaybackStopped(audioFocusStateRef.current);
+  }, [isPlaying, currentTrack?.id]);
   useEffect(() => {
     if (typeof window === 'undefined' || !window.DuetNative) return undefined;
     import('../services/nativePlatform.js')
@@ -1434,27 +1474,36 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
     };
     const onNativeAudioFocus = (event) => {
       const state = event?.detail?.state;
-      if ((state === 'pause' || state === 'noisy') && transportRef.current.isPlaying) {
-        // Own device only: mute THIS phone. Routing through
-        // handlePlayPause paused the whole room for a host/DJ and did
-        // nothing at all for a guest without control — while the toast
-        // claimed playback had paused. Muting keeps room sync and the
-        // toast below matches what actually happened.
-        const wasMuted = transportRef.current.muted;
-        if (!wasMuted) transportRef.current.toggleMute?.();
-        showToast(state === 'noisy'
-          ? (wasMuted
-            ? 'Headphones disconnected — already muted on this phone. The room keeps playing.'
-            : 'Headphones disconnected — muted on this phone only. The room keeps playing; tap the speaker to unmute.')
-          : (wasMuted
-            ? 'Audio interrupted — already muted on this phone. The room keeps playing.'
-            : 'Audio interrupted — muted on this phone only. The room keeps playing; tap the speaker to unmute.'));
-      } else if (state === 'duck' && duckRestoreRef.current == null) {
-        duckRestoreRef.current = volume;
-        ctxSetVolume?.(Math.min(volume, 0.25));
-      } else if (state === 'resume' && duckRestoreRef.current != null) {
-        ctxSetVolume?.(duckRestoreRef.current);
-        duckRestoreRef.current = null;
+      const effects = handleAudioFocus(audioFocusStateRef.current, state, {
+        isPlaying: transportRef.current.isPlaying,
+        muted: transportRef.current.muted,
+        volume,
+      });
+      for (const effect of effects) {
+        if (effect.type === 'mute' || effect.type === 'already-muted') {
+          // Own device only: mute THIS phone, room keeps playing in
+          // sync. Toast carries a real Unmute action (there was no
+          // speaker button on Listen/Queue to tap before).
+          if (effect.type === 'mute') transportRef.current.toggleMute?.();
+          const label = effect.reason === 'noisy' ? 'Headphones disconnected' : 'Audio interrupted';
+          showToast(
+            effect.type === 'already-muted'
+              ? `${label} — already muted on this phone. The room keeps playing.`
+              : `${label} — muted on this phone only. The room keeps playing.`,
+            {
+              label: 'Unmute',
+              run: () => {
+                noteUserMuteToggle(audioFocusStateRef.current);
+                if (transportRef.current.muted) transportRef.current.toggleMute?.();
+              },
+            },
+          );
+        } else if (effect.type === 'unmute') {
+          if (transportRef.current.muted) transportRef.current.toggleMute?.();
+        } else if (effect.type === 'duck' || effect.type === 'restore-volume') {
+          if (typeof ctxSetVolume === 'function') ctxSetVolume(effect.volume);
+          else setLocalVolume(effect.volume);
+        }
       }
     };
     const onAndroidUpdate = (event) => {
@@ -1680,6 +1729,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
     let res = await sendCommand('queue:add', { track: trackPayload });
     if (res?.ok) {
       rememberSong(trackPayload);
+      if (searchQuery.trim()) rememberSearch(searchQuery);
       setDedication('');
       navigateRoom('queue');
       showToast(res.alreadyInQueue ? 'Already in the queue' : 'Added to queue');
@@ -1695,6 +1745,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
       res = await sendCommand('queue:add', { track: trackPayload });
       if (res?.ok) {
         rememberSong(trackPayload);
+        if (searchQuery.trim()) rememberSearch(searchQuery);
         setDedication('');
         navigateRoom('queue');
         showToast(res.alreadyInQueue ? 'Already in the queue' : 'Added to queue');
@@ -2011,7 +2062,8 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
     <>
               {/* M3: Duet volume control (works for host and guest) + m3 loading note */}
               <div className="room-volume mt-4 flex items-center gap-3">
-                <button
+                {androidRoom && <span className="room-volume-heading">Volume</span>}
+                {!androidRoom && <button
                   onClick={applyToggleMute}
                   aria-label={muted ? 'Unmute song' : 'Mute song'}
                   title={muted ? 'Unmute song' : 'Mute song'}
@@ -2019,7 +2071,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                 >
                   {muted ? <VolumeX size={16} aria-hidden="true" /> : <Volume2 size={16} aria-hidden="true" />}
                   <span className="room-volume-label">{muted ? 'Unmute song' : 'Mute song'}</span>
-                </button>
+                </button>}
                 <input
                   type="range"
                   min={0}
@@ -2511,7 +2563,13 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                         ))}
                       </div>
                     )}
-                    {androidRoom && <div className="mt-2 border-t border-white/5 pt-2"><AndroidNotificationSettings /></div>}
+                    {androidRoom && (
+                      <div className="mt-2 border-t border-white/5 pt-2">
+                        <a className="duet-notif-settings-link" href="/settings/notifications">
+                          Notification settings →
+                        </a>
+                      </div>
+                    )}
                   </div>
                 )}
 
@@ -2594,6 +2652,10 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
           </div>
         )}
 
+        {showSettings && androidRoom && (
+          <button type="button" className="room-settings-backdrop" aria-label="Close room menu"
+            onClick={() => setShowSettings(false)} />
+        )}
         {showSettings && (
           <div className="room-settings">
             <div className="room-settings-heading">
@@ -2607,26 +2669,9 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                 <section className="room-settings-section" aria-labelledby="room-android-menu">
                   <h2 id="room-android-menu">Room menu</h2>
                   <div className="room-settings-group">
-                    {!isDemo && (
-                      <button type="button" className="room-android-menu-share"
-                        onClick={() => { setShowSettings(false); handleShareInvite(); }}>
-                        Share room link
-                      </button>
-                    )}
-                    <button type="button" className="room-android-menu-screen"
-                      onClick={() => {
-                        setShowSettings(false);
-                        haptic();
-                        // Do NOT dispatch 'duet:screen-share-request'
-                        // here: its listener (RoomScreen) only mounts
-                        // after joining voice, so tapping before voice
-                        // was a dead tap with no feedback. Android has
-                        // no screen-share path yet either way — say so
-                        // honestly, joined to voice or not.
-                        showToast('Screen sharing is not available in the Android app yet. Join from a browser or PC to share your screen — you can still watch screens shared by others.');
-                      }}>
-                      Screen share
-                    </button>
+                    {/* No Share / Screen share here: Lobby "Share
+                        invite" and the top-bar screen icon are the
+                        single entry points (duplicate-entry fix). */}
                     <RoomSwitch checked={dataSaver} onChange={toggleDataSaver}>
                       Data saver (lower video quality)
                     </RoomSwitch>
@@ -2968,11 +3013,16 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                           )}
                         </div>
                       )}
-                      <div ref={videoStageRef} className="room-video relative overflow-hidden rounded-2xl border border-white/10 bg-black" data-keep-poster={keepVideoPoster}>
+                      <div ref={videoStageRef} className="room-video relative overflow-hidden rounded-2xl border border-white/10 bg-black" data-keep-poster={keepVideoPoster} data-android-fullscreen={androidRoom && androidFullscreen ? 'true' : undefined}>
                         <div className="studio-video-poster" aria-hidden="true">
                           {currentTrack.coverImage ? <img src={coverArt(currentTrack.coverImage, 480)} alt="" /> : <Disc3 size={64} />}
                         </div>
                         <div ref={ytContainerRef} className="room-video-frame relative aspect-video min-h-[200px] w-full" />
+                        {androidRoom && (
+                          <button type="button" className="room-video-tap-catcher"
+                            aria-label={isPlaying ? 'Pause song (tap video)' : 'Play song (tap video)'}
+                            onClick={() => { haptic(); if (canPlay) void handlePlayPause(); }} />
+                        )}
                         <button
                           type="button"
                           className="room-video-fullscreen"
@@ -3171,6 +3221,14 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                         onClick={() => { haptic(); sendCommand('room:vote-skip', { trackVersion: roomState.playback.trackVersion }); }}>
                         <SkipForward size={15} aria-hidden="true" /> Vote skip
                         {skipVote.voterIds.length > 0 ? ` ${skipVote.voterIds.length}/${skipVote.required}` : ''}
+                      </button>
+                    )}
+                    {androidRoom && currentTrack && (
+                      <button type="button" onClick={applyToggleMute} className="room-button room-android-speaker"
+                        aria-label={muted ? 'Unmute song' : 'Mute song'} aria-pressed={muted}
+                        title={muted ? 'Unmute song' : 'Mute song'}>
+                        {muted ? <VolumeX size={15} aria-hidden="true" /> : <Volume2 size={15} aria-hidden="true" />}
+                        {muted ? 'Unmute' : 'Mute'}
                       </button>
                     )}
                     <button type="button" onClick={handleResync} className="room-button room-resync">
@@ -3389,6 +3447,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                         // add a song, and previously Enter did nothing.
                         if (e.key === 'Enter' && canAddTracks) {
                           e.preventDefault();
+                          rememberSearch(searchQuery);
                           // A pasted YouTube link adds directly (no waiting
                           // for the search round-trip).
                           if (saavnSearch || searchSource === 'Audius') {
@@ -3419,14 +3478,23 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                   </div>}
                   {androidRoom && !searchQuery.trim() && (recentSongs.length > 0 || recentSearches.length > 0) && (
                     <div className="room-recents" aria-label="Recent songs and searches">
-                      {recentSearches.length > 0 && <><p className="room-recents-title">Recent searches</p>
+                      {recentSearches.length > 0 && <>
+                      <p className="room-recents-title">Recent searches
+                        <button type="button" className="room-recents-clear"
+                          onClick={clearSearches}>Clear all</button>
+                      </p>
                       <div className="room-recent-searches">
                         {recentSearches.map((query) => (
-                          <button key={query} type="button"
-                            aria-label={`Search again: ${query}`}
-                            onClick={() => { haptic(); setSearchQuery(query); }}>
-                            {query}
-                          </button>
+                          <span key={query} className="room-recent-chip">
+                            <button type="button"
+                              aria-label={`Search again: ${query}`}
+                              onClick={() => { haptic(); setSearchQuery(query); }}>
+                              {query}
+                            </button>
+                            <button type="button" className="room-recent-chip-remove"
+                              aria-label={`Remove recent search ${query}`}
+                              onClick={() => forgetSearch(query)}>×</button>
+                          </span>
                         ))}
                       </div></>}
                       {recentSongs.length > 0 && <><p className="room-recents-title">Recent songs</p>
@@ -3438,12 +3506,14 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                             <img src={coverArt(track.coverImage || track.artwork)} alt="" width="36" height="36"
                               style={{ borderRadius: '0.6rem', objectFit: 'cover', flex: 'none' }} />
                           )}
-                          <span>{track.title}</span>
-                          <small>{track.artist}{track.saavnId || track.source === 'jiosaavn' ? ' · JioSaavn'
-                            : track.audiusId || track.source === 'audius' ? ' · Audius'
-                              : track.uploadId || track.source === 'upload' ? ' · Upload'
-                                : track.youtubeId || track.source === 'youtube' ? ' · YouTube' : ''}</small>
-                          <span aria-hidden="true">＋ Add</span>
+                          <span className="room-recent-copy">
+                            <span className="room-recent-title">{track.title}</span>
+                            <small className="room-recent-artist">{track.artist}{track.saavnId || track.source === 'jiosaavn' ? ' · JioSaavn'
+                              : track.audiusId || track.source === 'audius' ? ' · Audius'
+                                : track.uploadId || track.source === 'upload' ? ' · Upload'
+                                  : track.youtubeId || track.source === 'youtube' ? ' · YouTube' : ''}</small>
+                          </span>
+                          <span className="room-recent-add" aria-hidden="true">＋ Add</span>
                         </button>
                       ))}</>}
                     </div>
@@ -3754,6 +3824,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                             </span>
                           </span>
                           <div
+                            data-mine={mine ? 'true' : 'false'}
                             className={`room-message max-w-[85%] rounded-2xl px-3.5 py-2 text-xs leading-relaxed ${
                               mine ? 'bg-violet-600 text-white' : 'bg-white/10 text-zinc-100'
                             }`}
@@ -3813,6 +3884,11 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
               <strong>{currentTrack.title}</strong>
               <span>{currentTrack.artist} · {syncLabel}</span>
             </span>
+          </button>
+          <button type="button" className="room-android-mini-speaker" onClick={applyToggleMute}
+            aria-label={muted ? 'Unmute song' : 'Mute song'} aria-pressed={muted}
+            title={muted ? 'Unmute song' : 'Mute song'}>
+            {muted ? <VolumeX size={19} aria-hidden="true" /> : <Volume2 size={19} aria-hidden="true" />}
           </button>
           <button type="button" className="room-android-mini-play" onClick={handlePlayPause}
             disabled={!canPlay || playLoading} aria-busy={playLoading}

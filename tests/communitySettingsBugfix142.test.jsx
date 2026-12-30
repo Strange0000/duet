@@ -114,8 +114,8 @@ describe('bugs 4/17/30: settings logout, search, notifications row', () => {
     localStorage.setItem('duet-android-guest', '1');
     await act(async () => root.render(
       <ListeningHistory view="settings" onBack={() => {}} onReplay={async () => {}} />));
-    const notifications = [...node.querySelectorAll('a')].find((a) => a.textContent.includes('Notifications'));
-    expect(notifications.getAttribute('href')).toBe('/notifications');
+    const notifications = [...node.querySelectorAll('a')].find((a) => a.textContent.includes('Notification settings'));
+    expect(notifications.getAttribute('href')).toBe('/settings/notifications');
     expect(buttons('Log out')).toHaveLength(1);
     // Delete is separate and needs confirmation; profile survives first tap.
     await act(async () => buttons('Delete guest profile on this device')[0].click());

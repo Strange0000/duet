@@ -91,7 +91,7 @@ export function pushEventData(kind, data = {}) {
   switch (kind) {
     case 'message':
       return {
-        ...base, toggle: 'messages', channel: 'duet_messages',
+        ...base, toggle: 'messages', channel: 'duet_messages_v2',
         notificationKey: `dm:${data.handle}:${data.messageId ?? ''}`,
         title: data.name || 'New message',
         body: String(data.text || 'Sent you a message').slice(0, 500),
@@ -102,7 +102,7 @@ export function pushEventData(kind, data = {}) {
       };
     case 'follow':
       return {
-        ...base, toggle: 'social', channel: 'duet_social',
+        ...base, toggle: 'followers', channel: 'duet_social_v2',
         notificationKey: `social:follow-${data.handle}`,
         entryId: `follow-${data.handle}`,
         title: `${actor} started following you`,
@@ -112,7 +112,7 @@ export function pushEventData(kind, data = {}) {
       };
     case 'like':
       return {
-        ...base, toggle: 'social', channel: 'duet_social',
+        ...base, toggle: 'likes', channel: 'duet_social_v2',
         notificationKey: `social:like-${data.postId}-${data.handle}`,
         entryId: `like-${data.postId}-${data.handle}`,
         title: `${actor} liked your post`,
@@ -123,7 +123,7 @@ export function pushEventData(kind, data = {}) {
       };
     case 'comment':
       return {
-        ...base, toggle: 'social', channel: 'duet_social',
+        ...base, toggle: 'comments', channel: 'duet_social_v2',
         notificationKey: `social:${data.entryId}`,
         entryId: data.entryId || '',
         title: `${actor} commented on your post`,
@@ -135,7 +135,7 @@ export function pushEventData(kind, data = {}) {
       };
     case 'roomInvite':
       return {
-        ...base, toggle: 'events', channel: 'duet_events',
+        ...base, toggle: 'invites', channel: 'duet_events_v2',
         notificationKey: `event:invite-${data.roomCode}-${data.handle}`,
         entryId: `invite-${data.roomCode}-${data.handle}`,
         title: `${actor} invited you to a room`,
@@ -147,7 +147,7 @@ export function pushEventData(kind, data = {}) {
       };
     case 'event':
       return {
-        ...base, toggle: 'events', channel: 'duet_events',
+        ...base, toggle: 'events', channel: 'duet_events_v2',
         notificationKey: `event:${data.eventId}`,
         title: data.title || 'Scheduled party',
         body: String(data.body || 'Your listening party is coming up.').slice(0, 500),
@@ -157,7 +157,7 @@ export function pushEventData(kind, data = {}) {
       };
     case 'join':
       return {
-        ...base, toggle: 'join', channel: 'duet_join_requests',
+        ...base, toggle: 'join', channel: 'duet_join_requests_v2',
         notificationKey: `join:${data.requestId}`,
         title: `${actor} wants to join`,
         body: data.roomCode

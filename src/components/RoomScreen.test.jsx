@@ -276,12 +276,12 @@ test('window audio is never published even when system audio opt-in is enabled',
   expect(document.querySelector('.screen-stop').textContent).toContain('Video only');
 });
 
-test('without getDisplayMedia (Android WebView) the option stays visible and explains',async()=>{
+test('without getDisplayMedia or native bridge the option stays visible and explains',async()=>{
   Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:{}});
   await act(async()=>root.render(<RoomScreen room={room}/>));
   const btn=host.querySelector('.screen-start');
   expect(btn).toBeTruthy();
   await act(async()=>btn.click());
-  expect(document.querySelector('[role=alert]')?.textContent).toContain('not available in the Android app yet');
+  expect(document.querySelector('[role=alert]')?.textContent).toContain('not available here');
   expect(local.createScreenTracks).not.toHaveBeenCalled();
 });

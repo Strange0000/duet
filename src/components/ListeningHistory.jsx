@@ -102,7 +102,7 @@ export default function ListeningHistory({
   const accountRows = [
     { href: '/settings/profile', icon: UserRound, label: 'Edit profile & photo', subtitle: 'Name, @username, bio, and profile photo' },
     { href: '/sign-in', icon: KeyRound, label: 'Account & login', subtitle: 'Password, email, and session access' },
-    { href: '/notifications', icon: Bell, label: 'Notifications', subtitle: 'Replies, invites, and room alerts' },
+    { href: '/settings/notifications', icon: Bell, label: 'Notification settings', subtitle: 'Enable or disable chat, messages, sound, vibration and more' },
   ].filter((item) => matchesFilter(item.label, item.subtitle));
 
   const usageRows = [

@@ -108,6 +108,22 @@ public class DuetNativeBridge {
         DuetNotifications.cancel(activity, id);
     }
 
+    /** Play the signature Duet chime (Notification Settings test). */
+    @JavascriptInterface
+    public void playNotificationSound() {
+        activity.runOnUiThread(() -> {
+            try {
+                android.media.MediaPlayer player = android.media.MediaPlayer.create(
+                        activity, R.raw.duet_chime);
+                if (player == null) return;
+                player.setOnCompletionListener(android.media.MediaPlayer::release);
+                player.start();
+            } catch (Exception ignored) {
+                // Test sound is best-effort.
+            }
+        });
+    }
+
     /** Mirror JS notification toggles natively for killed-app FCM pushes. */
     @JavascriptInterface
     public void setNotificationPrefs(String prefsJson) {
@@ -232,6 +248,28 @@ public class DuetNativeBridge {
                 activity.requestPermissions(needed.toArray(new String[0]), MainActivity.REQ_MEDIA_PERMISSIONS);
             }
         });
+    }
+
+    /** Real Android screen share: system consent dialog, then capture. */
+    @JavascriptInterface
+    public boolean isScreenShareSupported() {
+        return true;
+    }
+
+    @JavascriptInterface
+    public void startScreenShare(boolean dataSaver) {
+        activity.requestScreenShare(dataSaver);
+    }
+
+    @JavascriptInterface
+    public void stopScreenShare() {
+        activity.stopScreenShare();
+    }
+
+    /** Immersive landscape video stage (no element fullscreen in WebView). */
+    @JavascriptInterface
+    public void setImmersiveFullscreen(boolean enabled) {
+        activity.setImmersiveFullscreen(enabled);
     }
 
     @JavascriptInterface

@@ -3,27 +3,51 @@
 // DuetNotifications.java behind window.DuetNative.showNotification(json).
 // Website/Windows never call this (callers gate on isAndroidApp()).
 
+// _v2 channel ids (1.0.6): Android freezes a channel's sound at
+// creation, so the signature Duet chime (res/raw/duet_chime, the
+// A4->C#5->E5 plum arpeggio) needed fresh channels. Native deletes
+// the old ids in DuetNotifications.ensureChannels. Playback/media
+// channel is unchanged and stays silent/low.
 export const NOTIFICATION_CHANNELS = {
   playback: 'duet_playback',
-  chat: 'duet_chat',
-  join: 'duet_join_requests',
-  karaoke: 'duet_karaoke',
-  messages: 'duet_messages',
-  social: 'duet_social',
-  events: 'duet_events',
+  chat: 'duet_chat_v2',
+  join: 'duet_join_requests_v2',
+  karaoke: 'duet_karaoke_v2',
+  messages: 'duet_messages_v2',
+  social: 'duet_social_v2',
+  events: 'duet_events_v2',
 };
 
+// Separate Notification Settings screen (Sumit, 2026-12-30): master
+// switch, per-type toggles (social split into followers/likes/
+// comments, room invites split from events), sound + vibration.
+// Every key is mirrored to native SharedPreferences so FCM pushes
+// while the app is killed honour the same switches.
 export const NOTIFICATION_TOGGLES = [
-  { key: 'chat', label: 'Chat messages', detail: 'Room chat while you are away' },
-  { key: 'join', label: 'Join requests', detail: 'Approve from notification' },
-  { key: 'karaoke', label: 'Karaoke turns', detail: 'When the mic passes to you' },
-  { key: 'messages', label: 'Messages', detail: 'Direct messages, reply from notification' },
-  { key: 'social', label: 'Social', detail: 'New followers, likes and comments' },
-  { key: 'events', label: 'Events', detail: 'Scheduled party invites and reminders' },
+  { key: 'chat', label: 'Chat messages', detail: 'Room chat while you are away', section: 'Room' },
+  { key: 'join', label: 'Join requests', detail: 'Approve from notification', section: 'Room' },
+  { key: 'karaoke', label: 'Karaoke turns', detail: 'When the mic passes to you', section: 'Room' },
+  { key: 'invites', label: 'Room invites', detail: 'When someone invites you to a room', section: 'Room' },
+  { key: 'messages', label: 'Messages', detail: 'Direct messages, reply from notification', section: 'People' },
+  { key: 'followers', label: 'New followers', detail: 'When someone follows you', section: 'People' },
+  { key: 'likes', label: 'Likes', detail: 'Likes on your posts', section: 'People' },
+  { key: 'comments', label: 'Comments', detail: 'Comments on your posts', section: 'People' },
+  { key: 'events', label: 'Events & reminders', detail: 'Scheduled party invites and reminders', section: 'Events' },
+];
+
+export const NOTIFICATION_PREF_KEYS = [
+  'all', 'sound', 'vibration',
+  ...NOTIFICATION_TOGGLES.map(({ key }) => key),
+  // Legacy keys kept for older payloads/prefs migration.
+  'social',
 ];
 
 const PREFS_KEY = 'duet-notification-prefs';
-const DEFAULT_PREFS = { chat: true, join: true, karaoke: true, messages: true, social: true, events: true };
+const DEFAULT_PREFS = {
+  all: true, sound: true, vibration: true,
+  chat: true, join: true, karaoke: true, invites: true, messages: true,
+  followers: true, likes: true, comments: true, events: true, social: true,
+};
 
 export function loadNotificationPrefs(storage = globalThis.localStorage) {
   try {
@@ -31,8 +55,18 @@ export function loadNotificationPrefs(storage = globalThis.localStorage) {
     if (!raw) return { ...DEFAULT_PREFS };
     const parsed = JSON.parse(raw);
     const prefs = { ...DEFAULT_PREFS };
-    for (const { key } of NOTIFICATION_TOGGLES) {
+    for (const key of NOTIFICATION_PREF_KEYS) {
       if (typeof parsed?.[key] === 'boolean') prefs[key] = parsed[key];
+    }
+    // Migration: pre-split prefs only had social/events. A user who
+    // turned Social off must not get followers/likes/comments back.
+    if (parsed?.social === false) {
+      for (const key of ['followers', 'likes', 'comments']) {
+        if (typeof parsed?.[key] !== 'boolean') prefs[key] = false;
+      }
+    }
+    if (parsed?.events === false && typeof parsed?.invites !== 'boolean') {
+      prefs.invites = false;
     }
     return prefs;
   } catch {
@@ -42,7 +76,9 @@ export function loadNotificationPrefs(storage = globalThis.localStorage) {
 
 export function saveNotificationPrefs(prefs, storage = globalThis.localStorage) {
   const clean = { ...DEFAULT_PREFS };
-  for (const { key } of NOTIFICATION_TOGGLES) clean[key] = prefs?.[key] !== false;
+  for (const key of NOTIFICATION_PREF_KEYS) clean[key] = prefs?.[key] !== false;
+  // Keep the legacy social key in sync for older native/server code.
+  clean.social = clean.followers || clean.likes || clean.comments;
   try { storage?.setItem(PREFS_KEY, JSON.stringify(clean)); } catch { /* in-memory only */ }
   // Mirror into native prefs so a killed-app FCM push respects the same
   // switches (DuetNotifications.toggleEnabled reads SharedPreferences).
@@ -79,11 +115,16 @@ const SOCIAL_TEXT = {
  * into PendingIntents; taps/actions come back as duet:native-notification.
  */
 export function buildNotificationPayload(kind, data = {}, prefs = loadNotificationPrefs()) {
+  if (prefs.all === false) return null;
   const toggleKey = kind === 'join' ? 'join'
     : kind === 'chat' ? 'chat'
     : kind === 'karaoke' ? 'karaoke'
     : kind === 'message' ? 'messages'
     : kind === 'event' ? 'events'
+    : kind === 'roomInvite' ? 'invites'
+    : kind === 'follow' ? 'followers'
+    : kind === 'like' ? 'likes'
+    : kind === 'comment' ? 'comments'
     : 'social';
   if (prefs[toggleKey] === false) return null;
   const room = data.roomCode ? `Room ${data.roomCode}` : null;
@@ -245,4 +286,44 @@ export function relativeNotificationTime(createdAt, now = new Date()) {
   if (at.getTime() >= startOfToday) return time;
   if (at.getTime() >= startOfToday - 86400000) return `Yesterday, ${time}`;
   return `${at.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}, ${time}`;
+}
+
+/**
+ * Play the signature Duet chime (A4->C#5->E5 plum arpeggio).
+ * Native plays the exact res/raw/duet_chime.wav the channels use;
+ * web/desktop fallback synthesises the same notes. Used by the
+ * Notification Settings "Play sound" test button.
+ */
+export function playDuetChime() {
+  try {
+    if (bridge()?.playNotificationSound) {
+      bridge().playNotificationSound();
+      return true;
+    }
+  } catch { /* fall through to synth */ }
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return false;
+    const ctx = new Ctx();
+    if (ctx.state === 'suspended') void ctx.resume();
+    [440, 554.37, 659.25].forEach((freq, i) => {
+      const t0 = ctx.currentTime + i * 0.11;
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0, t0);
+      gain.gain.linearRampToValueAtTime(0.16, t0 + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.6);
+      gain.connect(ctx.destination);
+      [freq, freq * 2].forEach((f, j) => {
+        const osc = ctx.createOscillator();
+        osc.type = 'sine';
+        osc.frequency.value = f;
+        const og = ctx.createGain();
+        og.gain.value = j === 0 ? 1 : 0.18;
+        osc.connect(og).connect(gain);
+        osc.start(t0);
+        osc.stop(t0 + 0.65);
+      });
+    });
+    return true;
+  } catch { return false; }
 }

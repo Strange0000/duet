@@ -914,9 +914,16 @@ export default function KaraokeStage({
     ? lines[currentIdx + 1].timeMs
     : Math.max(activeStart + 4000, (seconds || 180) * 1000);
   const lineDuration = Math.max(300, nextStart - activeStart);
-  const sweepPct = currentIdx >= 0
-    ? Math.max(0, Math.min(100, ((adjustedPosMs - activeStart) / lineDuration) * 100))
+  // Long LRC gaps (instrumental breaks) kept one line "current" for
+  // 10s+ with the fill crawling — looked stuck (1.0.5 video 1:49-2:00).
+  // The line stays current until the next timestamp (correct), but the
+  // sweep finishes within 8s and countdown dots cover the wait.
+  const sweepRaw = currentIdx >= 0
+    ? Math.max(0, Math.min(100, ((adjustedPosMs - activeStart) / Math.min(lineDuration, 8000)) * 100))
     : 0;
+  // Android: quantize fill to 2% steps so background-clip:text does not
+  // repaint the gradient on every 100ms tick.
+  const sweepPct = androidKaraoke ? Math.round(sweepRaw / 2) * 2 : sweepRaw;
 
   const msUntilNext = currentIdx + 1 < lines.length ? lines[currentIdx + 1].timeMs - adjustedPosMs : Infinity;
   const isIntro = currentIdx < 0 && lines.length > 0 && lines[0].timeMs > 2500;

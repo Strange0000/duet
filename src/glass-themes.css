@@ -4914,11 +4914,11 @@ html[data-glass-level="off"] #root .studio-application[data-theme="light"] :is(
    Allowlist (not denylist): the old denylist missed the Android room's
    people line / player heading / mini-player, so PiP showed cropped room
    text with the stage squeezed out (phone screenshot 2026-12-30). */
-html[data-android-pip="true"] body { margin: 0; overflow: hidden; background: #000; }
+html[data-android-pip="true"] body { margin: 0; overflow: hidden; background: #17101f; }
 html[data-android-pip="true"] #root .studio-room {
   position: fixed !important; inset: 0; width: 100vw; height: 100dvh; min-height: 0 !important;
   margin: 0 !important; padding: 0 !important; border: 0 !important; border-radius: 0 !important;
-  overflow: hidden !important; background: #000;
+  overflow: hidden !important; background: #17101f;
 }
 html[data-android-pip="true"] #root .studio-room > :not(.room-main),
 html[data-android-pip="true"] #root .studio-room .room-main > :not(.room-layout),
@@ -5053,3 +5053,127 @@ html[data-android-pip="true"] #root .studio-room .room-cover {
 .duet-android-profile .ig-profile-name { margin:0.9rem 0 0.25rem; font-size:1rem; }
 #root .duet-android-profile .ig-profile-top { flex-direction: row; align-items: center; }
 #root .duet-android-profile .ig-profile-top { flex-direction: row; align-items: center; }
+
+/* ---- 1.0.6 Android profile: new Instagram-style layout replaces the
+   old card. No duplicate bell (top bar owns it), stats in ONE row,
+   Edit/Share equal side-by-side, no giant empty card. ---- */
+#root .duet-android-profile {
+  gap: 0.75rem;
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 6.5rem);
+}
+#root .duet-android-profile .ig-profile-header {
+  gap: 0.65rem;
+  padding: 0.5rem 0.25rem 0.75rem;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+#root .duet-android-profile .ig-profile-topbar {
+  margin-bottom: 0.25rem;
+}
+#root .duet-android-profile .ig-profile-top {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+#root .duet-android-profile .ig-profile-stats {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  flex-wrap: nowrap;
+  gap: 0.25rem;
+  margin-top: 0;
+  text-align: center;
+}
+#root .duet-android-profile .ig-profile-stats button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.1rem;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0.25rem 0;
+  white-space: nowrap;
+}
+#root .duet-android-profile .ig-profile-stats strong {
+  font-size: 1.05rem;
+  line-height: 1.1;
+}
+#root .duet-android-profile .ig-profile-stats span {
+  font-size: 0.8rem;
+}
+#root .duet-android-profile .ig-profile-name {
+  margin: 0.35rem 0 0;
+}
+#root .duet-android-profile .ig-profile-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+#root .duet-android-profile .ig-profile-actions > * {
+  min-width: 0;
+  width: 100%;
+}
+#root .duet-android-profile .ig-profile-actions :is(a, button) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  width: 100%;
+  min-height: 44px;
+  white-space: nowrap;
+}
+#root .duet-android-profile .ig-profile-secondary-row {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+}
+#root .duet-android-profile .ig-profile-highlights {
+  margin-top: 0.6rem;
+  padding-bottom: 0;
+}
+#root .duet-android-profile .social-tabs,
+#root .duet-android-profile .ig-profile-tabs {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+#root .duet-android-profile .ig-profile-avatar {
+  display: grid;
+  place-items: center;
+  text-align: center;
+}
+#root .duet-android-profile .ig-profile-avatar > span {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  line-height: 1;
+}
+
+/* Android sidebar Appearance (Theme + Dark/Light live here only). */
+.studio-sidebar-appearance-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 48px;
+  padding: 0.5rem 0.75rem;
+  border: 0;
+  border-radius: 0.9rem;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.studio-sidebar-theme-row {
+  justify-content: space-between;
+  cursor: default;
+}
