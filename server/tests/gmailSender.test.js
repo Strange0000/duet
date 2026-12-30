@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { gmailSender, parseMailbox } from '../src/services/gmailSender.js';
+import { emailConfigured, notificationSender } from '../src/services/offlineEmail.js';
 
 const body = { text: 'Hello\n\nTurn off email alerts: https://duet.example/settings', html: '<p>Hello</p>' };
 const date = new Date('2026-12-30T00:00:00Z');
@@ -25,6 +26,10 @@ describe('parseMailbox', () => {
     ['Duet <Team.DuetMusic@Gmail.com>', { name: 'Duet', address: 'team.duetmusic@gmail.com' }],
     ['"Team Duet" <team.duetmusic@gmail.com>', { name: 'Team Duet', address: 'team.duetmusic@gmail.com' }],
     ['not-an-address', null],
+    ['a@b..com', null],
+    ['.a@example.test', null],
+    ['a.@example.test', null],
+    ['a@-example.test', null],
     ['Duet <missing-domain>', null],
     ['', null],
     [undefined, null],
@@ -74,6 +79,26 @@ describe('gmailSender', () => {
     const subjectLine = rawMessage(fetcher).split('\r\n').find(line => line.startsWith('Subject:'));
     expect(subjectLine).toMatch(/^Subject: =\?UTF-8\?B\?[A-Za-z0-9+/=]+\?=$/);
     expect(Buffer.from(subjectLine.match(/B\?([A-Za-z0-9+/=]+)\?=/)[1], 'base64').toString()).toBe('Duet 🎵 update');
+  });
+
+  it('folds a long non-ASCII subject into RFC 2047 words within the length cap', async () => {
+    const { fetcher, sendMail } = fixture();
+    const subject = 'Duet \u{1F3B5} '.repeat(12).trim();
+    await sendMail('listener@example.test', subject, body, 8, { date });
+    const header = rawMessage(fetcher).split('\r\n\r\n')[0];
+    const words = header.match(/=\?UTF-8\?B\?[A-Za-z0-9+/=]+\?=/g);
+    expect(words.length).toBeGreaterThan(1);
+    for (const word of words) expect(word.length).toBeLessThanOrEqual(75);
+    expect(words.map(word => Buffer.from(word.slice(10, -2), 'base64').toString()).join('')).toBe(subject);
+  });
+
+  it('shares one token refresh between concurrent sends', async () => {
+    const { fetcher, sendMail } = fixture();
+    await Promise.all([
+      sendMail('a@example.test', 'One', body, 1, { date }),
+      sendMail('b@example.test', 'Two', body, 2, { date }),
+    ]);
+    expect(fetcher.mock.calls.filter(([url]) => url.includes('oauth2'))).toHaveLength(1);
   });
 
   it('reuses the access token across a batch, then refreshes after expiry', async () => {
@@ -129,11 +154,40 @@ describe('gmailSender', () => {
 
   it.each([
     [{ from: 'not-an-address' }, 'listener@example.test', 'Welcome to Duet'],
+    [{ replyTo: 'not-an-address' }, 'listener@example.test', 'Welcome to Duet'],
     [{}, 'not-an-address', 'Welcome to Duet'],
     [{}, 'listener@example.test', 'Injected\r\nBcc: victim@example.test'],
   ])('rejects invalid headers %o before any request', async (options, to, subject) => {
     const { fetcher, sendMail } = fixture(options);
     await expect(sendMail(to, subject, body, 9, { date })).rejects.toThrow('Invalid email headers');
     expect(fetcher).not.toHaveBeenCalled();
+  });
+});
+
+describe('provider configuration', () => {
+  const gmail = {
+    DUET_EMAIL_PROVIDER: 'gmail', GMAIL_CLIENT_ID: 'client', GMAIL_CLIENT_SECRET: 'secret',
+    GMAIL_REFRESH_TOKEN: 'refresh', SUPABASE_SERVICE_ROLE_KEY: 'role',
+    DUET_EMAIL_FROM: 'team.duetmusic@gmail.com',
+  };
+
+  it('counts a malformed From or Reply-To as unconfigured so the queue is held', () => {
+    expect(emailConfigured(gmail)).toBe(true);
+    expect(emailConfigured({ ...gmail, DUET_EMAIL_FROM: 'a@b..com' })).toBe(false);
+    expect(emailConfigured({ ...gmail, DUET_EMAIL_REPLY_TO: 'not-an-address' })).toBe(false);
+    expect(emailConfigured({ ...gmail, DUET_EMAIL_FROM: 'Duet <team.duetmusic@gmail.com>' })).toBe(true);
+  });
+
+  it('quotes a Resend display name containing specials and keeps Reply-To', async () => {
+    const fetcher = vi.fn(async () => Response.json({ id: 'resend-id' }));
+    const send = notificationSender({
+      CLIENT_ORIGIN: 'https://duet.example.test', DUET_EMAIL_PROVIDER: 'resend',
+      RESEND_API_KEY: 'key', DUET_EMAIL_FROM: 'Team, Duet <team@mail.example.test>',
+    }, fetcher);
+    await send('listener@example.test', 'message', 'New direct message on Duet', 42);
+    const payload = JSON.parse(fetcher.mock.calls[0][1].body);
+    expect(payload.from).toBe('"Team, Duet" <team@mail.example.test>');
+    expect(payload.reply_to).toBe('team@mail.example.test');
+    expect(payload.headers['Auto-Submitted']).toBe('auto-generated');
   });
 });

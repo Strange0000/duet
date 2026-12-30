@@ -95,13 +95,20 @@ export function notificationSender(config, fetcher = fetch) {
     // Same identity rules as the Gmail path: a named From and a monitored
     // Reply-To on the sending mailbox, never a bare or no-reply address.
     const from = parseMailbox(config.DUET_EMAIL_FROM);
-    const replyTo = parseMailbox(config.DUET_EMAIL_REPLY_TO, from?.name) ?? from;
+    const replyTo = config.DUET_EMAIL_REPLY_TO
+      ? parseMailbox(config.DUET_EMAIL_REPLY_TO, from?.name) : from;
+    if (!from || !replyTo) throw new Error('Invalid email headers');
+    // Quote display names containing specials ("Team, Duet"); Resend takes
+    // plain UTF-8 here, unlike the Gmail path's RFC 2047 encoding.
+    const fromHeader = (/[()<>[\]:;@\\",.]/u.test(from.name)
+      ? '"' + from.name.replaceAll('\\', '\\\\').replaceAll('"', '\\"') + '"'
+      : from.name) + ' <' + from.address + '>';
     const response = await fetcher('https://api.resend.com/emails', {
       method: 'POST', signal: AbortSignal.timeout(8000),
       headers: { Authorization: 'Bearer ' + config.RESEND_API_KEY, 'Content-Type': 'application/json', 'Idempotency-Key': 'duet-offline-' + id },
       body: JSON.stringify({
-        from: from ? from.name + ' <' + from.address + '>' : config.DUET_EMAIL_FROM,
-        reply_to: replyTo?.address, to: [to], subject, ...body,
+        from: fromHeader,
+        reply_to: replyTo.address, to: [to], subject, ...body,
         headers: {
           'List-Unsubscribe': '<' + listUnsubscribe + '>',
           'Auto-Submitted': 'auto-generated',

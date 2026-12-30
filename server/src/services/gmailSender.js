@@ -12,7 +12,11 @@
 //   legitimate automated mail.
 // - Only the server holds the refresh token; it is never logged.
 
-const ADDRESS = /^[^\s@<>,;:"\\]+@[^\s@<>,;:"\\]+\.[^\s@<>,;:"\\]+$/u;
+// Dot-atom local part and labelled domain, so near-miss values such as
+// "a@b..com" or ".a@b.com" count as malformed (queue held, see
+// emailConfigured) instead of passing here and being rejected by Gmail
+// after retries are burned.
+const ADDRESS = /^[A-Za-z0-9!#$%&'*+\-/=?^_`{|}~]+(\.[A-Za-z0-9!#$%&'*+\-/=?^_`{|}~]+)*@([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z]{2,}$/u;
 
 // Accept "team.duetmusic@gmail.com", "Duet <team.duetmusic@gmail.com>" and
 // '"Duet" <team.duetmusic@gmail.com>' so a display-name value pasted into
@@ -32,7 +36,18 @@ export function parseMailbox(value, defaultName = 'Duet') {
 // passes through, with quoting when the name contains header specials.
 function encodeHeaderText(value) {
   if (/^[\x20-\x7e]*$/u.test(value)) return value;
-  return '=?UTF-8?B?' + Buffer.from(value, 'utf8').toString('base64') + '?=';
+  // RFC 2047 caps an encoded-word at 75 characters, so fold long text into
+  // several words (42 UTF-8 bytes each) instead of one over-long word that
+  // strict parsers may drop or show raw.
+  const chunks = [];
+  let chunk = '';
+  for (const char of value) {
+    if (Buffer.byteLength(chunk + char, 'utf8') > 42) { chunks.push(chunk); chunk = char; }
+    else chunk += char;
+  }
+  if (chunk) chunks.push(chunk);
+  return chunks.map(part => '=?UTF-8?B?' + Buffer.from(part, 'utf8').toString('base64') + '?=')
+    .join('\r\n ');
 }
 
 function formatMailbox({ name, address }) {
@@ -62,8 +77,15 @@ async function googleErrorCode(response) {
 export function gmailSender(config, fetcher) {
   let accessToken;
   let accessTokenExpiresAt = 0;
+  let refreshing;
 
-  async function refreshAccessToken() {
+  // Concurrent sends share one refresh instead of each minting a token.
+  function refreshAccessToken() {
+    refreshing ??= refreshAccessTokenOnce().finally(() => { refreshing = undefined; });
+    return refreshing;
+  }
+
+  async function refreshAccessTokenOnce() {
     const response = await fetcher('https://oauth2.googleapis.com/token', {
       method: 'POST', signal: AbortSignal.timeout(8000),
       body: new URLSearchParams({
@@ -102,7 +124,11 @@ export function gmailSender(config, fetcher) {
     // Replies must land on a monitored mailbox on the same account, never a
     // no-reply address: unanswered mail and "report spam" clicks are what
     // hurt a small sender's reputation.
-    const replyTo = parseMailbox(config.DUET_EMAIL_REPLY_TO, from?.name) ?? from;
+    // A set-but-malformed Reply-To is an error, not a silent fallback:
+    // emailConfigured already holds the queue for it, this keeps direct
+    // callers honest too.
+    const replyTo = config.DUET_EMAIL_REPLY_TO
+      ? parseMailbox(config.DUET_EMAIL_REPLY_TO, from?.name) : from;
     const recipient = typeof to === 'string' ? to.trim().toLowerCase() : '';
     if (!from || !replyTo || !ADDRESS.test(recipient) || typeof subject !== 'string'
       || !subject.trim() || /[\r\n]/u.test(subject) || !body?.text || !body?.html) {
