@@ -1096,9 +1096,21 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
       for (const track of v.data.tracks) {
         const result = store.addToQueue(ctx.room.code, ctx.participant.id, { track });
         if (result.addedItem) added++;
-        else failures.push({ title: track.title, reason: result.error || 'Already in the queue.' });
+        else failures.push({
+          title: track.title,
+          reason: result.error || 'Already in the queue.',
+          code: result.alreadyInQueue ? 'ALREADY_IN_QUEUE' : result.code,
+        });
       }
       if (added) emitRoomState(ctx.room);
+      // Guest adds off (or DJ-only queue): say so plainly instead of a
+      // misleading ok:true with zero added.
+      if (!added && failures.length && failures.every((failure) => failure.code === 'UNAUTHORIZED')) {
+        return reply(ack, {
+          ok: false, code: 'GUEST_QUEUE_DISABLED', added, failures,
+          error: 'Guest queue additions are disabled by the host',
+        });
+      }
       reply(ack, { ok: true, added, failures });
     });
 

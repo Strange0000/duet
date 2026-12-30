@@ -318,7 +318,7 @@ function AudioTest({ micId, outputId, active = true }) {
   </div>;
 }
 
-export default function RoomVoice({ session, participants, onDucking, onMicState, screenNode, dockNode, stageNode, karaoke = false, connected = true }) {
+export default function RoomVoice({ session, participants, onDucking, onMicState, onSpeakingChange, screenNode, dockNode, stageNode, karaoke = false, connected = true }) {
   const roomRef = useRef(null);
   const stageMic = useRef(null);
   const micDirtyRef = useRef(false);
@@ -392,6 +392,12 @@ export default function RoomVoice({ session, participants, onDucking, onMicState
   // Both listeners keep their own music mix for the entire shared performance.
   const duck = !karaoke && speakers.length > 0;
   useEffect(() => { onDucking(duck); }, [duck, onDucking]);
+
+  // Speaking indicator (people line + Lobby): LiveKit active-speaker
+  // identities are room participant ids (see voiceTokens). Report them
+  // up; clearing on unmount keeps a stale "speaking" ring off screen.
+  useEffect(() => { onSpeakingChange?.(speakers); }, [speakers, onSpeakingChange]);
+  useEffect(() => () => onSpeakingChange?.([]), [onSpeakingChange]);
 
   useEffect(() => {
     if (!stageNode) return;

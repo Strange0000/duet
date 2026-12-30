@@ -103,7 +103,7 @@ export default function RoomLobby({
         </div>
         <ul className="room-lobby-list">
           {participants.map((participant) => (
-            <li key={participant.id} className="room-lobby-person">
+            <li key={participant.id} className="room-lobby-person" data-speaking={Boolean(participant.speaking)}>
               {onSelectHost && participant.canTransferHost ? (
                 <button
                   type="button"
@@ -136,6 +136,13 @@ export default function RoomLobby({
                   <span className="room-lobby-presence" data-connected={participant.connected}>
                 {participant.connected ? 'Connected' : 'Reconnecting'}
               </span>
+                {/* Reserved-width slot: the row never shifts when
+                    speaking starts or stops. */}
+                <span className="room-lobby-speaking" data-speaking={Boolean(participant.speaking)}
+                  role={participant.speaking ? 'status' : undefined}
+                  aria-label={participant.speaking ? `${participant.name} is speaking` : undefined}>
+                  <i aria-hidden="true" />{participant.speaking ? 'Speaking' : ''}
+                </span>
                 {/* Only a real DJ is labelled DJ. With no DJ set the host
                     is just "Host" (above), not "👑 DJ". */}
                 {djId && participant.id === djId && (

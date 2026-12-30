@@ -434,6 +434,7 @@ describe('RoomView', () => {
       }))).toEqual([
         { label: 'Add song', icon: true, text: '' },
         { label: 'Import playlist', icon: true, text: '' },
+        { label: 'Save queue as playlist', icon: true, text: '' },
         { label: 'Clear All', icon: true, text: '' },
       ]);
       const transport = layout.querySelector('.room-transport');
