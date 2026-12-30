@@ -475,7 +475,7 @@ public class MainActivity extends BridgeActivity {
     }
 
     @Override
-    protected void onPause() {
+    public void onPause() {
         super.onPause();
         if (pipEligible && pipPlaying && !screenShareActive && isPipSupported()
                 && !isInPictureInPictureMode() && !isFinishing()) {

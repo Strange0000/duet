@@ -17,7 +17,7 @@ describe('1.0.13 phone fixes', () => {
     expect(read('src/components/CommunityProfile.jsx')).toContain('LayoutGrid');
     expect(read('src/components/DuetProfile.css')).toContain('1.0.13 phone fix');
     expect(read('src/components/RoomAndroid.css')).toContain('1.0.13 QR/share page');
-    expect(read('android/app/build.gradle')).toContain("appVersionName = '1.0.15'");
-    expect(read('android/app/build.gradle')).toContain('appVersionCode = 414');
+    expect(read('android/app/build.gradle')).toContain("appVersionName = '1.0.16'");
+    expect(read('android/app/build.gradle')).toContain('appVersionCode = 415');
   });
 });

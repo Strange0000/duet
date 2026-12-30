@@ -48,7 +48,7 @@ export default function RoomLobby({
   return (
     <div className="room-lobby">
       {invite && (
-        <section aria-labelledby="room-lobby-waiting">
+        <section className="room-lobby-waiting-section" aria-labelledby="room-lobby-waiting">
           <div className="room-lobby-heading">
             <h3 id="room-lobby-waiting">Waiting to join</h3>
             <span role="status">{pendingJoins.length} waiting</span>
@@ -96,7 +96,7 @@ export default function RoomLobby({
         </section>
       )}
 
-      <section aria-labelledby="room-lobby-participants">
+      <section className="room-lobby-people-section" aria-labelledby="room-lobby-participants">
         <div className="room-lobby-heading">
           <h3 id="room-lobby-participants">In this room</h3>
           {onTakeBackDj && <button type="button" className="room-button min-h-12" onClick={onTakeBackDj}>Take back DJ</button>}
@@ -199,7 +199,7 @@ export default function RoomLobby({
       )}
 
       {invite && (
-        <section aria-labelledby="room-lobby-invite">
+        <section className="room-lobby-invite-section" aria-labelledby="room-lobby-invite">
           <div className="room-lobby-heading">
             <h3 id="room-lobby-invite">Invite listeners</h3>
           </div>
