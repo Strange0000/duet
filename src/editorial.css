@@ -2253,3 +2253,264 @@ body {
   #root .social-thread { min-height: calc(100dvh - 13rem); }
   #root .social-inbox-row { padding: 0.7rem; }
 }
+
+/* ==========================================================================
+   Phase 1 — Editorial Dark-First Minimalism Tokens & Unified Profile
+   Flat surfaces, hairline borders, crisp ink, single plum accent.
+   ========================================================================== */
+
+:root {
+  --duet-ed-bg: #0f0d13;
+  --duet-ed-surface: #16131c;
+  --duet-ed-surface-raised: #1f1b27;
+  --duet-ed-border: rgb(244 242 247 / 10%);
+  --duet-ed-border-strong: rgb(244 242 247 / 18%);
+  --duet-ed-ink: #f4f2f7;
+  --duet-ed-muted: #a69fb2;
+  --duet-ed-accent: #8b5ca8;
+  --duet-ed-accent-hover: #9e6fbe;
+  --duet-ed-accent-ink: #ffffff;
+  --duet-ed-radius: 14px;
+  --duet-ed-radius-sm: 10px;
+}
+
+:is([data-theme="light"], [data-appearance="light"]) {
+  --duet-ed-bg: #f7f6f9;
+  --duet-ed-surface: #ffffff;
+  --duet-ed-surface-raised: #efedf3;
+  --duet-ed-border: rgb(25 22 29 / 10%);
+  --duet-ed-border-strong: rgb(25 22 29 / 18%);
+  --duet-ed-ink: #19161d;
+  --duet-ed-muted: #5d5568;
+  --duet-ed-accent: #6d4384;
+  --duet-ed-accent-hover: #5b3670;
+  --duet-ed-accent-ink: #ffffff;
+}
+
+#root .duet-ed-profile-page {
+  width: min(100%, 46rem);
+  margin: 0 auto;
+  padding: clamp(1rem, 3vw, 2rem) clamp(0.9rem, 3vw, 1.5rem) 4rem;
+  display: grid;
+  gap: 1rem;
+  color: var(--duet-ed-ink);
+}
+
+#root .duet-ed-card {
+  background: var(--duet-ed-surface);
+  border: 1px solid var(--duet-ed-border);
+  border-radius: var(--duet-ed-radius);
+  padding: clamp(1.1rem, 3vw, 1.6rem);
+  display: grid;
+  gap: 1rem;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+#root .duet-ed-profile-top {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.9rem;
+}
+
+#root .duet-ed-avatar {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: var(--duet-ed-surface-raised);
+  border: 1px solid var(--duet-ed-border-strong);
+  display: grid;
+  place-items: center;
+  font-weight: 700;
+  font-size: 1.4rem;
+  color: var(--duet-ed-ink);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+#root .duet-ed-avatar > * {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+#root .duet-ed-profile-identity {
+  min-width: 0;
+  display: grid;
+  gap: 0.15rem;
+}
+
+#root .duet-ed-profile-identity h1 {
+  margin: 0;
+  font-size: clamp(1.25rem, 2.5vw, 1.55rem);
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  color: var(--duet-ed-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#root .duet-ed-muted {
+  margin: 0;
+  color: var(--duet-ed-muted);
+  font-size: 0.92rem;
+  line-height: 1.45;
+}
+
+#root .duet-ed-icon-btn {
+  width: 40px;
+  height: 40px;
+  border-radius: var(--duet-ed-radius-sm);
+  border: 1px solid var(--duet-ed-border);
+  background: transparent;
+  color: var(--duet-ed-ink);
+  display: inline-grid;
+  place-items: center;
+  text-decoration: none;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+#root .duet-ed-icon-btn:hover,
+#root .duet-ed-icon-btn:focus-visible {
+  background: var(--duet-ed-surface-raised);
+  border-color: var(--duet-ed-border-strong);
+}
+
+#root .duet-ed-bio {
+  margin: 0;
+  font-size: 0.95rem;
+  line-height: 1.55;
+  color: var(--duet-ed-ink);
+  max-width: 60ch;
+}
+
+#root .duet-ed-genres {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+#root .duet-ed-genres li {
+  padding: 0.25rem 0.65rem;
+  border-radius: 999px;
+  border: 1px solid var(--duet-ed-border);
+  background: var(--duet-ed-surface-raised);
+  color: var(--duet-ed-muted);
+  font-size: 0.8rem;
+  font-weight: 500;
+}
+
+#root .duet-ed-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.25rem;
+  padding-top: 0.25rem;
+}
+
+#root .duet-ed-stats button {
+  background: none;
+  border: 0;
+  padding: 0;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.35rem;
+  color: var(--duet-ed-muted);
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+#root .duet-ed-stats button strong {
+  color: var(--duet-ed-ink);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+#root .duet-ed-stats button:hover strong,
+#root .duet-ed-stats button:focus-visible strong {
+  color: var(--duet-ed-accent);
+}
+
+#root .duet-ed-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  align-items: center;
+}
+
+#root .duet-ed-profile-page .studio-app-button[data-variant="primary"] {
+  background: var(--duet-ed-accent);
+  border-color: var(--duet-ed-accent);
+  color: var(--duet-ed-accent-ink);
+  box-shadow: none;
+}
+
+#root .duet-ed-profile-page .studio-app-button[data-variant="primary"]:hover,
+#root .duet-ed-profile-page .studio-app-button[data-variant="primary"]:focus-visible {
+  background: var(--duet-ed-accent-hover);
+  border-color: var(--duet-ed-accent-hover);
+}
+
+#root .duet-ed-tabs {
+  display: flex;
+  gap: 0.25rem;
+  border-bottom: 1px solid var(--duet-ed-border);
+  padding-bottom: 0;
+}
+
+#root .duet-ed-tabs button {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  padding: 0.65rem 0.9rem;
+  color: var(--duet-ed-muted);
+  font-weight: 600;
+  font-size: 0.92rem;
+  cursor: pointer;
+  margin-bottom: -1px;
+  transition: color 140ms ease, border-color 140ms ease;
+}
+
+#root .duet-ed-tabs button[aria-pressed="true"] {
+  color: var(--duet-ed-ink);
+  border-bottom-color: var(--duet-ed-accent);
+}
+
+#root .duet-ed-callout h2 {
+  margin: 0;
+  font-size: 1.05rem;
+  color: var(--duet-ed-ink);
+}
+
+#root .duet-ed-empty {
+  background: var(--duet-ed-surface);
+  border: 1px solid var(--duet-ed-border);
+  border-radius: var(--duet-ed-radius);
+  padding: 2rem 1.25rem;
+  text-align: center;
+  color: var(--duet-ed-muted);
+  display: grid;
+  gap: 0.75rem;
+  justify-items: center;
+}
+
+#root .duet-ed-inline-link {
+  margin-bottom: 0.75rem;
+}
+
+@media (max-width: 520px) {
+  #root .duet-ed-avatar {
+    width: 54px;
+    height: 54px;
+  }
+  #root .duet-ed-actions > * {
+    flex: 1 1 auto;
+    justify-content: center;
+    text-align: center;
+  }
+}
