@@ -15,6 +15,7 @@ const avatarLimit = 2 * 1024 * 1024;
 const uploadError = 'Choose a JPG, PNG, or WebP photo under 2 MB.';
 
 export function ListenerAvatar({ avatar }) {
+  if (typeof avatar === 'string' && /^https:\/\//.test(avatar)) return <img className="listener-avatar" src={avatar} alt="" referrerPolicy="no-referrer" />;
   const upload = /^upload:([a-f\d-]{36}):(\d+)$/i.exec(avatar ?? '');
   if (upload && supabaseUrl) {
     return <img className="listener-avatar" src={`${supabaseUrl}/storage/v1/object/public/avatars/${upload[1]}/avatar.webp?v=${upload[2]}`} alt="" />;

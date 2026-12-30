@@ -2003,9 +2003,10 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
       const [a, b] = [...dockPointersRef.current.values()];
       dockDragRef.current = null;
       dockPinchRef.current = { dist: Math.max(20, Math.hypot(b.x - a.x, b.y - a.y)), width: rect.width };
-    } else if (e.target.closest('.dock-catcher, .dock-grip, .dock-resize')) {
-      const resizing = Boolean(e.target.closest('.dock-resize'));
-      dockDragRef.current = { id: e.pointerId, offsetX: e.clientX - rect.left, offsetY: e.clientY - rect.top, startX: e.clientX, width: rect.width, resizing };
+    } else if (!e.target.closest('button')) {
+      const edgeEl = e.target.closest('[data-dock-edge]');
+      const resizing = Boolean(edgeEl);
+      dockDragRef.current = { id: e.pointerId, offsetX: e.clientX - rect.left, offsetY: e.clientY - rect.top, startX: e.clientX, startY: e.clientY, left: rect.left, top: rect.top, width: rect.width, resizing, edge: edgeEl?.dataset.dockEdge || 'se' };
       e.currentTarget.setPointerCapture?.(e.pointerId);
     }
   };
@@ -2022,8 +2023,19 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
     const drag = dockDragRef.current;
     if (!drag || drag.id !== e.pointerId) return;
     if (drag.resizing) {
-      const maxW = Math.max(180, (window.innerWidth || 390) - 16);
-      setDockWidth(Math.round(Math.min(maxW, Math.max(180, drag.width + (e.clientX - drag.startX)))));
+      const maxW = Math.max(140, (window.innerWidth || 390) - 16);
+      const dx = e.clientX - drag.startX; const dy = e.clientY - drag.startY;
+      const edge = drag.edge || 'se';
+      let delta = 0;
+      if (edge.includes('e')) delta = dx; else if (edge.includes('w')) delta = -dx;
+      else if (edge.includes('s')) delta = dy * 16 / 9; else if (edge.includes('n')) delta = -dy * 16 / 9;
+      if ((edge.includes('e') || edge.includes('w')) && (edge.includes('n') || edge.includes('s'))) delta = Math.abs(dx) >= Math.abs(dy) ? delta : (edge.includes('s') ? dy * 16 / 9 : -dy * 16 / 9);
+      const width = Math.round(Math.min(maxW, Math.max(140, drag.width + delta)));
+      setDockWidth(width);
+      if (edge.includes('w') || edge.includes('n')) {
+        const grown = width - drag.width;
+        setDockPos(clampDockPos(drag.left - (edge.includes('w') ? grown : 0), drag.top - (edge.includes('n') ? grown * 9 / 16 : 0)));
+      }
     } else {
       setDockPos(clampDockPos(e.clientX - drag.offsetX, e.clientY - drag.offsetY));
     }
@@ -2380,7 +2392,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
           </button>
         </nav>
       )}
-      {docked && <><div className="dock-catcher" aria-hidden="true" /><div className="dock-resize" aria-hidden="true" /></>}
+      {docked && <><div className="dock-catcher" aria-hidden="true" />{['n','s','e','w','nw','ne','sw','se'].map(edge => <div key={edge} className={`dock-edge dock-edge-${edge}`} data-dock-edge={edge} aria-hidden="true" />)}</>}
       {docked && <div
         className="room-dock-bar"
         onPointerDown={handleDockBarPointerDown}

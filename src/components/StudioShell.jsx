@@ -126,10 +126,11 @@ function useShellIdentity() {
       setAccount((current) => current?.id === user.id ? current : {
         id: user.id,
         name: metadata.display_name || metadata.full_name || 'Listener',
+        avatar: metadata.avatar_url || metadata.picture || null,
       });
 
       const fetchProfile = () => requestAccount(session.access_token, 'profile', { signal: controller.signal }).then(({ accountId, profile }) => {
-        if (active && !controller.signal.aborted && profile && (!accountId || accountId === user.id)) setAccount({ ...profile, id: user.id });
+        if (active && !controller.signal.aborted && profile && (!accountId || accountId === user.id)) setAccount({ ...profile, avatar: profile.avatar || metadata.avatar_url || metadata.picture || null, id: user.id });
       }).catch(() => { /* The session name remains available. */ });
       if (immediate) fetchProfile();
       else cancelProfile = afterForeground(fetchProfile);
@@ -150,6 +151,7 @@ function useShellIdentity() {
   const metadata = user?.user_metadata;
   const profile = session === undefined ? null : !user ? guest : account?.id === user.id ? account : {
     name: metadata?.display_name || metadata?.full_name || 'Listener',
+    avatar: metadata?.avatar_url || metadata?.picture || null,
   };
   return { profile, loading: session === undefined, signedIn: Boolean(user), setGuest };
 }

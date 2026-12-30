@@ -318,12 +318,12 @@ public class MainActivity extends BridgeActivity {
      * has no element fullscreen). The app is portrait-locked (Sumit,
      * 1.0.6), so fullscreen fills the portrait screen: JS pins the
      * stage full-screen in CSS, native hides the system bars and
-     * sensor-landscape so rotating the phone fills the screen. Exit restores portrait + bars.
+     * landscape so rotating the phone fills the screen. Exit restores portrait + bars.
      */
     public void setImmersiveFullscreen(boolean enabled) {
         runOnUiThread(() -> {
             try {
-                setRequestedOrientation(enabled ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE : ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+                setRequestedOrientation(enabled ? ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE : ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
                 WindowInsetsControllerCompat controller = new WindowInsetsControllerCompat(
                         getWindow(), getWindow().getDecorView());
                 if (enabled) {

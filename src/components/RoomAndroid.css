@@ -1967,3 +1967,33 @@ body:has(.room-video[data-android-fullscreen="true"]) :is(.room-header, .room-re
   overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y;
 }
 #root .studio-room.duet-android-room[data-android-tab="chat"] .room-composer { flex: none; }
+
+/* ---- 1.0.19 root-cause fixes ----
+   PiP: native set data-android-pip but NO CSS consumed it, so whole
+   room rendered cropped in PiP window (black + Watch bar). Video only.
+   Fullscreen: dvh in portrait + sensor-landscape left stage misaligned;
+   native now forces landscape, stage uses % of real viewport.
+   Chat: outer room/main scrolled; lock outer, inner messages only. */
+html[data-android-pip="true"], html[data-android-pip="true"] body { overflow:hidden !important; background:#000 !important; }
+html[data-android-pip="true"] #root .studio-room .room-video {
+  position:fixed !important; inset:0 !important; z-index:99999 !important;
+  width:100% !important; height:100% !important; max-width:none !important; max-height:none !important;
+  aspect-ratio:auto !important; margin:0 !important; border:0 !important; border-radius:0 !important; background:#000 !important;
+}
+html[data-android-pip="true"] #root .studio-room .room-video-frame { position:absolute !important; inset:0 !important; width:100% !important; height:100% !important; aspect-ratio:auto !important; }
+html[data-android-pip="true"] #root .studio-room .room-video-frame iframe { position:absolute !important; inset:0 !important; width:100% !important; height:100% !important; }
+html[data-android-pip="true"] #root :is(.room-header,.room-mobile-nav,.room-android-mini,.room-android-people,.room-activity,.room-toast,.room-video-fullscreen,.room-video-tap-catcher,.studio-video-poster,.studio-mobile-dock,.studio-app-toolbar,.studio-app-rail) { display:none !important; visibility:hidden !important; }
+#root .studio-room.duet-android-room .room-video[data-android-fullscreen="true"] { width:100% !important; height:100% !important; }
+#root .studio-room.duet-android-room .room-video[data-android-fullscreen="true"] .room-video-frame {
+  width:min(100%, calc(100vh * 16 / 9)) !important; max-width:100% !important; max-height:100% !important;
+}
+@media (orientation:landscape) {
+  #root .studio-room.duet-android-room .room-video[data-android-fullscreen="true"] .room-video-frame { width:min(100vw, calc(100vh * 16 / 9)) !important; }
+}
+#root .studio-room.duet-android-room[data-android-tab="chat"] { height:100dvh !important; max-height:100dvh !important; overflow:hidden !important; }
+#root .studio-room.duet-android-room[data-android-tab="chat"] .room-main { display:flex !important; flex-direction:column !important; min-height:0 !important; overflow:hidden !important; }
+#root .studio-room.duet-android-room[data-android-tab="chat"] .room-activity { flex:1 1 auto !important; min-height:0 !important; display:flex !important; flex-direction:column !important; overflow:hidden !important; }
+#root .studio-room.duet-android-room[data-android-tab="chat"] .room-activity-content { flex:1 1 auto !important; min-height:0 !important; display:flex !important; flex-direction:column !important; overflow:hidden !important; }
+#root .studio-room.duet-android-room[data-android-tab="chat"] .room-chat { flex:1 1 auto !important; min-height:0 !important; height:auto !important; max-height:none !important; margin-top:0 !important; overflow:hidden !important; }
+#root .studio-room.duet-android-room[data-android-tab="chat"] .room-messages { flex:1 1 auto !important; min-height:0 !important; overflow-y:auto !important; overscroll-behavior:contain; touch-action:pan-y; }
+#root .studio-room.duet-android-room[data-android-tab="chat"] :is(.room-typing-status,.room-composer) { flex:none !important; }
