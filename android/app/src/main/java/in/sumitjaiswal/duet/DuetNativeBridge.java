@@ -1,6 +1,10 @@
 package in.sumitjaiswal.duet;
 
 import android.Manifest;
+import android.app.NotificationManager;
+import android.content.Context;
+import android.net.Uri;
+import android.provider.Settings;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
@@ -40,14 +44,16 @@ public class DuetNativeBridge {
     }
 
     @JavascriptInterface
-    public void startMediaSession(String title, String artist, boolean isPlaying, boolean hasMic, boolean canControl, boolean hasVideo) {
-        activity.setPipState(isPlaying, canControl, hasVideo);
+    public void startMediaSession(String title, String artist, boolean isPlaying, boolean hasMic, boolean canControl, boolean canStep, boolean hasVideo) {
+        activity.setPipState(isPlaying, canControl, canStep, hasVideo);
         Intent intent = new Intent(activity, DuetMediaService.class);
         intent.setAction(DuetMediaService.ACTION_UPDATE);
         intent.putExtra(DuetMediaService.EXTRA_TITLE, title != null ? title : "Duet");
         intent.putExtra(DuetMediaService.EXTRA_ARTIST, artist != null ? artist : "Listening together");
         intent.putExtra(DuetMediaService.EXTRA_PLAYING, isPlaying);
         intent.putExtra(DuetMediaService.EXTRA_HAS_MIC, hasMic);
+        intent.putExtra(DuetMediaService.EXTRA_CAN_CONTROL, canControl);
+        intent.putExtra(DuetMediaService.EXTRA_CAN_STEP, canStep);
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 ContextCompat.startForegroundService(activity, intent);
@@ -57,6 +63,116 @@ public class DuetNativeBridge {
         } catch (Exception ignored) {
             // Android 12+ may restrict starting a foreground service from background.
         }
+    }
+
+
+    /** Rich media notification: artwork, room/host, progress, control rules. */
+    @JavascriptInterface
+    public void startMediaSessionRich(String json) {
+        try {
+            JSONObject data = new JSONObject(json != null ? json : "{}");
+            boolean isPlaying = data.optBoolean("isPlaying", false);
+            boolean canControl = data.optBoolean("canControl", false);
+            boolean canStep = data.optBoolean("canStep", false);
+            activity.setPipState(isPlaying, canControl, canStep, data.optBoolean("hasVideo", false));
+            Intent intent = new Intent(activity, DuetMediaService.class);
+            intent.setAction(DuetMediaService.ACTION_UPDATE);
+            intent.putExtra(DuetMediaService.EXTRA_TITLE, data.optString("title", "Duet"));
+            intent.putExtra(DuetMediaService.EXTRA_ARTIST, data.optString("artist", "Listening together"));
+            intent.putExtra(DuetMediaService.EXTRA_PLAYING, isPlaying);
+            intent.putExtra(DuetMediaService.EXTRA_HAS_MIC, data.optBoolean("hasMic", false));
+            intent.putExtra(DuetMediaService.EXTRA_ARTWORK, data.optString("artwork", ""));
+            intent.putExtra(DuetMediaService.EXTRA_ROOM, data.optString("roomCode", ""));
+            intent.putExtra(DuetMediaService.EXTRA_HOST, data.optString("hostName", ""));
+            intent.putExtra(DuetMediaService.EXTRA_POSITION_MS, data.optLong("positionMs", 0));
+            intent.putExtra(DuetMediaService.EXTRA_DURATION_MS, data.optLong("durationMs", 0));
+            intent.putExtra(DuetMediaService.EXTRA_CAN_CONTROL, canControl);
+            intent.putExtra(DuetMediaService.EXTRA_CAN_STEP, canStep);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                ContextCompat.startForegroundService(activity, intent);
+            } else {
+                activity.startService(intent);
+            }
+        } catch (Exception ignored) {
+            // Background FGS restrictions / malformed payload.
+        }
+    }
+
+    @JavascriptInterface
+    public void showNotification(String payloadJson) {
+        DuetNotifications.show(activity, payloadJson);
+    }
+
+    @JavascriptInterface
+    public void cancelNotification(int id) {
+        DuetNotifications.cancel(activity, id);
+    }
+
+    /** Mirror JS notification toggles natively for killed-app FCM pushes. */
+    @JavascriptInterface
+    public void setNotificationPrefs(String prefsJson) {
+        DuetNotifications.setNotificationPrefs(activity, prefsJson);
+    }
+
+    /**
+     * Current FCM registration identifier (Firebase Installation ID), or ""
+     * before Firebase is configured. Also nudges FCM to (re)register; the
+     * fresh ID arrives via the duet:native-push-token JS event.
+     */
+    @JavascriptInterface
+    public String getPushToken() {
+        DuetPush.requestRegistration(activity);
+        return DuetPush.getFid(activity);
+    }
+
+    @JavascriptInterface
+    public void requestPushRegistration() {
+        DuetPush.requestRegistration(activity);
+    }
+
+    /** Queued lock-screen/bar actions for JS; clears the queue. */
+    @JavascriptInterface
+    public String drainPendingNotificationActions() {
+        return DuetNotifications.drainActions(activity);
+    }
+
+    @JavascriptInterface
+    public String notificationPermissionState() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return "granted";
+        boolean granted = ContextCompat.checkSelfPermission(
+                activity, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED;
+        return granted ? "granted" : "denied";
+    }
+
+    @JavascriptInterface
+    public void openNotificationSettings() {
+        activity.runOnUiThread(() -> {
+            try {
+                Intent intent = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS);
+                intent.putExtra(Settings.EXTRA_APP_PACKAGE, activity.getPackageName());
+                activity.startActivity(intent);
+            } catch (Exception ignored) {
+                try {
+                    Intent fallback = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.parse("package:" + activity.getPackageName()));
+                    activity.startActivity(fallback);
+                } catch (Exception ignoredAgain) {}
+            }
+        });
+    }
+
+    @JavascriptInterface
+    public void requestNotificationPermission() {
+        activity.runOnUiThread(() -> {
+            DuetNotifications.ensureChannels(activity);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                    && ContextCompat.checkSelfPermission(activity, Manifest.permission.POST_NOTIFICATIONS)
+                    != PackageManager.PERMISSION_GRANTED) {
+                activity.requestPermissions(
+                        new String[]{Manifest.permission.POST_NOTIFICATIONS},
+                        MainActivity.REQ_MEDIA_PERMISSIONS);
+            }
+        });
     }
 
     @JavascriptInterface
@@ -121,6 +237,11 @@ public class DuetNativeBridge {
     @JavascriptInterface
     public boolean isPipSupported() {
         return activity.isPipSupported();
+    }
+
+    @JavascriptInterface
+    public void setPipSourceRect(int left, int top, int right, int bottom) {
+        activity.setPipSourceRect(left, top, right, bottom);
     }
 
     @JavascriptInterface

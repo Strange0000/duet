@@ -58,6 +58,9 @@ services:
         sync: false
       - key: VAPID_SUBJECT
         sync: false
+      # FCM push: service-account JSON, pasted by Sumit in the dashboard.
+      - key: FIREBASE_SERVICE_ACCOUNT_JSON
+        sync: false
       - key: ADMIN_OWNER_EMAIL
         sync: false
       - key: ADMIN_ACCOUNT_IDS

@@ -1,0 +1,367 @@
+package in.sumitjaiswal.duet;
+
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.os.Build;
+import androidx.core.app.NotificationCompat;
+import androidx.core.app.NotificationManagerCompat;
+import androidx.core.app.RemoteInput;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.Map;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+/**
+ * Android notification design (1.0.5): separate channels per type so each
+ * can be controlled in Android settings, heads-up + lock-screen visibility,
+ * photo + name + detail, and actions (Reply / Approve / Decline / Sing now /
+ * Pass / Follow back / View) that come back to JS as pending actions.
+ * Playback stays in DuetMediaService (low importance, ongoing).
+ */
+public final class DuetNotifications {
+    public static final String EXTRA_ACTION_JSON = "duet_notification_action";
+    private static final String PREFS = "duet_pending_notification_actions";
+    private static final String KEY_QUEUE = "queue";
+
+    private DuetNotifications() {}
+
+    public static void ensureChannels(Context context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
+        NotificationManager manager = context.getSystemService(NotificationManager.class);
+        if (manager == null) return;
+        createChannel(manager, "duet_chat", "Room chat",
+                "Messages in your listening room", NotificationManager.IMPORTANCE_HIGH);
+        createChannel(manager, "duet_join_requests", "Join requests",
+                "People asking to join your room", NotificationManager.IMPORTANCE_HIGH);
+        createChannel(manager, "duet_karaoke", "Karaoke turns",
+                "When the mic passes to you", NotificationManager.IMPORTANCE_HIGH);
+        createChannel(manager, "duet_messages", "Messages",
+                "Direct messages from listeners", NotificationManager.IMPORTANCE_HIGH);
+        createChannel(manager, "duet_social", "Social",
+                "New followers, likes and comments", NotificationManager.IMPORTANCE_DEFAULT);
+        createChannel(manager, "duet_events", "Events",
+                "Scheduled party invites and reminders", NotificationManager.IMPORTANCE_DEFAULT);
+    }
+
+    private static void createChannel(NotificationManager manager, String id, String name,
+                                      String description, int importance) {
+        NotificationChannel channel = new NotificationChannel(id, name, importance);
+        channel.setDescription(description);
+        channel.setShowBadge(true);
+        channel.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
+        manager.createNotificationChannel(channel);
+    }
+
+    /** Show one notification from the JS payload (see androidNotifications.js). */
+    public static void show(Context context, String payloadJson) {
+        try {
+            JSONObject payload = new JSONObject(payloadJson);
+            ensureChannels(context);
+            int id = payload.optInt("id", 10001);
+            String channel = payload.optString("channel", "duet_social");
+            String title = payload.optString("title", "Duet");
+            String body = payload.optString("body", "");
+            String subText = payload.optString("subText", "Duet");
+            String route = payload.optString("route", "/notifications");
+            String avatar = payload.optString("avatar", "");
+
+            NotificationCompat.Builder builder = new NotificationCompat.Builder(context, channel)
+                    .setSmallIcon(R.drawable.ic_notification)
+                    .setContentTitle(title)
+                    .setContentText(body)
+                    .setSubText(subText)
+                    .setStyle(new NotificationCompat.BigTextStyle().bigText(body))
+                    .setAutoCancel(true)
+                    .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+                    .setPriority(NotificationCompat.PRIORITY_HIGH)
+                    // Lock screen: Android privacy setting decides whether the
+                    // body shows; public version never leaks message text.
+                    .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                    .setPublicVersion(new NotificationCompat.Builder(context, channel)
+                            .setSmallIcon(R.drawable.ic_notification)
+                            .setContentTitle("Duet")
+                            .setContentText(subText)
+                            .build())
+                    .setContentIntent(openIntent(context, id, route, payload));
+
+            JSONArray actions = payload.optJSONArray("actions");
+            if (actions != null) {
+                for (int i = 0; i < actions.length() && i < 3; i++) {
+                    JSONObject action = actions.optJSONObject(i);
+                    if (action == null) continue;
+                    builder.addAction(buildAction(context, id, i, action));
+                }
+            }
+
+            NotificationManagerCompat manager = NotificationManagerCompat.from(context);
+            try {
+                manager.notify(id, builder.build());
+            } catch (SecurityException ignored) {
+                // POST_NOTIFICATIONS denied; in-app bell still shows it.
+                return;
+            }
+            if (avatar.startsWith("http")) {
+                loadAvatarAsync(context, id, builder, avatar);
+            }
+        } catch (Exception ignored) {
+            // Malformed payload must never crash the app.
+        }
+    }
+
+    private static NotificationCompat.Action buildAction(Context context, int notifId,
+                                                         int index, JSONObject action) {
+        String label = action.optString("label", "Open");
+        Intent intent = new Intent(context, DuetNotificationActionReceiver.class);
+        intent.setAction("in.sumitjaiswal.duet.NOTIFICATION_ACTION");
+        intent.putExtra("notificationId", notifId);
+        intent.putExtra(EXTRA_ACTION_JSON, action.toString());
+        PendingIntent pending = PendingIntent.getBroadcast(
+                context, notifId * 10 + index, intent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_MUTABLE);
+        NotificationCompat.Action.Builder actionBuilder =
+                new NotificationCompat.Action.Builder(0, label, pending);
+        if (action.optBoolean("reply", false)) {
+            RemoteInput remoteInput = new RemoteInput.Builder(
+                    DuetNotificationActionReceiver.KEY_REPLY_TEXT)
+                    .setLabel(label)
+                    .build();
+            actionBuilder.addRemoteInput(remoteInput);
+            actionBuilder.setAllowGeneratedReplies(false);
+        }
+        return actionBuilder.build();
+    }
+
+    private static PendingIntent openIntent(Context context, int notifId, String route,
+                                            JSONObject payload) {
+        JSONObject open = new JSONObject();
+        try {
+            open.put("id", "open");
+            JSONObject data = new JSONObject();
+            data.put("route", route);
+            if (payload.has("markRead") && !payload.isNull("markRead")) {
+                data.put("markRead", payload.optJSONObject("markRead"));
+            }
+            open.put("data", data);
+        } catch (Exception ignored) {}
+        Intent intent = new Intent(context, DuetNotificationActionReceiver.class);
+        intent.setAction("in.sumitjaiswal.duet.NOTIFICATION_ACTION");
+        intent.putExtra("notificationId", notifId);
+        intent.putExtra(EXTRA_ACTION_JSON, open.toString());
+        return PendingIntent.getBroadcast(
+                context, notifId * 10 + 9, intent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    private static void loadAvatarAsync(Context context, int id,
+                                        NotificationCompat.Builder builder, String avatarUrl) {
+        new Thread(() -> {
+            try {
+                HttpURLConnection connection = (HttpURLConnection) new URL(avatarUrl).openConnection();
+                connection.setConnectTimeout(4000);
+                connection.setReadTimeout(4000);
+                try (InputStream stream = connection.getInputStream()) {
+                    Bitmap bitmap = BitmapFactory.decodeStream(stream);
+                    if (bitmap != null) {
+                        builder.setLargeIcon(bitmap);
+                        NotificationManagerCompat.from(context).notify(id, builder.build());
+                    }
+                }
+            } catch (Exception ignored) {
+                // Initial-letter/small icon version already posted.
+            }
+        }).start();
+    }
+
+    public static void cancel(Context context, int id) {
+        NotificationManagerCompat.from(context).cancel(id);
+    }
+
+    // ---- Per-type toggles, synced from JS -------------------------------
+    // Toggles live in JS localStorage (duet-notification-prefs); JS mirrors
+    // them here via DuetNative.setNotificationPrefs so an FCM push that
+    // arrives while the app is killed still respects the user's switches.
+    private static final String PREFS_TOGGLES = "duet_notification_toggles";
+    private static final String[] TOGGLE_KEYS =
+            {"chat", "join", "karaoke", "messages", "social", "events"};
+
+    public static void setNotificationPrefs(Context context, String prefsJson) {
+        try {
+            JSONObject prefs = new JSONObject(prefsJson != null ? prefsJson : "{}");
+            SharedPreferences.Editor editor =
+                    context.getSharedPreferences(PREFS_TOGGLES, Context.MODE_PRIVATE).edit();
+            for (String key : TOGGLE_KEYS) {
+                if (prefs.has(key)) editor.putBoolean(key, prefs.optBoolean(key, true));
+            }
+            editor.apply();
+        } catch (Exception ignored) {
+            // Malformed prefs must never crash the bridge; defaults stay on.
+        }
+    }
+
+    public static boolean toggleEnabled(Context context, String toggle) {
+        if (toggle == null || toggle.isEmpty()) return true;
+        return context.getSharedPreferences(PREFS_TOGGLES, Context.MODE_PRIVATE)
+                .getBoolean(toggle, true);
+    }
+
+    /**
+     * Same hash as notificationId() in androidNotifications.js, so an FCM
+     * push and its socket/polling twin share one notification id and
+     * replace each other in the shade instead of doubling.
+     */
+    public static int notificationIdForKey(String key) {
+        String text = key != null && !key.isEmpty() ? key : "duet";
+        int hash = 0;
+        for (int i = 0; i < text.length(); i++) {
+            hash = (hash << 5) - hash + text.charAt(i);
+        }
+        return 10000 + (int) (Math.abs((long) hash) % 900000);
+    }
+
+    /**
+     * Show one FCM data payload (see pushEventData in
+     * server/src/services/pushNotifications.js) through the same builder
+     * the JS path uses: same channels/design/actions/tap routing.
+     */
+    public static void showPush(Context context, Map<String, String> data) {
+        try {
+            if (!toggleEnabled(context, data.get("toggle"))) return;
+            String type = value(data, "type");
+            String route = value(data, "route");
+            if (!route.startsWith("/") || route.startsWith("//")) route = "/notifications";
+            String channel = value(data, "channel");
+            switch (channel) {
+                case "duet_chat":
+                case "duet_join_requests":
+                case "duet_karaoke":
+                case "duet_messages":
+                case "duet_social":
+                case "duet_events":
+                    break;
+                default:
+                    channel = "duet_social";
+            }
+
+            JSONObject payload = new JSONObject();
+            payload.put("id", notificationIdForKey(value(data, "notificationKey")));
+            payload.put("channel", channel);
+            payload.put("title", value(data, "title").isEmpty() ? "Duet" : value(data, "title"));
+            payload.put("body", value(data, "body"));
+            payload.put("subText", value(data, "subText").isEmpty() ? "Duet" : value(data, "subText"));
+            payload.put("route", route);
+            payload.put("avatar", value(data, "avatar"));
+
+            // Tap-marks-read, same shapes the JS builders emit.
+            if ("message".equals(type) && !value(data, "messageId").isEmpty()) {
+                JSONObject markRead = new JSONObject();
+                markRead.put("kind", "dm");
+                markRead.put("handle", value(data, "handle"));
+                markRead.put("through", value(data, "messageId"));
+                payload.put("markRead", markRead);
+            } else if (!value(data, "entryId").isEmpty() && !value(data, "createdAt").isEmpty()) {
+                JSONObject markRead = new JSONObject();
+                markRead.put("kind", "activity");
+                markRead.put("through", value(data, "createdAt"));
+                payload.put("markRead", markRead);
+            }
+
+            JSONArray actions = new JSONArray();
+            switch (type) {
+                case "message": {
+                    JSONObject reply = new JSONObject();
+                    reply.put("id", "reply-dm");
+                    reply.put("label", "Reply");
+                    reply.put("reply", true);
+                    reply.put("data", new JSONObject().put("handle", value(data, "handle")));
+                    actions.put(reply);
+                    actions.put(openAction("Open", route));
+                    break;
+                }
+                case "follow": {
+                    if (!value(data, "handle").isEmpty()) {
+                        JSONObject followBack = new JSONObject();
+                        followBack.put("id", "follow-back");
+                        followBack.put("label", "Follow back");
+                        followBack.put("data", new JSONObject().put("handle", value(data, "handle")));
+                        actions.put(followBack);
+                    }
+                    actions.put(openAction("View profile", route));
+                    break;
+                }
+                case "join": {
+                    JSONObject approve = new JSONObject();
+                    approve.put("id", "join-approve");
+                    approve.put("label", "Approve");
+                    approve.put("data", joinData(data));
+                    actions.put(approve);
+                    JSONObject decline = new JSONObject();
+                    decline.put("id", "join-decline");
+                    decline.put("label", "Decline");
+                    decline.put("data", joinData(data));
+                    actions.put(decline);
+                    break;
+                }
+                case "event":
+                case "roomInvite":
+                    actions.put(openAction("View event", route));
+                    break;
+                default:
+                    actions.put(openAction("View", route));
+            }
+            payload.put("actions", actions);
+            show(context, payload.toString());
+        } catch (Exception ignored) {
+            // A malformed push must never crash the messaging service.
+        }
+    }
+
+    private static String value(Map<String, String> data, String key) {
+        String value = data.get(key);
+        return value != null ? value : "";
+    }
+
+    private static JSONObject openAction(String label, String route) throws Exception {
+        JSONObject action = new JSONObject();
+        action.put("id", "open");
+        action.put("label", label);
+        action.put("data", new JSONObject().put("route", route));
+        return action;
+    }
+
+    private static JSONObject joinData(Map<String, String> data) throws Exception {
+        JSONObject join = new JSONObject();
+        join.put("requestId", value(data, "requestId"));
+        join.put("roomCode", value(data, "roomCode"));
+        return join;
+    }
+
+    /** Queue an action for JS (survives app being killed) and ping if alive. */
+    public static synchronized void queueAction(Context context, JSONObject action) {
+        try {
+            SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+            JSONArray queue = new JSONArray(prefs.getString(KEY_QUEUE, "[]"));
+            queue.put(action);
+            // Keep the queue bounded; oldest actions expire first.
+            while (queue.length() > 20) queue.remove(0);
+            prefs.edit().putString(KEY_QUEUE, queue.toString()).apply();
+        } catch (Exception ignored) {}
+        MainActivity.pingNotificationActions();
+    }
+
+    /** Return queued actions as a JSON array string and clear the queue. */
+    public static synchronized String drainActions(Context context) {
+        SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        String queue = prefs.getString(KEY_QUEUE, "[]");
+        prefs.edit().remove(KEY_QUEUE).apply();
+        return queue != null ? queue : "[]";
+    }
+}

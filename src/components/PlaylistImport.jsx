@@ -68,16 +68,29 @@ export default function PlaylistImport({ disabled, onAdd, onDone }) {
   }
 
   async function add() {
+    if (busy) return;
     setBusy(true);
     setError('');
+    const attempted = selected.filter((index) => preview.entries[index]?.track);
     try {
-      const result = await onAdd(preview.entries.flatMap((entry, index) => selected.includes(index) ? [entry.track] : []));
+      const result = await onAdd(attempted.map((index) => preview.entries[index].track));
       if (!result?.ok) throw new Error(result?.error || 'Could not add the playlist.');
-      setFailures(result.failures ?? []);
-      setSelected([]);
+      const failed = result.failures ?? [];
+      setFailures(failed);
+      // Partial failure: keep only the failed tracks selected so the user
+      // can retry them; added tracks are deselected. Failures carry the
+      // track title, matched back in order (duplicates consumed one by one).
+      const failedTitles = failed.map((failure) => failure.title);
+      setSelected(attempted.filter((index) => {
+        const at = failedTitles.indexOf(preview.entries[index].track.title);
+        if (at === -1) return false;
+        failedTitles.splice(at, 1);
+        return true;
+      }));
       if (result.added) onDone(result.added);
-      if (!result.failures?.length) dialog.current.close();
+      if (!failed.length) dialog.current.close();
     } catch (failure) {
+      // Whole-batch failure: selection stays untouched for retry.
       setError(failure.message);
     } finally {
       setBusy(false);
@@ -94,7 +107,7 @@ export default function PlaylistImport({ disabled, onAdd, onDone }) {
       <form onSubmit={load} className="space-y-2">
         <label className="block">
           Paste a YouTube or Spotify playlist link (first 50 songs)
-          <input className="mt-1 min-h-12 w-full rounded-lg border border-green-200 px-3" type="url" required value={link}
+          <input className="mt-1 min-h-12 w-full rounded-lg border border-zinc-400/40 px-3" type="url" required value={link}
             onChange={(event) => setLink(event.target.value)} />
         </label>
         <button type="submit" className="room-button min-h-12" data-tone="primary" disabled={busy} aria-busy={busy}>{busy ? 'Importing…' : 'Import'}</button>
@@ -103,7 +116,7 @@ export default function PlaylistImport({ disabled, onAdd, onDone }) {
       {error && <p role="alert">{error}</p>}
       {preview?.limited && <p>Showing the first 50 songs from this playlist.</p>}
       {preview?.quotaExceeded && <p>YouTube search is paused for today. Cached matches are still available.</p>}
-      {preview && <ul className="divide-y divide-green-100">
+      {preview && <ul className="divide-y divide-zinc-400/30">
         {preview.entries.map(({ track }, index) => track && (
           <li key={index}>
             <label className="flex min-h-12 items-center gap-3 py-2">
@@ -117,6 +130,7 @@ export default function PlaylistImport({ disabled, onAdd, onDone }) {
       </ul>}
       {unavailable.length > 0 && <section>
         <h3 className="font-bold">Could not add</h3>
+        {failures.length > 0 && <p role="status">The failed songs stay selected below — tap Add again to retry them.</p>}
         <ul>{unavailable.map(({ title, reason }, index) => <li key={index}>{title} · {reason}</li>)}</ul>
       </section>}
       {preview && <button type="button" className="room-button min-h-12" disabled={!selected.length || busy || disabled} onClick={add}>

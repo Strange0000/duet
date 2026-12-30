@@ -5,6 +5,7 @@ import { CommunityScope, remember } from './communityScope';
 import { useContext, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { accountClient, accountsAvailable, mayHaveSession } from './accountClient';
 import { API_URL } from './apiClient';
+import { getPublicOrigin } from '../desktop/desktop.js';
 
 // --- Persistent community cache -------------------------------------------
 // Keyed by account id (JWT `sub`) so one account's cached feed/inbox/profile
@@ -313,7 +314,9 @@ export function useCommunityData(path, token, { pollMs, change } = {}) {
 }
 
 export async function shareCommunityPath(path) {
-  const url = new URL(path, window.location.origin).href;
+  // Android/desktop shells have no shareable origin (https://localhost in
+  // the WebView): always share the public website link there.
+  const url = new URL(path, getPublicOrigin()).href;
   if (navigator.share) {
     try { await navigator.share({ url }); return null; } catch (error) { if (error.name === 'AbortError') return null; }
   }

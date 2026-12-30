@@ -8,6 +8,7 @@ import { getGlassAppearance, getHomeTheme, LANDING_THEME_KEY, saveGlassAppearanc
 import { loadListenerProfile } from '../utils/listenerProfile';
 import { ListenerAvatar, ListenerDot } from './ListenerProfile';
 import BackdropPicker from './BackdropPicker';
+import { isAndroidApp } from '../utils/androidApp';
 import { THEME_CONFIG } from './ThemeBackground';
 
 import './HoverRail.css';
@@ -55,8 +56,9 @@ export function useStudioAppearance() {
 const NotificationList = lazy(() => import('./CommunityInbox').then(module => ({ default: module.NotificationList })));
 
 export function NotificationBell() {
-  const { entries } = useStudioActivity();
-  const count = entries.filter(entry => entry.unread).length;
+  const { entries, dmUnread } = useStudioActivity();
+  // Bell count includes unread DMs, not only activity (bug #30).
+  const count = entries.filter(entry => entry.unread).length + (dmUnread || 0);
   return <StudioPopover label="Notifications" icon={Bell} count={count}><NotificationList /></StudioPopover>;
 }
 
@@ -321,7 +323,7 @@ function ShellContent({ path, theme, onThemeChange, toolbar, children }) {
               <small>{profile?.username ? `@${profile.username}` : loading ? '…' : signedIn ? 'Signed in' : 'View profile'}</small>
           </span>
         </a>
-        <a className="studio-app-site-link" href="/" aria-label="Visit Duet website"><span>Visit Duet website</span><ArrowUpRight size={15} aria-hidden="true" /></a>
+        {!isAndroidApp() && <a className="studio-app-site-link" href="/" aria-label="Visit Duet website"><span>Visit Duet website</span><ArrowUpRight size={15} aria-hidden="true" /></a>}
       </div>
     </aside>
     <div className="studio-app-content">{typeof children === 'function' ? children(appearance, { glass, chooseGlass, toggleTheme: onThemeChange || toggleUncontrolledTheme }) : children}</div>

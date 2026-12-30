@@ -86,6 +86,8 @@ import './RoomDesktop.css';
 import './RoomGlass.css';
 import './RoomAndroid.css';
 import { isAndroidApp } from '../utils/androidApp';
+import AndroidNotificationSettings from './AndroidNotificationSettings';
+import { postAndroidNotification, cancelAndroidNotification, notificationId, loadNotificationPrefs, saveNotificationPrefs, NOTIFICATION_TOGGLES, notificationPermissionState, openAndroidNotificationSettings, relativeNotificationTime } from '../services/androidNotifications';
 import { isDesktopApp, notifyDesktop, publicOrigin } from '../desktop/desktop.js';
 import { getGlassAppearance, getHomeTheme, getRoomAppearance, saveGlassAppearance, ROOM_APPEARANCE_KEY } from '../utils/appearance';
 import ListeningStats from './ListeningStats';
@@ -600,6 +602,57 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
     if (actionToastTimerRef.current) clearTimeout(actionToastTimerRef.current);
     actionToastTimerRef.current = setTimeout(() => setToast(null), action ? 8000 : 2500);
   };
+  const haptic = () => { if (androidRoom) { try { window.DuetNative?.hapticTap?.(); } catch { /* optional */ } } };
+  const [dataSaver, setDataSaver] = useState(() => { try { return localStorage.getItem('duet-data-saver') === '1'; } catch { return false; } });
+  const toggleDataSaver = (on) => { setDataSaver(on); try { localStorage.setItem('duet-data-saver', on ? '1' : '0'); } catch { /* ignore */ } };
+  const [recentSongs, setRecentSongs] = useState(() => { try { const v = JSON.parse(localStorage.getItem('duet-recent-songs') || '[]'); return Array.isArray(v) ? v : []; } catch { return []; } });
+  const [recentSearches, setRecentSearches] = useState(() => { try { const v = JSON.parse(localStorage.getItem('duet-recent-searches') || '[]'); return Array.isArray(v) ? v.filter((q) => typeof q === 'string') : []; } catch { return []; } });
+  // Keep the FULL source identity, not youtubeId only: a JioSaavn/Audius/
+  // upload recent must re-add as that source, not fall through to a
+  // YouTube re-resolve (or fail) because only title/artist survived.
+  const rememberSong = (track) => {
+    if (!track?.title) return;
+    const source = track.saavnId ? 'jiosaavn'
+      : track.audiusId ? 'audius'
+        : track.uploadId ? 'upload'
+          : track.youtubeId ? 'youtube'
+            : track.source || 'youtube';
+    const sourceId = track.saavnId || track.audiusId || track.uploadId || track.youtubeId || track.id || null;
+    const entry = {
+      id: track.id || (sourceId ? `${source}-${sourceId}` : undefined),
+      source,
+      sourceId,
+      title: track.title,
+      artist: track.artist,
+      album: track.album,
+      artwork: track.coverImage || track.artwork || null,
+      coverImage: track.coverImage || track.artwork || null,
+      coverGradient: track.coverGradient,
+      durationSec: track.durationSec ?? null,
+      // Exactly one playback id (server rejects multi-source tracks).
+      youtubeId: source === 'youtube' ? track.youtubeId || undefined : undefined,
+      saavnId: source === 'jiosaavn' ? track.saavnId : undefined,
+      audiusId: source === 'audius' ? track.audiusId : undefined,
+      uploadId: source === 'upload' ? track.uploadId : undefined,
+      sourceAttribution: track.sourceAttribution,
+      attributionUrl: track.attributionUrl,
+    };
+    const keyOf = (t) => `${t.source || ''}:${t.sourceId || t.saavnId || t.audiusId || t.uploadId || t.youtubeId || t.id || `${t.title}|${t.artist}`}`;
+    setRecentSongs((prev) => {
+      const next = [entry, ...prev.filter((t) => keyOf(t) !== keyOf(entry))].slice(0, 8);
+      try { localStorage.setItem('duet-recent-songs', JSON.stringify(next)); } catch { /* ignore */ }
+      return next;
+    });
+  };
+  const rememberSearch = (query) => {
+    const clean = String(query || '').trim();
+    if (clean.length < 3 || /^https?:\/\//i.test(clean)) return;
+    setRecentSearches((prev) => {
+      const next = [clean, ...prev.filter((q) => q.toLowerCase() !== clean.toLowerCase())].slice(0, 8);
+      try { localStorage.setItem('duet-recent-searches', JSON.stringify(next)); } catch { /* ignore */ }
+      return next;
+    });
+  };
   const applyVolume = (v) => {
     if (typeof ctxSetVolume === 'function') ctxSetVolume(v);
     else setLocalVolume(v);
@@ -800,7 +853,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
     for (const message of messages) {
       if (known.has(message.id)) continue;
       known.add(message.id);
-      if (message.senderId !== session.participantId) received.push({ type: 'chat', ...message });
+      if (message.senderId !== session.participantId) received.push({ type: 'chat', createdAt: message.createdAt || new Date().toISOString(), ...message });
     }
     chatNotificationHistoryRef.current = {
       roomCode: roomState.roomCode,
@@ -815,6 +868,13 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
         type: 'chat', avatar: latest.senderAvatar,
         context: `Room ${roomState.roomCode}`, roomCode: roomState.roomCode, route: `/room/${roomState.roomCode}`,
       });
+      if (isAndroidApp() && (document.hidden || !chatInView)) {
+        postAndroidNotification('chat', {
+          senderName: latest.senderName, text: latest.text, avatar: latest.senderAvatar,
+          roomCode: roomState.roomCode, messageId: latest.id,
+          songTitle: currentTrack?.title ? `${currentTrack.title} playing` : '',
+        });
+      }
       setChatToast(latest);
       clearTimeout(toastTimerRef.current);
       toastTimerRef.current = setTimeout(() => setChatToast(null), 5000);
@@ -834,6 +894,13 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
           type: 'join_request', avatar: req.avatar,
           context: `Room ${roomState.roomCode}`, roomCode: roomState.roomCode, route: `/room/${roomState.roomCode}`,
         });
+        if (isAndroidApp()) {
+          postAndroidNotification('join', {
+            name: req.name, avatar: req.avatar, requestId: req.id,
+            roomCode: roomState.roomCode,
+            listening: (roomState.participants || []).filter((person) => person.connected !== false).length,
+          });
+        }
       }
     }
 
@@ -848,6 +915,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
         const note = {
           id: `join_${p.id}_${Date.now()}`,
           type: 'joined',
+          createdAt: new Date().toISOString(),
           senderName: p.name,
           text: `${p.name} joined the room`,
         };
@@ -864,6 +932,33 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
     knownParticipantIdsRef.current = currentIds;
   }, [isDemo, roomState, session?.participantId]);
 
+  // A resolved join request must not stay actionable in the shade.
+  const pendingJoinIdsRef = useRef(new Set());
+  useEffect(() => {
+    if (!isAndroidApp()) return;
+    const current = new Set((roomState?.pendingJoins || []).map((req) => req.id));
+    for (const id of pendingJoinIdsRef.current) {
+      if (!current.has(id)) cancelAndroidNotification(notificationId(`join:${id}`));
+    }
+    pendingJoinIdsRef.current = current;
+  }, [roomState?.pendingJoins]);
+
+  // Karaoke turn: mic passed to me (stage order head changed to me).
+  const karaokeTurnRef = useRef(null);
+  useEffect(() => {
+    if (isDemo || !isAndroidApp() || !stage?.order?.length || !session?.participantId) return;
+    const head = stage.order[0];
+    const previous = karaokeTurnRef.current;
+    karaokeTurnRef.current = head;
+    if (head === session.participantId && previous && previous !== head) {
+      const from = roomState?.participants?.find((person) => person.id === previous);
+      postAndroidNotification('karaoke', {
+        roomCode: roomState?.roomCode, fromName: from?.name, avatar: from?.avatar,
+        turnId: `${stage.sessionId}:${Date.now()}`,
+      });
+    }
+  }, [isDemo, stage?.order, stage?.sessionId, session?.participantId, roomState?.roomCode, roomState?.participants]);
+
   // Close notification popover on outside click
   useEffect(() => {
     if (!showNotifications) return;
@@ -877,7 +972,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
   useEffect(() => {
     if (!showSettings) return;
     const onDown = (event) => {
-      if (!event.target.closest('.room-settings, [aria-label="Room settings"]')) setShowSettings(false);
+      if (!event.target.closest('.room-settings, [aria-label="Room settings"], [aria-label="Room menu"]')) setShowSettings(false);
     };
     document.addEventListener('mousedown', onDown);
     return () => document.removeEventListener('mousedown', onDown);
@@ -894,7 +989,12 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
   useEffect(() => {
     if (!rightPanelRef.current || typeof IntersectionObserver === 'undefined') return;
     const observer = new IntersectionObserver(
-      ([entry]) => setActivityInView(entry.isIntersecting),
+      // Only scrolling AWAY from the activity panel may flip back to
+      // Listen. Scrolling down within Listen (or the programmatic
+      // scroll-to-top on tapping Listen) must never flip INTO the
+      // activity tab — tab changes are explicit taps (navigateRoom
+      // sets activityInView), otherwise Listen scroll hijacked the tab.
+      ([entry]) => { if (!entry.isIntersecting) setActivityInView(false); },
       { rootMargin: '0px 0px -60% 0px' }
     );
     observer.observe(rightPanelRef.current);
@@ -909,6 +1009,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
   }, [chatInView, latestChatId, partnerTyping]);
 
   const navigateRoom = (destination) => {
+    haptic();
     if (destination !== 'player') setActiveTab(destination);
     if (isMobileLayout || androidRoom) {
       setActivityInView(destination !== 'player');
@@ -949,6 +1050,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
     const { signal } = controller;
     setIsSearching(true);
     const timer = setTimeout(async () => {
+      rememberSearch(q);
       const link = /^(?:https?:|(?:www\.)?youtu(?:be\.com|\.be)\/)/i.test(q);
       const sources = searchSource !== 'All' ? [searchSource]
         : link ? ['YouTube'] : ['YouTube', ...(showSaavnSearch ? ['JioSaavn'] : []), 'Audius'];
@@ -1054,7 +1156,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
     await sendCommand('participant:update', { source: nextSource });
   };
 
-  const handlePlayPause = async () => {
+  const handlePlayPause = async () => { haptic();
     if (locallySleeping) return resumeLocalPlayback();
     if (!canPlay) return;
     if (isDemo) {
@@ -1106,6 +1208,29 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
     }
     showToast('Resynced — clocks re-measured');
   };
+  // Reconnect UI only after a REAL disconnect that followed a
+  // successful connect. First join starts disconnected, so the old
+  // logic showed "Reconnecting…"/"Reconnected" on every first join.
+  const everConnectedRef = useRef(false);
+  const disconnectedAfterConnectRef = useRef(false);
+  const [showReconnectBanner, setShowReconnectBanner] = useState(false);
+  useEffect(() => {
+    if (isDemo) return;
+    if (!roomConnected) {
+      if (everConnectedRef.current) {
+        disconnectedAfterConnectRef.current = true;
+        setShowReconnectBanner(true);
+      }
+      return;
+    }
+    everConnectedRef.current = true;
+    setShowReconnectBanner(false);
+    if (disconnectedAfterConnectRef.current) {
+      disconnectedAfterConnectRef.current = false;
+      void runClockSync?.().catch?.(() => {});
+      showToast('Reconnected — playback resynced');
+    }
+  }, [roomConnected, isDemo]);
 
   // Bug 19: removing the PLAYING song needs a confirming second tap and
   // says what happens next (next song starts, same play/pause state; the
@@ -1202,7 +1327,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
 
   // Media keys + desktop mini-player bridge + last-room memory.
   const transportRef = useRef({});
-  transportRef.current = { handlePlayPause, handleStep, isPlaying, hasTrack: Boolean(currentTrack) };
+  transportRef.current = { handlePlayPause, handleStep, isPlaying, hasTrack: Boolean(currentTrack), muted, toggleMute: applyToggleMute };
   // PiP bridge: heartbeat while a track is loaded, playing OR paused, so
   // pause / next-while-paused update the mini player instead of leaving a
   // stale title/icon (the old effect removed the entry on pause and the
@@ -1256,19 +1381,32 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
   useEffect(() => {
     if (typeof window === 'undefined' || !window.DuetNative) return undefined;
     import('../services/nativePlatform.js')
-      .then(({ syncNativeMediaNotification }) => {
+      .then(({ syncNativeMediaNotification, syncNativePipSourceRect }) => {
         syncNativeMediaNotification({
           title: currentTrack?.title,
           artist: currentTrack?.artist,
           isPlaying: Boolean(currentTrack && isPlaying),
           hasMic: Boolean(myParticipant?.micOn),
-          canControl: Boolean(canControlPlayback),
+          canControl: Boolean(canPlay),
+          canStep: Boolean(canStep),
           hasVideo: Boolean(hasVideo),
+          artwork: currentTrack?.coverImage ? coverArt(currentTrack.coverImage, 240) : '',
+          roomCode: isDemo ? '' : roomCode,
+          hostName: roomState?.participants?.find((person) => person.role === 'host')?.name || '',
+          positionMs: Math.round((currentSec || 0) * 1000),
+          durationMs: Math.round((durationSec || 0) * 1000),
         });
+        if (currentTrack && isPlaying) {
+          import('../services/nativePlatform.js')
+            .then(({ requestNotificationPermissionOnce }) => requestNotificationPermissionOnce())
+            .catch(() => {});
+        }
+        // PiP morphs from the stage rect; re-measure after layout settles.
+        requestAnimationFrame(() => syncNativePipSourceRect());
       })
       .catch(() => {});
     return undefined;
-  }, [currentTrack?.id, currentTrack?.title, currentTrack?.artist, isPlaying, myParticipant?.micOn, canControlPlayback, hasVideo]);
+  }, [currentTrack?.id, currentTrack?.title, currentTrack?.artist, currentTrack?.coverImage, isPlaying, myParticipant?.micOn, canPlay, canStep, hasVideo, activeTab, roomCode, isDemo, durationSec]);
   useEffect(() => () => {
     if (typeof window !== 'undefined' && window.DuetNative) {
       import('../services/nativePlatform.js')
@@ -1297,13 +1435,25 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
     const onNativeAudioFocus = (event) => {
       const state = event?.detail?.state;
       if ((state === 'pause' || state === 'noisy') && transportRef.current.isPlaying) {
-        void transportRef.current.handlePlayPause();
-        if (state === 'noisy') showToast('Headphones disconnected — paused playback.');
+        // Own device only: mute THIS phone. Routing through
+        // handlePlayPause paused the whole room for a host/DJ and did
+        // nothing at all for a guest without control — while the toast
+        // claimed playback had paused. Muting keeps room sync and the
+        // toast below matches what actually happened.
+        const wasMuted = transportRef.current.muted;
+        if (!wasMuted) transportRef.current.toggleMute?.();
+        showToast(state === 'noisy'
+          ? (wasMuted
+            ? 'Headphones disconnected — already muted on this phone. The room keeps playing.'
+            : 'Headphones disconnected — muted on this phone only. The room keeps playing; tap the speaker to unmute.')
+          : (wasMuted
+            ? 'Audio interrupted — already muted on this phone. The room keeps playing.'
+            : 'Audio interrupted — muted on this phone only. The room keeps playing; tap the speaker to unmute.'));
       } else if (state === 'duck' && duckRestoreRef.current == null) {
         duckRestoreRef.current = volume;
-        ctxSetVolume(Math.min(volume, 0.25));
+        ctxSetVolume?.(Math.min(volume, 0.25));
       } else if (state === 'resume' && duckRestoreRef.current != null) {
-        ctxSetVolume(duckRestoreRef.current);
+        ctxSetVolume?.(duckRestoreRef.current);
         duckRestoreRef.current = null;
       }
     };
@@ -1491,6 +1641,8 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
 
   const handleAddTrack = async (track) => {
     if (!canAddTracks) return;
+    // Recents are recorded only after a successful real add (below) —
+    // not on tap, not on a failed resolve/add, and not in the demo.
     const trackPayload = {
       ...track,
       durationSec: track.durationSec > 0 ? track.durationSec : null,
@@ -1527,6 +1679,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
     //   clear it whenever we show our own message instead.)
     let res = await sendCommand('queue:add', { track: trackPayload });
     if (res?.ok) {
+      rememberSong(trackPayload);
       setDedication('');
       navigateRoom('queue');
       showToast(res.alreadyInQueue ? 'Already in the queue' : 'Added to queue');
@@ -1541,6 +1694,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
       await new Promise((resolve) => setTimeout(resolve, 1200));
       res = await sendCommand('queue:add', { track: trackPayload });
       if (res?.ok) {
+        rememberSong(trackPayload);
         setDedication('');
         navigateRoom('queue');
         showToast(res.alreadyInQueue ? 'Already in the queue' : 'Added to queue');
@@ -1570,10 +1724,10 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
     }
   };
 
-  const handleSendChat = async (e) => {
-    e.preventDefault();
-    const txt = chatText.trim();
-    if (!txt || !roomConnected) return;
+  const sendChatText = async (rawText) => {
+    const txt = String(rawText || '').trim();
+    if (!txt || !roomConnected) return false;
+    haptic();
     followChatRef.current = true;
     if (isDemo) {
       // M9: demo chat is local-only, like a real room's chat.
@@ -1588,13 +1742,19 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
         },
       ]);
       setChatText('');
-      return;
+      return true;
     }
     // F2: only clear the text once the message actually sent. Before this
     // the text was cleared first, so a message that failed in the refresh /
     // reconnect race was lost forever and the guest's chat stayed empty.
     const res = await sendCommand('chat:send', { text: txt });
     if (res?.ok) setChatText('');
+    return Boolean(res?.ok);
+  };
+
+  const handleSendChat = async (e) => {
+    e.preventDefault();
+    await sendChatText(chatText);
   };
 
   // Bug 19: Clear All is destructive — first tap arms it and says how
@@ -1602,6 +1762,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
   // resumes the song that was playing where it was.
   const handleClearQueue = () => {
     if (!canControlQueue || queue.length === 0) return;
+    haptic();
     if (isDemo) {
       armOrRun('clear-queue', () => { setDemoQueue([]); setDemoIdx(0); });
       if (armedAction !== 'clear-queue') showToast(`Tap Clear All again to remove ${queue.length} songs`);
@@ -1750,6 +1911,41 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
       setRespondingToJoin(false);
     }
   };
+
+  // Lock-screen / shade actions for this room (reply, approve, karaoke).
+  const notificationActionRef = useRef(null);
+  notificationActionRef.current = async (action) => {
+    if (!action?.id || isDemo) return;
+    if (action.id === 'reply-room-chat' && action.replyText?.trim()) {
+      const res = await sendCommand('chat:send', { text: action.replyText.trim() });
+      if (!res?.ok) showToast('Reply could not be sent — check your connection.');
+    } else if (action.id === 'join-approve' || action.id === 'join-decline') {
+      await respondToJoin(action.data?.requestId, action.id === 'join-approve');
+    } else if (action.id === 'karaoke-sing') {
+      setHiddenStage(null);
+    } else if (action.id === 'karaoke-pass') {
+      const next = stage?.order?.[1];
+      if (isHost && next) void updateStage('singer', { singerId: next });
+      else { setHiddenStage(null); showToast('Only the host can pass the mic — karaoke opened.'); }
+    }
+  };
+  useEffect(() => {
+    if (!isAndroidApp()) return undefined;
+    const onAction = (event) => void notificationActionRef.current?.(event.detail);
+    window.addEventListener('duet:notification-room-action', onAction);
+    // Action queued before this room opened (app was killed / elsewhere).
+    try {
+      const raw = localStorage.getItem('duet-pending-room-action');
+      if (raw) {
+        const action = JSON.parse(raw);
+        if (action?.data?.roomCode === roomCode && session?.participantId) {
+          localStorage.removeItem('duet-pending-room-action');
+          void notificationActionRef.current?.(action);
+        }
+      }
+    } catch { /* ignore */ }
+    return () => window.removeEventListener('duet:notification-room-action', onAction);
+  }, [roomCode, session?.participantId]);
 
   const lobbyParticipants = [{
     id: session?.participantId || 'self',
@@ -2125,6 +2321,9 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
         </div>
       )}
 
+      {androidRoom && !isDemo && showReconnectBanner && !roomConnected && (
+        <div className="room-reconnect-banner" role="status">Reconnecting… playback will resync automatically</div>
+      )}
       {/* Header */}
       <header ref={headerRef} className="room-header sticky top-0 z-30 border-b border-white/5 bg-zinc-950/90 backdrop-blur-xl">
         {/* Room identity and actions */}
@@ -2260,7 +2459,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                         {pendingJoins.map((req) => (
                           <div key={req.id} className="rounded-xl bg-violet-500/10 p-2.5">
                             <p className="text-xs font-bold text-white">{req.name} wants to join</p>
-                            <p className="text-[11px] text-zinc-400">Source: {req.source}</p>
+                            <p className="text-[11px] text-zinc-400">{androidRoom ? `Your room ${roomState?.roomCode}` : `Source: ${req.source}`}</p>
                             <div className="mt-2 flex gap-2">
                               <button
                                 disabled={respondingToJoin}
@@ -2284,7 +2483,13 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
 
                     <PersonalRoomInvites />
                     {notifications.length === 0 && pendingJoins.length === 0 ? (
-                      <p className="px-3 py-6 text-center text-xs text-zinc-500">No new room updates</p>
+                      androidRoom ? (
+                        <div className="duet-notif-empty">
+                          <span className="duet-notif-bell" aria-hidden="true">🔔</span>
+                          <h3>All caught up</h3>
+                          <p>Join requests, chat messages and karaoke turns will show up here.</p>
+                        </div>
+                      ) : <p className="px-3 py-6 text-center text-xs text-zinc-500">No new room updates</p>
                     ) : (
                       <div className="max-h-64 space-y-1 overflow-y-auto">
                         {notifications.map((n) => (
@@ -2300,11 +2505,13 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                             <div className="min-w-0 flex-1">
                               <p className="truncate text-xs font-bold text-white">{n.senderName}</p>
                               <p className="truncate text-xs text-zinc-400">{n.text}</p>
+                              {androidRoom && n.createdAt && <p className="text-[11px] text-zinc-500">{relativeNotificationTime(n.createdAt)}</p>}
                             </div>
                           </button>
                         ))}
                       </div>
                     )}
+                    {androidRoom && <div className="mt-2 border-t border-white/5 pt-2"><AndroidNotificationSettings /></div>}
                   </div>
                 )}
 
@@ -2406,9 +2613,26 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                         Share room link
                       </button>
                     )}
+                    <button type="button" className="room-android-menu-screen"
+                      onClick={() => {
+                        setShowSettings(false);
+                        haptic();
+                        // Do NOT dispatch 'duet:screen-share-request'
+                        // here: its listener (RoomScreen) only mounts
+                        // after joining voice, so tapping before voice
+                        // was a dead tap with no feedback. Android has
+                        // no screen-share path yet either way — say so
+                        // honestly, joined to voice or not.
+                        showToast('Screen sharing is not available in the Android app yet. Join from a browser or PC to share your screen — you can still watch screens shared by others.');
+                      }}>
+                      Screen share
+                    </button>
+                    <RoomSwitch checked={dataSaver} onChange={toggleDataSaver}>
+                      Data saver (lower video quality)
+                    </RoomSwitch>
                     <div className="room-android-menu-theme">
                       <span>Room theme</span>
-                      <BackdropPicker theme={theme} canChoose={isDemo || (isHost && roomConnected)} onChange={changeTheme} />
+                      <BackdropPicker inline theme={theme} canChoose={isDemo || (isHost && roomConnected)} onChange={changeTheme} />
                     </div>
                     {volumeControl}
                     {playbackOptions}
@@ -2483,7 +2707,20 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                   {!isDemo && isHost && (
                     <button
                       type="button"
-                      onClick={() => armOrRun('end', () => sendCommand('room:close', {}))}
+                      onClick={() => armOrRun('end', () => {
+                        // Navigate straight to the Lobby now; waiting for
+                        // the server close cleared roomState at the
+                        // /room/<code> URL and flashed the landing page.
+                        void (async () => {
+                          try {
+                            await Promise.race([
+                              sendCommand('room:close', {}),
+                              new Promise((resolve) => setTimeout(resolve, 1500)),
+                            ]);
+                          } catch { /* leave anyway */ }
+                          onLeave?.();
+                        })();
+                      })}
                       className="room-button"
                       data-tone="danger"
                       disabled={!roomConnected}
@@ -2931,7 +3168,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                       <button type="button" className="room-button room-vote-skip"
                         aria-label={`Vote to skip ${skipVote.voterIds.length}/${skipVote.required}`}
                         disabled={!roomConnected || skipVote.voterIds.includes(session?.participantId)}
-                        onClick={() => sendCommand('room:vote-skip', { trackVersion: roomState.playback.trackVersion })}>
+                        onClick={() => { haptic(); sendCommand('room:vote-skip', { trackVersion: roomState.playback.trackVersion }); }}>
                         <SkipForward size={15} aria-hidden="true" /> Vote skip
                         {skipVote.voterIds.length > 0 ? ` ${skipVote.voterIds.length}/${skipVote.required}` : ''}
                       </button>
@@ -2941,7 +3178,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                     </button>
                   </div>
                   <div className="room-icon-toolbar" role="group" aria-label="Player tools">
-                    <RoomReactionBar disabled={!roomConnected} onReaction={isDemo ? sendDemoReaction : sendReaction}
+                    <RoomReactionBar disabled={!roomConnected} onReaction={(r) => { haptic(); (isDemo ? sendDemoReaction : sendReaction)(r); }}
                       lastReceivedReaction={lastReceivedReaction} senderName={lastReactionSender ?? lastReceivedReaction?.senderName}
                       senderColor={roomState?.participants?.find(({ id }) => id === lastReceivedReaction?.senderId)?.color}
                       detailsTarget={toolDetails} />
@@ -3055,7 +3292,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                   <button
                     key={id}
                     type="button"
-                    onClick={() => setActiveTab(id)}
+                    onClick={() => { haptic(); setActiveTab(id); }}
                     aria-current={activeTab === id ? 'location' : undefined}
                     className="room-button"
                   >
@@ -3109,7 +3346,6 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                   pendingJoins={pendingJoins}
                   canManage={roomConnected && isHost}
                   djId={djId}
-                  hostIsDj={!isDemo && !djId}
                   onSelectDj={!stage && !isDemo && roomConnected && (isHost || isDj)
                     ? (targetId) => sendCommand('room:transfer-dj', { action: 'offer', targetId })
                     : undefined}
@@ -3118,7 +3354,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                     : undefined}
                   onSelectHost={isHost && roomConnected ? setTransferTargetId : undefined}
                   onKickParticipant={!isDemo && isHost && roomConnected
-                    ? (targetParticipantId) => sendCommand('room:kick', { targetParticipantId, ban: true })
+                    ? (targetParticipantId) => { haptic(); return sendCommand('room:kick', { targetParticipantId, ban: true }); }
                     : undefined}
                   approvalRequired={Boolean(roomState?.settings?.requireApproval)}
                   onApprovalChange={(requireApproval) => sendCommand('room:settings', { requireApproval })}
@@ -3168,7 +3404,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                       }}
                       placeholder={searchSource === 'All' ? 'Song, artist or YouTube link' : 'Search ' + searchSource}
                       aria-label={searchSource === 'All' || searchSource === 'YouTube' ? 'Search songs or paste a YouTube link' : 'Search ' + searchSource}
-                      className="w-full rounded-2xl border border-white/10 bg-white/5 py-2.5 pr-4 pl-10 text-sm text-white placeholder:text-zinc-600 focus:border-white/20 focus:outline-none"
+                      className="room-search-input w-full rounded-2xl border border-white/10 bg-white/5 py-2.5 pr-4 pl-10 text-sm text-white placeholder:text-zinc-600 focus:border-white/20 focus:outline-none"
                     />
                   </div>
                   {saavnSearch && <div>
@@ -3181,6 +3417,37 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                       Missing the original? Choose YouTube above to keep your search.
                     </p>}
                   </div>}
+                  {androidRoom && !searchQuery.trim() && (recentSongs.length > 0 || recentSearches.length > 0) && (
+                    <div className="room-recents" aria-label="Recent songs and searches">
+                      {recentSearches.length > 0 && <><p className="room-recents-title">Recent searches</p>
+                      <div className="room-recent-searches">
+                        {recentSearches.map((query) => (
+                          <button key={query} type="button"
+                            aria-label={`Search again: ${query}`}
+                            onClick={() => { haptic(); setSearchQuery(query); }}>
+                            {query}
+                          </button>
+                        ))}
+                      </div></>}
+                      {recentSongs.length > 0 && <><p className="room-recents-title">Recent songs</p>
+                      {recentSongs.map((track, i) => (
+                        <button key={`${track.source || ''}-${track.sourceId || track.id || i}`} type="button" className="room-recent-song" disabled={!canAddTracks}
+                          aria-label={`Add recent song ${track.title} to queue`}
+                          onClick={() => handleAddTrack(track)}>
+                          {(track.coverImage || track.artwork) && (
+                            <img src={coverArt(track.coverImage || track.artwork)} alt="" width="36" height="36"
+                              style={{ borderRadius: '0.6rem', objectFit: 'cover', flex: 'none' }} />
+                          )}
+                          <span>{track.title}</span>
+                          <small>{track.artist}{track.saavnId || track.source === 'jiosaavn' ? ' · JioSaavn'
+                            : track.audiusId || track.source === 'audius' ? ' · Audius'
+                              : track.uploadId || track.source === 'upload' ? ' · Upload'
+                                : track.youtubeId || track.source === 'youtube' ? ' · YouTube' : ''}</small>
+                          <span aria-hidden="true">＋ Add</span>
+                        </button>
+                      ))}</>}
+                    </div>
+                  )}
                   {!isDemo && isHost && canAddTracks && session?.sessionToken && !searchQuery.trim() &&
                     <RoomUpload session={session} onAdd={handleAddTrack} />}
                   {!canAddTracks && (
@@ -3275,7 +3542,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                         aria-label={`Vote to Skip ${skipVote.voterIds.length}/${skipVote.required}`}
                         title={`Vote to Skip ${skipVote.voterIds.length}/${skipVote.required}`}
                         disabled={!roomConnected || skipVote.voterIds.includes(session?.participantId)}
-                        onClick={() => sendCommand('room:vote-skip', { trackVersion: roomState.playback.trackVersion })}>
+                        onClick={() => { haptic(); sendCommand('room:vote-skip', { trackVersion: roomState.playback.trackVersion }); }}>
                         <SkipForward size={16} aria-hidden="true" /> Vote to skip
                       </button>
                     )}
@@ -3327,6 +3594,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                           aria-current={isCurr ? 'true' : undefined}
                         onClick={() => {
                           if (!canArrangeQueue) return;
+                          haptic();
                           if (isDemo) {
                             setDemoIdx(idx);
                             setDemoTime(0);
@@ -3374,7 +3642,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                             aria-label={`Upvote ${track.title}`}
                             aria-pressed={voted}
                             disabled={!roomConnected}
-                            onClick={() => sendCommand('queue:upvote', { queueItemId: item.queueItemId })}
+                            onClick={() => { haptic(); sendCommand('queue:upvote', { queueItemId: item.queueItemId }); }}
                           >
                             <ChevronUp size={16} aria-hidden="true" />
                             <span className="room-queue-vote-count">{votes.length}</span>
@@ -3387,6 +3655,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                               <button
                                 onClick={(e) => {
                                   e.stopPropagation();
+                                  haptic();
                                   sendCommand('queue:reorder', { fromIndex: idx, toIndex: moveUpIndex });
                                 }}
                                 className="room-queue-move"
@@ -3399,6 +3668,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                               <button
                                 onClick={(e) => {
                                   e.stopPropagation();
+                                  haptic();
                                   sendCommand('queue:reorder', { fromIndex: idx, toIndex: moveDownIndex });
                                 }}
                                 className="room-queue-move"
@@ -3410,6 +3680,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                             {canControlQueue && <button
                               onClick={(e) => {
                                 e.stopPropagation();
+                                haptic();
                                 handleRemoveTrack(item.queueItemId);
                               }}
                               className={`rounded-full p-1 cursor-pointer focus-visible:opacity-100 ${isCurr ? 'text-zinc-600 hover:bg-zinc-200' : 'text-zinc-400 hover:bg-white/10'}`}
@@ -3462,6 +3733,9 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                         {isDemo
                           ? 'Demo chat — messages are local-only in the demo.'
                           : 'Private room chat — messages clear when the room closes.'}
+                        {androidRoom && <><br /><button type="button" className="room-empty-action"
+                          disabled={!roomConnected}
+                          onClick={() => void sendChatText('Hi everyone 👋')}>Say hi</button></>}
                       </p>
                     )}
                     {(chatMessages || []).map((msg) => {
@@ -3546,7 +3820,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
             {playLoading ? <Loader2 size={20} className="motion-safe:animate-spin" aria-hidden="true" />
               : isPlaying ? <Pause size={20} aria-hidden="true" /> : <Play size={20} aria-hidden="true" />}
           </button>
-          <span className="room-android-mini-progress" aria-hidden="true"><i style={{ width: `${progressPct}%` }} /></span>
+          <span className="room-android-mini-progress" aria-hidden="true"><i style={{ transform: `scaleX(${Math.min(100, Math.max(0, progressPct)) / 100})` }} /></span>
         </div>
       )}
 
@@ -3605,7 +3879,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
           if (isDemo) setDemoTime(sec);
           else if (canControlPlayback) sendCommand('player:seek', { positionMs: Math.round(sec * 1000) });
         }}
-        onReaction={isDemo ? sendDemoReaction : sendReaction}
+        onReaction={(r) => { haptic(); (isDemo ? sendDemoReaction : sendReaction)(r); }}
         participants={stage ? stage.order.map(id => roomState.participants.find(p => p.id === id)).filter(Boolean) : lobbyParticipants}
         isDemo={isDemo}
       />

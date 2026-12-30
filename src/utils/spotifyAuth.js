@@ -48,8 +48,20 @@ export function getStoredSpotifyAuth() {
   }
 }
 
-export function canUseSpotify(auth = getStoredSpotifyAuth()) {
-  return Boolean(auth?.accessToken) && (!auth.user?.product || auth.user.product === 'premium');
+export function canUseSpotify(auth = getStoredSpotifyAuth(), now = Date.now()) {
+  if (!auth?.accessToken) return false;
+  // An expired token cannot play: callers must fall back (e.g. to YouTube)
+  // instead of trapping the user in a Spotify room. A missing expiresAt is
+  // treated as unknown/legacy and left to the player refresh path.
+  if (auth.expiresAt && auth.expiresAt <= now + 30_000) return false;
+  return !auth.user?.product || auth.user.product === 'premium';
+}
+
+export function spotifyAuthProblem(auth = getStoredSpotifyAuth(), now = Date.now()) {
+  if (!auth?.accessToken) return 'not-connected';
+  if (auth.expiresAt && auth.expiresAt <= now + 30_000) return 'expired';
+  if (auth.user?.product && auth.user.product !== 'premium') return 'premium-required';
+  return null;
 }
 
 function saveSpotifyAuth(auth) {

@@ -39,10 +39,12 @@ const entry = {
 const button = (label) => [...node.querySelectorAll('button')].find((b) => b.textContent === label);
 
 it('renders activity entries with mark-all/clear instead of Loading…', async () => {
-  const fetcher = vi.fn()
-    .mockResolvedValueOnce(response({ entries: [entry] }))
-    .mockResolvedValueOnce({ ok: true, status: 204 })
-    .mockResolvedValueOnce(response({ entries: [{ ...entry, unread: false }] }));
+  let read = false;
+  const fetcher = vi.fn(async (url, options = {}) => {
+    if (String(url).includes('/activity/read')) { read = true; return { ok: true, status: 204 }; }
+    if (String(url).includes('/inbox')) return response({ threads: [] });
+    return response({ entries: [{ ...entry, unread: !read }] });
+  });
   vi.stubGlobal('fetch', fetcher);
   await act(async () => root.render(
     <StudioActivity><CommunityInbox activity /></StudioActivity>));
@@ -51,8 +53,9 @@ it('renders activity entries with mark-all/clear instead of Loading…', async (
   expect(node.textContent).toContain('invited you to a listening room');
   expect(button('Clear notifications')).toBeTruthy();
   await act(async () => button('Mark all as read').click());
-  expect(fetcher.mock.calls[1][0]).toContain('/activity/read');
-  expect(fetcher.mock.calls[1][1].method).toBe('PUT');
+  const readCall = fetcher.mock.calls.find(([url]) => String(url).includes('/activity/read'));
+  expect(readCall).toBeTruthy();
+  expect(readCall[1].method).toBe('PUT');
   expect(button('Mark all as read')).toBeUndefined();
 });
 

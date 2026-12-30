@@ -87,7 +87,13 @@ async function readVideo(file) {
   return offset === bytes.length && boxes.has('moov') && boxes.has('mdat') ? bytes : null;
 }
 
-export function createCommunity(prisma, accounts, liveRooms = () => [], isRoomMember = () => false, flags = featureFlags(), store, notifyInbox = () => {}) {
+export function createCommunity(prisma, accounts, liveRooms = () => [], isRoomMember = () => false, flags = featureFlags(), store, notifyInbox = () => {}, push = null) {
+  // FCM push fan-out (Android killed-app notifications). Fire-and-forget:
+  // a push failure must never fail the DM/follow/like that triggered it.
+  const pushNotify = (userId, kind, data) => {
+    try { void push?.notifyEvent?.(userId, kind, data)?.catch?.(() => {}); } catch { /* push is best-effort */ }
+  };
+  const actorOf = (viewer) => ({ actorName: viewer.name, handle: viewer.handle, avatar: viewer.avatar });
   const router = express.Router();
   const limit = rateLimit({
     windowMs: 60_000, max: 20, standardHeaders: true, legacyHeaders: false,
@@ -196,8 +202,13 @@ export function createCommunity(prisma, accounts, liveRooms = () => [], isRoomMe
     if (!action.success || target.userId === req.viewer.userId) return res.status(400).json({ error: 'Choose an action for another listener.' });
     const key = { followerId: req.viewer.userId, targetId: target.userId };
     const where = { followerId_targetId: key };
+    const alreadyFollowing = action.data === 'follow'
+      ? await prisma.profileFollow.findUnique({ where, select: { followerId: true } }) : null;
     if (action.data === 'unfollow') await prisma.profileFollow.deleteMany({ where: key });
     if (action.data === 'follow') await prisma.profileFollow.upsert({ where, create: key, update: {} });
+    if (action.data === 'follow' && !alreadyFollowing) {
+      pushNotify(target.userId, 'follow', actorOf(req.viewer));
+    }
     if (action.data === 'mute' || action.data === 'unmute') {
       await prisma.profileFollow.updateMany({ where: key, data: { muted: action.data === 'mute' } });
     }
@@ -286,6 +297,10 @@ export function createCommunity(prisma, accounts, liveRooms = () => [], isRoomMe
     });
     res.status(201).json({ message: messageSummary(message, senderId) });
     notifyInbox(recipientId);
+    pushNotify(recipientId, 'message', {
+      name: req.viewer.name, handle: req.viewer.handle, avatar: req.viewer.avatar,
+      text: input.data, messageId: message.id, createdAt: message.createdAt,
+    });
   }));
 
   router.put('/inbox/:handle/read', signedIn, handle(async (req, res) => {
@@ -329,6 +344,10 @@ export function createCommunity(prisma, accounts, liveRooms = () => [], isRoomMe
         WHERE "RoomInvite"."createdAt" <= EXCLUDED."createdAt" - interval '30 seconds'
            OR "RoomInvite"."createdAt" <= (SELECT "activityClearedAt" FROM "AccountProfile" WHERE "userId" = ${friend.userId})
     `;
+    // written=0 means the 30s double-tap collapse swallowed it: no push.
+    if (written > 0) {
+      pushNotify(friend.userId, 'roomInvite', { ...actorOf(req.viewer), roomCode });
+    }
     if (req.query.receipt === '1') return res.json({ sent: written > 0 });
     res.sendStatus(204);
   }));
@@ -596,9 +615,18 @@ export function createCommunity(prisma, accounts, liveRooms = () => [], isRoomMe
   router.put('/posts/:id/like', limit, signedIn, handle(async (req, res) => {
     if (typeof req.body?.liked !== 'boolean') return res.sendStatus(400);
     const data = { postId: req.params.id, userId: req.viewer.userId };
-    if (req.body.liked) await prisma.communityLike.createMany({ data: [data], skipDuplicates: true });
-    else await prisma.communityLike.deleteMany({ where: data });
-    const post = await prisma.communityPost.findUnique({ where: { id: req.params.id }, select: postFields(req.viewer) });
+    let created = 0;
+    if (req.body.liked) {
+      created = (await prisma.communityLike.createMany({ data: [data], skipDuplicates: true })).count;
+    } else await prisma.communityLike.deleteMany({ where: data });
+    const post = await prisma.communityPost.findUnique({
+      where: { id: req.params.id }, select: { ...postFields(req.viewer), authorId: true },
+    });
+    // Only a genuinely new like pushes (re-like after unlike counts again,
+    // matching the activity feed); never notify your own post.
+    if (created > 0 && post && post.authorId !== req.viewer.userId) {
+      pushNotify(post.authorId, 'like', { ...actorOf(req.viewer), postId: req.params.id });
+    }
     if (!post) return res.status(404).json({ error: 'This post could not be found.' });
     res.json({ post: showPost(post) });
   }));
@@ -619,9 +647,18 @@ export function createCommunity(prisma, accounts, liveRooms = () => [], isRoomMe
     if (!input.success) return res.status(400).json({ error: 'Enter a comment of 1 to 300 characters.' });
     const comment = await prisma.communityComment.create({
       data: { postId: req.params.id, authorId: req.viewer.userId, text: input.data },
-      select: { id: true, text: true, author: { select: publicFields } },
+      select: { id: true, text: true, createdAt: true, author: { select: publicFields } },
     });
     res.status(201).json({ comment });
+    const post = await prisma.communityPost.findUnique({
+      where: { id: req.params.id }, select: { authorId: true },
+    }).catch(() => null);
+    if (post && post.authorId !== req.viewer.userId) {
+      pushNotify(post.authorId, 'comment', {
+        ...actorOf(req.viewer), postId: req.params.id, text: input.data,
+        entryId: comment.id, createdAt: comment.createdAt,
+      });
+    }
   }));
 
   router.delete('/posts/:id', limit, signedIn, handle(async (req, res) => {

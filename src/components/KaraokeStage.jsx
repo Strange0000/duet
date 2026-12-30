@@ -180,6 +180,21 @@ export default function KaraokeStage({
   const [framePos, setFramePos] = useState(0);
   const [autoScrollPaused, setAutoScrollPaused] = useState(false);
   const programmaticScrollRef = useRef(false);
+  const autoScrollResumeTimerRef = useRef(null);
+  // Manual scroll/click pauses auto-scroll only temporarily: it resumes
+  // by itself after 4s without interaction (Sumit: clicking killed it).
+  const pauseAutoScrollTemporarily = () => {
+    setAutoScrollPaused(true);
+    window.clearTimeout(autoScrollResumeTimerRef.current);
+    autoScrollResumeTimerRef.current = window.setTimeout(() => {
+      setAutoScrollPaused(false);
+    }, 4000);
+  };
+  const resumeAutoScrollNow = () => {
+    window.clearTimeout(autoScrollResumeTimerRef.current);
+    setAutoScrollPaused(false);
+  };
+  useEffect(() => () => window.clearTimeout(autoScrollResumeTimerRef.current), []);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   // v0.3.8 expand/hide: 'expanded' fullscreen stage or 'mini' bottom panel
   // (room stays visible). Preference remembered per device.
@@ -819,9 +834,15 @@ export default function KaraokeStage({
     if (!playing) return;
 
     const tick = (now) => {
-      if (now - lastPaint >= 32) {
+      // Android: 10fps position updates (was ~30) — each update re-renders
+      // the whole stage and was starving playback/sheet scrolling.
+      const interval = androidKaraoke ? 100 : 32;
+      if (now - lastPaint >= interval) {
         lastPaint = now;
-        setFramePos(readPos());
+        setFramePos((prev) => {
+          const next = readPos();
+          return Math.abs(next - prev) >= 40 ? next : prev;
+        });
       }
       raf = window.requestAnimationFrame(tick);
     };
@@ -915,7 +936,7 @@ export default function KaraokeStage({
       top: Math.max(0, targetTop),
       behavior: 'smooth',
     });
-    const timer = window.setTimeout(() => { programmaticScrollRef.current = false; }, 950);
+    const timer = window.setTimeout(() => { programmaticScrollRef.current = false; }, 1600);
     return () => window.clearTimeout(timer);
   }, [open, autoScrollPaused, currentIdx, fontScale, lines.length]);
 
@@ -1409,7 +1430,7 @@ export default function KaraokeStage({
         style={{ '--karaoke-scale': fontScale }}
         onScroll={() => {
           if (!programmaticScrollRef.current && lines.length && playing) {
-            setAutoScrollPaused(true);
+            pauseAutoScrollTemporarily();
           }
         }}
       >
@@ -1418,7 +1439,7 @@ export default function KaraokeStage({
             type="button"
             className="karaoke-scroll-resume"
             onClick={() => {
-              setAutoScrollPaused(false);
+              resumeAutoScrollNow();
               if (activeLineRef.current && viewportRef.current) {
                 const node = activeLineRef.current;
                 const container = viewportRef.current;
@@ -1429,7 +1450,7 @@ export default function KaraokeStage({
               }
             }}
           >
-            Resume auto-scroll
+            Back to current line
           </button>
         )}
         {source === 'loading' && !lines.length ? (
@@ -1518,7 +1539,7 @@ export default function KaraokeStage({
                       tabIndex={isTabStop ? 0 : -1}
                       disabled={!canControl || !onSeek}
                       aria-current={isCurrent ? 'true' : undefined}
-                      onClick={() => onSeek?.(Math.max(0, (line.timeMs - offsetMs) / 1000))}
+                      onClick={() => { resumeAutoScrollNow(); onSeek?.(Math.max(0, (line.timeMs - offsetMs) / 1000)); }}
                     >
                       <span className="karaoke-line-text">{isCurrent && line.words
                         ? line.words.map((word,i) => <span key={i} style={{ WebkitTextFillColor: adjustedPosMs >= word.ms ? '#fff' : '#ac99bd' }}>{word.text}</span>)

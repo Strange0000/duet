@@ -70,8 +70,26 @@ function getAccountReturn() {
   return null;
 }
 
+// Bug 35: pasted codes arrive as "ABC-234" / "abc 234" — strip hyphens
+// and spaces and uppercase before validating. Anything else (e.g.
+// "!!!!!!") is not a code: return null so callers show a clear error
+// instead of sending garbage to the server.
+export function normalizeJoinCode(raw) {
+  const code = String(raw ?? '').replace(/[\s-]/g, '').toUpperCase();
+  return /^[A-Z2-9]{6}$/.test(code) ? code : null;
+}
+
+export const JOIN_CODE_ERROR = 'Enter the 6-character room code — letters and numbers only, like ABC234.';
+
+// Bug 35: profile handles are case-insensitive; compare/look up lowercase.
+export function normalizeProfileHandle(raw) {
+  const handle = String(raw ?? '').toLowerCase();
+  return /^[a-z0-9-]{1,64}$/.test(handle) ? handle : null;
+}
+
 function getInviteCode(pathname = window.location.pathname) {
-  return /^\/room\/([A-Z2-9]{6})\/?$/i.exec(pathname)?.[1].toUpperCase() || null;
+  const raw = /^\/room\/([A-Za-z2-9-]{6,9})\/?$/.exec(pathname)?.[1];
+  return raw ? normalizeJoinCode(raw) : null;
 }
 
 function getRoomSessionToken(code) {
@@ -172,9 +190,9 @@ function RoomNotFoundScreen({ code, onCreateRoom, onJoinRoom, roomLoading }) {
 
   const handleJoin = (e) => {
     e.preventDefault();
-    const c = joinCode.trim().toUpperCase();
-    if (c.length !== 6) {
-      setJoinErr('Enter the 6-character room code');
+    const c = normalizeJoinCode(joinCode);
+    if (!c) {
+      setJoinErr(JOIN_CODE_ERROR);
       return;
     }
     setJoinErr('');
@@ -350,6 +368,19 @@ function DuetAppShell() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [accountReturn]);
+
+  // Consume a saved sign-in intent (create/join) after an OAuth round-trip
+  // lands on /studio, so the destination the user picked is not lost.
+  useEffect(() => {
+    if (page !== '/studio' || accountReturn?.error) return;
+    let intent = '';
+    try { intent = sessionStorage.getItem('duet-auth-intent') || ''; } catch { return; }
+    if (!intent || intent === '/studio') return;
+    if (!['/studio/create', '/studio/join'].includes(intent) && !/^\/room\/[A-Za-z2-9]{6}$/.test(intent)) return;
+    try { sessionStorage.removeItem('duet-auth-intent'); } catch { /* ignore */ }
+    window.history.replaceState(null, '', intent);
+    setRouteTick((n) => n + 1);
+  }, [page, accountReturn]);
 
   // Returning Android guest cold-opening '/': straight to the lobby.
   useEffect(() => {
@@ -541,7 +572,12 @@ function DuetAppShell() {
     setAndroidGuest(false);
     spaNavigate('/studio');
   }
-  function handleAndroidJoinCode(code) {
+  function handleAndroidJoinCode(rawCode) {
+    const code = normalizeJoinCode(rawCode);
+    if (!code) {
+      setRoomError(JOIN_CODE_ERROR);
+      return;
+    }
     // Push the room URL, then join directly: the invite effect only runs
     // on mount/joinRoom change, so navigation alone would not join.
     joinAttemptedRef.current = code;
@@ -601,8 +637,12 @@ function DuetAppShell() {
 
   const handleJoinRoom = async (code, source = 'youtube') => {
     if (roomState) return keepRoom();
+    const roomCode = normalizeJoinCode(code);
+    if (!roomCode) {
+      setRoomError(JOIN_CODE_ERROR);
+      return;
+    }
     loadRoomView().catch(() => {});
-    const roomCode = code.trim().toUpperCase();
     const sessionToken = getRoomSessionToken(roomCode);
     setRoomLoading(true);
     setRoomNotFound(null);
@@ -740,10 +780,11 @@ function DuetAppShell() {
     </main>}</StudioShell>;
   }
 
-  if (resolvingInvite && !roomNotFound) {
-    return <LoadingFallback message="Joining your room…" appearance={homeTheme} />;
-  }
-
+  // Bug 5: a failed invite join must show its error + Try again. This
+  // check used to sit AFTER the /room/ guard below, which returned the
+  // "Opening your lobby…" spinner forever at the /room/<code> URL, so
+  // the failure screen was unreachable. End-room still cannot flash
+  // landing: goToLobby() clears inviteFailure before navigating.
   if (inviteFailure) {
     const { code, message } = inviteFailure;
     return <main className="duet-system-screen grid min-h-screen place-content-center gap-4 px-5 text-center">
@@ -753,6 +794,14 @@ function DuetAppShell() {
       <button type="button" data-tone="primary" onClick={() => openInvitation(code)}>Try again</button>
       <a className="underline" href="/studio">Back to lobby</a>
     </main>;
+  }
+
+  // Room ended/left but URL not yet rewritten: never flash landing.
+  if (/^\/room\//.test(page) && !roomState && !roomNotFound) {
+    return <LoadingFallback message="Opening your lobby…" appearance={homeTheme} />;
+  }
+  if (resolvingInvite && !roomNotFound) {
+    return <LoadingFallback message="Joining your room…" appearance={homeTheme} />;
   }
 
   if (page === '/install') {
@@ -811,7 +860,7 @@ function DuetAppShell() {
         <CommunityInbox activity={page === '/notifications'} />
       </Suspense></StudioShell>;
     }
-    const profileHandle = /^\/profile\/([a-z0-9-]{1,64})\/?$/.exec(page)?.[1];
+    const profileHandle = normalizeProfileHandle(/^\/profile\/([a-z0-9-]{1,64})\/?$/i.exec(page)?.[1]);
     if (page === '/profile' || page === '/settings/profile' || profileHandle) {
       return <StudioShell path={page === '/settings/profile' ? '/settings' : '/profile'}>{(theme) =>
         <Suspense fallback={<LoadingFallback appearance={theme} />}>

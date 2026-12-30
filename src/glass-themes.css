@@ -3886,6 +3886,11 @@ html[data-theme-switching="true"] *::after {
   padding-inline: 1rem !important;
   min-height: 44px;
 }
+/* Search input has an icon inside it (pl-10): the padding-inline above
+   must not pull the text under the icon. */
+#root .studio-room .room-activity input.room-search-input[type="text"] {
+  padding-left: 2.5rem !important;
+}
 #root .studio-room .room-composer button[type="submit"] {
   border-radius: 999px !important;
   border: 0 !important;
@@ -4905,34 +4910,42 @@ html[data-glass-level="off"] #root .studio-application[data-theme="light"] :is(
   }
 }
 
-/* Native Android Picture-in-Picture mode: show only the stage/artwork/video cleanly */
-html[data-android-pip="true"] #root .studio-room :is(
-  .room-header,
-  .room-mobile-nav,
-  .room-activity,
-  .room-console-listeners,
-  .room-settings,
-  .room-metrics,
-  .room-incoming,
-  .room-progress,
-  .room-transport,
-  .room-playback-options,
-  .room-volume,
-  .room-dock-bar
-) {
+/* Native Android Picture-in-Picture: ONLY video/artwork, full-bleed.
+   Allowlist (not denylist): the old denylist missed the Android room's
+   people line / player heading / mini-player, so PiP showed cropped room
+   text with the stage squeezed out (phone screenshot 2026-12-30). */
+html[data-android-pip="true"] body { margin: 0; overflow: hidden; background: #000; }
+html[data-android-pip="true"] #root .studio-room {
+  position: fixed !important; inset: 0; width: 100vw; height: 100dvh; min-height: 0 !important;
+  margin: 0 !important; padding: 0 !important; border: 0 !important; border-radius: 0 !important;
+  overflow: hidden !important; background: #000;
+}
+html[data-android-pip="true"] #root .studio-room > :not(.room-main),
+html[data-android-pip="true"] #root .studio-room .room-main > :not(.room-layout),
+html[data-android-pip="true"] #root .studio-room .room-layout > :not(.room-listening),
+html[data-android-pip="true"] #root .studio-room .room-listening > :not(.room-player),
+html[data-android-pip="true"] #root .studio-room .room-player > :not(.room-stage),
+html[data-android-pip="true"] #root .studio-room .room-stage > :not(:has(.room-video)):not(.room-track),
+html[data-android-pip="true"] #root .studio-room :is(.room-unlock, .room-video-fullscreen, .room-track-details, .room-artwork-toggle, .room-ambient) {
   display: none !important;
 }
-html[data-android-pip="true"] #root .studio-room,
-html[data-android-pip="true"] #root .studio-room .room-main,
-html[data-android-pip="true"] #root .studio-room .room-player,
-html[data-android-pip="true"] #root .studio-room .room-stage {
-  padding: 0 !important;
-  margin: 0 !important;
-  height: 100dvh !important;
-  min-height: 0 !important;
-  border: 0 !important;
-  border-radius: 0 !important;
-  overflow: hidden !important;
+html[data-android-pip="true"] #root .studio-room :is(.room-main, .room-layout, .room-listening, .room-player, .room-stage) {
+  display: block !important; position: static !important;
+  width: 100% !important; height: 100% !important; max-width: none !important;
+  margin: 0 !important; padding: 0 !important; opacity: 1 !important; overflow: hidden !important;
+}
+html[data-android-pip="true"] #root .studio-room :is(.room-stage > div:has(.room-video), .room-video, .room-video-frame) {
+  width: 100% !important; height: 100% !important; min-height: 0 !important;
+  aspect-ratio: auto !important; border: 0 !important; border-radius: 0 !important;
+}
+html[data-android-pip="true"] #root .studio-room :is(.room-track, .room-artwork-wrap, .room-artwork) {
+  display: block !important; width: 100% !important; height: 100% !important;
+  max-width: none !important; max-height: none !important;
+  margin: 0 !important; padding: 0 !important;
+  aspect-ratio: auto !important; border: 0 !important; border-radius: 0 !important;
+}
+html[data-android-pip="true"] #root .studio-room .room-cover {
+  width: 100%; height: 100%; object-fit: cover;
 }
 
 /* ==========================================================================
@@ -4986,3 +4999,57 @@ html[data-android-pip="true"] #root .studio-room .room-stage {
     min-height: 44px !important;
   }
 }
+
+/* Android Instagram-style profile (1.0.5): plum/lavender, real stats only */
+.duet-android-profile .ig-profile-topbar {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 1rem; margin-bottom: 1rem; font-size: 1.05rem;
+}
+.duet-android-profile .ig-profile-topbar span { display: flex; gap: 1rem; }
+.duet-android-profile .ig-profile-topbar a { color: inherit; display: grid; place-items: center; min-width: 44px; min-height: 44px; }
+.duet-android-profile .ig-profile-top { display: flex; align-items: center; gap: 1.25rem; }
+.duet-android-profile .ig-profile-avatar { flex: none; }
+.duet-android-profile .ig-profile-avatar > * {
+  width: 84px !important; height: 84px !important; border-radius: 50% !important;
+  outline: 3px solid #c53fd6; outline-offset: 3px;
+}
+.duet-android-profile .ig-profile-stats {
+  flex: 1; display: flex; justify-content: space-around; text-align: center;
+}
+.duet-android-profile .ig-profile-stats button {
+  display: flex; flex-direction: column; gap: 0.15rem; background: none; border: 0;
+  color: inherit; cursor: pointer; min-height: 44px; font: inherit;
+}
+.duet-android-profile .ig-profile-stats strong { font-size: 1.1rem; }
+.duet-android-profile .ig-profile-name { margin: 0.9rem 0 0.25rem; font-size: 1rem; }
+.duet-android-profile .ig-profile-actions {
+  display: flex; gap: 0.5rem; margin-top: 0.9rem;
+}
+.duet-android-profile .ig-profile-actions > * { flex: 1; justify-content: center; min-height: 44px; }
+.duet-android-profile .ig-profile-highlights {
+  display: flex; gap: 1.25rem; margin-top: 1.1rem; overflow-x: auto; padding-bottom: 0.25rem;
+}
+.duet-android-profile .ig-profile-highlights a {
+  display: flex; flex-direction: column; align-items: center; gap: 0.35rem;
+  color: inherit; text-decoration: none; font-size: 0.78rem; font-weight: 600;
+}
+.duet-android-profile .ig-profile-highlights span {
+  width: 58px; height: 58px; border-radius: 50%; display: grid; place-items: center;
+  font-size: 1.3rem; border: 2px solid rgb(197 63 214 / 55%);
+  background: color-mix(in srgb, #7c3aed 22%, transparent);
+}
+/* Guest profile (Android only): same Instagram row (avatar left, real counts right).
+   Website/Windows guest profiles use the plain layout, so these rules are
+   scoped to .duet-android-profile and must not apply there. */
+.duet-android-profile .ig-profile-top { display: flex; align-items: center; gap: 1.25rem; }
+.duet-android-profile .ig-profile-avatar { flex: none; }
+.duet-android-profile .ig-profile-meta { flex: 1; min-width: 0; }
+.duet-android-profile .ig-profile-stats { display: flex; justify-content: space-around; text-align: center; margin-top: 0.6rem; }
+.duet-android-profile .ig-profile-stats button { display: flex; flex-direction: column; background: none; border: 0; color: inherit; font: inherit; cursor: pointer; min-height: 44px; }
+.duet-android-profile .ig-profile-topbar { display:flex; align-items:center; justify-content:space-between; margin-bottom:1rem; font-size:1.05rem; }
+.duet-android-profile .ig-profile-topbar span { display:flex; gap:1rem; }
+.duet-android-profile .ig-profile-topbar a { color:inherit; display:grid; place-items:center; min-width:44px; min-height:44px; }
+.duet-android-profile .ig-profile-stats { flex:1; }
+.duet-android-profile .ig-profile-name { margin:0.9rem 0 0.25rem; font-size:1rem; }
+#root .duet-android-profile .ig-profile-top { flex-direction: row; align-items: center; }
+#root .duet-android-profile .ig-profile-top { flex-direction: row; align-items: center; }

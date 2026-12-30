@@ -75,6 +75,7 @@ function CommunityPost({ post, token, viewer, onFollow, onUpdate, onDelete, onLi
   const [thread, setThread] = useState(false);
   const [comment, setComment] = useState('');
   const [busy, setBusy] = useState('');
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState('');
   const comments = useCommunityData(thread ? postPath(post.id) + '/comments' : null, token);
   const postingEnabled = useFeature('posting');
@@ -86,6 +87,7 @@ function CommunityPost({ post, token, viewer, onFollow, onUpdate, onDelete, onLi
     icon.current?.animate?.(frames, { duration: 260, easing: 'ease-out' });
   }
   async function run(kind, work) {
+    if (busy) return;
     setError('');
     setBusy(kind);
     try { await work(); }
@@ -141,10 +143,14 @@ function CommunityPost({ post, token, viewer, onFollow, onUpdate, onDelete, onLi
       </details>)}
     {viewer?.handle === post.author.handle && <details className="social-post-owner">
       <summary>Manage post</summary>
-      <button type="button" data-tone="danger" disabled={Boolean(busy)} onClick={() => void run('delete', async () => {
-        await communityRequest(postPath(post.id), token, { method: 'DELETE' });
-        onDelete(post.id);
-      })}>{busy === 'delete' ? 'Deleting…' : 'Delete post'}</button>
+      {confirmDelete ? <>
+        <p>Delete this post? This cannot be undone.</p>
+        <button type="button" disabled={Boolean(busy)} onClick={() => setConfirmDelete(false)}>Cancel</button>
+        <button type="button" data-tone="danger" disabled={Boolean(busy)} onClick={() => void run('delete', async () => {
+          await communityRequest(postPath(post.id), token, { method: 'DELETE' });
+          onDelete(post.id);
+        })}>{busy === 'delete' ? 'Deleting…' : 'Confirm delete'}</button>
+      </> : <button type="button" data-tone="danger" disabled={Boolean(busy)} onClick={() => setConfirmDelete(true)}>Delete post</button>}
     </details>}
     {thread && <section className="social-comments" aria-label="Comments">
       {comments.error ? <p role="alert">{comments.error} <button type="button" onClick={comments.refresh}>Retry</button></p>
@@ -414,7 +420,29 @@ export default function CommunityPage({ onListen }) {
   }, [searchOpen, term, query]);
   const matches = useCommunityData(session !== undefined && searchOpen && query && query === term ? '/search?q=' + encodeURIComponent(query) : null, token);
   const [posted, setPosted] = useState(false);
+  const [spinning, setSpinning] = useState(false);
+  const [spinError, setSpinError] = useState('');
+  const spinInFlight = useRef(false);
   const draftRef = useRef(null);
+  async function spinTrack(track) {
+    if (spinInFlight.current) return;
+    spinInFlight.current = true;
+    setSpinning(true);
+    setSpinError('');
+    try {
+      await onListen?.(track);
+    } catch (failure) {
+      setSpinError(failure?.message || 'Could not open a room for this track. Try again.');
+    } finally {
+      spinInFlight.current = false;
+      setSpinning(false);
+    }
+  }
+  function focusComposer() {
+    const field = draftRef.current;
+    field?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+    field?.focus?.({ preventScroll: true });
+  }
   const shared = new URLSearchParams(window.location.search).get('post');
   const path = searchOpen ? null : shared ? postPath(shared) : tab === 'events' ? null : '/posts?feed=' + tab;
   const combined = Boolean(token && path && !shared);
@@ -530,7 +558,7 @@ export default function CommunityPage({ onListen }) {
               <strong>{tab === 'following' ? 'No posts from people you follow yet' : 'Start the listening thread'}</strong>
               <p>{tab === 'following' ? 'Follow a few listeners to fill this feed with their latest spins.' : 'Drop a track, photo, or room invite — your friends can jump straight into sync.'}</p>
             </div>
-            {postingEnabled && (viewer.data?.profile ? <button type="button" data-tone="primary" onClick={() => draftRef.current?.focus()}>Create your first post</button>
+            {postingEnabled && (viewer.data?.profile ? <button type="button" data-tone="primary" onClick={focusComposer}>Create your first post</button>
               : <a className="studio-app-button" data-variant="primary" href={token ? '/settings/profile' : '/sign-in'}>Sign in to post</a>)}
           </div>} />}
       {!shared && !searchOpen && posts.data?.hasMore && <MorePosts
@@ -552,6 +580,8 @@ export default function CommunityPage({ onListen }) {
       <section className="community-quick-spin" aria-label="Quick spin tracks">
         <div className="community-quick-head">
           <h3>Spin right now</h3>
+        {spinning && <p role="status">Opening your room…</p>}
+        {spinError && <p role="alert">{spinError}</p>}
           {enabled('/tracks') && <a href="/tracks">All tracks</a>}
         </div>
         <ul>
@@ -560,7 +590,9 @@ export default function CommunityPage({ onListen }) {
               <button
                 type="button"
                 className="community-quick-row"
-                onClick={() => onListen?.(track)}
+                disabled={spinning}
+                aria-busy={spinning}
+                onClick={() => void spinTrack(track)}
                 title={`Start a room with ${track.title}`}
               >
                 <img src={coverArt(track.coverImage)} alt="" width="40" height="40" loading="lazy" />

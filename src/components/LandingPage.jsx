@@ -428,7 +428,7 @@ function RoomTrackShelf({ onPlayTrack, roomLoading, roomError }) {
   );
 }
 
-function LobbyTrendingBento({ onPlayTrack }) {
+function LobbyTrendingBento({ onPlayTrack, disabled = false }) {
   const [songs, setSongs] = useState(() => curatedTrendingFallback().slice(0, 6));
   const [isLive, setIsLive] = useState(false);
 
@@ -464,6 +464,8 @@ function LobbyTrendingBento({ onPlayTrack }) {
             key={song.id}
             type="button"
             className="lobby-trending-tile"
+            disabled={disabled}
+            aria-busy={disabled}
             onClick={() => onPlayTrack(song)}
           >
             <img
@@ -586,6 +588,22 @@ export default function LandingPage({
     return canUseSpotify() ? 'spotify' : 'youtube';
   });
   const [spotifyAuth, setSpotifyAuth] = useState(getStoredSpotifyAuth);
+  const [roomBusy, setRoomBusy] = useState(false);
+  const [roomToast, setRoomToast] = useState('');
+  const roomInFlight = useRef(false);
+  const [sourceNote, setSourceNote] = useState(() => {
+    // Stored Spotify source whose token expired / lost Premium must not
+    // trap create/join/trending: fall back to YouTube and say so.
+    try {
+      if (localStorage.getItem(PLAYBACK_SOURCE_KEY) === 'spotify' && !canUseSpotify()) {
+        return 'Your Spotify session expired or Premium is needed, so Duet will use YouTube. Reconnect Spotify from the playback source picker to use Audio Only.';
+      }
+    } catch { /* storage unavailable */ }
+    return '';
+  });
+  const spotifyUsable = canUseSpotify(spotifyAuth);
+  const effectiveSource = connectedSource === 'spotify' && !spotifyUsable ? 'youtube' : connectedSource;
+  const busy = roomLoading || roomBusy;
   const enabled = useDestinationEnabled();
   const communityEnabled = enabled('/community');
   const [homeTheme, toggleHomeTheme] = useStudioAppearance();
@@ -615,9 +633,48 @@ export default function LandingPage({
     try { localStorage.setItem(PLAYBACK_SOURCE_KEY, source); } catch { /* The current page still uses this source. */ }
   }
 
+  // Fresh expiry/Premium check at action time (the token may expire while
+  // this page sits open). Falls back to YouTube instead of trapping the
+  // user in a Spotify room they cannot play.
+  function resolveSource() {
+    if (connectedSource !== 'spotify') return connectedSource;
+    const fresh = getStoredSpotifyAuth();
+    setSpotifyAuth(fresh);
+    if (canUseSpotify(fresh)) return 'spotify';
+    const expired = fresh?.accessToken && fresh.expiresAt && fresh.expiresAt <= Date.now();
+    setSourceNote(expired
+      ? 'Your Spotify session expired, so this room will use YouTube. Reconnect Spotify to use Audio Only.'
+      : 'Spotify Audio Only needs Premium, so this room will use YouTube.');
+    rememberSource('youtube');
+    return 'youtube';
+  }
+
+  // One room action at a time: a double-tap must not create/join twice.
+  async function guardRoomAction(action) {
+    if (roomInFlight.current || roomLoading) return;
+    roomInFlight.current = true;
+    setRoomBusy(true);
+    setRoomToast('');
+    try {
+      await action();
+    } catch (failure) {
+      setRoomToast(friendlyRoomError(failure?.message || failure) || 'Could not open the room. Try again.');
+    } finally {
+      roomInFlight.current = false;
+      setRoomBusy(false);
+    }
+  }
+  const createWithSource = (track, options) => guardRoomAction(() => onCreateRoom(resolveSource(), track, options));
+  const joinWithSource = (code) => guardRoomAction(() => onJoinRoom(code, resolveSource()));
+
+  function markGuest() {
+    try { localStorage.setItem('duet-android-guest', '1'); } catch { /* storage unavailable */ }
+  }
+
   const selectSource = (source) => {
     setConnectOpen(false);
-    if (source === 'spotify' && !canUseSpotify(spotifyAuth)) {
+    if (source === 'spotify' && !canUseSpotify(getStoredSpotifyAuth())) {
+      setSourceNote('Spotify Audio Only needs a connected Premium account. Until then Duet will use YouTube.');
       setSpotifyModalOpen(true);
     } else {
       rememberSource(source);
@@ -627,13 +684,13 @@ export default function LandingPage({
 
   const handleJoin = (event) => {
     event.preventDefault();
-    const code = joinCode.trim().toUpperCase();
+    const code = joinCode.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
     if (!/^[A-Z2-9]{6}$/.test(code)) {
       setJoinErr('Enter the six-character room code.');
       return;
     }
     setJoinErr('');
-    onJoinRoom(code, connectedSource);
+    void joinWithSource(code);
   };
 
   const joinForm = (
@@ -651,41 +708,43 @@ export default function LandingPage({
                     aria-label="Room code"
                     placeholder="Enter room code"
                   />
-                  <button type="submit" data-tone="primary" disabled={roomLoading} aria-busy={roomLoading}>
-                    {roomLoading ? 'Joining…' : 'Join'} <ArrowRight size={15} aria-hidden="true" />
+                  <button type="submit" data-tone="primary" disabled={busy} aria-busy={busy}>
+                    {busy ? 'Joining…' : 'Join'} <ArrowRight size={15} aria-hidden="true" />
                   </button>
                 </div>
               </form>
   );
-  const createRoom = options => onCreateRoom(connectedSource, undefined, options);
+  const createRoom = options => createWithSource(undefined, options);
   const [glass] = useState(getGlassAppearance);
   const playbackPicker = !studio && STUDIO_PATHS[page] && <div className="home-source" data-connect-dropdown>
               <button
                 type="button"
                 ref={connectButtonRef}
                 className="home-source-button"
-                aria-label={connectedSource === 'youtube' ? 'Playback source: YouTube' : 'Playback source: Audio Only'}
+                aria-label={effectiveSource === 'youtube' ? 'Playback source: YouTube' : 'Playback source: Audio Only'}
                 aria-expanded={connectOpen}
                 aria-controls="home-source-options"
                 onClick={() => setConnectOpen((open) => !open)}
               >
-                {connectedSource === 'youtube' ? <Youtube size={16} aria-hidden="true" /> : <Headphones size={16} aria-hidden="true" />}
-                <span>{connectedSource === 'youtube' ? 'YouTube' : 'Audio Only'}</span>
+                {effectiveSource === 'youtube' ? <Youtube size={16} aria-hidden="true" /> : <Headphones size={16} aria-hidden="true" />}
+                <span>{effectiveSource === 'youtube' ? 'YouTube' : 'Audio Only'}</span>
                 <ChevronDown size={14} aria-hidden="true" />
               </button>
               {connectOpen && (
                 <div className="home-source-dropdown" id="home-source-options" role="group" aria-label="Playback source">
-                  <button type="button" aria-pressed={connectedSource === 'youtube'} onClick={() => selectSource('youtube')}>
+                  <button type="button" aria-pressed={effectiveSource === 'youtube'} onClick={() => selectSource('youtube')}>
                     <Youtube size={20} aria-hidden="true" /><span><strong>YouTube</strong><small>Free with video</small></span>
                   </button>
-                  <button type="button" aria-pressed={connectedSource === 'spotify'} onClick={() => selectSource('spotify')}>
-                    <Headphones size={20} aria-hidden="true" /><span><strong>{canUseSpotify(spotifyAuth) ? 'Audio Only' : spotifyAuth?.accessToken ? 'Manage Spotify' : 'Set up Spotify'}</strong><small>{canUseSpotify(spotifyAuth) ? 'Spotify Premium' : 'Premium required'}</small></span>
+                  <button type="button" aria-pressed={effectiveSource === 'spotify'} onClick={() => selectSource('spotify')}>
+                    <Headphones size={20} aria-hidden="true" /><span><strong>{spotifyUsable ? 'Audio Only' : spotifyAuth?.accessToken ? 'Reconnect Spotify' : 'Set up Spotify'}</strong><small>{spotifyUsable ? 'Spotify Premium' : spotifyAuth?.accessToken && spotifyAuth.expiresAt && spotifyAuth.expiresAt <= Date.now() ? 'Session expired — YouTube will be used' : 'Premium required — YouTube will be used'}</small></span>
                   </button>
                 </div>
               )}
             </div>;
 
   const main = <main className="home-studio-main">
+        {sourceNote && <p className="home-form-error" role="status">{sourceNote}</p>}
+        {roomToast && <p className="home-form-error" role="alert">{roomToast}</p>}
         {pageDetails && !roomAction && <header className="home-shell studio-page-heading">
           {(page === 'live' || page === 'tracks') && <a className="studio-back" href="/studio"><ArrowLeft size={16} aria-hidden="true" /> Back to lobby</a>}
           <h1 id={page === 'tracks' ? 'home-room-tracks' : undefined}>{pageDetails[0]}</h1>
@@ -710,7 +769,7 @@ export default function LandingPage({
               <a href="/sign-in" className="studio-account-signin">Sign in</a>
               <a href="/sign-up" className="studio-account-signup">Sign up <ArrowRight size={20} aria-hidden="true" /></a>
             </div>
-            <a className="studio-guest-link" href="/studio">Continue as a guest <ArrowRight size={18} aria-hidden="true" /></a>
+            <a className="studio-guest-link" href="/studio" onClick={markGuest}>Continue as a guest <ArrowRight size={18} aria-hidden="true" /></a>
           </div>
         </section>}
 
@@ -722,7 +781,7 @@ export default function LandingPage({
             </div>
             {(joinErr || roomError) && <p role="alert">{joinErr || friendlyRoomError(roomError)}</p>}
           </LobbyWelcome>
-          {enabled('/tracks') && <LobbyTrendingBento onPlayTrack={(track) => onCreateRoom(connectedSource, track)} />}
+          {enabled('/tracks') && <LobbyTrendingBento disabled={busy} onPlayTrack={(track) => createWithSource(track)} />}
           {communityEnabled && <LobbyCommunity />}
           <div className="studio-lobby-links">
             {lastRoomCode && <a className="studio-lobby-recent" href="/studio/join">
@@ -754,10 +813,10 @@ export default function LandingPage({
           <div>
             <h1 id="studio-room-action-title">{pageDetails[0]}</h1>
             <p className="studio-action-intro">{pageDetails[1]}</p>
-            {page === 'create' ? <CreateRoomForm onCreate={createRoom} loading={roomLoading} /> : <>
+            {page === 'create' ? <CreateRoomForm onCreate={createRoom} loading={busy} /> : <>
               {joinForm}
               {lastRoomCode && (
-                <button type="button" className="home-link home-rejoin" onClick={() => onJoinRoom(lastRoomCode, connectedSource)} disabled={roomLoading}>
+                <button type="button" className="home-link home-rejoin" onClick={() => void joinWithSource(lastRoomCode)} disabled={busy} aria-busy={busy}>
                   <RotateCcw size={14} aria-hidden="true" /> Rejoin {lastRoomCode}
                 </button>
               )}
@@ -768,11 +827,11 @@ export default function LandingPage({
           </section>
         </>}
 
-        {page === 'live' && <LiveRooms onJoin={(code) => onJoinRoom(code, connectedSource)} roomLoading={roomLoading} />}
+        {page === 'live' && <LiveRooms onJoin={(code) => void joinWithSource(code)} roomLoading={busy} />}
 
         {page === 'tracks' && <RoomTrackShelf
-          onPlayTrack={(track) => onCreateRoom(connectedSource, track)}
-          roomLoading={roomLoading}
+          onPlayTrack={(track) => createWithSource(track)}
+          roomLoading={busy}
           roomError={roomError}
         />}
 
@@ -842,7 +901,7 @@ export default function LandingPage({
         {landing && <section className="home-shell studio-finish" aria-labelledby="studio-finish-title">
           <h2 id="studio-finish-title">Start your first session</h2>
           <p>Create an account to save your profile, or head straight to the lobby as a guest.</p>
-          <div><a href="/studio/create">Create a room <ArrowRight size={18} aria-hidden="true" /></a><a href="/studio/join">Join by code</a><a href="/studio">Go to the lobby</a></div>
+          <div><a href="/studio/create" onClick={markGuest}>Create a room <ArrowRight size={18} aria-hidden="true" /></a><a href="/studio/join" onClick={markGuest}>Join by code</a><a href="/studio" onClick={markGuest}>Go to the lobby</a></div>
         </section>}
 
         {(page === 'guide' || page === 'features') && <section className="home-shell home-close">

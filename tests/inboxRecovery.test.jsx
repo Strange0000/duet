@@ -132,6 +132,9 @@ it('shares unread activity between the bell and popover and resets it when clear
   await act(async () => vi.dynamicImportSettled());
   expect(fetcher).toHaveBeenCalledTimes(1);
   await act(async () => [...node.querySelectorAll('button')].find(b => b.textContent === 'Clear notifications').click());
+  // Destructive: clearing now asks for confirmation first.
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  await act(async () => [...node.querySelectorAll('button')].find(b => b.textContent === 'Confirm clear').click());
   expect(fetcher.mock.calls[1][1].method).toBe('DELETE');
   expect(bell.getAttribute('aria-label')).toBe('Notifications');
   expect(node.querySelector('.studio-alert-count')).toBeNull();

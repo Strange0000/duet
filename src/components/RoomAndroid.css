@@ -738,3 +738,267 @@
     }
   }
 }
+
+/* ---------- 1.0.5 smoothness + layout (Android only) ----------
+   Backdrop-blur over a moving ambient layer + video is the most expensive
+   thing in an Android WebView. Lighter blur token, no blur on list rows /
+   cards / settings groups (slightly more opaque instead), static ambient,
+   off-screen rows skipped by the renderer. Same colours, flatter glass. */
+.duet-room.duet-android-room {
+  --liquid-blur: blur(12px) saturate(140%);
+}
+
+.duet-android-room .room-ambient-motion {
+  animation: none !important;
+  filter: none !important;
+}
+
+.duet-android-room :is(
+  .room-queue-row,
+  .room-search-result,
+  .room-lobby-person,
+  .room-lobby-request,
+  .room-message,
+  .room-settings-group,
+  .room-up-next,
+  .room-android-people
+) {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+.duet-android-room .room-queue-row,
+.duet-android-room .room-search-result {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 66px;
+}
+
+.duet-android-room .room-message {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 56px;
+}
+
+/* Mini-player progress: transform, not width (no layout per tick). */
+.duet-android-room .room-android-mini-progress i {
+  width: 100%;
+  transform-origin: left center;
+}
+
+/* Inline theme picker inside Android Settings: every theme visible in
+   flow (name + colour), selected state clear, no popover clipping. */
+.duet-android-room .room-android-menu-theme {
+  display: grid;
+  gap: 0.625rem;
+}
+
+#root .duet-android-room .backdrop-picker-inline .room-theme-options {
+  position: static;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  width: auto;
+  max-height: none;
+  overflow: visible;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: none;
+}
+
+#root .duet-android-room .backdrop-picker-inline .backdrop-option {
+  display: grid;
+  gap: 0.35rem;
+  min-height: 44px;
+  padding: 0.4rem;
+  border-radius: 0.9rem;
+  text-align: left;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.duet-android-room .backdrop-picker-inline .backdrop-option .room-theme-swatch {
+  width: 100%;
+  height: 2.4rem;
+  border-radius: 0.6rem;
+  object-fit: cover;
+}
+
+.duet-android-room .backdrop-picker-inline .backdrop-option[aria-pressed="true"] {
+  outline: 2px solid var(--room-accent, #c53fd6);
+  outline-offset: 1px;
+}
+
+/* ---- 1.0.5 room layout: header / chat / settings (phone screenshots) ----
+   NOTE: .duet-android-room is on the inner room div (RoomView), NOT on
+   #root — selectors must be "#root .studio-room.duet-android-room …".
+   The old form (class glued onto #root) matched nothing, so the
+   header/chat/settings/mini/banner/recents rules below were dead.
+   All targets (header, settings sheet, chat, mini, nav, banner,
+   recents, Say-hi) render inside that room div, so this scope covers
+   them; nothing here relies on a portal outside it. */
+#root .studio-room.duet-android-room .room-header-row {
+  flex-wrap: nowrap !important;
+  gap: 0.5rem;
+  overflow: hidden;
+}
+#root .studio-room.duet-android-room .room-header-identity {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+}
+#root .studio-room.duet-android-room .room-header-listener { display: none !important; }
+#root .studio-room.duet-android-room .room-brand-name { display: none; }
+#root .studio-room.duet-android-room .room-code {
+  flex: 0 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+}
+#root .studio-room.duet-android-room .room-header-actions {
+  flex: 0 0 auto;
+  gap: 0.375rem;
+}
+#root .studio-room.duet-android-room .room-header-actions > * { flex: none; }
+
+/* Chat: composer always visible above mini-player + bottom bar + keyboard.
+   Messages flex/shrink instead of a fixed svh height that pushed the
+   composer under the fixed bars when the keyboard opened. */
+#root .studio-room.duet-android-room .room-chat {
+  display: flex;
+  flex-direction: column;
+  height: calc(100dvh - var(--room-top, 4rem) - var(--room-bottom, 4.5rem) - var(--android-mini, 4.5rem) - 7.5rem);
+  min-height: 16rem;
+}
+#root .studio-room.duet-android-room .room-chat .room-messages {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: auto !important;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+#root .studio-room.duet-android-room .room-chat .room-composer {
+  flex: none;
+  position: sticky;
+  bottom: 0;
+  padding: 0.5rem 0;
+  background: var(--room-surface, #17101f);
+}
+#root .studio-room.duet-android-room .room-chat .room-composer input { min-height: 44px; }
+
+/* Settings sheet: full sheet, not cut off by the bottom bar. */
+#root .studio-room.duet-android-room .room-settings {
+  max-height: min(86dvh, 44rem);
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 1.25rem);
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Mini-player follows the room surface/ink (no white card in dark shell). */
+#root .studio-room.duet-android-room .room-android-mini {
+  background: color-mix(in srgb, var(--room-surface, #1d1229) 94%, #7c3aed);
+  color: var(--room-ink, #fff);
+}
+#root .studio-room.duet-android-room .room-android-mini :is(strong, span, button) { color: inherit; }
+/* Appearance/theme live in the ••• menu on Android; header stays one line. */
+#root .studio-room.duet-android-room .room-header-appearance { display: none !important; }
+#root .studio-room.duet-android-room .room-android-menu-screen {
+  width: 100%;
+  min-height: 52px;
+  border-radius: 999px;
+  border: 1px solid var(--room-edge, rgb(255 255 255 / 18%));
+  background: color-mix(in srgb, var(--room-surface, #1d1229) 90%, #7c3aed);
+  color: var(--room-ink, #fff);
+  font-weight: 800;
+  cursor: pointer;
+}
+#root .studio-room.duet-android-room .room-reconnect-banner {
+  position: sticky; top: 0; z-index: 40; text-align: center;
+  padding: 0.55rem 1rem; font-weight: 700; font-size: 0.85rem;
+  background: linear-gradient(90deg, #7c3aed, #c53fd6); color: #fff;
+}
+#root .studio-room.duet-android-room .room-recents { display: flex; flex-direction: column; gap: 0.4rem; }
+#root .studio-room.duet-android-room .room-recents-title { font-weight: 800; margin: 0.4rem 0 0; }
+#root .studio-room.duet-android-room .room-recent-song {
+  display: flex; align-items: center; gap: 0.6rem; text-align: left;
+  min-height: 48px; padding: 0.5rem 0.8rem; border-radius: 0.9rem;
+  border: 1px solid var(--room-edge, rgb(255 255 255 / 14%));
+  background: color-mix(in srgb, var(--room-surface, #1d1229) 92%, #7c3aed);
+  color: var(--room-ink, #fff); cursor: pointer;
+}
+#root .studio-room.duet-android-room .room-recent-song span:first-child { font-weight: 700; flex: 1; min-width: 0; }
+#root .studio-room.duet-android-room .room-recent-searches { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+#root .studio-room.duet-android-room .room-recent-searches button {
+  min-height: 40px; padding: 0.35rem 0.8rem; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--room-edge, rgb(255 255 255 / 14%)); background: transparent; color: inherit;
+}
+#root .studio-room.duet-android-room .room-empty-action {
+  margin-top: 0.8rem; min-height: 44px; padding: 0.5rem 1.2rem; border-radius: 999px;
+  border: 0; background: linear-gradient(90deg, #c53fd6, #e05299); color: #fff; font-weight: 800; cursor: pointer;
+}
+
+/* Specificity-proof Android fixes (glass-themes #root rules win otherwise) */
+#root .studio-room.duet-android-room .room-android-mini-main {
+  background: transparent !important; border: 0; box-shadow: none; color: var(--room-ink);
+}
+#root .studio-room.duet-android-room .room-voice-menu > .room-tool-icon {
+  width: 44px; height: 44px; border-radius: 999px;
+  background: rgb(255 255 255 / 9%) !important; color: var(--room-ink);
+  border: 1px solid var(--room-edge);
+}
+#root .studio-room.duet-android-room .room-header { z-index: 50; }
+#root .studio-room.duet-android-room .room-settings {
+  max-height: calc(100dvh - var(--room-top, 4rem) - 1rem);
+}
+#root .studio-room.duet-android-room .room-main {
+  padding-bottom: calc(var(--room-bottom, 4.5rem) + var(--android-mini, 5.25rem) + 1.5rem) !important;
+}
+#root .studio-room.duet-android-room .room-toast {
+  bottom: calc(var(--room-bottom, 4.5rem) + var(--android-mini, 5.25rem) + 18px);
+}
+@media (max-width: 430px) {
+  #root .studio-room.duet-android-room .room-code { padding-inline: 0.625rem !important; }
+  #root .studio-room.duet-android-room .room-code > svg { display: none; }
+}
+/* Keyboard open in chat: composer owns the bottom edge */
+#root .studio-room.duet-android-room:has(.room-composer:focus-within)
+  :is(.room-mobile-nav, .room-android-mini) { display: none !important; }
+
+/* 360px phones: queue row (grip + art + title + vote + move/remove)
+   must not crowd the title out. Grip is useless on touch (no HTML5
+   drag), art/actions shrink, title/artist ellipsize. */
+@media (max-width: 389px) {
+  #root .studio-room.duet-android-room .room-queue-row {
+    gap: 0.375rem;
+    padding: 0.5rem;
+  }
+  #root .studio-room.duet-android-room .room-queue-grip { display: none; }
+  #root .studio-room.duet-android-room .room-queue-track { gap: 0.5rem; min-width: 0; }
+  #root .studio-room.duet-android-room .room-queue-track > span:first-child {
+    width: 2.5rem; height: 2.5rem;
+  }
+  #root .studio-room.duet-android-room .room-queue-title,
+  #root .studio-room.duet-android-room .room-queue-artist {
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  #root .studio-room.duet-android-room .room-queue-actions { gap: 0.125rem; }
+  #root .studio-room.duet-android-room .room-queue-actions button {
+    width: 32px; min-width: 32px; height: 36px; min-height: 36px;
+  }
+  #root .studio-room.duet-android-room .room-queue-upvote {
+    min-width: 32px; padding-inline: 0.4rem;
+  }
+}
+
+/* Bugfix screenshot pass: Listen must fit one phone screen — Resync row
+   was clipped behind the bottom bar at 390x844. Smaller artwork + tighter
+   heading so transport + React/Vote/Resync sit above the nav. */
+#root .studio-room.duet-android-room[data-android-tab="player"] .room-artwork {
+  width: min(100%, 17rem, 30svh) !important;
+}
+#root .studio-room.duet-android-room[data-android-tab="player"] .room-player-heading {
+  margin-block: 0.6rem 0 !important;
+}
+#root .studio-room.duet-android-room[data-android-tab="player"] .room-transport-support {
+  margin-top: 0.5rem !important;
+}

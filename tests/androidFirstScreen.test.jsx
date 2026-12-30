@@ -10,11 +10,12 @@ const auth = vi.hoisted(() => ({
   resetPasswordForEmail: vi.fn(),
 }));
 const startNativeGoogleSignIn = vi.hoisted(() => vi.fn());
+const mayHaveSession = vi.hoisted(() => vi.fn(() => false));
 
 vi.mock('../src/services/accountClient', () => ({
   accountClient: vi.fn(async () => ({ auth })),
   accountsAvailable: true,
-  mayHaveSession: () => false,
+  mayHaveSession,
 }));
 vi.mock('../src/services/nativeAuth.js', () => ({
   NATIVE_AUTH_REDIRECT: 'in.sumitjaiswal.duet://auth-callback',
@@ -32,6 +33,7 @@ const button = (text) => [...host.querySelectorAll('button')]
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mayHaveSession.mockReturnValue(false);
   auth.getSession.mockResolvedValue({ data: { session: null } });
   auth.signInWithPassword.mockResolvedValue({ data: { session: { user: { id: 'u1' } } }, error: null });
   auth.signUp.mockResolvedValue({ data: { session: null }, error: null });
@@ -106,6 +108,61 @@ describe('AndroidFirstScreen (design v2)', () => {
     act(() => button('Join room').click());
     expect(p.onJoinCode).not.toHaveBeenCalled();
     expect(host.textContent).toContain('6-character room code');
+  });
+
+  it('join code paste "ABC-234" normalizes; "!!!!!!" is rejected clearly (bug 35)', () => {
+    const p = props();
+    act(() => root.render(<AndroidFirstScreen {...p} />));
+    act(() => button('Join a room with code').click());
+    const input = host.querySelector('input');
+    const setValue = (value) => act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, value);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    setValue('!!!!!!');
+    act(() => button('Join room').click());
+    expect(p.onJoinCode).not.toHaveBeenCalled();
+    expect(host.textContent).toContain('letters and numbers only');
+    setValue('abc-234');
+    act(() => button('Join room').click());
+    expect(p.onJoinCode).toHaveBeenCalledWith('ABC234');
+  });
+
+  it('slow session check does not hijack mid-email-typing (bug 34)', async () => {
+    vi.useFakeTimers();
+    try {
+      mayHaveSession.mockReturnValue(true);
+      let resolveSession;
+      auth.getSession.mockReturnValue(new Promise((resolve) => { resolveSession = resolve; }));
+      const p = props();
+      act(() => root.render(<AndroidFirstScreen {...p} />));
+      expect(host.textContent).toContain('Opening Duet');
+      // 4s stall timeout reveals the form while the check is still pending.
+      act(() => { vi.advanceTimersByTime(4000); });
+      act(() => button('Continue with email').click());
+      const email = host.querySelector('input[name="email"]');
+      act(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')
+          .set.call(email, 'night@example.test');
+        email.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      // The stored session finally resolves — must NOT navigate away.
+      await act(async () => {
+        resolveSession({ data: { session: { user: { id: 'u1' } } } });
+      });
+      expect(p.onSignedIn).not.toHaveBeenCalled();
+      expect(host.querySelector('input[name="email"]').value).toBe('night@example.test');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('slow session check still skips the screen when untouched (bug 34)', async () => {
+    mayHaveSession.mockReturnValue(true);
+    auth.getSession.mockResolvedValue({ data: { session: { user: { id: 'u1' } } } });
+    const p = props();
+    await act(async () => root.render(<AndroidFirstScreen {...p} />));
+    expect(p.onSignedIn).toHaveBeenCalled();
   });
 
   it('has no fake language selector and links the real Privacy page', () => {

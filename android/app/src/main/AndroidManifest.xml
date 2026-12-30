@@ -57,6 +57,32 @@
             android:exported="false"
             android:foregroundServiceType="mediaPlayback|microphone" />
 
+        <!-- Notification taps/actions from lock screen & notification bar -->
+        <receiver
+            android:name=".DuetNotificationActionReceiver"
+            android:exported="false" />
+
+        <!-- FCM push: delivers message/follow/like/comment/event/join
+             notifications even when Duet is fully killed. Data-only
+             payloads are displayed by DuetNotifications (same channels,
+             toggles and lock-screen privacy as in-app notifications).
+             Inert until google-services.json is added. -->
+        <service
+            android:name=".DuetMessagingService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+
+        <!-- Register with FCM via Firebase Installation ID (FID).
+             Classic registration tokens (getToken/onNewToken) are
+             deprecated: no new onboarding after 2027-01-01, off
+             2027-09-29. The backend targets the FID via HTTP v1. -->
+        <meta-data
+            android:name="firebase_messaging_installation_id_enabled"
+            android:value="true" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
