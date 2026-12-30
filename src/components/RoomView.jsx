@@ -30,6 +30,7 @@ import {
   History,
   ListMusic,
   MicVocal,
+  MoreHorizontal,
   Lock,
   Maximize,
   MessageCircle,
@@ -83,6 +84,8 @@ import BackdropPicker from './BackdropPicker';
 import './RoomView.css';
 import './RoomDesktop.css';
 import './RoomGlass.css';
+import './RoomAndroid.css';
+import { isAndroidApp } from '../utils/androidApp';
 import { isDesktopApp, notifyDesktop, publicOrigin } from '../desktop/desktop.js';
 import { getGlassAppearance, getHomeTheme, getRoomAppearance, saveGlassAppearance, ROOM_APPEARANCE_KEY } from '../utils/appearance';
 import ListeningStats from './ListeningStats';
@@ -476,6 +479,8 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
   const defaultTabRoomRef = useRef(null);
   const [activityInView, setActivityInView] = useState(false);
   const [isMobileLayout, setIsMobileLayout] = useState(() => window.matchMedia?.(ROOM_MOBILE_MEDIA).matches ?? false);
+  // Android APK only: the redesigned room. Website/Windows never match.
+  const androidRoom = isAndroidApp() && !docked;
   useEffect(() => {
     if (!isMobileLayout && activeTab === 'lyrics') setActiveTab('queue');
   }, [activeTab, isMobileLayout]);
@@ -905,7 +910,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
 
   const navigateRoom = (destination) => {
     if (destination !== 'player') setActiveTab(destination);
-    if (isMobileLayout) {
+    if (isMobileLayout || androidRoom) {
       setActivityInView(destination !== 'player');
       setShowSettings(false);
       setShowMetrics(false);
@@ -1804,13 +1809,123 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
     }
   };
 
+  // Android redesign: volume + playback source live in the ••• menu;
+  // everywhere else they stay under the player, exactly as before.
+  const volumeControl = (
+    <>
+              {/* M3: Duet volume control (works for host and guest) + m3 loading note */}
+              <div className="room-volume mt-4 flex items-center gap-3">
+                <button
+                  onClick={applyToggleMute}
+                  aria-label={muted ? 'Unmute song' : 'Mute song'}
+                  title={muted ? 'Unmute song' : 'Mute song'}
+                  className="room-button room-volume-toggle"
+                >
+                  {muted ? <VolumeX size={16} aria-hidden="true" /> : <Volume2 size={16} aria-hidden="true" />}
+                  <span className="room-volume-label">{muted ? 'Unmute song' : 'Mute song'}</span>
+                </button>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  value={Math.round((muted ? 0 : volume) * 100)}
+                  onChange={(e) => applyVolume(Number(e.target.value) / 100)}
+                  aria-label="Volume"
+                  className="room-range h-1.5 flex-1 cursor-pointer appearance-none rounded-full accent-white"
+                  style={{ '--room-range-fill': `${Math.round((muted ? 0 : volume) * 100)}%` }}
+                />
+                <span className="w-10 text-right font-mono text-xs font-semibold text-zinc-400">
+                  {Math.round((muted ? 0 : volume) * 100)}%
+                </span>
+                {playLoading && <span className="text-xs font-semibold text-zinc-400">Loading…</span>}
+              </div>
+    </>
+  );
+  const playbackOptions = (
+              <div className="room-playback-options">
+                <div className="room-source flex flex-col gap-3 border-b border-white/5 pb-4 sm:flex-row sm:items-center sm:justify-between sm:pb-5">
+                  <div>
+                    <p className="room-source-role text-[11px] font-bold tracking-widest text-zinc-500 uppercase">
+                      {isDesktopApp ? 'Your device' : 'Your Phone'} ({isHost ? 'Host' : 'Guest'})
+                    </p>
+                    <p className="text-sm font-bold text-white">Playback Source</p>
+                  </div>
+                  {!isDemo && audioId(currentTrack) ? (
+                    <div className="room-smart-switch-row">
+                      <span className="room-source-pill-active">{{ saavn: 'JioSaavn', audius: 'Audius', upload: 'Room upload' }[mySource]} · Audio</span>
+                      {canControlPlayback && currentTrack && (
+                        <button
+                          type="button"
+                          className="room-button room-smart-switch-btn"
+                          disabled={smartSwitching || !roomConnected}
+                          onClick={() => handleSmartFormatSwitch('youtube')}
+                        >
+                          {smartSwitching ? 'Matching…' : 'Switch to Video'}
+                        </button>
+                      )}
+                    </div>
+                  ) : (
+                    <div role="group" aria-label="Playback source" className="room-source-options">
+                      <button
+                        type="button"
+                        disabled={!roomConnected}
+                        onClick={() => handleSourceSwitch('youtube')}
+                        aria-pressed={mySource === 'youtube'}
+                        className="room-button"
+                      >
+                        YouTube
+                      </button>
+                      {!isDemo && canControlPlayback && currentTrack ? (
+                        <button
+                          type="button"
+                          disabled={!roomConnected || smartSwitching}
+                          onClick={() => handleSmartFormatSwitch('audio')}
+                          className="room-button"
+                        >
+                          {smartSwitching ? 'Finding…' : 'Audio (Free)'}
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={!roomConnected}
+                          onClick={() => handleSourceSwitch('spotify')}
+                          aria-pressed={usesSpotify || (isDemo && mySource === 'local')}
+                          title="Full tracks with Spotify Premium"
+                          className="room-button"
+                        >
+                          <span>
+                            <span className="block">{spotifyAvailable ? 'Audio Only' : spotifyAuth?.accessToken ? 'Manage Spotify' : 'Set up Spotify'}</span>
+                            <span className="block text-[10px]">{spotifyAvailable ? 'Spotify Premium' : spotifyAuth?.accessToken ? 'Premium required' : 'Client ID + Premium'}</span>
+                          </span>
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                {usesSpotify && !isDemo && (
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3 text-xs leading-relaxed text-zinc-300">
+                    <p>Original tracks via Spotify Premium</p>
+                    <button
+                      type="button"
+                      className="min-h-11 font-semibold text-violet-300 hover:text-violet-100 cursor-pointer"
+                      onClick={() => setShowSpotifyModal(true)}
+                    >
+                      {getStoredSpotifyAuth()?.accessToken ? 'Manage Spotify' : 'Connect Spotify'}
+                    </button>
+                  </div>
+                )}
+              </div>
+  );
+
   const progressPct = durationKnown ? Math.min(100, (displaySec / durationSec) * 100) : 0;
   const nextUpTrack = nextUp ? queue.find((item) => item.queueItemId === nextUp)?.track : null;
   const totalQueueSec = queue.reduce((sum, item) => sum + (item.track?.durationSec > 0 ? item.track.durationSec : 0), 0);
 
   return (
     <div
-      className="duet-room studio-room relative min-h-screen overflow-x-hidden"
+      className={`duet-room studio-room relative min-h-screen overflow-x-hidden${androidRoom ? ' duet-android-room' : ''}`}
+      data-android-tab={androidRoom ? (activityInView ? activeTab : 'player') : undefined}
       data-docked={docked || undefined}
       data-dock-top={dockTop}
       data-compact={isMobileLayout}
@@ -2103,14 +2218,14 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                     setShowSettings(false);
                     setShowMetrics(false);
                   }}
-                  className="room-header-action relative inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/10 bg-white/5 text-zinc-300 transition hover:bg-white/10 cursor-pointer"
+                  className="room-header-action room-bell-btn relative inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/10 bg-white/5 text-zinc-300 transition hover:bg-white/10 cursor-pointer"
                   aria-label="Notifications"
                   aria-expanded={showNotifications}
                   title="Notifications"
                 >
                   <Bell className="h-3.5 w-3.5" />
                   {(unreadChatCount + pendingJoins.length) > 0 && (
-                    <span className="absolute -top-0.5 -right-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-rose-500 px-0.5 text-[9px] font-bold text-white">
+                    <span className="room-bell-badge absolute -top-0.5 -right-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-rose-500 px-0.5 text-[9px] font-bold text-white">
                       {unreadChatCount + pendingJoins.length > 9
                         ? '9+'
                         : unreadChatCount + pendingJoins.length}
@@ -2199,15 +2314,15 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                     setShowNotifications(false);
                     setShowMetrics(false);
                   }}
-                  className={`room-header-action inline-flex h-8 w-8 items-center justify-center rounded-full border transition cursor-pointer ${
+                  className={`room-header-action room-menu-btn inline-flex h-8 w-8 items-center justify-center rounded-full border transition cursor-pointer ${
                     showSettings
                       ? 'border-white/30 bg-white text-zinc-950'
                       : 'border-white/10 bg-white/5 text-zinc-300 hover:bg-white/10'
                   }`}
-                  aria-label="Room settings"
+                  aria-label={androidRoom ? 'Room menu' : 'Room settings'}
                   aria-expanded={showSettings}
                 >
-                  <Settings className="h-3.5 w-3.5" />
+                  {androidRoom ? <MoreHorizontal className="h-3.5 w-3.5" /> : <Settings className="h-3.5 w-3.5" />}
                 </button>
               </div>
             )}
@@ -2215,12 +2330,12 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
             {isDemo && (
               <button
                 type="button"
-                className="room-header-action"
-                aria-label="Room settings"
+                className="room-header-action room-menu-btn"
+                aria-label={androidRoom ? 'Room menu' : 'Room settings'}
                 aria-expanded={showSettings}
                 onClick={() => setShowSettings((open) => !open)}
               >
-                <Settings size={16} />
+                {androidRoom ? <MoreHorizontal size={16} /> : <Settings size={16} />}
               </button>
             )}
 
@@ -2281,6 +2396,25 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
               </button>
             </div>
             <div className="room-settings-inner">
+              {androidRoom && (
+                <section className="room-settings-section" aria-labelledby="room-android-menu">
+                  <h2 id="room-android-menu">Room menu</h2>
+                  <div className="room-settings-group">
+                    {!isDemo && (
+                      <button type="button" className="room-android-menu-share"
+                        onClick={() => { setShowSettings(false); handleShareInvite(); }}>
+                        Share room link
+                      </button>
+                    )}
+                    <div className="room-android-menu-theme">
+                      <span>Room theme</span>
+                      <BackdropPicker theme={theme} canChoose={isDemo || (isHost && roomConnected)} onChange={changeTheme} />
+                    </div>
+                    {volumeControl}
+                    {playbackOptions}
+                  </div>
+                </section>
+              )}
               {!isDemo && isHost && (
                 <section className="room-settings-section" aria-labelledby="room-guest-settings">
                   <h2 id="room-guest-settings">Guest permissions</h2>
@@ -2399,6 +2533,16 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
         </dialog>
       )}
       <main className="room-main relative z-10 mx-auto max-w-7xl px-3 py-4 sm:px-8 sm:py-8">
+        {androidRoom && (
+          <p className="room-android-people">
+            <span className="room-android-people-dots" aria-hidden="true">
+              {lobbyParticipants.slice(0, 4).map((person) => (
+                <i key={person.id} style={person.color ? { background: listenerColours[person.color] || undefined } : undefined} />
+              ))}
+            </span>
+            <span><strong>{connectedCount} listening</strong>{' · '}<span className="room-android-sync">{syncLabel}</span></span>
+          </p>
+        )}
         {/* Errors */}
         {(roomError || playerError) && (
           <div role="alert" className="room-error mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-xs text-rose-200">
@@ -2783,6 +2927,15 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                         {roomConnected ? (djId ? 'DJ controls playback' : 'Host controls playback') : 'Reconnecting…'}
                       </span>
                     )}
+                    {androidRoom && !isDemo && skipVote && currentTrack && queue.length > 1 && (
+                      <button type="button" className="room-button room-vote-skip"
+                        aria-label={`Vote to skip ${skipVote.voterIds.length}/${skipVote.required}`}
+                        disabled={!roomConnected || skipVote.voterIds.includes(session?.participantId)}
+                        onClick={() => sendCommand('room:vote-skip', { trackVersion: roomState.playback.trackVersion })}>
+                        <SkipForward size={15} aria-hidden="true" /> Vote skip
+                        {skipVote.voterIds.length > 0 ? ` ${skipVote.voterIds.length}/${skipVote.required}` : ''}
+                      </button>
+                    )}
                     <button type="button" onClick={handleResync} className="room-button room-resync">
                       <RefreshCw size={15} aria-hidden="true" /> Resync
                     </button>
@@ -2802,111 +2955,12 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                 </div>
               </div>
 
-              {/* M3: Duet volume control (works for host and guest) + m3 loading note */}
-              <div className="room-volume mt-4 flex items-center gap-3">
-                <button
-                  onClick={applyToggleMute}
-                  aria-label={muted ? 'Unmute song' : 'Mute song'}
-                  title={muted ? 'Unmute song' : 'Mute song'}
-                  className="room-button room-volume-toggle"
-                >
-                  {muted ? <VolumeX size={16} aria-hidden="true" /> : <Volume2 size={16} aria-hidden="true" />}
-                  <span className="room-volume-label">{muted ? 'Unmute song' : 'Mute song'}</span>
-                </button>
-                <input
-                  type="range"
-                  min={0}
-                  max={100}
-                  value={Math.round((muted ? 0 : volume) * 100)}
-                  onChange={(e) => applyVolume(Number(e.target.value) / 100)}
-                  aria-label="Volume"
-                  className="room-range h-1.5 flex-1 cursor-pointer appearance-none rounded-full accent-white"
-                  style={{ '--room-range-fill': `${Math.round((muted ? 0 : volume) * 100)}%` }}
-                />
-                <span className="w-10 text-right font-mono text-xs font-semibold text-zinc-400">
-                  {Math.round((muted ? 0 : volume) * 100)}%
-                </span>
-                {playLoading && <span className="text-xs font-semibold text-zinc-400">Loading…</span>}
-              </div>
-
+              {!androidRoom && volumeControl}
               <div className="room-player-tool-details" ref={setToolDetails} />
               {!isDemo && skipVote && currentTrack && queue.length > 1 && skipVoters.length > 0 && (
                 <p className="min-w-0 break-words text-xs">Voted: {skipVoters.map((person, index) => <React.Fragment key={person.id}>{index > 0 && ', '}<ListenerDot color={person.color} />{person.name}</React.Fragment>)}</p>
               )}
-              <div className="room-playback-options">
-                <div className="room-source flex flex-col gap-3 border-b border-white/5 pb-4 sm:flex-row sm:items-center sm:justify-between sm:pb-5">
-                  <div>
-                    <p className="room-source-role text-[11px] font-bold tracking-widest text-zinc-500 uppercase">
-                      {isDesktopApp ? 'Your device' : 'Your Phone'} ({isHost ? 'Host' : 'Guest'})
-                    </p>
-                    <p className="text-sm font-bold text-white">Playback Source</p>
-                  </div>
-                  {!isDemo && audioId(currentTrack) ? (
-                    <div className="room-smart-switch-row">
-                      <span className="room-source-pill-active">{{ saavn: 'JioSaavn', audius: 'Audius', upload: 'Room upload' }[mySource]} · Audio</span>
-                      {canControlPlayback && currentTrack && (
-                        <button
-                          type="button"
-                          className="room-button room-smart-switch-btn"
-                          disabled={smartSwitching || !roomConnected}
-                          onClick={() => handleSmartFormatSwitch('youtube')}
-                        >
-                          {smartSwitching ? 'Matching…' : 'Switch to Video'}
-                        </button>
-                      )}
-                    </div>
-                  ) : (
-                    <div role="group" aria-label="Playback source" className="room-source-options">
-                      <button
-                        type="button"
-                        disabled={!roomConnected}
-                        onClick={() => handleSourceSwitch('youtube')}
-                        aria-pressed={mySource === 'youtube'}
-                        className="room-button"
-                      >
-                        YouTube
-                      </button>
-                      {!isDemo && canControlPlayback && currentTrack ? (
-                        <button
-                          type="button"
-                          disabled={!roomConnected || smartSwitching}
-                          onClick={() => handleSmartFormatSwitch('audio')}
-                          className="room-button"
-                        >
-                          {smartSwitching ? 'Finding…' : 'Audio (Free)'}
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          disabled={!roomConnected}
-                          onClick={() => handleSourceSwitch('spotify')}
-                          aria-pressed={usesSpotify || (isDemo && mySource === 'local')}
-                          title="Full tracks with Spotify Premium"
-                          className="room-button"
-                        >
-                          <span>
-                            <span className="block">{spotifyAvailable ? 'Audio Only' : spotifyAuth?.accessToken ? 'Manage Spotify' : 'Set up Spotify'}</span>
-                            <span className="block text-[10px]">{spotifyAvailable ? 'Spotify Premium' : spotifyAuth?.accessToken ? 'Premium required' : 'Client ID + Premium'}</span>
-                          </span>
-                        </button>
-                      )}
-                    </div>
-                  )}
-                </div>
-
-                {usesSpotify && !isDemo && (
-                  <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3 text-xs leading-relaxed text-zinc-300">
-                    <p>Original tracks via Spotify Premium</p>
-                    <button
-                      type="button"
-                      className="min-h-11 font-semibold text-violet-300 hover:text-violet-100 cursor-pointer"
-                      onClick={() => setShowSpotifyModal(true)}
-                    >
-                      {getStoredSpotifyAuth()?.accessToken ? 'Manage Spotify' : 'Connect Spotify'}
-                    </button>
-                  </div>
-                )}
-              </div>
+              {!androidRoom && playbackOptions}
             </div>
           </section>
 
@@ -3201,6 +3255,10 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                 </div>
               )}
 
+              {activeTab === 'queue' && androidRoom && (
+                <button type="button" className="room-android-add-song" disabled={!canAddTracks}
+                  onClick={() => navigateRoom('search')}>+ Add a song</button>
+              )}
               {activeTab === 'queue' && (
                 <div className="room-queue mt-4 space-y-2 overflow-y-auto pr-1">
                   {queue.length === 0 && (
@@ -3469,6 +3527,28 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
           </section>
         </div>
       </main>
+
+      {androidRoom && activityInView && currentTrack && (
+        <div className="room-android-mini" role="group" aria-label="Now playing">
+          <button type="button" className="room-android-mini-main" onClick={() => navigateRoom('player')}
+            aria-label={`Open Listen: ${currentTrack.title}`}>
+            {currentTrack.coverImage
+              ? <img src={coverArt(currentTrack.coverImage)} alt="" />
+              : <span className="room-android-mini-art" aria-hidden="true"><Disc3 size={20} /></span>}
+            <span className="room-android-mini-text">
+              <strong>{currentTrack.title}</strong>
+              <span>{currentTrack.artist} · {syncLabel}</span>
+            </span>
+          </button>
+          <button type="button" className="room-android-mini-play" onClick={handlePlayPause}
+            disabled={!canPlay || playLoading} aria-busy={playLoading}
+            aria-label={playLoading ? 'Loading…' : isPlaying ? 'Pause' : 'Play'}>
+            {playLoading ? <Loader2 size={20} className="motion-safe:animate-spin" aria-hidden="true" />
+              : isPlaying ? <Pause size={20} aria-hidden="true" /> : <Play size={20} aria-hidden="true" />}
+          </button>
+          <span className="room-android-mini-progress" aria-hidden="true"><i style={{ width: `${progressPct}%` }} /></span>
+        </div>
+      )}
 
       <nav className="room-mobile-nav" data-lyrics="true" aria-label="Room navigation">
         {MOBILE_ROOM_NAVIGATION.map(({ id, label, icon: Icon }) => {
