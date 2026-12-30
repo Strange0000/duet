@@ -863,7 +863,7 @@ function DuetAppShell() {
     }
     const profileHandle = normalizeProfileHandle(/^\/profile\/([a-z0-9-]{1,64})\/?$/i.exec(page)?.[1]);
     if (page === '/profile' || page === '/settings/profile' || profileHandle) {
-      return <StudioShell path={page === '/settings/profile' ? '/settings' : '/profile'}>{(theme) =>
+      return <StudioShell path={page === '/settings/profile' ? '/settings' : profileHandle ? '/profile/other' : '/profile'}>{(theme) =>
         <Suspense fallback={<LoadingFallback appearance={theme} />}>
           <CommunityProfile key={page} handle={profileHandle} edit={page === '/settings/profile'}
             onListen={listenTogether} />

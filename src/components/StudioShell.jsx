@@ -2,7 +2,7 @@ import { afterForeground } from '../services/startup';
 import { StudioActivity, useStudioActivity } from '../services/studioActivity';
 import { useDestinationEnabled } from '../services/features';
 import React, { lazy, Suspense, useEffect, useId, useRef, useState } from 'react';
-import { ArrowUpRight, Bell, CalendarDays, ChartNoAxesCombined, Headphones, HeartHandshake, History, House, Menu, MessageCircle, Moon, Plus, Radio, Settings, Sun, Ticket, UserRound, UsersRound, X } from 'lucide-react';
+import { ArrowUpRight, Bell, CalendarDays, ChartNoAxesCombined, ChevronRight, Headphones, HeartHandshake, History, House, Menu, MessageCircle, Moon, Plus, Radio, Settings, Sun, Ticket, UserRound, UsersRound, X } from 'lucide-react';
 import { onAccountProfileSaved, requestAccount } from '../services/accountClient';
 import { getGlassAppearance, getHomeTheme, LANDING_THEME_KEY, saveGlassAppearance } from '../utils/appearance';
 import { loadListenerProfile } from '../utils/listenerProfile';
@@ -272,7 +272,12 @@ function ShellContent({ path, theme, onThemeChange, toolbar, children }) {
     '--studio-mesh-dark': backdropConfig.mesh,
     '--studio-mesh-light': backdropConfig.lightMesh,
   } : undefined;
+  // Android profile is the flat Instagram page: no logo/bell/gear
+  // toolbar (profile carries its own handle/create/menu bar) and a
+  // flat bottom nav. Website/Windows and other pages keep the shell.
+  const androidProfile = isAndroidApp() && (path === '/profile' || path === '/profile/other');
   return <div className="studio-application" data-theme={appearance} data-sidebar-open={navigationOpen}
+    data-android-profile={androidProfile || undefined}
     data-backdrop={backdrop} data-glass={glass ? 'on' : 'off'}
     style={backdropStyle}>
     <header className="studio-app-toolbar">
@@ -325,14 +330,35 @@ function ShellContent({ path, theme, onThemeChange, toolbar, children }) {
       {isAndroidApp() && (
         <nav aria-label="Appearance" className="studio-sidebar-appearance">
           <h2>Appearance</h2>
-          <button type="button" className="studio-sidebar-appearance-row"
-            aria-label={`Switch to ${nextTheme} mode`} onClick={onThemeChange || toggleUncontrolledTheme}>
-            {nextTheme === 'light' ? <Sun size={20} aria-hidden="true" /> : <Moon size={20} aria-hidden="true" />}
-            <span>{appearance === 'light' ? 'Light mode' : 'Dark mode'}</span>
+          <button type="button" role="switch" aria-checked={appearance === 'dark'}
+            className="studio-sidebar-appearance-row studio-sidebar-darkmode-row"
+            aria-label="Dark mode" onClick={onThemeChange || toggleUncontrolledTheme}>
+            <Moon size={20} aria-hidden="true" />
+            <span className="studio-sidebar-appearance-label">Dark mode
+              <small>{appearance === 'dark' ? 'On' : 'Off — light mode'}</small>
+            </span>
+            <span className="studio-switch" data-on={appearance === 'dark'} aria-hidden="true"><span /></span>
           </button>
-          <div className="studio-sidebar-appearance-row studio-sidebar-theme-row">
-            <span>Theme</span>
+          <div className="studio-sidebar-appearance-row studio-sidebar-theme-row" role="button" tabIndex={0}
+            aria-label={`Theme, current ${backdropConfig.name}. Tap to change`}
+            onClick={event => {
+              if (!event.target.closest('.backdrop-picker')) {
+                event.currentTarget.querySelector('.backdrop-picker > button')?.click();
+              }
+            }}
+            onKeyDown={event => {
+              if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault();
+                event.currentTarget.querySelector('.backdrop-picker > button')?.click();
+              }
+            }}>
+            <span className="studio-sidebar-theme-swatch" aria-hidden="true"
+              style={{ background: backdropConfig.swatch }} />
+            <span className="studio-sidebar-appearance-label">Theme
+              <small>{backdropConfig.name}</small>
+            </span>
             <BackdropPicker lobby theme={backdrop} onChange={chooseBackdrop} glass={glass} onGlassChange={chooseGlass} />
+            <ChevronRight size={18} aria-hidden="true" />
           </div>
         </nav>
       )}
@@ -354,6 +380,11 @@ function ShellContent({ path, theme, onThemeChange, toolbar, children }) {
     <nav className="studio-mobile-dock" aria-label="Quick navigation">
       {[[House, 'Lobby', '/studio'], [Radio, 'Live', '/live'], [UsersRound, 'Feed', '/community'], [MessageCircle, 'Inbox', '/messages']].filter(([, , href]) => enabled(href)).map(([Icon, label, href]) =>
         <a key={href} href={href} aria-current={path === href ? 'page' : undefined}><Icon size={19} aria-hidden="true" />{label}</a>)}
+      {isAndroidApp() && <a href="/profile" aria-current={path === '/profile' ? 'page' : undefined}>
+        <span className="studio-dock-avatar" aria-hidden="true">
+          {profile?.avatar ? <ListenerAvatar avatar={profile.avatar} />
+            : (profile?.name?.[0]?.toUpperCase() || <UserRound size={15} />)}
+        </span>Profile</a>}
     </nav>
   </div>;
 }

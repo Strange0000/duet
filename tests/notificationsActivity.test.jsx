@@ -52,11 +52,11 @@ it('renders activity entries with mark-all/clear instead of Loading…', async (
   expect(node.textContent).toContain('Test');
   expect(node.textContent).toContain('invited you to a listening room');
   expect(button('Clear notifications')).toBeTruthy();
-  await act(async () => button('Mark all as read').click());
+  await act(async () => button('Mark all read').click());
   const readCall = fetcher.mock.calls.find(([url]) => String(url).includes('/activity/read'));
   expect(readCall).toBeTruthy();
   expect(readCall[1].method).toBe('PUT');
-  expect(button('Mark all as read')).toBeUndefined();
+  expect(button('Mark all read')).toBeUndefined();
 });
 
 it('renders the empty state when there are no entries', async () => {
