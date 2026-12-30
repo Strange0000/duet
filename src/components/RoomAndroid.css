@@ -895,3 +895,13 @@
 #root.duet-android-room .room-android-mini :is(strong, span, button) { color: inherit; }
 /* Appearance/theme live in the ••• menu on Android; header stays one line. */
 #root.duet-android-room .room-header-appearance { display: none !important; }
+#root.duet-android-room .room-android-menu-screen {
+  width: 100%;
+  min-height: 52px;
+  border-radius: 999px;
+  border: 1px solid var(--room-edge, rgb(255 255 255 / 18%));
+  background: color-mix(in srgb, var(--room-surface, #1d1229) 90%, #7c3aed);
+  color: var(--room-ink, #fff);
+  font-weight: 800;
+  cursor: pointer;
+}

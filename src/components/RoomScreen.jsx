@@ -436,8 +436,20 @@ export default function RoomScreen({room, stageNode, screenNode}) {
     ...(localTrack ? [{id:'local-screen', name:'You', track:localTrack, audio:null, local:true}] : []),
   ];
   const focusedScreen = desktopScreens.find(screen => screen.id === focusedId) || desktopScreens[0];
-  const control = supported && <button type="button" className="room-button room-tool-icon screen-start"
-    disabled={offline} aria-label="Share screen" title="Share screen" onClick={()=>setOptions(true)}>
+  const requestShare = () => {
+    if (supported) { setOptions(true); return; }
+    // Android WebView has no getDisplayMedia and there is no native
+    // MediaProjection path yet: keep the option visible and say so
+    // plainly instead of silently hiding screen share.
+    setError('Screen sharing is not available in the Android app yet. Join from a browser or PC to share your screen — you can still watch screens shared by others.');
+  };
+  useEffect(() => {
+    const onRequest = () => requestShare();
+    window.addEventListener('duet:screen-share-request', onRequest);
+    return () => window.removeEventListener('duet:screen-share-request', onRequest);
+  });
+  const control = <button type="button" className="room-button room-tool-icon screen-start"
+    disabled={offline} aria-label="Share screen" title="Share screen" onClick={requestShare}>
     <MonitorUp size={18}/>
   </button>;
   return <>

@@ -2409,6 +2409,17 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                         Share room link
                       </button>
                     )}
+                    <button type="button" className="room-android-menu-screen"
+                      onClick={() => {
+                        setShowSettings(false);
+                        if (isDemo) {
+                          showToast('Screen sharing is not available in the Android app yet. Join from a browser or PC to share your screen.');
+                        } else {
+                          window.dispatchEvent(new CustomEvent('duet:screen-share-request'));
+                        }
+                      }}>
+                      Screen share
+                    </button>
                     <div className="room-android-menu-theme">
                       <span>Room theme</span>
                       <BackdropPicker inline theme={theme} canChoose={isDemo || (isHost && roomConnected)} onChange={changeTheme} />
