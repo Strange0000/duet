@@ -122,7 +122,7 @@ export function resolvePlaybackStatus({
     // of 'waiting' — the music IS playing, just alone.
     if (!hasPartner) return 'playing';
     if (!partnerReady || !meReady) return 'waiting';
-    return Math.abs(driftMs) < 350 && partnerInSync ? 'in-sync' : 'syncing';
+    return Math.abs(driftMs) < 750 && partnerInSync ? 'in-sync' : 'syncing';
   }
   if (effective === 'buffering') return 'buffering';
   if (effective === 'paused' || effective === 'ended') return 'paused';
@@ -138,7 +138,7 @@ export function resolvePlaybackStatus({
     // E-14/I-07: solo host — show 'playing' not 'waiting'.
     if (!hasPartner) return 'playing';
     if (!partnerReady || !meReady) return 'waiting';
-    return Math.abs(driftMs) < 350 && partnerInSync ? 'in-sync' : 'syncing';
+    return Math.abs(driftMs) < 750 && partnerInSync ? 'in-sync' : 'syncing';
   }
   return 'waiting';
 }
@@ -202,11 +202,13 @@ export function shouldReapplyPlayback({
 
 /**
  * Evaluates whether a drift correction seek should occur based on thresholds & cooldowns.
- * Thresholds:
+ * Thresholds (1.0.5: raised to break the seek->buffer->seek chase loop;
+ * every YouTube seek flushes its buffer, so chasing 350ms drift caused
+ * the "keeps buffering" loop on Android):
  *  - < 150ms: no correction
- *  - 150ms..350ms: tolerate minor jitter
- *  - 350ms..1000ms: correct after >= 2 consecutive measurements + cooldown
- *  - > 1000ms: controlled seek (with cooldown)
+ *  - 150ms..750ms: tolerate (still same-second sync)
+ *  - 750ms..2000ms: correct after >= 3 consecutive measurements + 10s cooldown
+ *  - > 2000ms: controlled seek (8s cooldown)
  */
 export function evaluateDriftCorrection({
   expectedMs,
@@ -246,7 +248,7 @@ export function evaluateDriftCorrection({
     };
   }
 
-  if (absDrift < 350) {
+  if (absDrift < 750) {
     return {
       action: 'tolerate',
       driftMs: Math.round(driftMs),
@@ -255,10 +257,10 @@ export function evaluateDriftCorrection({
     };
   }
 
-  if (absDrift <= 1000) {
+  if (absDrift <= 2000) {
     const nextCount = consecutiveModerateCount + 1;
-    const cooldownOk = nowMs - lastCorrectionAtMs >= Math.max(2500, minSeekIntervalMs);
-    if (nextCount >= 2 && cooldownOk) {
+    const cooldownOk = nowMs - lastCorrectionAtMs >= Math.max(10000, minSeekIntervalMs);
+    if (nextCount >= 3 && cooldownOk) {
       return {
         action: 'seek',
         targetMs: Math.round(expectedMs),
@@ -275,8 +277,8 @@ export function evaluateDriftCorrection({
     };
   }
 
-  // > 1000ms
-  const cooldownOk = nowMs - lastCorrectionAtMs >= Math.max(1500, minSeekIntervalMs);
+  // > 2000ms
+  const cooldownOk = nowMs - lastCorrectionAtMs >= Math.max(8000, minSeekIntervalMs);
   return {
     action: cooldownOk ? 'seek' : 'cooldown',
     targetMs: Math.round(expectedMs),

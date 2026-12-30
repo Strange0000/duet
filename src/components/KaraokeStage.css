@@ -2759,3 +2759,5 @@ html[data-karaoke="true"] .duet-youtube-frame {
   backdrop-filter: blur(12px) saturate(140%);
   -webkit-backdrop-filter: blur(12px) saturate(140%);
 }
+.karaoke-stage:has(.karaoke-android-sheet[data-open="true"]) :is(.stage-rim, .karaoke-backdrop-art) { animation-play-state: paused; }
+.karaoke-android-sheet-scroll { will-change: scroll-position; contain: content; }

@@ -1414,7 +1414,7 @@ export function RoomProvider({ children }) {
         advancingYoutubeSamplesRef.current = advancing ? advancingYoutubeSamplesRef.current + 1 : 0;
       }
       const appleMobile = youtube && usesAppleMobilePlayback();
-      const stablePlayback = appleMobile
+      const stablePlayback = youtube
         ? advancingYoutubeSamplesRef.current >= 2
         : advancing;
       if (stablePlayback) {
@@ -1530,7 +1530,7 @@ export function RoomProvider({ children }) {
         expectedMs,
         actualMs,
         lastCorrectionAtMs: lastCorrectionAtRef.current,
-        minSeekIntervalMs: appleMobile ? 8000 : 0,
+        minSeekIntervalMs: 8000,
         consecutiveModerateCount: consecutiveDriftRef.current,
         playerDurationMs: realDurationMs > 0 ? realDurationMs : realDurationRef.current || null,
       });

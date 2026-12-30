@@ -52,10 +52,11 @@ describe('ClockSync & PlaybackSync', () => {
     // 150..350ms -> tolerate
     expect(evaluateDriftCorrection({ expectedMs: 10000, actualMs: 10250 }).action).toBe('tolerate');
 
-    // 350..1000ms -> wait on first sample, seek on second consecutive sample
+    // 750..2000ms -> wait until third consecutive sample, then seek
+    expect(evaluateDriftCorrection({ expectedMs: 10000, actualMs: 10500 }).action).toBe('tolerate');
     const first = evaluateDriftCorrection({
       expectedMs: 10000,
-      actualMs: 10500,
+      actualMs: 11500,
       consecutiveModerateCount: 0,
       lastCorrectionAtMs: 0,
       nowMs: 10000,
@@ -65,21 +66,32 @@ describe('ClockSync & PlaybackSync', () => {
 
     const second = evaluateDriftCorrection({
       expectedMs: 10000,
-      actualMs: 10500,
+      actualMs: 11500,
       consecutiveModerateCount: first.nextConsecutiveCount,
       lastCorrectionAtMs: 0,
       nowMs: 10000,
     });
-    expect(second.action).toBe('seek');
-    expect(second.targetMs).toBe(10000);
+    expect(second.action).toBe('wait');
+    const third = evaluateDriftCorrection({
+      expectedMs: 10000,
+      actualMs: 11500,
+      consecutiveModerateCount: second.nextConsecutiveCount,
+      lastCorrectionAtMs: 0,
+      nowMs: 20000,
+    });
+    expect(third.action).toBe('seek');
+    expect(third.targetMs).toBe(10000);
 
-    // > 1000ms -> seek immediately if cooldown elapsed
+    // > 2000ms -> seek if 8s cooldown elapsed; inside cooldown it waits
     const large = evaluateDriftCorrection({
       expectedMs: 10000,
-      actualMs: 12000,
+      actualMs: 13000,
       lastCorrectionAtMs: 0,
       nowMs: 10000,
     });
+    expect(evaluateDriftCorrection({
+      expectedMs: 10000, actualMs: 13000, lastCorrectionAtMs: 9000, nowMs: 10000,
+    }).action).toBe('cooldown');
     expect(large.action).toBe('seek');
   });
 

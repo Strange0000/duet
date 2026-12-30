@@ -891,7 +891,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
   useEffect(() => {
     if (!showSettings) return;
     const onDown = (event) => {
-      if (!event.target.closest('.room-settings, [aria-label="Room settings"]')) setShowSettings(false);
+      if (!event.target.closest('.room-settings, [aria-label="Room settings"], [aria-label="Room menu"]')) setShowSettings(false);
     };
     document.addEventListener('mousedown', onDown);
     return () => document.removeEventListener('mousedown', onDown);

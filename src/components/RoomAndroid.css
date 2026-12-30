@@ -929,3 +929,30 @@
   margin-top: 0.8rem; min-height: 44px; padding: 0.5rem 1.2rem; border-radius: 999px;
   border: 0; background: linear-gradient(90deg, #c53fd6, #e05299); color: #fff; font-weight: 800; cursor: pointer;
 }
+
+/* Specificity-proof Android fixes (glass-themes #root rules win otherwise) */
+#root .studio-room.duet-android-room .room-android-mini-main {
+  background: transparent !important; border: 0; box-shadow: none; color: var(--room-ink);
+}
+#root .studio-room.duet-android-room .room-voice-menu > .room-tool-icon {
+  width: 44px; height: 44px; border-radius: 999px;
+  background: rgb(255 255 255 / 9%) !important; color: var(--room-ink);
+  border: 1px solid var(--room-edge);
+}
+#root .studio-room.duet-android-room .room-header { z-index: 50; }
+#root .studio-room.duet-android-room .room-settings {
+  max-height: calc(100dvh - var(--room-top, 4rem) - 1rem);
+}
+#root .studio-room.duet-android-room .room-main {
+  padding-bottom: calc(var(--room-bottom, 4.5rem) + var(--android-mini, 5.25rem) + 1.5rem) !important;
+}
+#root .studio-room.duet-android-room .room-toast {
+  bottom: calc(var(--room-bottom, 4.5rem) + var(--android-mini, 5.25rem) + 18px);
+}
+@media (max-width: 430px) {
+  #root .studio-room.duet-android-room .room-code { padding-inline: 0.625rem !important; }
+  #root .studio-room.duet-android-room .room-code > svg { display: none; }
+}
+/* Keyboard open in chat: composer owns the bottom edge */
+#root .studio-room.duet-android-room:has(.room-composer:focus-within)
+  :is(.room-mobile-nav, .room-android-mini) { display: none !important; }
