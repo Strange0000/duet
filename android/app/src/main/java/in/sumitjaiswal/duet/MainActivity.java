@@ -47,6 +47,7 @@ public class MainActivity extends BridgeActivity {
     private boolean pipHasVideo = false;
     private Rect pipSourceRect = null;
     private boolean pipReceiverRegistered = false;
+    private boolean screenShareActive = false;
     static final String ACTION_PIP_CONTROL = "in.sumitjaiswal.duet.PIP_CONTROL";
     static final String EXTRA_PIP_ACTION = "pip_action";
 
@@ -145,6 +146,8 @@ public class MainActivity extends BridgeActivity {
     }
 
     public void stopScreenShare() {
+        screenShareActive = false;
+        refreshPipParams();
         Intent intent = new Intent(this, DuetScreenShareService.class);
         intent.setAction(DuetScreenShareService.ACTION_STOP);
         try {
@@ -169,7 +172,12 @@ public class MainActivity extends BridgeActivity {
         intent.putExtra(DuetScreenShareService.EXTRA_DATA_SAVER, pendingScreenShareDataSaver);
         try {
             ContextCompat.startForegroundService(this, intent);
+            // While sharing, auto-PiP must not shrink the captured
+            // activity into a PiP window (breaks the shared view).
+            screenShareActive = true;
+            refreshPipParams();
         } catch (Exception e) {
+            screenShareActive = false;
             dispatchScreenShareEvent("error",
                     "\"message\":\"Screen share could not start on this phone.\"");
         }
@@ -288,7 +296,8 @@ public class MainActivity extends BridgeActivity {
         // Bridge calls arrive on the JS bridge thread; PiP params must be
         // set on the UI thread or they can silently fail / go stale.
         runOnUiThread(() -> {
-            this.pipEligible = eligible;
+            this.pipEligible = eligible && !screenShareActive;
+            if (!eligible) this.pipPlaying = false;
             refreshPipParams();
         });
     }
@@ -300,7 +309,7 @@ public class MainActivity extends BridgeActivity {
             this.pipCanControl = canControl;
             this.pipCanStep = canStep;
             this.pipHasVideo = hasVideo;
-            this.pipEligible = playing;
+            this.pipEligible = playing && !screenShareActive;
             refreshPipParams();
         });
     }
@@ -366,7 +375,7 @@ public class MainActivity extends BridgeActivity {
             builder.setSourceRectHint(pipSourceRect);
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            builder.setAutoEnterEnabled(pipEligible);
+            builder.setAutoEnterEnabled(pipEligible && pipPlaying && !screenShareActive);
             // Seamless resize without a source rect crossfades the whole
             // activity (cropped room text); only morph from the stage rect.
             builder.setSeamlessResizeEnabled(pipSourceRect != null);
@@ -395,7 +404,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     protected void onUserLeaveHint() {
         super.onUserLeaveHint();
-        if (pipEligible && isPipSupported() && !isInPictureInPictureMode()) {
+        if (pipEligible && pipPlaying && !screenShareActive && isPipSupported() && !isInPictureInPictureMode()) {
             enterPipMode();
         }
     }

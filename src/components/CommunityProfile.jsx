@@ -1,9 +1,9 @@
 import { useFeature } from '../services/features';
 import React, { useEffect, useRef, useState } from 'react';
-import { Bookmark, Disc3, FileEdit, Grid3X3, MessageCircle, Plus, Settings, Trash2, X } from 'lucide-react';
+import { Bell, Bookmark, CalendarDays, Camera, ChevronDown, Clock, Disc3, FileEdit, Grid3X3, History, Menu, MessageCircle, MoreHorizontal, Plus, Radio, Settings, Share2, Sparkles, SquarePlus, Trash2, UserRound, UserRoundPlus, UsersRound, X } from 'lucide-react';
 import { isAndroidApp } from '../utils/androidApp';
 import { accountClient, accountsAvailable, requestAccount, saveAccountProfile } from '../services/accountClient';
-import { communityPhoto, communityRequest, useCommunityData, useCommunitySession, useCommunitySessionLoad } from '../services/communityClient';
+import { communityPhoto, communityRequest, shareCommunityPath, useCommunityData, useCommunitySession, useCommunitySessionLoad } from '../services/communityClient';
 import { LoadMore, mergePage } from './LoadMore';
 import { CommunityAvatar, FollowControl, MorePosts, Posts, postLink, profilePath, ShareControl } from './CommunityPage';
 import ListenerProfile, { ListenerAvatar } from './ListenerProfile';
@@ -39,6 +39,100 @@ function PeopleDialog({ handle, kind, token, close }) {
   </dialog>;
 }
 
+// --- Android Instagram profile chrome (approved design 2026-12-30) ---
+// Flat white/black, no app logo/bell/gear bar on the profile: the top
+// bar is handle + create + menu (own/guest) or handle + more (other).
+// Menu/create/more open flat bottom sheets wired to real destinations.
+function IgSheet({ label, close, children }) {
+  useEffect(() => {
+    const escape = (event) => { if (event.key === 'Escape') close(); };
+    document.addEventListener('keydown', escape);
+    return () => document.removeEventListener('keydown', escape);
+  }, [close]);
+  return <div className="ig-sheet-backdrop" onClick={close}>
+    <section className="ig-sheet" role="dialog" aria-modal="true" aria-label={label}
+      onClick={(event) => event.stopPropagation()}>
+      <span className="ig-sheet-grab" aria-hidden="true" />
+      {children}
+    </section>
+  </div>;
+}
+
+function IgSheetLink({ href, icon: Icon, children }) {
+  return <a className="ig-sheet-row" href={href}><Icon size={22} aria-hidden="true" />{children}</a>;
+}
+
+function IgMenuSheet({ close, guest }) {
+  return <IgSheet label="Profile menu" close={close}>
+    <IgSheetLink href="/settings" icon={Settings}>Settings</IgSheetLink>
+    <IgSheetLink href="/notifications" icon={Bell}>Notifications</IgSheetLink>
+    <IgSheetLink href="/settings/notifications" icon={Bell}>Notification settings</IgSheetLink>
+    <IgSheetLink href="/history" icon={History}>Listening history</IgSheetLink>
+    <IgSheetLink href="/recap" icon={Sparkles}>Monthly recap</IgSheetLink>
+    <IgSheetLink href="/scheduled" icon={CalendarDays}>Scheduled rooms</IgSheetLink>
+    <IgSheetLink href="/friends" icon={UsersRound}>Friends</IgSheetLink>
+    {guest && <IgSheetLink href="/sign-in" icon={UserRound}>Log in</IgSheetLink>}
+  </IgSheet>;
+}
+
+function IgCreateSheet({ close, onNewPost }) {
+  return <IgSheet label="Create" close={close}>
+    {onNewPost
+      ? <button type="button" className="ig-sheet-row" onClick={() => { close(); onNewPost(); }}>
+          <SquarePlus size={22} aria-hidden="true" />New post</button>
+      : <IgSheetLink href="/community" icon={SquarePlus}>New post</IgSheetLink>}
+    <IgSheetLink href="/studio/create" icon={Radio}>Create a room</IgSheetLink>
+    <IgSheetLink href="/scheduled" icon={CalendarDays}>Schedule a room</IgSheetLink>
+  </IgSheet>;
+}
+
+// Own/guest top bar: handle⌄ (account menu) + create + ☰ (menu).
+function IgTopBar({ label, sheet, setSheet, guest, onNewPost }) {
+  return <>
+    <div className="ig-profile-topbar">
+      <button type="button" className="ig-profile-handle-btn" aria-label="Account options"
+        aria-expanded={sheet === 'menu'} onClick={() => setSheet('menu')}>
+        <strong>{label}</strong><ChevronDown size={16} aria-hidden="true" />
+      </button>
+      <span className="ig-profile-topbar-actions">
+        <button type="button" aria-label="Create" aria-expanded={sheet === 'create'}
+          onClick={() => setSheet('create')}><SquarePlus size={26} strokeWidth={1.8} aria-hidden="true" /></button>
+        <button type="button" aria-label="Menu" aria-expanded={sheet === 'menu'}
+          onClick={() => setSheet('menu')}><Menu size={27} strokeWidth={1.9} aria-hidden="true" /></button>
+      </span>
+    </div>
+    {sheet === 'menu' && <IgMenuSheet guest={guest} close={() => setSheet(null)} />}
+    {sheet === 'create' && <IgCreateSheet onNewPost={onNewPost} close={() => setSheet(null)} />}
+  </>;
+}
+
+function IgAvatar({ own, children }) {
+  return <div className="ig-profile-avatar">
+    <div className="ig-avatar-ring"><div className="ig-avatar-gap">{children}</div></div>
+    {own && <a className="ig-avatar-plus" href="/settings/profile" aria-label="Add profile photo">
+      <Plus size={14} strokeWidth={2.6} aria-hidden="true" /></a>}
+  </div>;
+}
+
+function IgHighlights({ onNew }) {
+  return <nav className="ig-profile-highlights" aria-label="Shortcuts">
+    <a href="/history"><span aria-hidden="true"><Clock size={26} strokeWidth={1.7} /></span>History</a>
+    <a href="/recap"><span aria-hidden="true"><Sparkles size={26} strokeWidth={1.7} /></span>Recap</a>
+    <a href="/scheduled"><span aria-hidden="true"><CalendarDays size={26} strokeWidth={1.7} /></span>Scheduled</a>
+    <button type="button" onClick={onNew}><span aria-hidden="true"><Plus size={24} strokeWidth={1.7} /></span>New</button>
+  </nav>;
+}
+
+function IgEmptyPosts({ own, name }) {
+  return <div className="ig-empty-state">
+    <span className="ig-empty-icon" aria-hidden="true"><Camera size={34} strokeWidth={1.6} /></span>
+    <h2>No posts yet</h2>
+    <p>{own ? 'Share your first listening moment with your followers.'
+      : `When ${name} shares a listening moment, it will appear here.`}</p>
+    {own && <a className="ig-empty-cta" href="/community">Create your first post</a>}
+  </div>;
+}
+
 function ProfileContent({ handle, viewer, token, onListen }) {
   const feed = useFeature('community');
   const friends = useFeature('friends');
@@ -50,6 +144,8 @@ function ProfileContent({ handle, viewer, token, onListen }) {
   });
   const [layout, setLayout] = useState('grid');
   const [showPeople, setShowPeople] = useState(null);
+  const [sheet, setSheet] = useState(null);
+  const [shareFeedback, setShareFeedback] = useState(null);
   const path = '/profiles/' + encodeURIComponent(handle);
   const own = viewer?.handle === handle;
   const tab = selected === 'saved' && !own ? 'posts'
@@ -76,36 +172,69 @@ function ProfileContent({ handle, viewer, token, onListen }) {
         : <button type="button" disabled aria-describedby="message-reason">Message</button>)}
       <ShareControl path={profilePath(handle)} label="Share profile" />
     </>;
+  // Android actions exactly as designed: own = flat grey Edit/Share +
+  // person-add square (find people); other = plum Follow + grey
+  // Message + person-add. Compare/Share for other move to the ⋯ sheet.
+  const followControl = <FollowControl subject={profile} viewer={viewer} token={token} onChange={(state) => resource.update(({ profile: current }) => ({
+    profile: { ...current, ...state, counts: { ...current.counts,
+      followers: current.counts.followers + Number(state.following) - Number(current.following) } },
+  }))} />;
+  const personAdd = <a className="ig-person-add" href="/friends" aria-label="Find people">
+    <UserRoundPlus size={19} strokeWidth={1.9} aria-hidden="true" /></a>;
+  const androidActions = own ? <>
+      <a className="ig-btn-grey" href="/settings/profile">Edit profile</a>
+      <ShareControl path={profilePath(handle)} label="Share profile" />
+      {personAdd}
+    </> : <>
+      {followControl}
+      {messages && (profile.following
+        ? <a className="ig-btn-grey" href={'/messages?to=' + encodeURIComponent(handle)}>Message</a>
+        : <button type="button" className="ig-btn-grey" disabled aria-describedby="message-reason">Message</button>)}
+      {personAdd}
+    </>;
+  const handleLabel = (displayHandle(profile) || profile.name).replace(/^@/, '');
   const profileStats = <>
-    {feed && <button type="button" onClick={() => setTab('posts')}><strong>{profile.counts.posts}</strong><span>Posts</span></button>}
-    <button type="button" onClick={() => setShowPeople('followers')}><strong>{profile.counts.followers}</strong><span>Followers</span></button>
-    <button type="button" onClick={() => setShowPeople('following')}><strong>{profile.counts.following}</strong><span>Following</span></button>
+    {feed && <button type="button" onClick={() => setTab('posts')}><strong>{profile.counts.posts}</strong><span>{androidProfile ? 'posts' : 'Posts'}</span></button>}
+    <button type="button" onClick={() => setShowPeople('followers')}><strong>{profile.counts.followers}</strong><span>{androidProfile ? 'followers' : 'Followers'}</span></button>
+    <button type="button" onClick={() => setShowPeople('following')}><strong>{profile.counts.following}</strong><span>{androidProfile ? 'following' : 'Following'}</span></button>
   </>;
-  return <main className={androidProfile ? 'social-page ig-profile-page duet-android-profile' : 'social-page'}>
+  // Android header carries no social-card class: glass card rules
+  // outranked the transparent header, so the old card still painted.
+  return <main className={androidProfile ? 'social-page ig-profile-page duet-android-profile' : 'social-page'} data-profile-kind={own ? 'own' : 'other'}>
     {androidProfile ? (
-    <section className="social-card ig-profile-header" aria-labelledby="listener-profile-title">
-      <div className="ig-profile-topbar">
-        <strong>{displayHandle(profile) || profile.name}</strong>
-        <span>
-          {/* No bell here: the app top bar bell is the single
-              notifications entry point (duplicate fix, 1.0.6). */}
-          {/* No gear: Settings lives in the sidebar only. */}
-        </span>
-      </div>
+    <section className="ig-profile-header" aria-labelledby="listener-profile-title">
+      {own
+        ? <IgTopBar label={handleLabel} sheet={sheet} setSheet={setSheet} />
+        : <>
+          <div className="ig-profile-topbar">
+            <strong className="ig-profile-handle-label">{handleLabel}</strong>
+            <span className="ig-profile-topbar-actions">
+              <button type="button" aria-label="More options" aria-expanded={sheet === 'more'}
+                onClick={() => setSheet('more')}><MoreHorizontal size={27} strokeWidth={1.9} aria-hidden="true" /></button>
+            </span>
+          </div>
+          {sheet === 'more' && <IgSheet label="Profile options" close={() => setSheet(null)}>
+            <button type="button" className="ig-sheet-row" onClick={async () => {
+              setShareFeedback(await shareCommunityPath(profilePath(handle)));
+            }}><Share2 size={22} aria-hidden="true" />Share profile</button>
+            {shareFeedback === '' && <p className="ig-sheet-note" role="status">Link copied.</p>}
+            {shareFeedback && <input className="ig-sheet-input" aria-label="Copy this link" readOnly
+              value={shareFeedback} onFocus={(event) => event.target.select()} />}
+            {friends && viewer && <IgSheetLink href={'/friends?with=' + encodeURIComponent(handle)} icon={UsersRound}>Compare music</IgSheetLink>}
+          </IgSheet>}
+        </>}
       <div className="ig-profile-top">
-        <div className="ig-profile-avatar"><CommunityAvatar profile={profile} /></div>
+        <IgAvatar own={own}><CommunityAvatar profile={profile} /></IgAvatar>
         <div className="ig-profile-stats" aria-label="Profile statistics">{profileStats}</div>
       </div>
-      <h1 id="listener-profile-title" className="ig-profile-name">{profile.name}</h1>
-      {profile.bio && <p className="ig-profile-bio">{profile.bio}</p>}
-      {profile.genres.length > 0 && <ul className="social-genres" aria-label="Favourite genres">{profile.genres.map((genre) => <li key={genre}>{genre}</li>)}</ul>}
-      <div className="ig-profile-actions">{profileActions}</div>
-      {messages && !own && !profile.following && <p className="social-muted" id="message-reason">Follow this listener to start a conversation.</p>}
-      {own && <nav className="ig-profile-highlights" aria-label="Shortcuts">
-        <a href="/history"><span aria-hidden="true">◷</span>History</a>
-        <a href="/recap"><span aria-hidden="true">✦</span>Recap</a>
-        <a href="/scheduled"><span aria-hidden="true">▦</span>Scheduled</a>
-      </nav>}
+      <div className="ig-profile-bio-block">
+        <h1 id="listener-profile-title" className="ig-profile-name">{profile.name}</h1>
+        {profile.genres.length > 0 && <p className="ig-profile-genres">{profile.genres.join(' · ')}</p>}
+        {profile.bio && <p className="ig-profile-bio">{profile.bio}</p>}
+      </div>
+      <div className="ig-profile-actions">{androidActions}</div>
+      {messages && !own && !profile.following && <p className="ig-message-reason" id="message-reason">Follow this listener to start a conversation.</p>}
+      {own && <IgHighlights onNew={() => setSheet('create')} />}
     </section>
     ) : (
     <section className="social-card social-profile" aria-labelledby="listener-profile-title">
@@ -121,10 +250,17 @@ function ProfileContent({ handle, viewer, token, onListen }) {
       <div className="social-stats" aria-label="Profile statistics">{profileStats}</div>
     </section>
     )}
-    <nav className="social-tabs" aria-label="Profile sections">
-      {(own ? [...tabs, ['saved', 'Saved']] : tabs).filter(([key]) => feed || !['posts', 'saved'].includes(key)).map(([value, label]) => <button type="button" key={value} aria-pressed={tab === value} onClick={() => setTab(value)}>{label}</button>)}
+    <nav className={androidProfile ? 'ig-profile-tabs' : 'social-tabs'} aria-label="Profile sections">
+      {(androidProfile
+        ? (own ? [['posts', 'Posts', Grid3X3], ['rooms', 'Rooms', Radio], ['saved', 'Saved', Bookmark], ['about', 'About', UserRound]]
+          : [['posts', 'Posts', Grid3X3], ['rooms', 'Rooms', Radio], ['about', 'About', UserRound]])
+        : (own ? [...tabs, ['saved', 'Saved']] : tabs).map(([value, label]) => [value, label, null]))
+        .filter(([key]) => feed || !['posts', 'saved'].includes(key))
+        .map(([value, label, Icon]) => <button type="button" key={value} aria-pressed={tab === value}
+          aria-label={androidProfile ? label : undefined} title={androidProfile ? label : undefined}
+          onClick={() => setTab(value)}>{Icon ? <Icon size={25} strokeWidth={1.8} aria-hidden="true" /> : label}</button>)}
     </nav>
-    {own && tab === 'saved' && <section aria-label="Saved posts">
+    {own && tab === 'saved' && <section className={androidProfile ? 'ig-tab-section' : undefined} aria-label="Saved posts">
       {friends && memories && <a className="studio-app-button" href="/friends?view=saved">Song memories</a>}
       <Posts resource={saved} token={token} viewer={viewer} onListen={onListen} savedOnly
         empty={<p className="social-empty">Save a post from the feed to find it here. Only you can see this list.</p>} />
@@ -145,12 +281,13 @@ function ProfileContent({ handle, viewer, token, onListen }) {
           </a>
         </li>)}
       </ul> : <Posts resource={posts} viewer={viewer} token={token} onListen={onListen}
-        showFollow={false} empty={<div className="social-empty"><p>No posts yet.</p>
+        showFollow={false} empty={androidProfile ? <IgEmptyPosts own={own} name={profile.name} />
+          : <div className="social-empty"><p>No posts yet.</p>
           {own && <a className="studio-app-button" href="/community">Create a post</a>}</div>} />}
       {posts.data?.hasMore && <MorePosts key={handle} resource={posts}
         path={'/posts?author=' + encodeURIComponent(handle)} token={token} />}
     </>}
-    {tab === 'rooms' && <section className="social-empty" aria-label="Rooms hosted">
+    {tab === 'rooms' && <section className={androidProfile ? 'ig-tab-section' : 'social-empty'} aria-label="Rooms hosted">
       {hosted.error ? <p role="alert">{hosted.error} <button type="button" onClick={hosted.refresh}>Retry</button></p>
         : !hosted.data ? <p role="status">Loading rooms…</p> : hosted.data.rooms.length ? <ul className="social-hosted">
           {hosted.data.rooms.map((room, index) => <li key={room.createdAt + index}>
@@ -164,7 +301,7 @@ function ProfileContent({ handle, viewer, token, onListen }) {
         hosted.update((previous) => ({ rooms: previous.rooms.concat(page.rooms), hasMore: page.hasMore }));
       }} />}
     </section>}
-    {tab === 'about' && <section className="social-empty" aria-label="About">
+    {tab === 'about' && <section className={androidProfile ? 'ig-tab-section' : 'social-empty'} aria-label="About">
       <h2>About {profile.name}</h2>
       <p>{profile.bio || 'No bio yet.'}</p>
       {profile.genres.length > 0 && <p>Favourite genres: {profile.genres.join(', ')}</p>}
@@ -187,6 +324,7 @@ function GuestProfile({ unavailable }) {
   const [noteText, setNoteText] = useState('');
   const [trackTitle, setTrackTitle] = useState('');
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
+  const [sheet, setSheet] = useState(null);
   const composerRef = useRef(null);
   const noteRef = useRef(null);
   // Instagram-style guest profile is Android-only; website/Windows keep
@@ -241,41 +379,43 @@ function GuestProfile({ unavailable }) {
 
   const currentItems = activeTab === 'posts' ? posts : activeTab === 'saved' ? saved : drafts;
 
-  return <main className={android ? 'social-page ig-profile-page duet-android-profile' : 'social-page guest-profile-page'}>
-    <section className={android ? 'social-card ig-profile-header' : 'social-card social-profile'} aria-labelledby="guest-profile-name">
-      {android && <div className="ig-profile-topbar">
-        <strong>{guest?.username ? `@${guest.username}` : 'Duet listener'}</strong>
-        <span>
-          {/* No bell here: the app top bar bell is the single
-              notifications entry point (duplicate fix, 1.0.6). */}
-        </span>
-      </div>}
+  return <main className={android ? 'social-page ig-profile-page duet-android-profile guest-profile-page' : 'social-page guest-profile-page'} data-profile-kind="guest">
+    <section className={android ? 'ig-profile-header' : 'social-card social-profile'} aria-labelledby="guest-profile-name">
+      {android && <IgTopBar label={guest?.username || guest?.name || 'Duet listener'} guest
+        sheet={sheet} setSheet={setSheet} onNewPost={() => setComposerOpen(true)} />}
       <div className={android ? 'ig-profile-top' : 'social-profile-info'}>
-        <div className={android ? 'ig-profile-avatar' : 'guest-profile-avatar'}>
-          {guest?.avatar ? <ListenerAvatar avatar={guest.avatar} /> : <span>{(guest?.name || 'D')[0].toUpperCase()}</span>}
-        </div>
+        {android
+          ? <IgAvatar own>{guest?.avatar ? <ListenerAvatar avatar={guest.avatar} />
+              : <span className="ig-avatar-letter">{(guest?.name || 'D')[0].toUpperCase()}</span>}</IgAvatar>
+          : <div className="guest-profile-avatar">
+              {guest?.avatar ? <ListenerAvatar avatar={guest.avatar} /> : <span>{(guest?.name || 'D')[0].toUpperCase()}</span>}
+            </div>}
         <div className={android ? 'ig-profile-stats' : 'social-stats'} aria-label="Profile counts">
           <button type="button" onClick={() => setActiveTab('posts')}><strong>{posts.length}</strong><span>{posts.length === 1 ? 'post' : 'posts'}</span></button>
           <button type="button" onClick={() => setActiveTab('saved')}><strong>{saved.length}</strong><span>saved</span></button>
           <button type="button" onClick={() => setActiveTab('drafts')}><strong>{drafts.length}</strong><span>{drafts.length === 1 ? 'draft' : 'drafts'}</span></button>
         </div>
       </div>
-      <h1 id="guest-profile-name" className={android ? 'ig-profile-name' : undefined}>{guest?.name || 'Duet listener'}</h1>
-      {!guest?.username && <p className={android ? 'ig-profile-handle' : 'social-muted'}>Add a @username in Edit profile</p>}
-
-      {guest?.bio && <p className={android ? 'ig-profile-bio' : 'social-bio'}>{guest.bio}</p>}
+      <div className={android ? 'ig-profile-bio-block' : undefined}>
+        <h1 id="guest-profile-name" className={android ? 'ig-profile-name' : undefined}>{guest?.name || 'Duet listener'}</h1>
+        {!guest?.username && <p className={android ? 'ig-profile-genres' : 'social-muted'}>Add a @username in Edit profile</p>}
+        {guest?.bio && <p className={android ? 'ig-profile-bio' : 'social-bio'}>{guest.bio}</p>}
+      </div>
 
       <div className={android ? 'ig-profile-actions' : 'social-profile-actions'}>
-        <a className="ig-btn-primary ig-profile-edit-btn" href="/settings/profile">Edit profile</a>
-        <ShareControl path="/" label="Share Duet" />
-        <div className={android ? 'ig-profile-secondary-row' : 'social-profile-actions'}>
+        <a className={android ? 'ig-btn-grey' : 'ig-btn-primary ig-profile-edit-btn'} href="/settings/profile">Edit profile</a>
+        <ShareControl path="/" label={android ? 'Share profile' : 'Share Duet'} />
+        {android && <a className="ig-person-add" href="/friends" aria-label="Find people">
+          <UserRoundPlus size={19} strokeWidth={1.9} aria-hidden="true" /></a>}
+        {!android && <div className="social-profile-actions">
           <button type="button" className="ig-btn-secondary" onClick={() => setComposerOpen((open) => !open)}>
             <Plus size={15} aria-hidden="true" />
             New post
           </button>
           <a className="ig-btn-secondary" href="/studio/create">Create room</a>
-        </div>
+        </div>}
       </div>
+      {android && <IgHighlights onNew={() => setSheet('create')} />}
 
       {composerOpen && (
         <div className={android ? 'ig-composer-card' : 'social-card'} ref={composerRef}>
@@ -307,18 +447,13 @@ function GuestProfile({ unavailable }) {
     </section>
 
     <nav className={android ? 'ig-profile-tabs' : 'social-tabs'} aria-label="Profile content">
-      <button type="button" aria-pressed={activeTab === 'posts'} onClick={() => setActiveTab('posts')}>
-        <Grid3X3 size={16} aria-hidden="true" />
-        <span>Posts</span>
-      </button>
-      <button type="button" aria-pressed={activeTab === 'saved'} onClick={() => setActiveTab('saved')}>
-        <Bookmark size={16} aria-hidden="true" />
-        <span>Saved</span>
-      </button>
-      <button type="button" aria-pressed={activeTab === 'drafts'} onClick={() => setActiveTab('drafts')}>
-        <FileEdit size={16} aria-hidden="true" />
-        <span>Drafts</span>
-      </button>
+      {[['posts', 'Posts', Grid3X3], ['saved', 'Saved', Bookmark], ['drafts', 'Drafts', FileEdit]]
+        .map(([value, label, Icon]) => <button type="button" key={value} aria-pressed={activeTab === value}
+          aria-label={android ? label : undefined} title={android ? label : undefined}
+          onClick={() => setActiveTab(value)}>
+          <Icon size={android ? 25 : 16} strokeWidth={1.8} aria-hidden="true" />
+          {!android && <span>{label}</span>}
+        </button>)}
     </nav>
 
     <section className={android ? 'ig-profile-grid-section' : 'guest-profile-section'} aria-label={activeTab}>
@@ -368,20 +503,20 @@ function GuestProfile({ unavailable }) {
       ) : (
         <div className={android ? 'ig-empty-state' : 'social-empty'}>
           <span className={android ? 'ig-empty-icon' : undefined} aria-hidden="true">
-            {activeTab === 'posts' ? <Grid3X3 size={22} /> : activeTab === 'saved' ? <Bookmark size={22} /> : <FileEdit size={22} />}
+            {activeTab === 'posts' ? <Camera size={34} strokeWidth={1.6} /> : activeTab === 'saved' ? <Bookmark size={30} strokeWidth={1.6} /> : <FileEdit size={30} strokeWidth={1.6} />}
           </span>
           <h2>
             {activeTab === 'posts' ? 'No posts yet' : activeTab === 'saved' ? 'No saved posts' : 'No drafts yet'}
           </h2>
           <p>
             {activeTab === 'posts'
-              ? 'Share a song or note with your profile. Everything you post appears here.'
+              ? 'Share your first listening moment with your followers.'
               : activeTab === 'saved'
                 ? 'Bookmark your favourite tracks and posts to keep them handy.'
                 : 'Start writing a post and save it as a draft to finish later.'}
           </p>
           {activeTab !== 'saved' && (
-            <button type="button" className="ig-btn-primary" onClick={() => setComposerOpen(true)}>
+            <button type="button" className={android ? 'ig-empty-cta' : 'ig-btn-primary'} onClick={() => setComposerOpen(true)}>
               {activeTab === 'drafts' ? 'Write a draft' : 'Create your first post'}
             </button>
           )}
@@ -389,14 +524,14 @@ function GuestProfile({ unavailable }) {
       )}
     </section>
 
-    <section className="social-empty social-profile-account">
+    <section className={android ? 'ig-guest-signin' : 'social-empty social-profile-account'}>
         <h2>{guest ? 'Keep this profile everywhere' : unavailable ? 'Create your Duet account' : 'Make a Community profile'}</h2>
         <p>{guest
           ? 'You are using a guest profile on this device. Sign in or create an account to keep your name, username, and photo across devices, rooms, Karaoke, and chat.'
           : 'Keep your name, username, and uploaded photo across rooms, Karaoke, and chat.'}</p>
-        <div className="social-profile-actions">
-          <a className="studio-app-button" data-variant="primary" href="/sign-up">Create account</a>
-          <a className="studio-app-button" href="/sign-in">Log in</a>
+        <div className={android ? 'ig-guest-signin-actions' : 'social-profile-actions'}>
+          <a className={android ? 'ig-btn-plum' : 'studio-app-button'} data-variant={android ? undefined : 'primary'} href="/sign-up">Create account</a>
+          <a className={android ? 'ig-btn-grey' : 'studio-app-button'} href="/sign-in">Log in</a>
         </div>
     </section>
   </main>;

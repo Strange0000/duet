@@ -239,8 +239,31 @@ function ActivityOwner({ children, page }) {
   }, [token, resource]);
   const dmUnread = Array.isArray(inboxThreads)
     ? inboxThreads.filter((thread) => thread.unread).length : 0;
+  // Mark ALL read (bell): activity + every unread DM thread, optimistic
+  // so the badge clears immediately; backend PUTs persist it.
+  async function markAllRead() {
+    if (!token) return;
+    const through = entries[0]?.createdAt;
+    resource.update?.((current) => ({
+      ...current,
+      entries: (current.entries || []).map((entry) => ({ ...entry, unread: false })),
+    }));
+    inbox.update?.((current) => ({
+      ...current,
+      threads: (current.threads || []).map((thread) => ({ ...thread, unread: false })),
+    }));
+    const jobs = [];
+    if (through) jobs.push(communityRequest('/activity/read', token, { method: 'PUT', body: { through } }));
+    for (const thread of (inboxThreads || []).filter((item) => item.unread && item.peer?.handle && item.last?.id)) {
+      jobs.push(communityRequest('/inbox/' + encodeURIComponent(thread.peer.handle) + '/read', token,
+        { method: 'PUT', body: { through: thread.last.id } }));
+    }
+    await Promise.all(jobs);
+    resource.refresh?.();
+    inbox.refresh?.();
+  }
   return <CommunityScope.Provider value={scope}>
-    <ActivityContext.Provider value={{ session, resource, entries, requestActivity, inboxChange, drafts, dmUnread }}>{children}</ActivityContext.Provider>
+    <ActivityContext.Provider value={{ session, resource, entries, requestActivity, inboxChange, drafts, dmUnread, markAllRead }}>{children}</ActivityContext.Provider>
   </CommunityScope.Provider>;
 }
 

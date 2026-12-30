@@ -8,6 +8,7 @@ import { communityRequest, useCommunityData, useCommunitySession, useCommunitySe
 import { LoadMore, mergePage } from './LoadMore';
 import { CommunityAvatar, displayHandle, postLink, profilePath } from './CommunityIdentity';
 import './Community.css';
+import './AndroidNotifications.css';
 import { isAndroidApp } from '../utils/androidApp';
 import { groupNotificationsByDay, relativeNotificationTime } from '../services/androidNotifications';
 
@@ -258,6 +259,7 @@ function InboxList({ token, activeHandle, change }) {
 }
 
 function Activity({ token, entries, resource }) {
+  const { dmUnread, markAllRead } = useStudioActivity() || {};
   const [busy, setBusy] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
   const [error, setError] = useState('');
@@ -282,14 +284,27 @@ function Activity({ token, entries, resource }) {
 
   async function changeActivity(clear) {
     const through = allEntries[0]?.createdAt;
-    if (!through || busy) return;
+    if (busy || (clear && !through)) return;
     setBusy(true);
     setError('');
     try {
-      await communityRequest(clear ? '/activity' : '/activity/read', token, { method: clear ? 'DELETE' : 'PUT', body: { through } });
-      if (clear) { setExtra([]); setExtraHasMore(false); }
-      else setExtra((previous) => previous.map((entry) => ({ ...entry, unread: false })));
-      resource.refresh();
+      if (clear) {
+        await communityRequest('/activity', token, { method: 'DELETE', body: { through } });
+        setExtra([]); setExtraHasMore(false);
+        resource.refresh();
+      } else {
+        // Mark all read: activity + DM notifications, badge clears now.
+        setExtra((previous) => previous.map((entry) => ({ ...entry, unread: false })));
+        resource.update?.((current) => ({
+          ...current,
+          entries: (current.entries || []).map((entry) => ({ ...entry, unread: false })),
+        }));
+        if (markAllRead) await markAllRead();
+        else if (through) {
+          await communityRequest('/activity/read', token, { method: 'PUT', body: { through } });
+          resource.refresh();
+        }
+      }
     } catch (failure) { setError(failure.message); }
     finally { setBusy(false); }
   }
@@ -306,7 +321,7 @@ function Activity({ token, entries, resource }) {
       .catch((failure) => setError(failure.message));
   }
   const entryHref = ({ type, postId, roomCode, actor, id }) => type === 'dedication' ? '/friends?view=received&id=' + encodeURIComponent(id) : type === 'announcement' ? '/studio' : type === 'roomInvite' ? '/room/' + encodeURIComponent(roomCode) : postId ? postLink(postId) : profilePath(actor.handle);
-  const unreadCount = allEntries.filter((entry) => entry.unread).length;
+  const unreadCount = allEntries.filter((entry) => entry.unread).length + (dmUnread || 0);
 
   // Android bell panel per the approved notification design: Today/Earlier,
   // unread dot + tint, photo + name + detail + time, mark all read,
@@ -361,7 +376,7 @@ function Activity({ token, entries, resource }) {
 
   return <>
     <div className="social-inbox-toolbar">
-      {allEntries.some((entry) => entry.unread) && <button type="button" onClick={() => changeActivity(false)} disabled={busy}>Mark all as read</button>}
+      {unreadCount > 0 && <button type="button" onClick={() => changeActivity(false)} disabled={busy}>Mark all read</button>}
       {confirmClear ? <>
         <span>Clear all notifications?</span>
         <button type="button" disabled={busy} onClick={() => setConfirmClear(false)}>Cancel</button>
