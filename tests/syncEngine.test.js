@@ -45,16 +45,18 @@ describe('ClockSync & PlaybackSync', () => {
     expect(computeExpectedPositionMs(scheduled, 103000)).toBe(1000);
   });
 
-  it('applies drift correction thresholds and cooldowns properly', () => {
+  it('applies relaxed (Android) drift thresholds and cooldowns', () => {
+    const relaxed = { relaxedSync: true };
     // < 150ms -> none
-    expect(evaluateDriftCorrection({ expectedMs: 10000, actualMs: 10100 }).action).toBe('none');
+    expect(evaluateDriftCorrection({ ...relaxed, expectedMs: 10000, actualMs: 10100 }).action).toBe('none');
 
-    // 150..350ms -> tolerate
-    expect(evaluateDriftCorrection({ expectedMs: 10000, actualMs: 10250 }).action).toBe('tolerate');
+    // 150..750ms -> tolerate
+    expect(evaluateDriftCorrection({ ...relaxed, expectedMs: 10000, actualMs: 10250 }).action).toBe('tolerate');
+    expect(evaluateDriftCorrection({ ...relaxed, expectedMs: 10000, actualMs: 10500 }).action).toBe('tolerate');
 
     // 750..2000ms -> wait until third consecutive sample, then seek
-    expect(evaluateDriftCorrection({ expectedMs: 10000, actualMs: 10500 }).action).toBe('tolerate');
     const first = evaluateDriftCorrection({
+      ...relaxed,
       expectedMs: 10000,
       actualMs: 11500,
       consecutiveModerateCount: 0,
@@ -65,6 +67,7 @@ describe('ClockSync & PlaybackSync', () => {
     expect(first.nextConsecutiveCount).toBe(1);
 
     const second = evaluateDriftCorrection({
+      ...relaxed,
       expectedMs: 10000,
       actualMs: 11500,
       consecutiveModerateCount: first.nextConsecutiveCount,
@@ -73,6 +76,7 @@ describe('ClockSync & PlaybackSync', () => {
     });
     expect(second.action).toBe('wait');
     const third = evaluateDriftCorrection({
+      ...relaxed,
       expectedMs: 10000,
       actualMs: 11500,
       consecutiveModerateCount: second.nextConsecutiveCount,
@@ -84,15 +88,46 @@ describe('ClockSync & PlaybackSync', () => {
 
     // > 2000ms -> seek if 8s cooldown elapsed; inside cooldown it waits
     const large = evaluateDriftCorrection({
+      ...relaxed,
       expectedMs: 10000,
       actualMs: 13000,
       lastCorrectionAtMs: 0,
       nowMs: 10000,
     });
     expect(evaluateDriftCorrection({
-      expectedMs: 10000, actualMs: 13000, lastCorrectionAtMs: 9000, nowMs: 10000,
+      ...relaxed, expectedMs: 10000, actualMs: 13000, lastCorrectionAtMs: 9000, nowMs: 10000,
     }).action).toBe('cooldown');
     expect(large.action).toBe('seek');
+  });
+
+  it('website/Windows keep the tighter previous drift thresholds (bug 6)', () => {
+    // Default = tight: 500ms is NOT tolerated (relaxed Android tolerates).
+    expect(evaluateDriftCorrection({ expectedMs: 10000, actualMs: 10250 }).action).toBe('tolerate');
+    const first = evaluateDriftCorrection({
+      expectedMs: 10000, actualMs: 10500,
+      consecutiveModerateCount: 0, lastCorrectionAtMs: 0, nowMs: 10000,
+    });
+    expect(first.action).toBe('wait');
+    // 2 consecutive samples (not 3) + 2.5s cooldown (not 10s) -> seek.
+    expect(evaluateDriftCorrection({
+      expectedMs: 10000, actualMs: 10500,
+      consecutiveModerateCount: first.nextConsecutiveCount,
+      lastCorrectionAtMs: 8000, nowMs: 10000,
+    }).action).toBe('wait');
+    const second = evaluateDriftCorrection({
+      expectedMs: 10000, actualMs: 10500,
+      consecutiveModerateCount: first.nextConsecutiveCount,
+      lastCorrectionAtMs: 7000, nowMs: 10000,
+    });
+    expect(second.action).toBe('seek');
+    expect(second.targetMs).toBe(10000);
+    // > 1000ms is already large drift with a 1.5s cooldown (not 8s).
+    expect(evaluateDriftCorrection({
+      expectedMs: 10000, actualMs: 11500, lastCorrectionAtMs: 9000, nowMs: 10000,
+    }).action).toBe('cooldown');
+    expect(evaluateDriftCorrection({
+      expectedMs: 10000, actualMs: 11500, lastCorrectionAtMs: 8000, nowMs: 10000,
+    }).action).toBe('seek');
   });
 
   it('never seeks the player back near its real end (N-02 / B2)', () => {
@@ -304,6 +339,28 @@ describe('Round 4: duration reporting + partner drift', () => {
     // No partner position to compare against: anchor drift alone decides.
     expect(resolvePlaybackStatus({ ...base, partnerDriftMs: null })).toBe('in-sync');
   });
+
+  it('in-sync pill does not lie at ~1.5s apart, and the window is Android-only (bugs 6+7)', () => {
+    const base = {
+      playerState: 'playing',
+      serverPlaybackState: 'playing',
+      hasPartner: true,
+      partnerReady: true,
+      meReady: true,
+    };
+    // Own 749ms + partner 1498ms apart read "In sync" before the fix.
+    expect(resolvePlaybackStatus({
+      ...base, driftMs: 749, partnerDriftMs: 1498, relaxedSync: true,
+    })).toBe('syncing');
+    // Both readings inside the relaxed 750ms window: genuinely in sync.
+    expect(resolvePlaybackStatus({
+      ...base, driftMs: 749, partnerDriftMs: 700, relaxedSync: true,
+    })).toBe('in-sync');
+    // Website/Windows tight window: 400ms is syncing, 300ms is in sync.
+    expect(resolvePlaybackStatus({ ...base, driftMs: 400, partnerDriftMs: 100 })).toBe('syncing');
+    expect(resolvePlaybackStatus({ ...base, driftMs: 300, partnerDriftMs: 300 })).toBe('in-sync');
+    expect(resolvePlaybackStatus({ ...base, driftMs: 0, partnerDriftMs: 400 })).toBe('syncing');
+  });
 });
 
 it('spaces out repeated seeks for a device with a slower buffer', () => {
@@ -329,6 +386,22 @@ describe('native player mismatch (bug 7)', () => {
     expect(evaluateNativeStateMismatch({
       roomPlaybackState: 'paused', playerState: 'playing', consecutiveCount: first.nextConsecutiveCount,
     }).action).toBe('pause');
+  });
+
+  it('leader native pause becomes a room pause, never an auto-resume (bug 9)', () => {
+    const first = evaluateNativeStateMismatch({
+      roomPlaybackState: 'playing', playerState: 'paused', isLeader: true,
+    });
+    expect(first.action).toBe('wait');
+    expect(evaluateNativeStateMismatch({
+      roomPlaybackState: 'playing', playerState: 'paused',
+      consecutiveCount: first.nextConsecutiveCount, isLeader: true,
+    }).action).toBe('room-pause');
+    // Non-leader correction is unchanged.
+    expect(evaluateNativeStateMismatch({
+      roomPlaybackState: 'playing', playerState: 'paused',
+      consecutiveCount: 1, isLeader: false,
+    }).action).toBe('resume');
   });
 
   it('ignores buffering and an advancing position', () => {

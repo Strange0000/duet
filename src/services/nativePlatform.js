@@ -181,18 +181,55 @@ export function pipSourceRect(rect, dpr = 1, viewport = null) {
 
 /** Measure the stage (video/artwork, else mini-player art) and send its rect to native PiP. */
 export function syncNativePipSourceRect(doc = globalThis.document, win = globalThis.window) {
+  // Lazily arm scroll/rotate re-measurement on first real use too, in
+  // case this runs before registerNativePlatform().
+  if (win && win === globalThis.window) registerPipSourceRectListeners(win);
   try {
-    const el = doc?.querySelector?.('.room-video, .room-artwork, .room-android-mini img');
-    const rect = el?.getBoundingClientRect?.();
-    const out = pipSourceRect(rect, win?.devicePixelRatio || 1,
-      win ? { width: win.innerWidth, height: win.innerHeight } : null);
+    // Bug 22: try each candidate IN ORDER and take the first usable
+    // rect. One combined querySelector returns the first match in DOM
+    // order, so on non-Listen tabs the hidden/tiny stage video won and
+    // the mini-player fallback was never tried (rect sent as 0s).
+    let out = null;
+    for (const selector of ['.room-video', '.room-artwork', '.room-android-mini img', '.room-android-mini']) {
+      const el = doc?.querySelector?.(selector);
+      out = pipSourceRect(el?.getBoundingClientRect?.(), win?.devicePixelRatio || 1,
+        win ? { width: win.innerWidth, height: win.innerHeight } : null);
+      if (out) break;
+    }
     getBridge()?.setPipSourceRect?.(out?.left ?? 0, out?.top ?? 0, out?.right ?? 0, out?.bottom ?? 0);
     return out;
   } catch { return null; }
 }
 
+let pipRectListenersRegistered = false;
+
+/**
+ * Bug 22: the rect went stale on scroll/rotate — it was only measured
+ * when RoomView's effect ran (track/tab change). Re-measure (coalesced
+ * to one animation frame) on scroll/resize/orientationchange so the
+ * native side always holds a fresh source rect for auto-PiP on Home.
+ */
+export function registerPipSourceRectListeners(win = globalThis.window) {
+  if (pipRectListenersRegistered || !win?.addEventListener) return false;
+  pipRectListenersRegistered = true;
+  let scheduled = false;
+  const schedule = () => {
+    if (scheduled) return;
+    scheduled = true;
+    const run = () => { scheduled = false; syncNativePipSourceRect(); };
+    if (typeof win.requestAnimationFrame === 'function') win.requestAnimationFrame(run);
+    else run();
+  };
+  win.addEventListener('scroll', schedule, { capture: true, passive: true });
+  win.addEventListener('resize', schedule);
+  win.addEventListener('orientationchange', schedule);
+  return true;
+}
+
 export function enterNativePip() {
   try {
+    // Bug 22: recompute fresh at PiP enter, never the stale rect.
+    syncNativePipSourceRect();
     getBridge()?.enterPip?.();
   } catch { /* Ignore on non-native platforms. */ }
 }
@@ -327,7 +364,9 @@ export function registerNativePlatform() {
     }
   }).catch(() => {});
 
-  // 7. Toggle compact full-bleed stage CSS during native Android PiP mode
+  // 7. Toggle compact full-bleed stage CSS during native Android PiP mode,
+  // and keep the PiP source rect fresh on scroll/rotate (bug 22).
+  registerPipSourceRectListeners();
   if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     window.addEventListener('duet:native-pip-change', (event) => {
       const active = Boolean(event?.detail?.active);

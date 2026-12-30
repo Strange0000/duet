@@ -7,9 +7,9 @@ import { afterForeground, foreground } from './startup';
 import { CommunityScope } from './communityScope';
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { isDesktopApp, notifyDesktop } from '../desktop/desktop.js';
+import { isAndroidApp } from '../utils/androidApp';
 import { communityRequest, useCommunityData, useCommunitySession } from './communityClient';
 import { useFeature } from './features';
-import { isAndroidApp } from '../utils/androidApp';
 import { postAndroidNotification } from './androidNotifications';
 
 const ActivityContext = createContext(null);

@@ -2,10 +2,12 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   checkAndroidUpdate,
   compareVersions,
+  enterNativePip,
   handleNativeBackButton,
   parseAppDeepLink,
   pipSourceRect,
   syncNativeMediaNotification,
+  syncNativePipSourceRect,
 } from '../src/services/nativePlatform.js';
 
 describe('nativePlatform helpers', () => {
@@ -97,5 +99,66 @@ describe('nativePlatform helpers', () => {
       .toEqual({ left: 0, top: 0, right: 390, bottom: 200 });
     expect(pipSourceRect({ left: 0, top: 0, right: 2, bottom: 2 }, 2, { width: 390, height: 844 })).toBeNull();
     expect(pipSourceRect(null)).toBeNull();
+  });
+
+  it('PiP rect falls back to the mini-player when the stage is tiny/off-screen (bug 22)', () => {
+    const setPipSourceRect = vi.fn();
+    const win = {
+      DuetNative: { setPipSourceRect },
+      devicePixelRatio: 1, innerWidth: 390, innerHeight: 844,
+      addEventListener: vi.fn(),
+    };
+    globalThis.window = win;
+    try {
+      const rects = {
+        // Non-Listen tab: stage video hidden (0-size), artwork off-screen.
+        '.room-video': { left: 0, top: 0, right: 0, bottom: 0 },
+        '.room-artwork': { left: 0, top: 900, right: 200, bottom: 1100 },
+        '.room-android-mini img': { left: 16, top: 700, right: 64, bottom: 748 },
+      };
+      const doc = {
+        querySelector: (sel) => (rects[sel]
+          ? { getBoundingClientRect: () => rects[sel] }
+          : null),
+      };
+      expect(syncNativePipSourceRect(doc, win))
+        .toEqual({ left: 16, top: 700, right: 64, bottom: 748 });
+      expect(setPipSourceRect).toHaveBeenCalledWith(16, 700, 64, 748);
+
+      // A usable stage rect still wins over the mini-player.
+      rects['.room-video'] = { left: 0, top: 100, right: 390, bottom: 320 };
+      expect(syncNativePipSourceRect(doc, win))
+        .toEqual({ left: 0, top: 100, right: 390, bottom: 320 });
+    } finally {
+      delete globalThis.window;
+    }
+  });
+
+  it('enterNativePip recomputes a fresh rect instead of reusing a stale one (bug 22)', () => {
+    const setPipSourceRect = vi.fn();
+    const enterPip = vi.fn();
+    let rect = { left: 0, top: 100, right: 390, bottom: 320 };
+    globalThis.window = {
+      DuetNative: { setPipSourceRect, enterPip },
+      devicePixelRatio: 1, innerWidth: 390, innerHeight: 844,
+      addEventListener: vi.fn(),
+    };
+    globalThis.document = {
+      querySelector: (sel) => (sel === '.room-video'
+        ? { getBoundingClientRect: () => rect }
+        : null),
+    };
+    try {
+      syncNativePipSourceRect();
+      expect(setPipSourceRect).toHaveBeenLastCalledWith(0, 100, 390, 320);
+      // User scrolled/rotated since the last sync: enter must re-measure.
+      rect = { left: 0, top: 40, right: 390, bottom: 260 };
+      enterNativePip();
+      expect(setPipSourceRect).toHaveBeenLastCalledWith(0, 40, 390, 260);
+      expect(enterPip).toHaveBeenCalledOnce();
+    } finally {
+      delete globalThis.window;
+      delete globalThis.document;
+    }
   });
 });

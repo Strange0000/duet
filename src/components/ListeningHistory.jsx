@@ -23,6 +23,7 @@ import {
 import React, { useEffect, useState } from 'react';
 import { searchMusicBackend } from '../services/apiClient';
 import { groupHistory, requestHistory } from '../services/historyClient';
+import { useCommunitySession } from '../services/communityClient';
 import { getHomeTheme } from '../utils/appearance';
 
 const REPLAY_TRACK_LIMIT = 50;
@@ -44,9 +45,18 @@ export default function ListeningHistory({
   const [songQuery, setSongQuery] = useState('');
   const [settingsQuery, setSettingsQuery] = useState('');
   const [matches, setMatches] = useState(null);
+  const [confirmDeleteGuest, setConfirmDeleteGuest] = useState(false);
+  const [privacyOpen, setPrivacyOpen] = useState(false);
+  const [guestDeleted, setGuestDeleted] = useState(false);
+  const session = useCommunitySession();
+  const hasGuestData = typeof window !== 'undefined' && !guestDeleted
+    && Boolean(localStorage.getItem('duet_listener_profile') || localStorage.getItem('duet_local_auth_token')
+      || localStorage.getItem('duet-android-guest'));
 
   useEffect(() => {
     if (!songQuery) return;
+    setError('');
+    setMatches(null);
     const controller = new AbortController();
     searchMusicBackend(songQuery, controller.signal).then(({ items }) => {
       if (!controller.signal.aborted) setMatches(items.filter(({ youtubeId }) => youtubeId));
@@ -92,7 +102,7 @@ export default function ListeningHistory({
   const accountRows = [
     { href: '/settings/profile', icon: UserRound, label: 'Edit profile & photo', subtitle: 'Name, @username, bio, and profile photo' },
     { href: '/sign-in', icon: KeyRound, label: 'Account & login', subtitle: 'Password, email, and session access' },
-    { href: '/messages', icon: Bell, label: 'Notifications', subtitle: 'Replies, messages, and room alerts' },
+    { href: '/notifications', icon: Bell, label: 'Notifications', subtitle: 'Replies, invites, and room alerts' },
   ].filter((item) => matchesFilter(item.label, item.subtitle));
 
   const usageRows = [
@@ -101,6 +111,9 @@ export default function ListeningHistory({
     { href: '/profile?tab=saved', icon: Bookmark, label: 'Saved posts & drafts', subtitle: 'Quick access to bookmarks and drafts' },
   ].filter(Boolean).filter((item) => matchesFilter(item.label, item.subtitle));
 
+  const showInlineAccount = matchesFilter(
+    'Account login email notifications password session sign in log out guest profile offline alerts',
+    'Email notifications and account access');
   const showGlassRow = matchesFilter('Glass mode', 'Frosted Liquid Glass translucency');
   const showThemeRow = matchesFilter('Dark Light mode theme appearance', appearance === 'dark' ? 'Switch to light mode' : 'Switch to dark mode');
   const showPrivacyRow = matchesFilter('Privacy storage', 'Guest profile and local device data');
@@ -115,13 +128,13 @@ export default function ListeningHistory({
         {error && <p role="alert">{error}</p>}
         {view === 'profile' ? <AccountProfile /> : songQuery ? (
           <section className="space-y-3">
-            <button className="min-h-12" onClick={() => setSongQuery('')}>Back to sessions</button>
+            <button className="min-h-12" onClick={() => { setSongQuery(''); setMatches(null); setError(''); }}>Back to sessions</button>
             <h2 className="font-bold">Search results for {songQuery}</h2>
             {matches === null ? !error && <p role="status">Searching…</p> : matches.length ? (
               <ul>{matches.map((match) => (
                 <li key={match.id}>
                   <button className="min-h-12 text-left" disabled={busy} onClick={() => replay([match])}>
-                    Add {match.title} · {match.artist}
+                    Start room with {match.title} · {match.artist}
                   </button>
                 </li>
               ))}</ul>
@@ -140,7 +153,7 @@ export default function ListeningHistory({
               />
             </div>
 
-            {accountRows.length > 0 && (
+            {(accountRows.length > 0 || showInlineAccount) && (
               <section className="ig-settings-group" aria-labelledby="studio-settings-account">
                 <h2 id="studio-settings-account">Your account</h2>
                 <div className="ig-settings-card">
@@ -154,17 +167,22 @@ export default function ListeningHistory({
                       <ChevronRight size={16} className="ig-settings-chevron" aria-hidden="true" />
                     </a>
                   ))}
-                  {!normalizedQuery && (
+                  {showInlineAccount && (
                     <div className="ig-settings-inline-account">
                       <AccountProfile settings />
                       <OfflineEmailSetting />
-                      {typeof window !== 'undefined' && (localStorage.getItem('duet_listener_profile') || localStorage.getItem('duet_local_auth_token')) && (
+                      {/* Signed-in Log out lives in AccountProfile (Supabase
+                          sign-out). Guest-only users get one Log out here
+                          that clears the guest flag/local session WITHOUT
+                          deleting their guest profile. Deleting the guest
+                          profile is a separate, confirmed action. */}
+                      {session === null && hasGuestData && (
                         <button
                           type="button"
                           className="ig-btn-ghost-danger ig-settings-logout-btn"
                           onClick={() => {
                             try {
-                              localStorage.removeItem('duet_listener_profile');
+                              localStorage.removeItem('duet-android-guest');
                               localStorage.removeItem('duet_local_auth_token');
                             } catch { /* ignore */ }
                             window.location.assign('/');
@@ -174,6 +192,44 @@ export default function ListeningHistory({
                           Log out
                         </button>
                       )}
+                      {hasGuestData && (confirmDeleteGuest ? (
+                        <div role="group" aria-label="Confirm deleting guest profile">
+                          <p>Delete your guest profile, local posts, saved items and drafts on this device? This cannot be undone.</p>
+                          <button type="button" className="ig-btn-secondary" onClick={() => setConfirmDeleteGuest(false)}>Cancel</button>
+                          <button
+                            type="button"
+                            data-tone="danger"
+                            className="ig-btn-ghost-danger"
+                            onClick={() => {
+                              try {
+                                localStorage.removeItem('duet_listener_profile');
+                                localStorage.removeItem('duet_local_posts');
+                                localStorage.removeItem('duet_local_saved');
+                                localStorage.removeItem('duet_local_drafts');
+                                if (session === null) {
+                                  localStorage.removeItem('duet-android-guest');
+                                  localStorage.removeItem('duet_local_auth_token');
+                                }
+                              } catch { /* ignore */ }
+                              setConfirmDeleteGuest(false);
+                              setGuestDeleted(true);
+                              if (session === null) window.location.assign('/');
+                            }}
+                          >
+                            Delete guest profile
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          className="ig-btn-ghost-danger"
+                          onClick={() => setConfirmDeleteGuest(true)}
+                        >
+                          <Trash2 size={15} aria-hidden="true" />
+                          Delete guest profile on this device
+                        </button>
+                      ))}
+                      {guestDeleted && <p role="status">Guest profile deleted from this device.</p>}
                     </div>
                   )}
                 </div>
@@ -236,6 +292,22 @@ export default function ListeningHistory({
                         <strong>Privacy &amp; storage</strong>
                         <small>Your guest photo, drafts, and history stay on this device.</small>
                       </span>
+                      <button type="button" aria-expanded={privacyOpen} onClick={() => setPrivacyOpen((open) => !open)}>
+                        {privacyOpen ? 'Hide' : 'View'}
+                      </button>
+                    </div>
+                  )}
+                  {showPrivacyRow && privacyOpen && (
+                    <div className="ig-settings-row">
+                      <span className="ig-settings-row-text">
+                        <small>
+                          On this device: guest profile and photo, local posts/drafts, listening-history
+                          identifier, appearance and playback-source preferences, and room reconnect info.
+                          Signed-in profiles, posts, messages and saved posts are stored on Duet’s servers.
+                          Clearing browser/app data removes the on-device items.
+                        </small>
+                        <a href="/privacy">Read the full Privacy &amp; storage page</a>
+                      </span>
                     </div>
                   )}
                   {showClearRow && (
@@ -261,7 +333,7 @@ export default function ListeningHistory({
               </section>
             )}
 
-            {normalizedQuery && !accountRows.length && !usageRows.length && !showGlassRow && !showThemeRow && !showPrivacyRow && !showClearRow && (
+            {normalizedQuery && !accountRows.length && !showInlineAccount && !usageRows.length && !showGlassRow && !showThemeRow && !showPrivacyRow && !showClearRow && (
               <p className="ig-settings-empty" role="status">No settings match “{settingsQuery}”.</p>
             )}
           </div>

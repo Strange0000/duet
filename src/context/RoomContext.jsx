@@ -21,6 +21,7 @@ import { loadListenerProfile } from '../utils/listenerProfile';
 import { backgroundAudio } from '../utils/backgroundAudio';
 import { ClockSync } from '../utils/clockSync';
 import { VOICE_DUCKING_KEY, readPref, writePref } from '../utils/localFeatures';
+import { isAndroidApp } from '../utils/androidApp';
 import { computeExpectedPositionMs, computePlaybackSignature, evaluateDriftCorrection, evaluateNativeStateMismatch, playerHasStarted, resolveNowPlayingDurationSec, resolvePlaybackStatus, shouldReapplyPlayback, shouldReportRealDuration } from '../utils/playbackSync';
 
 export const RoomContext = createContext(null);
@@ -181,6 +182,14 @@ export function RoomProvider({ children }) {
   const lastPlayerPositionRef = useRef(0);
   const advancingYoutubeSamplesRef = useRef(0);
   const nativeMismatchRef = useRef({ mismatch: null, count: 0, lastActionAtMs: 0 });
+  // Bug 9: trackVersion this tab was last OBSERVED playing. A leader
+  // native-pause only becomes a room pause for a track that actually
+  // played here, so a Play command still loading (player paused/cued)
+  // is never turned back into a room pause.
+  const observedPlayingTrackVersionRef = useRef(null);
+  // sendCommand is defined below the drift loop; the loop reaches it
+  // through this ref (assigned every render, after its definition).
+  const sendCommandRef = useRef(null);
   // R1: first-play stall watchdog — one retry, then a real error instead of
   // spinning on "Loading…" forever.
   const playWatchdogTimerRef = useRef(null);
@@ -266,6 +275,8 @@ export function RoomProvider({ children }) {
       meReady: me ? !!me.ready : participants.length < 2,
       hasRoomState: !!roomState,
       partnerDriftMs: peers.length ? largestPeerDrift : null,
+      // Bug 6: relaxed in-sync window is Android-only.
+      relaxedSync: isAndroidApp(),
     });
   }, [roomState, session, syncMetrics.driftMs, syncMetrics.reportedPositionMs, playerState, presenceTickMs]);
 
@@ -1414,9 +1425,20 @@ export function RoomProvider({ children }) {
         advancingYoutubeSamplesRef.current = advancing ? advancingYoutubeSamplesRef.current + 1 : 0;
       }
       const appleMobile = youtube && usesAppleMobilePlayback();
-      const stablePlayback = youtube
+      // Bug 6: the 2-sample stable check is part of the Android relaxed
+      // set (Apple-mobile already had it). Website/Windows restore the
+      // previous single advancing sample.
+      const relaxedSync = isAndroidApp();
+      const stablePlayback = youtube && (relaxedSync || appleMobile)
         ? advancingYoutubeSamplesRef.current >= 2
         : advancing;
+      if (observedPlayerState === 'playing') {
+        observedPlayingTrackVersionRef.current = st.playback.trackVersion;
+      }
+      // Bug 11: the data-saver toggle only writes localStorage (same-tab
+      // writes fire no storage event), so re-apply quality on this 1s
+      // poll; the player no-ops unless the preferred quality changed.
+      if (youtube) player.applyDataSaverQuality?.();
       if (stablePlayback) {
         clearTimeout(playWatchdogTimerRef.current);
         playWatchdogTimerRef.current = null;
@@ -1484,13 +1506,42 @@ export function RoomProvider({ children }) {
       // room. Two consecutive mismatched polls (so an intentional room
       // pause/play landing in state wins) -> rejoin the room position.
       // Cooldown keeps an autoplay-blocked player from being hammered.
+      // Bug 9: for the host/DJ (isPlaybackLeader) a native pause is a
+      // transport command, not a desync: it becomes a room pause at the
+      // leader's paused position instead of auto-resuming ~2s later —
+      // but only for a track observed playing here, so a Play still
+      // loading is never flipped back to paused. Until the room state
+      // lands (or if the command fails and the cooldown retries), the
+      // drift loop must not seek/resume the leader's paused player.
+      const leaderNativePause = isPlaybackLeader &&
+        observedPlayingTrackVersionRef.current === st.playback.trackVersion;
       const mismatchEval = evaluateNativeStateMismatch({
         roomPlaybackState: st.playback.playbackState,
         playerState: observedPlayerState,
         positionAdvanced,
         consecutiveCount: nativeMismatchRef.current.count,
+        isLeader: leaderNativePause,
       });
       nativeMismatchRef.current.count = mismatchEval.nextConsecutiveCount;
+      if (leaderNativePause && mismatchEval.mismatch === 'native-pause') {
+        const nowMs = Date.now();
+        if (mismatchEval.action === 'room-pause' &&
+            nowMs - nativeMismatchRef.current.lastActionAtMs >= 5000) {
+          nativeMismatchRef.current.lastActionAtMs = nowMs;
+          nativeMismatchRef.current.count = 0;
+          await sendCommandRef.current?.('player:pause', {
+            positionMs: Math.round(actualMs),
+          })?.catch(() => {});
+        }
+        setSyncMetrics((prev) => ({
+          ...prev,
+          reportedPositionMs: Math.round(actualMs),
+          expectedPositionMs: Math.round(expectedMs),
+          driftMs: Math.round(actualMs - expectedMs),
+        }));
+        reportPosition({ reportedPositionMs: Math.round(actualMs) });
+        return;
+      }
       if (mismatchEval.action === 'resume' || mismatchEval.action === 'pause') {
         const nowMs = Date.now();
         if (nowMs - nativeMismatchRef.current.lastActionAtMs >= 5000) {
@@ -1530,7 +1581,10 @@ export function RoomProvider({ children }) {
         expectedMs,
         actualMs,
         lastCorrectionAtMs: lastCorrectionAtRef.current,
-        minSeekIntervalMs: 8000,
+        // Bug 6: 8s seek spacing is Android (and Apple-mobile, as
+        // before) only; website/Windows keep the tighter cooldowns.
+        minSeekIntervalMs: relaxedSync || appleMobile ? 8000 : 0,
+        relaxedSync,
         consecutiveModerateCount: consecutiveDriftRef.current,
         playerDurationMs: realDurationMs > 0 ? realDurationMs : realDurationRef.current || null,
       });
@@ -2054,6 +2108,7 @@ export function RoomProvider({ children }) {
     }
     return res;
   }, [waitForAdoption]);
+  sendCommandRef.current = sendCommand;
 
   const sendMicState = useCallback((on) => {
     const socket = getSocket();

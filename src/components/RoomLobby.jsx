@@ -1,14 +1,29 @@
 import { ListenerAvatar, ListenerDot } from './ListenerProfile';
-import React from 'react';
+import React, { useState } from 'react';
 import { Copy, Crown, Mic, MicOff, Share2, UserRound } from 'lucide-react';
 import RoomSwitch from './RoomSwitch';
 
 const SOURCE_LABELS = {
   youtube: 'YouTube',
+  jiosaavn: 'JioSaavn',
+  saavn: 'JioSaavn',
+  audius: 'Audius',
+  upload: 'Upload',
+  uploaded: 'Upload',
   audio: 'Audio Only (Spotify)',
   local: 'Sync test',
   spotify: 'Audio Only (Spotify)',
 };
+
+// Humanize any source we do not have a label for instead of showing the
+// raw server token (e.g. "jio_saavn" / "uploaded-file").
+export function sourceLabel(source) {
+  if (!source) return 'YouTube';
+  const key = String(source).trim().toLowerCase();
+  if (SOURCE_LABELS[key]) return SOURCE_LABELS[key];
+  const words = key.replace(/[-_]+/g, ' ').trim();
+  return words ? words[0].toUpperCase() + words.slice(1) : 'YouTube';
+}
 
 export default function RoomLobby({
   participants,
@@ -22,12 +37,14 @@ export default function RoomLobby({
   onSwitchDemoSource,
   onSelectHost,
   djId,
-  hostIsDj,
   onSelectDj,
   onTakeBackDj,
   onKickParticipant,
   invite,
 }) {
+  // Remove = kick + ban, so it needs an explicit confirmation naming
+  // the person — never an instant ban on one tap.
+  const [confirmRemove, setConfirmRemove] = useState(null);
   return (
     <div className="room-lobby">
       {invite && (
@@ -51,7 +68,7 @@ export default function RoomLobby({
                 <li key={request.id} className="room-lobby-request">
                   <div>
                     <p>{request.name}</p>
-                    <span>{SOURCE_LABELS[request.source] || request.source}</span>
+                    <span>{sourceLabel(request.source)}</span>
                   </div>
                   {canManage && (
                     <div className="room-lobby-actions">
@@ -113,13 +130,15 @@ export default function RoomLobby({
                   </span>
                 </p>
                 <span>
-                  {participant.role === 'host' ? 'Host' : 'Guest'} · {SOURCE_LABELS[participant.source] || participant.source}
+                  {participant.role === 'host' ? 'Host' : 'Guest'} · {sourceLabel(participant.source)}
                 </span>
                 <div className="room-lobby-status-line">
                   <span className="room-lobby-presence" data-connected={participant.connected}>
                 {participant.connected ? 'Connected' : 'Reconnecting'}
               </span>
-                {(participant.id === djId || (hostIsDj && participant.role === 'host')) && (
+                {/* Only a real DJ is labelled DJ. With no DJ set the host
+                    is just "Host" (above), not "👑 DJ". */}
+                {djId && participant.id === djId && (
                   <span><Crown size={13} className="inline-block" aria-hidden="true" /> DJ</span>
                 )}
                 </div>
@@ -132,7 +151,7 @@ export default function RoomLobby({
                 )}
                 {onKickParticipant && !participant.isSelf && participant.role !== 'host' && (
                   <button type="button" className="room-button min-h-12" aria-label={`Remove ${participant.name}`}
-                    onClick={() => onKickParticipant(participant.id)}>
+                    onClick={() => setConfirmRemove(participant)}>
                     Remove
                   </button>
                 )}
@@ -150,6 +169,27 @@ export default function RoomLobby({
           </button>
         )}
       </section>
+
+      {confirmRemove && (
+        <div className="room-lobby-confirm" role="alertdialog" aria-modal="true"
+          aria-labelledby="room-lobby-remove-title" aria-describedby="room-lobby-remove-desc">
+          <h3 id="room-lobby-remove-title">Remove {confirmRemove.name}?</h3>
+          <p id="room-lobby-remove-desc">
+            {confirmRemove.name} will be removed from this room and banned from rejoining it.
+          </p>
+          <div className="room-lobby-actions">
+            <button type="button" className="room-button min-h-12" autoFocus
+              onClick={() => setConfirmRemove(null)}>
+              Cancel
+            </button>
+            <button type="button" className="room-button min-h-12" data-tone="danger"
+              aria-label={`Remove and ban ${confirmRemove.name}`}
+              onClick={() => { const id = confirmRemove.id; setConfirmRemove(null); onKickParticipant?.(id); }}>
+              Remove &amp; ban
+            </button>
+          </div>
+        </div>
+      )}
 
       {invite && (
         <section aria-labelledby="room-lobby-invite">

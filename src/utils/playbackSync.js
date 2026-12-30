@@ -105,6 +105,10 @@ export function resolvePlaybackStatus({
   // 'in-sync' now also requires the two tabs to be close to each other.
   // null when there is no partner position to compare against.
   partnerDriftMs = null,
+  // Bug 6: the relaxed 750ms in-sync window is an Android-only buffering
+  // fix. Website/Windows keep the tighter previous 350ms window; callers
+  // pass relaxedSync=isAndroidApp().
+  relaxedSync = false,
 }) {
   if (!hasRoomState) return 'waiting';
 
@@ -113,16 +117,24 @@ export function resolvePlaybackStatus({
     effective = 'playing';
   }
 
-  // Round 4: the tabs are only "in sync" when BOTH are close to the
-  // anchor AND close to each other.
-  const partnerInSync = partnerDriftMs == null || Math.abs(partnerDriftMs) < 1500;
+  // Round 4 + bug 7: the tabs are only "in sync" when BOTH are close to
+  // the anchor AND close to each other, under the SAME limit. The old
+  // partner limit (1500ms) let own-drift 749ms + partner 1498ms apart
+  // read "In sync" while the two tabs were ~1.5s apart. Combined drift
+  // is the worst of the two readings, and it must fit the one limit.
+  const inSyncLimitMs = relaxedSync ? 750 : 350;
+  const combinedDriftMs = Math.max(
+    Math.abs(driftMs),
+    partnerDriftMs == null ? 0 : Math.abs(partnerDriftMs),
+  );
+  const partnerInSync = combinedDriftMs < inSyncLimitMs;
 
   if (effective === 'playing') {
     // E-14/I-07: when playing solo (no partner yet), show 'playing' instead
     // of 'waiting' — the music IS playing, just alone.
     if (!hasPartner) return 'playing';
     if (!partnerReady || !meReady) return 'waiting';
-    return Math.abs(driftMs) < 750 && partnerInSync ? 'in-sync' : 'syncing';
+    return partnerInSync ? 'in-sync' : 'syncing';
   }
   if (effective === 'buffering') return 'buffering';
   if (effective === 'paused' || effective === 'ended') return 'paused';
@@ -138,7 +150,7 @@ export function resolvePlaybackStatus({
     // E-14/I-07: solo host — show 'playing' not 'waiting'.
     if (!hasPartner) return 'playing';
     if (!partnerReady || !meReady) return 'waiting';
-    return Math.abs(driftMs) < 750 && partnerInSync ? 'in-sync' : 'syncing';
+    return partnerInSync ? 'in-sync' : 'syncing';
   }
   return 'waiting';
 }
@@ -202,13 +214,17 @@ export function shouldReapplyPlayback({
 
 /**
  * Evaluates whether a drift correction seek should occur based on thresholds & cooldowns.
- * Thresholds (1.0.5: raised to break the seek->buffer->seek chase loop;
- * every YouTube seek flushes its buffer, so chasing 350ms drift caused
- * the "keeps buffering" loop on Android):
+ * Bug 6: two threshold sets. relaxedSync (Android only, 1.0.5: raised to
+ * break the seek->buffer->seek chase loop; every YouTube seek flushes its
+ * buffer, so chasing 350ms drift caused the "keeps buffering" loop):
  *  - < 150ms: no correction
  *  - 150ms..750ms: tolerate (still same-second sync)
  *  - 750ms..2000ms: correct after >= 3 consecutive measurements + 10s cooldown
  *  - > 2000ms: controlled seek (8s cooldown)
+ * Default (website/Windows): the tighter previous thresholds the relaxed
+ * set replaced — tolerate < 350ms, 350ms..1000ms corrects after >= 2
+ * consecutive measurements + 2.5s cooldown, > 1000ms seeks (1.5s cooldown).
+ * Callers pass relaxedSync=isAndroidApp(); nothing here reads the platform.
  */
 export function evaluateDriftCorrection({
   expectedMs,
@@ -217,6 +233,7 @@ export function evaluateDriftCorrection({
   consecutiveModerateCount = 0,
   nowMs = Date.now(),
   minSeekIntervalMs = 0,
+  relaxedSync = false,
   // Real player duration in ms (from player.getDuration()). When the player
   // is within 1500ms of its real end, the track is ending naturally — never
   // seek it back, or onEnded never fires (N-02 / B2).
@@ -248,7 +265,7 @@ export function evaluateDriftCorrection({
     };
   }
 
-  if (absDrift < 750) {
+  if (absDrift < (relaxedSync ? 750 : 350)) {
     return {
       action: 'tolerate',
       driftMs: Math.round(driftMs),
@@ -257,10 +274,10 @@ export function evaluateDriftCorrection({
     };
   }
 
-  if (absDrift <= 2000) {
+  if (absDrift <= (relaxedSync ? 2000 : 1000)) {
     const nextCount = consecutiveModerateCount + 1;
-    const cooldownOk = nowMs - lastCorrectionAtMs >= Math.max(10000, minSeekIntervalMs);
-    if (nextCount >= 3 && cooldownOk) {
+    const cooldownOk = nowMs - lastCorrectionAtMs >= Math.max(relaxedSync ? 10000 : 2500, minSeekIntervalMs);
+    if (nextCount >= (relaxedSync ? 3 : 2) && cooldownOk) {
       return {
         action: 'seek',
         targetMs: Math.round(expectedMs),
@@ -277,8 +294,8 @@ export function evaluateDriftCorrection({
     };
   }
 
-  // > 2000ms
-  const cooldownOk = nowMs - lastCorrectionAtMs >= Math.max(8000, minSeekIntervalMs);
+  // Large drift (> 2000ms relaxed, > 1000ms tight).
+  const cooldownOk = nowMs - lastCorrectionAtMs >= Math.max(relaxedSync ? 8000 : 1500, minSeekIntervalMs);
   return {
     action: cooldownOk ? 'seek' : 'cooldown',
     targetMs: Math.round(expectedMs),
@@ -302,6 +319,12 @@ export function evaluateNativeStateMismatch({
   playerState,
   positionAdvanced = false,
   consecutiveCount = 0,
+  // Bug 9: the host/DJ IS the playback leader — their native YouTube
+  // pause is an intentional transport command, not a desync to undo.
+  // After the same two-poll confirmation it becomes a room pause
+  // ('room-pause'; the caller sends player:pause) instead of the old
+  // auto-resume ~2s later. Non-leaders keep the correction below.
+  isLeader = false,
 }) {
   const mismatch =
     (roomPlaybackState === 'playing' && playerState === 'paused' && !positionAdvanced)
@@ -311,8 +334,13 @@ export function evaluateNativeStateMismatch({
         : null;
   if (!mismatch) return { action: 'none', mismatch: null, nextConsecutiveCount: 0 };
   const nextConsecutiveCount = consecutiveCount + 1;
+  const confirmed = nextConsecutiveCount >= 2;
   return {
-    action: nextConsecutiveCount >= 2 ? (mismatch === 'native-pause' ? 'resume' : 'pause') : 'wait',
+    action: !confirmed
+      ? 'wait'
+      : mismatch === 'native-pause'
+        ? (isLeader ? 'room-pause' : 'resume')
+        : 'pause',
     mismatch,
     nextConsecutiveCount,
   };

@@ -43,12 +43,16 @@ function ProfileContent({ handle, viewer, token, onListen }) {
   const friends = useFeature('friends');
   const messages = useFeature('messages');
   const memories = useFeature('dedications');
-  const [selected, setTab] = useState('posts');
-  const tab = !feed && ['posts', 'saved'].includes(selected) ? 'rooms' : selected;
+  const [selected, setTab] = useState(() => {
+    const param = typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('tab');
+    return ['posts', 'rooms', 'about', 'saved'].includes(param) ? param : 'posts';
+  });
   const [layout, setLayout] = useState('grid');
   const [showPeople, setShowPeople] = useState(null);
   const path = '/profiles/' + encodeURIComponent(handle);
   const own = viewer?.handle === handle;
+  const tab = selected === 'saved' && !own ? 'posts'
+    : !feed && ['posts', 'saved'].includes(selected) ? 'rooms' : selected;
   const ownSummary = own && viewer.counts ? viewer : null;
   const resource = useCommunityData(ownSummary ? null : path, token);
   const posts = useCommunityData(tab === 'posts' ? '/posts?author=' + encodeURIComponent(handle) + '&pageSize=50' : null, token);
@@ -180,6 +184,17 @@ function GuestProfile({ unavailable }) {
   const [composerOpen, setComposerOpen] = useState(false);
   const [noteText, setNoteText] = useState('');
   const [trackTitle, setTrackTitle] = useState('');
+  const [confirmDeleteId, setConfirmDeleteId] = useState(null);
+  const composerRef = useRef(null);
+  const noteRef = useRef(null);
+  // Instagram-style guest profile is Android-only; website/Windows keep
+  // the plain Duet profile layout.
+  const android = isAndroidApp();
+  useEffect(() => {
+    if (!composerOpen) return;
+    composerRef.current?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+    noteRef.current?.focus?.({ preventScroll: true });
+  }, [composerOpen]);
 
   function persist(kind, next) {
     saveLocalCollection(kind, next);
@@ -224,33 +239,34 @@ function GuestProfile({ unavailable }) {
 
   const currentItems = activeTab === 'posts' ? posts : activeTab === 'saved' ? saved : drafts;
 
-  return <main className="social-page ig-profile-page">
-    <section className="social-card ig-profile-header" aria-labelledby="guest-profile-name">
-      <div className="ig-profile-topbar">
+  return <main className={android ? 'social-page ig-profile-page duet-android-profile' : 'social-page guest-profile-page'}>
+    <section className={android ? 'social-card ig-profile-header' : 'social-card social-profile'} aria-labelledby="guest-profile-name">
+      {android && <div className="ig-profile-topbar">
         <strong>{guest?.username ? `@${guest.username}` : 'Duet listener'}</strong>
         <span>
           <a href="/notifications" aria-label="Notifications"><Bell size={20} aria-hidden="true" /></a>
           <a href="/settings" aria-label="Settings"><Settings size={20} aria-hidden="true" /></a>
         </span>
-      </div>
-      <div className="ig-profile-top">
-        <div className="ig-profile-avatar">
+      </div>}
+      <div className={android ? 'ig-profile-top' : 'social-profile-info'}>
+        <div className={android ? 'ig-profile-avatar' : 'guest-profile-avatar'}>
           {guest?.avatar ? <ListenerAvatar avatar={guest.avatar} /> : <span>{(guest?.name || 'D')[0].toUpperCase()}</span>}
         </div>
-        <div className="ig-profile-stats" aria-label="Profile counts">
+        <div className={android ? 'ig-profile-stats' : 'social-stats'} aria-label="Profile counts">
           <button type="button" onClick={() => setActiveTab('posts')}><strong>{posts.length}</strong><span>{posts.length === 1 ? 'post' : 'posts'}</span></button>
           <button type="button" onClick={() => setActiveTab('saved')}><strong>{saved.length}</strong><span>saved</span></button>
           <button type="button" onClick={() => setActiveTab('drafts')}><strong>{drafts.length}</strong><span>{drafts.length === 1 ? 'draft' : 'drafts'}</span></button>
         </div>
       </div>
-      <h1 id="guest-profile-name" className="ig-profile-name">{guest?.name || 'Duet listener'}</h1>
-      {!guest?.username && <p className="ig-profile-handle">Add a @username in Edit profile</p>}
+      <h1 id="guest-profile-name" className={android ? 'ig-profile-name' : undefined}>{guest?.name || 'Duet listener'}</h1>
+      {!guest?.username && <p className={android ? 'ig-profile-handle' : 'social-muted'}>Add a @username in Edit profile</p>}
 
-      {guest?.bio && <p className="ig-profile-bio">{guest.bio}</p>}
+      {guest?.bio && <p className={android ? 'ig-profile-bio' : 'social-bio'}>{guest.bio}</p>}
 
-      <div className="ig-profile-actions">
+      <div className={android ? 'ig-profile-actions' : 'social-profile-actions'}>
         <a className="ig-btn-primary ig-profile-edit-btn" href="/settings/profile">Edit profile</a>
-        <div className="ig-profile-secondary-row">
+        <ShareControl path="/" label="Share Duet" />
+        <div className={android ? 'ig-profile-secondary-row' : 'social-profile-actions'}>
           <button type="button" className="ig-btn-secondary" onClick={() => setComposerOpen((open) => !open)}>
             <Plus size={15} aria-hidden="true" />
             New post
@@ -260,7 +276,7 @@ function GuestProfile({ unavailable }) {
       </div>
 
       {composerOpen && (
-        <div className="ig-composer-card">
+        <div className={android ? 'ig-composer-card' : 'social-card'} ref={composerRef}>
           <input
             type="text"
             value={trackTitle}
@@ -269,6 +285,7 @@ function GuestProfile({ unavailable }) {
             onChange={(event) => setTrackTitle(event.target.value)}
           />
           <textarea
+            ref={noteRef}
             rows={2}
             value={noteText}
             maxLength={240}
@@ -287,7 +304,7 @@ function GuestProfile({ unavailable }) {
       )}
     </section>
 
-    <nav className="ig-profile-tabs" aria-label="Profile content">
+    <nav className={android ? 'ig-profile-tabs' : 'social-tabs'} aria-label="Profile content">
       <button type="button" aria-pressed={activeTab === 'posts'} onClick={() => setActiveTab('posts')}>
         <Grid3X3 size={16} aria-hidden="true" />
         <span>Posts</span>
@@ -302,20 +319,20 @@ function GuestProfile({ unavailable }) {
       </button>
     </nav>
 
-    <section className="ig-profile-grid-section" aria-label={activeTab}>
+    <section className={android ? 'ig-profile-grid-section' : 'guest-profile-section'} aria-label={activeTab}>
       {currentItems.length > 0 ? (
-        <div className="ig-content-grid">
+        <div className={android ? 'ig-content-grid' : 'social-feed'}>
           {currentItems.map((item) => {
             const isSaved = saved.some((s) => s.id === item.id);
             return (
-              <article key={item.id} className="ig-content-card">
-                <div className="ig-content-card-head">
+              <article key={item.id} className={android ? 'ig-content-card' : 'social-card'}>
+                <div className={android ? 'ig-content-card-head' : undefined}>
                   <Disc3 size={18} aria-hidden="true" />
                   <time dateTime={item.createdAt}>{when.format(new Date(item.createdAt))}</time>
                 </div>
                 {item.track && <strong className="ig-content-track">{item.track}</strong>}
                 {item.text && <p className="ig-content-text">{item.text}</p>}
-                <div className="ig-content-actions">
+                <div className={android ? 'ig-content-actions' : 'social-post-actions'}>
                   {activeTab === 'posts' && (
                     <button type="button" onClick={() => toggleSavePost(item)}>
                       <Bookmark size={13} aria-hidden="true" />
@@ -327,17 +344,28 @@ function GuestProfile({ unavailable }) {
                       Publish
                     </button>
                   )}
-                  <button type="button" aria-label="Delete item" onClick={() => removeItem(activeTab, item.id)}>
-                    <Trash2 size={13} aria-hidden="true" />
-                  </button>
+                  {activeTab !== 'saved' && confirmDeleteId === item.id ? <>
+                    <span>Delete this {activeTab === 'drafts' ? 'draft' : 'post'}?</span>
+                    <button type="button" onClick={() => setConfirmDeleteId(null)}>Cancel</button>
+                    <button type="button" data-tone="danger" onClick={() => { removeItem(activeTab, item.id); setConfirmDeleteId(null); }}>
+                      Confirm delete
+                    </button>
+                  </> : (
+                    <button type="button" aria-label="Delete item" onClick={() => {
+                      if (activeTab === 'saved') removeItem(activeTab, item.id);
+                      else setConfirmDeleteId(item.id);
+                    }}>
+                      <Trash2 size={13} aria-hidden="true" />
+                    </button>
+                  )}
                 </div>
               </article>
             );
           })}
         </div>
       ) : (
-        <div className="ig-empty-state">
-          <span className="ig-empty-icon" aria-hidden="true">
+        <div className={android ? 'ig-empty-state' : 'social-empty'}>
+          <span className={android ? 'ig-empty-icon' : undefined} aria-hidden="true">
             {activeTab === 'posts' ? <Grid3X3 size={22} /> : activeTab === 'saved' ? <Bookmark size={22} /> : <FileEdit size={22} />}
           </span>
           <h2>
@@ -359,16 +387,16 @@ function GuestProfile({ unavailable }) {
       )}
     </section>
 
-    {!guest && (
-      <section className="social-empty social-profile-account">
-        <h2>{unavailable ? 'Create your Duet account' : 'Make a Community profile'}</h2>
-        <p>Keep your name, username, and uploaded photo across rooms, Karaoke, and chat.</p>
+    <section className="social-empty social-profile-account">
+        <h2>{guest ? 'Keep this profile everywhere' : unavailable ? 'Create your Duet account' : 'Make a Community profile'}</h2>
+        <p>{guest
+          ? 'You are using a guest profile on this device. Sign in or create an account to keep your name, username, and photo across devices, rooms, Karaoke, and chat.'
+          : 'Keep your name, username, and uploaded photo across rooms, Karaoke, and chat.'}</p>
         <div className="social-profile-actions">
           <a className="studio-app-button" data-variant="primary" href="/sign-up">Create account</a>
           <a className="studio-app-button" href="/sign-in">Log in</a>
         </div>
-      </section>
-    )}
+    </section>
   </main>;
 }
 

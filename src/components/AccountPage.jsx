@@ -1,13 +1,67 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { ArrowLeft, ArrowRight, Headphones, MicVocal, Moon, Radio, Sun } from 'lucide-react';
 import AccountProfile from './AccountProfile';
 import { AuthVinylArc } from './DuetMotion';
 import { useStudioAppearance } from './StudioShell';
 import { getGlassAppearance } from '../utils/appearance';
+import { accountsAvailable } from '../services/accountClient';
+
+// Where the user was headed before sign-in (create/join a room, lobby).
+// Only same-app destinations App.jsx already routes are honoured, so a
+// crafted ?next= can never bounce the user off-site after sign-in/guest.
+const INTENT_PATHS = {
+  create: '/studio/create',
+  join: '/studio/join',
+  studio: '/studio',
+  lobby: '/studio',
+};
+export function resolveAuthIntent(search = '') {
+  const params = new URLSearchParams(search);
+  const raw = params.get('next') || params.get('intent') || params.get('returnTo') || '';
+  if (INTENT_PATHS[raw]) return INTENT_PATHS[raw];
+  if (Object.values(INTENT_PATHS).includes(raw)) return raw;
+  if (/^\/room\/[A-Za-z2-9]{6}$/.test(raw)) return raw;
+  try {
+    const stored = sessionStorage.getItem('duet-auth-intent') || '';
+    if (Object.values(INTENT_PATHS).includes(stored) || /^\/room\/[A-Za-z2-9]{6}$/.test(stored)) return stored;
+  } catch { /* storage unavailable */ }
+  return '/studio';
+}
 
 export default function AccountPage({ mode, accountReturn }) {
   const [theme, toggleTheme] = useStudioAppearance();
   const isSignup = mode === 'signup';
+  const intent = resolveAuthIntent(typeof window === 'undefined' ? '' : window.location.search);
+  // Preserve the intent across an OAuth round-trip (App/AccountProfile can
+  // consume 'duet-auth-intent' after the redirect back) and carry it in
+  // accountReturn.destination, which AccountProfile navigates to after
+  // sign-in. A synthesized return object is only safe for a real OAuth
+  // return or local preview: AccountProfile treats any other return as a
+  // failed sign-in link when no session exists yet.
+  useEffect(() => {
+    try {
+      if (intent !== '/studio') sessionStorage.setItem('duet-auth-intent', intent);
+    } catch { /* storage unavailable */ }
+  }, [intent]);
+  const effectiveReturn = accountReturn?.error
+    ? accountReturn
+    : accountReturn
+      ? { ...accountReturn, destination: intent }
+      : (!accountsAvailable && intent !== '/studio' ? { destination: intent } : accountReturn);
+  const switchQuery = intent !== '/studio' ? `?next=${encodeURIComponent(intent)}` : '';
+  function continueAsGuest(event) {
+    // Android App.jsx only lets /studio* through for a flagged guest (or a
+    // session); without this flag "Continue as guest" bounced straight
+    // back to the first screen. Keep the intended destination too.
+    try {
+      localStorage.setItem('duet-android-guest', '1');
+      sessionStorage.removeItem('duet-auth-intent');
+    } catch { /* storage unavailable; the link still navigates */ }
+    if (intent !== '/studio') {
+      event.preventDefault();
+      window.location.assign(intent);
+    }
+  }
   const artSrc = isSignup ? '/home/twilight/listening-bar.webp' : '/home/twilight/hero-listener.webp';
 
   return (
@@ -50,19 +104,19 @@ export default function AccountPage({ mode, accountReturn }) {
           <p>{isSignup ? 'Listen together in sync, sing karaoke, and share songs.' : 'Welcome back. Sign in to continue.'}</p>
         </div>
 
-        <AccountProfile startMode={mode} page accountReturn={accountReturn} />
+        <AccountProfile startMode={mode} page accountReturn={effectiveReturn} />
 
         <div className="ig-switch-card">
           {isSignup ? (
-            <span>Have an account? <a href="/sign-in">Log in</a></span>
+            <span>Have an account? <a href={`/sign-in${switchQuery}`}>Log in</a></span>
           ) : (
-            <span>Don&apos;t have an account? <a href="/sign-up">Sign up</a></span>
+            <span>Don&apos;t have an account? <a href={`/sign-up${switchQuery}`}>Sign up</a></span>
           )}
         </div>
 
         <footer className="studio-auth-links">
           <a href="/"><ArrowLeft size={15} aria-hidden="true" /> Home</a>
-          <a href="/studio">Continue as guest <ArrowRight size={15} aria-hidden="true" /></a>
+          <a href={intent} onClick={continueAsGuest}>Continue as guest <ArrowRight size={15} aria-hidden="true" /></a>
         </footer>
       </section>
     </main>

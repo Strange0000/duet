@@ -9,6 +9,7 @@ export default function LiveRooms({ onJoin, roomLoading }) {
   const [rooms, setRooms] = useState(null);
   const [unavailable, setUnavailable] = useState(false);
   const [retry, setRetry] = useState(0);
+  const [joiningCode, setJoiningCode] = useState(null);
 
   useEffect(() => {
     if (!directoryEnabled) return;
@@ -43,7 +44,10 @@ export default function LiveRooms({ onJoin, roomLoading }) {
           <Plus size={16} aria-hidden="true" /> Start a room
         </a>
       </header>
-      {unavailable ? (
+      {unavailable && rooms?.length ? (
+        <div className="home-live-status"><p role="status">Couldn’t refresh live rooms — showing the last loaded list, which may be out of date.</p><button type="button" className="home-link" onClick={() => setRetry((version) => version + 1)}>Try again</button></div>
+      ) : null}
+      {unavailable && !rooms?.length ? (
         <div className="home-live-status"><p role="status">Couldn’t load live rooms.</p><button type="button" className="home-link" onClick={() => setRetry((version) => version + 1)}>Try again</button></div>
       ) : rooms?.length ? (
         <ul className="live-rooms-grid">
@@ -57,8 +61,10 @@ export default function LiveRooms({ onJoin, roomLoading }) {
                 <strong>{room.roomName || room.roomCode}</strong>
                 <p><Headphones size={13} aria-hidden="true" />{room.track ? `${room.track.title} · ${room.track.artist}` : 'Waiting for first track'}</p>
               </div>
-              <button type="button" className="home-primary live-join-btn" disabled={roomLoading || room.full} onClick={() => onJoin(room.roomCode)}>
-                {room.full ? 'Room full' : room.requireApproval ? 'Request to join' : 'Join room'}
+              <button type="button" className="home-primary live-join-btn" disabled={roomLoading || room.full || joiningCode === room.roomCode}
+                aria-busy={joiningCode === room.roomCode}
+                onClick={() => { setJoiningCode(room.roomCode); onJoin(room.roomCode); }}>
+                {joiningCode === room.roomCode ? 'Joining…' : room.full ? 'Room full' : room.requireApproval ? 'Request to join' : 'Join room'}
               </button>
             </li>
           ))}

@@ -52,6 +52,8 @@ public class DuetNativeBridge {
         intent.putExtra(DuetMediaService.EXTRA_ARTIST, artist != null ? artist : "Listening together");
         intent.putExtra(DuetMediaService.EXTRA_PLAYING, isPlaying);
         intent.putExtra(DuetMediaService.EXTRA_HAS_MIC, hasMic);
+        intent.putExtra(DuetMediaService.EXTRA_CAN_CONTROL, canControl);
+        intent.putExtra(DuetMediaService.EXTRA_CAN_STEP, canStep);
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 ContextCompat.startForegroundService(activity, intent);

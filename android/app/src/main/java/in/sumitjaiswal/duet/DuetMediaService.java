@@ -82,6 +82,8 @@ public class DuetMediaService extends Service {
             stopSelf();
             return START_NOT_STICKY;
         }
+        // Guard against taps on a stale notification posted before the
+        // latest canControl/canStep update (e.g. guest, single-song queue).
         if (ACTION_TOGGLE.equals(action)) {
             if (canControl) MainActivity.dispatchMediaAction(isPlaying ? "pause" : "play");
             return START_STICKY;
@@ -221,10 +223,12 @@ public class DuetMediaService extends Service {
             builder.setProgress((int) Math.min(durationMs, Integer.MAX_VALUE),
                     (int) Math.max(0, Math.min(positionMs, durationMs)), false);
         }
-        // Only offer transport the user is allowed to use (host/DJ rules).
-        if (canStep) builder.addAction(0, "Previous", prevPending);
-        if (canControl) builder.addAction(0, isPlaying ? "Pause" : "Play", togglePending);
-        if (canStep) builder.addAction(0, "Next", nextPending);
+        // Null PendingIntent renders the action disabled, matching PiP's
+        // setEnabled(false): guests / single-song queues see greyed controls
+        // instead of taps that silently do nothing (bug #8).
+        builder.addAction(0, "Previous", canStep ? prevPending : null);
+        builder.addAction(0, isPlaying ? "Pause" : "Play", canControl ? togglePending : null);
+        builder.addAction(0, "Next", canStep ? nextPending : null);
         return builder.build();
     }
 
