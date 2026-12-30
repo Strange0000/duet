@@ -3,6 +3,24 @@ import { io } from 'socket.io-client';
 import { SOCKET_URL } from './apiClient';
 
 let socketInstance = null;
+// 1.0.23: remember whether the app wants a live socket, so returning
+// from lock/background/airplane-mode/battery-saver can revive it.
+// Previously reconnection stopped after 12 attempts and never restarted,
+// leaving a dead room after a long background/killed period.
+let wantConnected = false;
+let reviveInstalled = false;
+
+function installRevive(socket) {
+  if (reviveInstalled || typeof window === 'undefined') return;
+  reviveInstalled = true;
+  const revive = () => {
+    if (wantConnected && !socket.connected && !socket.active) socket.connect();
+  };
+  window.addEventListener('online', revive);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) revive();
+  });
+}
 
 export function getSocket() {
   if (!socketInstance) {
@@ -11,12 +29,18 @@ export function getSocket() {
       transports: ['websocket', 'polling'],
       tryAllTransports: true,
       reconnection: true,
-      reconnectionAttempts: 12,
+      // Never give up permanently; backoff caps the battery cost.
+      reconnectionAttempts: Infinity,
       reconnectionDelay: 800,
-      reconnectionDelayMax: 8000,
+      reconnectionDelayMax: 15000,
       randomizationFactor: 0.4,
       timeout: 8000,
     });
+    const originalConnect = socketInstance.connect.bind(socketInstance);
+    const originalDisconnect = socketInstance.disconnect.bind(socketInstance);
+    socketInstance.connect = (...args) => { wantConnected = true; return originalConnect(...args); };
+    socketInstance.disconnect = (...args) => { wantConnected = false; return originalDisconnect(...args); };
+    installRevive(socketInstance);
   }
   return socketInstance;
 }
