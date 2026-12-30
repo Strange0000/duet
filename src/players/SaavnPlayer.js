@@ -1,32 +1,36 @@
 import { BasePlayer } from './BasePlayer.js';
 import { applySinkId, getAudioPrefs, subscribeAudioPrefs } from '../utils/audioDevices.js';
 
-import { fetchSaavnJson, SAAVN_DEFAULT_API } from '../services/saavnApi.js';
+import { fetchSaavnJson, saavnApiBase } from '../services/saavnApi.js';
 
-const trialApi = SAAVN_DEFAULT_API;
-
-// Search is scoped to this tab. Never accept a catalog URL from a link.
-export function trialCatalog(search) {
+// Search goes through the Duet backend proxy by default (the server's
+// ENABLE_JIOSAAVN flag still decides whether rooms offer it). A tab can
+// opt out with ?saavn=0 (kept in sessionStorage); ?saavn=1 clears the
+// opt-out. Never accept a catalog URL from a link.
+export function saavnSearchBase(search, base = saavnApiBase()) {
   const choice = new URLSearchParams(search).get('saavn');
-  let enabled = choice === '1';
+  let optedOut = choice === '0';
   try {
-    if (choice === '1') sessionStorage.setItem('duet.saavnTrial', '1');
-    if (choice === '0') sessionStorage.removeItem('duet.saavnTrial');
-    enabled = sessionStorage.getItem('duet.saavnTrial') === '1';
+    if (choice === '0') sessionStorage.setItem('duet.saavnOptOut', '1');
+    if (choice === '1') sessionStorage.removeItem('duet.saavnOptOut');
+    optedOut = sessionStorage.getItem('duet.saavnOptOut') === '1';
   } catch { /* Private browsing can block storage. Use the current URL only. */ }
-  return enabled ? trialApi : undefined;
+  return optedOut ? undefined : base;
 }
 
-const api = import.meta.env.VITE_JIOSAAVN_API_URL?.replace(/\/+$/, '') ||
-  trialCatalog(globalThis.location?.search);
-export const saavnSearchEnabled = Boolean(api && (/^https:\/\//.test(api) ||
+const api = saavnSearchBase(globalThis.location?.search);
+export const saavnSearchEnabled = Boolean(api && (/^https:\/\//.test(api) || api.startsWith('/') ||
   (import.meta.env.DEV && /^http:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(api))));
 
 function mediaUrl(value, base) {
   try {
     const url = new URL(value);
     if (url.username || url.password) return null;
-    if (url.origin === new URL(base).origin ||
+    // Base may be a relative proxy path (same-origin); only absolute
+    // bases contribute an allowed media origin.
+    let baseOrigin = null;
+    try { baseOrigin = new URL(base).origin; } catch { /* relative base */ }
+    if ((baseOrigin && url.origin === baseOrigin) ||
       (url.protocol === 'https:' && /(^|\.)saavncdn\.com$/.test(url.hostname))) return url.href;
   } catch { /* Invalid upstream URL. */ }
   return null;
@@ -88,7 +92,7 @@ export function roomPlaybackSource(track, preference) {
   return preference || 'youtube';
 }
 
-export const saavn = saavnCatalog(saavnSearchEnabled ? api : trialApi);
+export const saavn = saavnCatalog(saavnSearchEnabled ? api : saavnApiBase());
 
 export const audioId = track => track?.saavnId || track?.audiusId || track?.uploadId;
 

@@ -33,10 +33,16 @@ it.each(['gmail', 'resend'])('sends one fixed test through %s with a private aud
   if (provider === 'gmail') {
     expect(url).toContain('gmail.googleapis.com');
     const mail = Buffer.from(body.raw, 'base64url').toString();
+    expect(mail).toContain('From: Duet <sender@example.test>');
+    expect(mail).toContain('Reply-To: Duet <sender@example.test>');
     expect(mail).toContain('To: owner@example.test');
     expect(mail).toContain('Subject: Duet test notification');
+    expect(mail).toContain('Message-ID: <duet-test-unique@example.test>');
+    expect(mail).toContain('List-Unsubscribe: <https://duet.example.test/settings>');
   } else {
     expect(url).toBe('https://api.resend.com/emails');
+    expect(body.from).toBe('Duet <sender@example.test>');
+    expect(body.reply_to).toBe('sender@example.test');
     expect(body.to).toEqual(['owner@example.test']);
     expect(body.html).toContain('https://duet.example.test/admin/emails');
   }

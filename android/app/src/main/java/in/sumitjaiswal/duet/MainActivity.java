@@ -16,6 +16,7 @@ import android.graphics.Color;
 import android.content.res.Configuration;
 import android.media.AudioManager;
 import android.media.projection.MediaProjectionConfig;
+import android.net.Uri;
 import android.media.projection.MediaProjectionManager;
 import android.os.Build;
 import android.os.Bundle;
@@ -47,6 +48,7 @@ public class MainActivity extends BridgeActivity {
     private boolean pipHasVideo = false;
     private Rect pipSourceRect = null;
     private boolean pipReceiverRegistered = false;
+    private boolean screenShareActive = false;
     static final String ACTION_PIP_CONTROL = "in.sumitjaiswal.duet.PIP_CONTROL";
     static final String EXTRA_PIP_ACTION = "pip_action";
 
@@ -145,6 +147,8 @@ public class MainActivity extends BridgeActivity {
     }
 
     public void stopScreenShare() {
+        screenShareActive = false;
+        refreshPipParams();
         Intent intent = new Intent(this, DuetScreenShareService.class);
         intent.setAction(DuetScreenShareService.ACTION_STOP);
         try {
@@ -169,7 +173,12 @@ public class MainActivity extends BridgeActivity {
         intent.putExtra(DuetScreenShareService.EXTRA_DATA_SAVER, pendingScreenShareDataSaver);
         try {
             ContextCompat.startForegroundService(this, intent);
+            // While sharing, auto-PiP must not shrink the captured
+            // activity into a PiP window (breaks the shared view).
+            screenShareActive = true;
+            refreshPipParams();
         } catch (Exception e) {
+            screenShareActive = false;
             dispatchScreenShareEvent("error",
                     "\"message\":\"Screen share could not start on this phone.\"");
         }
@@ -211,9 +220,47 @@ public class MainActivity extends BridgeActivity {
 
         registerNoisyReceiver();
         registerPipReceiver();
+        // Cold start from a long-press shortcut: JS is not listening
+        // yet, so routing happens via Capacitor getLaunchUrl +
+        // parseAppDeepLink. Nothing to emit here.
         // Create the _v2 chime channels (and delete legacy ids) at
         // launch so Android settings + first notification are correct.
         DuetNotifications.ensureChannels(this);
+    }
+
+    /**
+     * Long-press app-icon shortcut tapped while Duet is already
+     * running (singleTask): forward the action to JS, which routes
+     * create/join/karaoke (services/nativePlatform.js). super handles
+     * Capacitor's appUrlOpen for the same intent; the JS side guards
+     * against navigating to the route it is already on, so the two
+     * paths cannot double-navigate.
+     */
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        String action = shortcutAction(intent);
+        if (action != null) {
+            emitJsEvent("duet:native-shortcut",
+                    "{\"action\":" + org.json.JSONObject.quote(action) + "}");
+        }
+    }
+
+    /** "create" | "join" | "karaoke" for shortcut intents, else null. */
+    static String shortcutAction(Intent intent) {
+        if (intent == null) return null;
+        Uri data = intent.getData();
+        if (data == null
+                || !"in.sumitjaiswal.duet".equals(data.getScheme())
+                || !"shortcut".equals(data.getHost())) {
+            return null;
+        }
+        String action = data.getLastPathSegment();
+        if ("create".equals(action) || "join".equals(action) || "karaoke".equals(action)) {
+            return action;
+        }
+        return null;
     }
 
     private void registerNoisyReceiver() {
@@ -288,7 +335,8 @@ public class MainActivity extends BridgeActivity {
         // Bridge calls arrive on the JS bridge thread; PiP params must be
         // set on the UI thread or they can silently fail / go stale.
         runOnUiThread(() -> {
-            this.pipEligible = eligible;
+            this.pipEligible = eligible && !screenShareActive;
+            if (!eligible) this.pipPlaying = false;
             refreshPipParams();
         });
     }
@@ -300,7 +348,7 @@ public class MainActivity extends BridgeActivity {
             this.pipCanControl = canControl;
             this.pipCanStep = canStep;
             this.pipHasVideo = hasVideo;
-            this.pipEligible = playing;
+            this.pipEligible = playing && !screenShareActive;
             refreshPipParams();
         });
     }
@@ -366,7 +414,7 @@ public class MainActivity extends BridgeActivity {
             builder.setSourceRectHint(pipSourceRect);
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            builder.setAutoEnterEnabled(pipEligible);
+            builder.setAutoEnterEnabled(pipEligible && pipPlaying && !screenShareActive);
             // Seamless resize without a source rect crossfades the whole
             // activity (cropped room text); only morph from the stage rect.
             builder.setSeamlessResizeEnabled(pipSourceRect != null);
@@ -395,7 +443,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     protected void onUserLeaveHint() {
         super.onUserLeaveHint();
-        if (pipEligible && isPipSupported() && !isInPictureInPictureMode()) {
+        if (pipEligible && pipPlaying && !screenShareActive && isPipSupported() && !isInPictureInPictureMode()) {
             enterPipMode();
         }
     }

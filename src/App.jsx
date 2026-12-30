@@ -29,6 +29,8 @@ const InstallPage = lazy(() => import('./components/InstallPage'));
 const AdminPage = lazy(() => import('./components/AdminPage'));
 const AccountPage = lazy(() => import('./components/AccountPage'));
 const AndroidNotificationSettings = lazy(() => import('./components/AndroidNotificationSettings'));
+const AndroidUpdateBanner = lazy(() => import('./components/AndroidUpdateBanner'));
+const KaraokeEntry = lazy(() => import('./components/KaraokeEntry'));
 import { communityRequest } from './services/communityClient';
 const MusicFriends = lazy(() => import('./components/MusicFriends'));
 import { CommunityInbox, CommunityPage, CommunityProfile } from './services/studioPages';
@@ -741,6 +743,7 @@ function DuetAppShell() {
       {docked && roomNotice && <div className="dock-warning" role="alert"><p className="dock-warning-text">{roomNotice}</p>
         <button onClick={returnToRoom}>Return to room</button><button onClick={()=>setRoomNotice('')}>Dismiss</button>
       </div>}
+      <Suspense fallback={null}><AndroidUpdateBanner /></Suspense>
     </>;
   }
 
@@ -817,7 +820,10 @@ function DuetAppShell() {
   const destination = renderDestination();
   const studio = /^\/(studio|community|messages|notifications|profile|settings|friends|scheduled|party|history|recap|tracks|live)(\/|$)/.test(page);
   const guarded = <ErrorBoundary key={page} variant="panel" scope="page" label="This page">{destination}</ErrorBoundary>;
-  return studio ? <StudioActivity page={roomLoading ? null : page}>{guarded}</StudioActivity> : guarded;
+  return <>
+    {studio ? <StudioActivity page={roomLoading ? null : page}>{guarded}</StudioActivity> : guarded}
+    <Suspense fallback={null}><AndroidUpdateBanner /></Suspense>
+  </>;
 
   function renderDestination() {
     if (!enabled(page)) {
@@ -863,12 +869,22 @@ function DuetAppShell() {
     }
     const profileHandle = normalizeProfileHandle(/^\/profile\/([a-z0-9-]{1,64})\/?$/i.exec(page)?.[1]);
     if (page === '/profile' || page === '/settings/profile' || profileHandle) {
-      return <StudioShell path={page === '/settings/profile' ? '/settings' : '/profile'}>{(theme) =>
+      return <StudioShell path={page === '/settings/profile' ? '/settings' : profileHandle ? '/profile/other' : '/profile'}>{(theme) =>
         <Suspense fallback={<LoadingFallback appearance={theme} />}>
           <CommunityProfile key={page} handle={profileHandle} edit={page === '/settings/profile'}
             onListen={listenTogether} />
         </Suspense>
       }</StudioShell>;
+    }
+    if (page === '/studio/karaoke') {
+      // Karaoke entry — long-press app-icon shortcut lands here.
+      return (
+        <StudioShell path="/studio">
+          <Suspense fallback={<LoadingFallback />}>
+            <KaraokeEntry />
+          </Suspense>
+        </StudioShell>
+      );
     }
     if (page === '/settings/notifications') {
       // Separate Notification Settings screen (not inside the bell).

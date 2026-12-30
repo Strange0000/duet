@@ -16,6 +16,13 @@ const envSchema = z.object({
   SPOTIFY_CLIENT_ID: z.string().optional(),
   SPOTIFY_CLIENT_SECRET: z.string().optional(),
   LASTFM_API_KEY: z.string().optional(),
+  // JioSaavn catalog upstream for the /api/jiosaavn backend proxy. Unset
+  // uses the current third-party catalog; point this at a self-hosted
+  // catalog (its /api base) to swap upstream with no frontend change.
+  JIOSAAVN_API_URL: z.union([z.string().url(), z.literal('')]).optional(),
+  // 'true' enables JioSaavn room tracks/search; 'false' is the kill switch
+  // for both room tracks and the proxy. Read via process.env in roomStore.
+  ENABLE_JIOSAAVN: z.string().optional(),
   VAPID_PUBLIC_KEY: z.string().optional(),
   VAPID_PRIVATE_KEY: z.string().optional(),
   // FCM push (Android): whole Firebase service-account JSON, set by Sumit
@@ -27,6 +34,7 @@ const envSchema = z.object({
   GMAIL_REFRESH_TOKEN: z.string().optional(),
   RESEND_API_KEY: z.string().optional(),
   DUET_EMAIL_FROM: z.string().optional(),
+  DUET_EMAIL_REPLY_TO: z.string().optional(),
   VAPID_SUBJECT: z.string().optional(),
   LIVEKIT_URL: z.string().optional(),
   LIVEKIT_API_KEY: z.string().optional(),

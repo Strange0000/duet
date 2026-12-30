@@ -1480,7 +1480,10 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
         syncNativeMediaNotification({
           title: currentTrack?.title,
           artist: currentTrack?.artist,
-          isPlaying: Boolean(currentTrack && isPlaying),
+          // PiP/auto-PiP eligibility follows the ROOM playing state:
+          // the local player pauses when backgrounded, and syncing that
+          // pause disarmed auto-PiP before Home/app-switch could enter.
+          isPlaying: Boolean(currentTrack && (isPlaying || serverPlaying)),
           hasMic: Boolean(myParticipant?.micOn),
           canControl: Boolean(canPlay),
           canStep: Boolean(canStep),
@@ -1501,7 +1504,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
       })
       .catch(() => {});
     return undefined;
-  }, [currentTrack?.id, currentTrack?.title, currentTrack?.artist, currentTrack?.coverImage, isPlaying, myParticipant?.micOn, canPlay, canStep, hasVideo, activeTab, roomCode, isDemo, durationSec]);
+  }, [currentTrack?.id, currentTrack?.title, currentTrack?.artist, currentTrack?.coverImage, isPlaying, serverPlaying, myParticipant?.micOn, canPlay, canStep, hasVideo, activeTab, roomCode, isDemo, durationSec]);
   useEffect(() => () => {
     if (typeof window !== 'undefined' && window.DuetNative) {
       import('../services/nativePlatform.js')
@@ -1561,19 +1564,15 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
         }
       }
     };
-    const onAndroidUpdate = (event) => {
-      const latest = event?.detail?.latestVersion;
-      if (latest) showToast(`Update available: Duet v${latest} — open Duet Downloads to update.`);
-    };
+    // Android update-available is shown by AndroidUpdateBanner
+    // (App-level, with a Download button) — no duplicate toast here.
     window.addEventListener('storage', onStorage);
     window.addEventListener('duet:native-media-action', onNativeMediaAction);
     window.addEventListener('duet:native-audio-focus', onNativeAudioFocus);
-    window.addEventListener('duet:android-update', onAndroidUpdate);
     return () => {
       window.removeEventListener('storage', onStorage);
       window.removeEventListener('duet:native-media-action', onNativeMediaAction);
       window.removeEventListener('duet:native-audio-focus', onNativeAudioFocus);
-      window.removeEventListener('duet:android-update', onAndroidUpdate);
     };
   }, [volume, ctxSetVolume]);
   const confirmLeaveRef = useRef(confirmLeave);
@@ -1991,6 +1990,31 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
       <span>{stage ? 'Return to Karaoke' : 'Karaoke'}</span>
     </button>
   );
+  // Karaoke shortcut intent (/studio/karaoke sets the flag): once the
+  // host is connected in a room with no karaoke running, start it —
+  // the shortcut should land in karaoke, not just in a room. Guests
+  // keep the flag until a stage exists (it opens by itself then) or
+  // the host-start toast explains; the flag is one-shot either way.
+  const karaokeIntentHandledRef = useRef(false);
+  useEffect(() => {
+    if (isDemo || karaokeIntentHandledRef.current) return;
+    let intent = false;
+    try { intent = sessionStorage.getItem('duet-karaoke-intent') === '1'; } catch { /* ignore */ }
+    if (!intent) return;
+    if (stage) {
+      karaokeIntentHandledRef.current = true;
+      try { sessionStorage.removeItem('duet-karaoke-intent'); } catch { /* ignore */ }
+      setHiddenStage(null);
+      return;
+    }
+    if (!roomConnected) return;
+    karaokeIntentHandledRef.current = true;
+    try { sessionStorage.removeItem('duet-karaoke-intent'); } catch { /* ignore */ }
+    if (isHost) void updateStage('start');
+    else showToast('Karaoke opens when the host starts it.');
+    // updateStage/showToast are stable enough for this one-shot effect.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isDemo, stage, roomConnected, isHost]);
   const lyrics = (
     <>
       <RoomLyrics

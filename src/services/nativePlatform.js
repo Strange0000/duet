@@ -8,10 +8,37 @@ function getBridge() {
 }
 
 /**
+ * Long-press app-icon shortcuts (res/xml/shortcuts.xml) open
+ * in.sumitjaiswal.duet://shortcut/<action>. Map each action to its
+ * in-app route; anything else is not a shortcut.
+ */
+export const SHORTCUT_ROUTES = {
+  create: '/studio/create',
+  join: '/studio/join',
+  karaoke: '/studio/karaoke',
+};
+
+export function parseShortcutDeepLink(rawUrl) {
+  let url;
+  try {
+    url = new URL(rawUrl);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== 'in.sumitjaiswal.duet:' || url.hostname !== 'shortcut') return null;
+  const action = url.pathname.replace(/^\/+|\/+$/g, '');
+  return Object.hasOwn(SHORTCUT_ROUTES, action) ? SHORTCUT_ROUTES[action] : null;
+}
+
+/**
  * Parse an Android App Link (https://duet-music-app.pages.dev/room/<CODE> or
  * /party/<ID>) into an in-app relative path. Returns null for unrelated URLs.
+ * App-icon shortcut URLs (in.sumitjaiswal.duet://shortcut/…) parse too, so
+ * Capacitor's launch-URL / appUrlOpen handling routes them like invites.
  */
 export function parseAppDeepLink(rawUrl) {
+  const shortcut = parseShortcutDeepLink(rawUrl);
+  if (shortcut) return shortcut;
   let url;
   try {
     url = new URL(rawUrl);
@@ -234,30 +261,79 @@ export function enterNativePip() {
   } catch { /* Ignore on non-native platforms. */ }
 }
 
-/**
- * Check public/downloads/manifest.json for a newer Android APK release.
- */
-export async function checkAndroidUpdate({ fetchImpl = globalThis.fetch, currentVersion } = {}) {
-  if (typeof fetchImpl !== 'function') return null;
-  const version = currentVersion ?? getNativeAppInfo()?.versionName;
-  if (!version) return null;
-  try {
-    const res = await fetchImpl(UPDATE_MANIFEST_URL, { cache: 'no-store' });
-    if (!res.ok) return null;
-    const data = await res.json();
-    const latest = data?.androidVersion;
-    if (!data?.android || !latest) return null;
-    if (compareVersions(latest, version) > 0) {
-      return {
-        currentVersion: version,
-        latestVersion: latest,
-        downloadUrl: data.androidUrl || `https://${APP_LINK_HOST}/downloads`,
-      };
-    }
-  } catch {
-    // Offline or blocked; skip silently.
+const DEFAULT_APK_URL = `https://${APP_LINK_HOST}/downloads/Duet.apk`;
+
+/** Only ever hand the user a Duet-hosted APK link, whatever the
+ *  manifest says: https on the app host, or a same-site /downloads/
+ *  path resolved against it. Anything else falls back to the default. */
+export function safeApkDownloadUrl(rawUrl) {
+  if (typeof rawUrl === 'string' && rawUrl) {
+    try {
+      const url = new URL(rawUrl, `https://${APP_LINK_HOST}`);
+      if (url.protocol === 'https:' && url.hostname === APP_LINK_HOST
+          && url.pathname.startsWith('/downloads/')) {
+        return url.href;
+      }
+    } catch { /* fall through to default */ }
   }
-  return null;
+  return DEFAULT_APK_URL;
+}
+
+/**
+ * Check public/downloads/manifest.json for the latest Android APK and
+ * report an honest state for the Settings UI (improvements A):
+ *  - 'update-available'  latest > current (downloadUrl set)
+ *  - 'up-to-date'        latest <= current
+ *  - 'latest-known'      no current version to compare (web build):
+ *                        latest + downloadUrl still shown, no claim
+ *  - 'unavailable'       manifest reachable but no Android APK/version
+ *                        published in it yet
+ *  - 'offline'           manifest could not be fetched at all
+ * Never auto-installs anything: the UI only opens downloadUrl when
+ * the user taps Download, and Android shows its own install prompt.
+ */
+export async function checkAndroidUpdateStatus({
+  fetchImpl = globalThis.fetch,
+  currentVersion,
+  manifestUrl = UPDATE_MANIFEST_URL,
+} = {}) {
+  const version = currentVersion ?? getNativeAppInfo()?.versionName ?? null;
+  const base = { currentVersion: version, latestVersion: null, downloadUrl: null };
+  if (typeof fetchImpl !== 'function') return { ...base, state: 'offline' };
+  let data;
+  try {
+    const res = await fetchImpl(manifestUrl, { cache: 'no-store' });
+    if (!res.ok) return { ...base, state: 'unavailable' };
+    data = await res.json();
+  } catch {
+    return { ...base, state: 'offline' };
+  }
+  const latest = typeof data?.androidVersion === 'string' && data.androidVersion
+    ? data.androidVersion.replace(/^v/i, '')
+    : null;
+  if (!data?.android || !latest) return { ...base, state: 'unavailable' };
+  const downloadUrl = safeApkDownloadUrl(data.androidUrl);
+  if (!version) return { ...base, state: 'latest-known', latestVersion: latest, downloadUrl };
+  return {
+    ...base,
+    state: compareVersions(latest, version) > 0 ? 'update-available' : 'up-to-date',
+    latestVersion: latest,
+    downloadUrl,
+  };
+}
+
+/**
+ * Back-compat wrapper for the launch check + banner: the update
+ * object only when a newer APK exists, otherwise null.
+ */
+export async function checkAndroidUpdate(options = {}) {
+  const status = await checkAndroidUpdateStatus(options);
+  if (status.state !== 'update-available') return null;
+  return {
+    currentVersion: status.currentVersion,
+    latestVersion: status.latestVersion,
+    downloadUrl: status.downloadUrl,
+  };
 }
 
 /**
@@ -332,6 +408,15 @@ export function registerNativePlatform() {
   };
   App.addListener('appUrlOpen', ({ url }) => handleAppLink(url)).catch(() => {});
   App.getLaunchUrl().then((launch) => handleAppLink(launch?.url)).catch(() => {});
+  // Long-press app-icon shortcuts while Duet is already running:
+  // MainActivity.onNewIntent forwards the action as this event
+  // (cold starts arrive via getLaunchUrl above instead).
+  if (typeof window !== 'undefined') {
+    window.addEventListener('duet:native-shortcut', (event) => {
+      const route = SHORTCUT_ROUTES[event?.detail?.action];
+      if (route && window.location.pathname !== route) window.location.assign(route);
+    });
+  }
 
   // 4. Sync Android status & navigation bar icons when Light/Dark mode toggles
   if (typeof document !== 'undefined' && typeof MutationObserver !== 'undefined') {

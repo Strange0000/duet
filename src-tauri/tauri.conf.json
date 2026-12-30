@@ -52,7 +52,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://www.youtube.com https://s.ytimg.com https://sdk.scdn.co; style-src 'self' 'unsafe-inline'; img-src 'self' https: data: blob:; media-src 'self' https: data: blob:; font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost https://duet-backend-x9tm.onrender.com wss://duet-backend-x9tm.onrender.com https://*.supabase.co wss://*.supabase.co https://api.spotify.com https://accounts.spotify.com https://saavn.sumit.co https://api.audius.co wss:; frame-src https://www.youtube.com https://www.youtube-nocookie.com https://open.spotify.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'",
+      "csp": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://www.youtube.com https://s.ytimg.com https://sdk.scdn.co; style-src 'self' 'unsafe-inline'; img-src 'self' https: data: blob:; media-src 'self' https: data: blob:; font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost https://duet-backend-x9tm.onrender.com wss://duet-backend-x9tm.onrender.com https://*.supabase.co wss://*.supabase.co https://api.spotify.com https://accounts.spotify.com https://api.audius.co wss:; frame-src https://www.youtube.com https://www.youtube-nocookie.com https://open.spotify.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'",
       "capabilities": [
         "main",
         "splash",

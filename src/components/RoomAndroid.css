@@ -1559,3 +1559,43 @@
     min-height: 1.35rem; margin-bottom: 0.25rem;
   }
 }
+
+/* ---- 1.0.7 Listen light/dark header + bottom bar + video wash ----
+   Header/nav used --room-surface (dark even in light mode) with dark
+   --room-ink: black strip, invisible icons/code/labels on Sumit's
+   phone. Pair them with the explicit Android surface/ink/muted. */
+#root .studio-room.duet-android-room .room-header,
+#root .studio-room.duet-android-room .room-mobile-nav {
+  background: var(--android-surface) !important;
+  color: var(--android-ink) !important;
+  border-color: var(--android-edge) !important;
+}
+#root .studio-room.duet-android-room .room-header :is(button, a),
+#root .studio-room.duet-android-room .room-code,
+#root .studio-room.duet-android-room .room-brand-name {
+  color: var(--android-ink) !important;
+}
+#root .studio-room.duet-android-room .room-header :is(.room-bell-btn, .room-menu-btn, .room-code, .room-voice-trigger, .room-header-actions > button) {
+  background: color-mix(in srgb, var(--android-ink) 8%, transparent) !important;
+  border: 1px solid var(--android-edge) !important;
+}
+#root .studio-room.duet-android-room .room-mobile-nav button {
+  color: var(--android-muted) !important;
+  background: transparent !important;
+}
+#root .studio-room.duet-android-room .room-mobile-nav button[aria-current="location"] {
+  color: var(--android-ink) !important;
+  background: color-mix(in srgb, #9333ea 22%, transparent) !important;
+}
+/* No pale wash over the video in light mode: poster must not paint
+   over a live iframe, and the iframe itself stays fully opaque. */
+#root .studio-room.duet-android-room .room-video:has(iframe) .studio-video-poster {
+  display: none !important;
+}
+#root .studio-room.duet-android-room .room-video iframe {
+  opacity: 1 !important;
+  filter: none !important;
+}
+#root .studio-room.duet-android-room .room-video-tap-catcher {
+  background: transparent !important;
+}

@@ -29,6 +29,21 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
+            <!-- Long-press app-icon shortcuts: Create room / Join code /
+                 Karaoke (res/xml/shortcuts.xml). -->
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+
+            <!-- Shortcut deep links: in.sumitjaiswal.duet://shortcut/* -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="in.sumitjaiswal.duet"
+                    android:host="shortcut" />
+            </intent-filter>
+
             <!-- Google sign-in return: Supabase redirects to
                  in.sumitjaiswal.duet://auth-callback after OAuth. -->
             <intent-filter>

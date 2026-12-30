@@ -258,11 +258,20 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
       if (!atAutoDjBoundary(room) || room.autoDjAttempt === trackVersion || room.autoDjQuotaDay === day) return;
       room.autoDjAttempt = trackVersion;
       const track = room.queue.at(-1).track;
-      void autoDj(track).then(({ tracks, quotaExceeded }) => {
+      // Exclude everything already in the queue (upcoming + played
+      // history, which stays in the queue) so picks never repeat a song.
+      const exclude = room.queue.map((item) => item.track);
+      void autoDj(track, { exclude }).then(({ tracks, quotaExceeded, unavailable }) => {
         if (store.getRoom(room.code) !== room || !room.settings.autoDj) return;
         if (quotaExceeded) {
           room.autoDjQuotaDay = day;
           room.autoDjNotice = 'Auto-DJ has paused for today because YouTube search reached its limit.';
+        } else if (tracks.length) {
+          room.autoDjNotice = undefined;
+        } else if (unavailable) {
+          room.autoDjNotice = 'Auto-DJ is unavailable right now. It will try again on the next song.';
+        } else {
+          room.autoDjNotice = 'Auto-DJ could not find similar songs for this track yet.';
         }
         if (atAutoDjBoundary(room) && room.playback.trackVersion === trackVersion && tracks.length) {
           store.appendAutoDjPicks(room, tracks);

@@ -26,6 +26,11 @@ import './glass-themes.css';
 import './desktop/desktop.css';
 import { initDesktopExperience, isDesktopApp } from './desktop/desktop.js';
 import { initQuickWins } from './quickWins.js';
+import { initAccessibilityPrefs } from './services/accessibility.js';
+
+// Reduce-motion + font-size prefs (Settings -> Accessibility), applied
+// before first paint on Android and web alike.
+initAccessibilityPrefs();
 
 // Cursor-reactive hover fill origin for buttons (pure CSS var update, zero re-renders).
 if (typeof document !== 'undefined') {
