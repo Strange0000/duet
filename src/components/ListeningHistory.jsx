@@ -1,6 +1,7 @@
 import { useDestinationEnabled } from '../services/features';
 import { ListenerDot } from './ListenerProfile';
 import OfflineEmailSetting from './OfflineEmailSetting';
+import { AccessibilitySettingsSection, AppUpdateSettingsSection } from './AppSettingsSections';
 import AccountProfile from './AccountProfile';
 import RoomSwitch from './RoomSwitch';
 import GlassSlider from './GlassSlider';
@@ -116,6 +117,8 @@ export default function ListeningHistory({
     'Email notifications and account access');
   const showGlassRow = matchesFilter('Glass mode', 'Frosted Liquid Glass translucency');
   const showThemeRow = matchesFilter('Dark Light mode theme appearance', appearance === 'dark' ? 'Switch to light mode' : 'Switch to dark mode');
+  const showAccessibility = matchesFilter('Accessibility reduce motion font size text size', 'Calm animations and bigger or smaller text');
+  const showUpdates = matchesFilter('App updates update version download APK', 'Check for a newer Duet Android version');
   const showPrivacyRow = matchesFilter('Privacy storage', 'Guest profile and local device data');
   const showClearRow = matchesFilter('Clear listening history delete data', 'Remove saved sessions on this device');
 
@@ -281,6 +284,10 @@ export default function ListeningHistory({
               </section>
             )}
 
+            {showAccessibility && <AccessibilitySettingsSection />}
+
+            {showUpdates && <AppUpdateSettingsSection />}
+
             {(showPrivacyRow || showClearRow) && (
               <section className="ig-settings-group" aria-labelledby="studio-settings-data">
                 <h2 id="studio-settings-data">Data &amp; privacy</h2>
@@ -333,7 +340,7 @@ export default function ListeningHistory({
               </section>
             )}
 
-            {normalizedQuery && !accountRows.length && !showInlineAccount && !usageRows.length && !showGlassRow && !showThemeRow && !showPrivacyRow && !showClearRow && (
+            {normalizedQuery && !accountRows.length && !showInlineAccount && !usageRows.length && !showGlassRow && !showThemeRow && !showAccessibility && !showUpdates && !showPrivacyRow && !showClearRow && (
               <p className="ig-settings-empty" role="status">No settings match “{settingsQuery}”.</p>
             )}
           </div>

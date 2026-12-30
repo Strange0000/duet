@@ -166,6 +166,23 @@
   }
 }
 
+/* Accessibility settings (improvements A): the in-app Reduce motion
+   toggle adds .duet-reduce-motion to <html> (services/accessibility.js).
+   Same kill-switch as the system media query above, so the toggle works
+   even when the phone/browser itself is set to full motion. Font size
+   S/M/L sets the root font-size inline (15/16/17px); --duet-font-scale
+   mirrors it for anything that needs the ratio. */
+html.duet-reduce-motion {
+  scroll-behavior: auto !important;
+}
+html.duet-reduce-motion *,
+html.duet-reduce-motion *::before,
+html.duet-reduce-motion *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+}
+
 /* Shared motion timing and the listening library. */
 :root {
   --duet-ease: cubic-bezier(.2, 0, 0, 1);

@@ -84,7 +84,7 @@ describe('fetch-downloads end to end', () => {
   it('fetches both installers and writes a full manifest', async () => {
     const r = await run({ files: { exe, apk }, env: { CI: 'true' } });
     expect(r.code).toBe(0);
-    expect(r.manifest).toEqual({ windows: true, android: true });
+    expect(r.manifest).toEqual({ windows: true, android: true, androidUrl: '/downloads/Duet.apk' });
     expect(await r.exists('Duet-Setup.exe')).toBe(true);
     expect(await r.exists('Duet.apk')).toBe(true);
   });
@@ -114,11 +114,11 @@ describe('fetch-downloads end to end', () => {
   it('missing/invalid exe fails in CI but is fail-soft locally', async () => {
     const ci = await run({ files: { exe: html, apk }, env: { CI: 'true' } });
     expect(ci.code).toBe(1);
-    expect(ci.manifest).toEqual({ windows: false, android: true });
+    expect(ci.manifest).toEqual({ windows: false, android: true, androidUrl: '/downloads/Duet.apk' });
     expect(await ci.exists('Duet-Setup.exe')).toBe(false);
     const local = await run({ files: { apk } });
     expect(local.code).toBe(0);
-    expect(local.manifest).toEqual({ windows: false, android: true });
+    expect(local.manifest).toEqual({ windows: false, android: true, androidUrl: '/downloads/Duet.apk' });
     expect(local.stderr).toContain('WARNING: Windows installer unavailable');
   });
 });
