@@ -678,9 +678,9 @@
 
 #root .studio-room[data-glass="on"][data-appearance="light"] .room-queue-track[aria-current="true"],
 #root .studio-room[data-glass="on"][data-appearance="light"] .room-queue-track[aria-current="true"] :is(strong, span, small) {
-  color: #fff;
-  background: linear-gradient(135deg, #79508f 0%, #5b3370 100%);
-  border-color: transparent;
+  color: var(--duet-ed-ink, #19161d);
+  background: color-mix(in srgb, var(--duet-ed-accent, #6d4384) 14%, #ffffff);
+  border-color: var(--duet-ed-accent, #6d4384);
 }
 #root .studio-room[data-glass="on"][data-appearance="light"] .room-queue-track[aria-current="true"] :is(strong, span, small) {
   background: none;
@@ -3820,71 +3820,78 @@ html[data-theme-switching="true"] *::after {
   padding-inline: 0.85rem !important;
 }
 #root .studio-room .room-source-options button[aria-pressed="true"] {
-  background: linear-gradient(135deg, #8b5ca8 0%, #6d4384 100%) !important;
+  background: var(--duet-ed-accent, #8b5ca8) !important;
   color: #fff !important;
 }
 
-/* Segmented Glass Desktop Activity Tabs (Queue / Add / Chat / Lobby) */
+/* Editorial Underline Desktop Activity Tabs (Queue / Add / Chat / Lobby) */
 #root .studio-room .room-desktop-tabs {
-  padding: 0.28rem !important;
-  gap: 0.28rem !important;
-  border-radius: 999px !important;
-  border: 1px solid var(--room-glass-edge) !important;
-  background: color-mix(in srgb, var(--room-ink) 6%, transparent) !important;
+  padding: 0 !important;
+  gap: 0.25rem !important;
+  border-radius: 0 !important;
+  border: 0 !important;
+  border-bottom: 1px solid var(--duet-ed-border, var(--room-glass-edge)) !important;
+  background: transparent !important;
   margin-bottom: 0.9rem;
 }
 #root .studio-room .room-desktop-tabs .room-button {
-  border-radius: 999px !important;
+  border-radius: 0 !important;
   border: 0 !important;
+  border-bottom: 2px solid transparent !important;
   background: transparent !important;
   color: var(--room-muted) !important;
-  min-height: 38px !important;
-  font-size: 0.78rem !important;
+  min-height: 40px !important;
+  font-size: 0.8rem !important;
+  box-shadow: none !important;
+  margin-bottom: -1px;
 }
 #root .studio-room .room-desktop-tabs .room-button[aria-current="location"] {
-  background: linear-gradient(135deg, #8b5ca8 0%, #6d4384 100%) !important;
-  color: #ffffff !important;
-  box-shadow: 0 8px 18px -8px rgb(109 67 132 / 65%) !important;
+  background: transparent !important;
+  color: var(--room-ink) !important;
+  border-bottom-color: var(--duet-ed-accent, #8b5ca8) !important;
+  box-shadow: none !important;
 }
 #root .studio-room .room-desktop-badge {
-  background: #d85a93;
+  background: var(--duet-ed-accent, #8b5ca8);
   color: #fff;
   border-radius: 999px;
   padding: 0.08rem 0.4rem;
   font-size: 0.68rem;
 }
 
-/* Queue Cards, Lyrics, iOS Chat Bubbles & Search Bar */
+/* Queue Cards, Lyrics, Chat Bubbles & Search Bar — Flat Editorial Surfaces */
 #root .studio-room .room-queue > li {
-  border-radius: 16px !important;
-  border: 1px solid var(--room-glass-edge) !important;
-  background: color-mix(in srgb, var(--room-ink) 5%, transparent) !important;
-  transition: transform 150ms ease, border-color 150ms ease;
+  border-radius: 10px !important;
+  border: 1px solid var(--duet-ed-border, var(--room-glass-edge)) !important;
+  background: var(--duet-ed-surface, color-mix(in srgb, var(--room-ink) 4%, transparent)) !important;
+  box-shadow: none !important;
+  transition: border-color 140ms ease, background-color 140ms ease;
 }
 #root .studio-room .room-queue-track[aria-current="true"] {
-  border-radius: 16px !important;
-  background: linear-gradient(135deg, rgb(139 92 168 / 26%), rgb(216 90 147 / 18%)) !important;
-  border-color: rgb(220 178 232 / 48%) !important;
+  border-radius: 10px !important;
+  background: color-mix(in srgb, var(--duet-ed-accent, #8b5ca8) 14%, var(--duet-ed-surface, transparent)) !important;
+  border-color: var(--duet-ed-accent, #8b5ca8) !important;
 }
 #root .studio-room .room-queue-tool {
-  border-radius: 999px !important;
-  min-width: 40px;
-  min-height: 40px;
+  border-radius: 8px !important;
+  min-width: 36px;
+  min-height: 36px;
 }
 #root .studio-room .room-message {
-  border-radius: 18px !important;
-  border: 1px solid var(--room-glass-edge) !important;
-  background: color-mix(in srgb, var(--room-ink) 6%, transparent) !important;
-  padding: 0.68rem 0.9rem !important;
+  border-radius: 10px !important;
+  border: 1px solid var(--duet-ed-border, var(--room-glass-edge)) !important;
+  background: var(--duet-ed-surface, color-mix(in srgb, var(--room-ink) 4%, transparent)) !important;
+  padding: 0.65rem 0.85rem !important;
+  box-shadow: none !important;
 }
 #root .studio-room .room-composer input,
 #root .studio-room .room-activity input[type="text"],
 #root .studio-room .room-activity input[type="search"] {
-  border-radius: 999px !important;
-  border: 1px solid var(--room-glass-edge) !important;
+  border-radius: 10px !important;
+  border: 1px solid var(--duet-ed-border, var(--room-glass-edge)) !important;
   background: var(--room-field) !important;
-  padding-inline: 1rem !important;
-  min-height: 44px;
+  padding-inline: 0.85rem !important;
+  min-height: 42px;
 }
 /* Search input has an icon inside it (pl-10): the padding-inline above
    must not pull the text under the icon. */
@@ -3892,16 +3899,18 @@ html[data-theme-switching="true"] *::after {
   padding-left: 2.5rem !important;
 }
 #root .studio-room .room-composer button[type="submit"] {
-  border-radius: 999px !important;
+  border-radius: 10px !important;
   border: 0 !important;
-  background: linear-gradient(135deg, #8b5ca8 0%, #c05894 100%) !important;
+  background: var(--duet-ed-accent, #8b5ca8) !important;
   color: #fff !important;
+  box-shadow: none !important;
 }
 #root .studio-room .room-lobby-person,
 #root .studio-room .room-search-result {
-  border-radius: 16px !important;
-  border: 1px solid var(--room-glass-edge) !important;
-  background: color-mix(in srgb, var(--room-ink) 5%, transparent) !important;
+  border-radius: 10px !important;
+  border: 1px solid var(--duet-ed-border, var(--room-glass-edge)) !important;
+  background: var(--duet-ed-surface, color-mix(in srgb, var(--room-ink) 4%, transparent)) !important;
+  box-shadow: none !important;
 }
 
 /* Desktop Spatial Layout Polish */
@@ -4024,8 +4033,9 @@ html[data-theme-switching="true"] *::after {
   background: rgb(255 255 255 / 66%) !important;
 }
 #root .studio-room[data-appearance="light"] .room-queue-track[aria-current="true"] {
-  border-color: rgb(139 92 168 / 48%) !important;
-  background: linear-gradient(135deg, rgb(139 92 168 / 20%), rgb(216 90 147 / 14%)) !important;
+  border-color: var(--duet-ed-accent, #6d4384) !important;
+  background: color-mix(in srgb, var(--duet-ed-accent, #6d4384) 14%, #ffffff) !important;
+  color: var(--duet-ed-ink, #19161d) !important;
 }
 
 /* Center Resync & lock indicator cleanly beneath transport on mobile & compact screens */
