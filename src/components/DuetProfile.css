@@ -722,3 +722,23 @@
 .duet-people-list .social-person{flex:1;min-width:0;display:flex;align-items:center;gap:.7rem;color:inherit;text-decoration:none}
 .duet-people-list .social-follow button{min-height:38px;padding:0 1rem;border-radius:11px;font-weight:800}
 .duet-people-empty{color:var(--dp-muted);text-align:center;padding:2rem 0}
+
+/* 1.0.19: floating purple pill bottom nav everywhere, incl profile */
+@media (max-width:767px){
+#root .studio-application[data-android-profile="true"] .studio-mobile-dock{
+ left:.85rem !important; right:.85rem !important; inset-inline:.85rem !important;
+ bottom:max(.7rem,env(safe-area-inset-bottom)) !important; height:auto !important;
+ padding:.36rem !important; gap:.25rem !important; border-radius:999px !important;
+ border:1px solid rgb(236 205 245 / 26%) !important;
+ background:linear-gradient(180deg,rgb(62 32 92 / 88%),rgb(38 18 64 / 92%)) !important;
+ backdrop-filter:blur(32px) saturate(210%) !important; -webkit-backdrop-filter:blur(32px) saturate(210%) !important;
+ box-shadow:0 22px 46px -14px rgb(0 0 0 / 68%) !important;
+}
+#root .studio-application[data-android-profile="true"] .studio-mobile-dock a{
+ min-height:52px !important; padding:.35rem .25rem !important; border-radius:999px !important;
+ background:transparent !important; color:rgb(230 212 242 / 82%) !important; font-size:.68rem !important; gap:.16rem !important;
+}
+#root .studio-application[data-android-profile="true"] .studio-mobile-dock a[aria-current="page"]{
+ background:rgb(167 139 250 / 34%) !important; color:#fff !important;
+}
+}

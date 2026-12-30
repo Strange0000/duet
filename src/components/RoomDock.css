@@ -82,3 +82,14 @@ body:has(.studio-room[data-docked=true]) .screen-view[data-top=true]:not(:fullsc
 #root .studio-room[data-docked=true] .dock-catcher{position:absolute;inset:0;z-index:5;touch-action:none;background:transparent}
 #root .studio-room[data-docked=true] .dock-resize{position:absolute;right:0;bottom:0;z-index:6;width:34px;height:34px;touch-action:none;cursor:nwse-resize;background:linear-gradient(135deg,transparent 55%,rgb(244 242 247 / 45%) 56%,transparent 62%,rgb(244 242 247 / 45%) 68%,transparent 74%)}
 #root .studio-room[data-docked=true] .room-dock-bar{position:relative;z-index:7}
+
+/* 1.0.19: resize from every edge/corner, drag from any side */
+#root .studio-room[data-docked=true] .dock-edge{position:absolute;z-index:8;touch-action:none;background:transparent}
+#root .studio-room[data-docked=true] .dock-edge-n{top:0;left:14px;right:14px;height:14px;cursor:ns-resize}
+#root .studio-room[data-docked=true] .dock-edge-s{bottom:0;left:14px;right:14px;height:14px;cursor:ns-resize}
+#root .studio-room[data-docked=true] .dock-edge-w{left:0;top:14px;bottom:14px;width:14px;cursor:ew-resize}
+#root .studio-room[data-docked=true] .dock-edge-e{right:0;top:14px;bottom:14px;width:14px;cursor:ew-resize}
+#root .studio-room[data-docked=true] .dock-edge-nw{top:0;left:0;width:26px;height:26px;cursor:nwse-resize}
+#root .studio-room[data-docked=true] .dock-edge-ne{top:0;right:0;width:26px;height:26px;cursor:nesw-resize}
+#root .studio-room[data-docked=true] .dock-edge-sw{bottom:0;left:0;width:26px;height:26px;cursor:nesw-resize}
+#root .studio-room[data-docked=true] .dock-edge-se{bottom:0;right:0;width:26px;height:26px;cursor:nwse-resize}
