@@ -1,0 +1,143 @@
+/* Android launch splash v5 — see AndroidSplash.jsx. Deep plum stage,
+   pair in the bottom corners facing each other, app-icon faders centre. */
+.duet-android-splash {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  overflow: hidden;
+  background: radial-gradient(120% 90% at 50% 32%, #3d2149 0%, #2a1535 55%, #1d0e27 100%);
+  opacity: 1;
+  transition: opacity 380ms ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.duet-android-splash.is-leaving { opacity: 0; pointer-events: none; }
+
+.duet-splash-man,
+.duet-splash-woman {
+  position: absolute;
+  bottom: 0;
+  height: min(52vh, 560px);
+  width: auto;
+  user-select: none;
+  pointer-events: none;
+  filter: drop-shadow(0 18px 34px rgba(0, 0, 0, 0.45));
+}
+.duet-splash-man {
+  left: -4vw;
+  animation: duet-splash-in-left 900ms cubic-bezier(0.22, 1, 0.36, 1) both,
+    duet-splash-bob 3.6s ease-in-out 1s infinite;
+}
+.duet-splash-woman {
+  right: -4vw;
+  animation: duet-splash-in-right 900ms cubic-bezier(0.22, 1, 0.36, 1) 180ms both,
+    duet-splash-bob 3.6s ease-in-out 1.35s infinite;
+}
+@keyframes duet-splash-in-left {
+  from { transform: translateX(-46%) translateY(4%); opacity: 0; }
+  to { transform: translateX(0) translateY(0); opacity: 1; }
+}
+@keyframes duet-splash-in-right {
+  from { transform: translateX(46%) translateY(4%); opacity: 0; }
+  to { transform: translateX(0) translateY(0); opacity: 1; }
+}
+@keyframes duet-splash-bob {
+  0%, 100% { translate: 0 0; }
+  50% { translate: 0 -7px; }
+}
+
+.duet-splash-centre {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-top: 17vh;
+  pointer-events: none;
+}
+
+/* Real app icon recreated: purple squircle, cream fader tracks/knobs.
+   Knobs drift slowly (0.55 Hz feel) then settle to the exact icon
+   positions — left high, middle low, right mid-high. */
+.duet-splash-icon {
+  width: 118px;
+  height: 118px;
+  border-radius: 30px;
+  background: linear-gradient(150deg, #8a5fa3 0%, #79508f 55%, #68437e 100%);
+  box-shadow: 0 24px 54px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  gap: 17px;
+  padding: 24px 0;
+  box-sizing: border-box;
+  animation: duet-splash-icon-in 700ms cubic-bezier(0.22, 1, 0.36, 1) 650ms both;
+}
+@keyframes duet-splash-icon-in {
+  from { transform: scale(0.72); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+.duet-splash-fader {
+  position: relative;
+  width: 5px;
+  border-radius: 3px;
+  background: rgba(245, 238, 225, 0.38);
+}
+.duet-splash-fader i {
+  position: absolute;
+  left: 50%;
+  width: 21px;
+  height: 13px;
+  border-radius: 4px;
+  background: #f5eee1;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+  transform: translate(-50%, -50%);
+}
+.duet-splash-fader:nth-child(1) i { top: 24%; animation: duet-splash-knob-a 1.8s ease-in-out 0.9s 1 both; }
+.duet-splash-fader:nth-child(2) i { top: 74%; animation: duet-splash-knob-b 1.8s ease-in-out 0.9s 1 both; }
+.duet-splash-fader:nth-child(3) i { top: 40%; animation: duet-splash-knob-c 1.8s ease-in-out 0.9s 1 both; }
+@keyframes duet-splash-knob-a {
+  0% { top: 24%; } 35% { top: 52%; } 70% { top: 14%; } 100% { top: 24%; }
+}
+@keyframes duet-splash-knob-b {
+  0% { top: 74%; } 35% { top: 38%; } 70% { top: 84%; } 100% { top: 74%; }
+}
+@keyframes duet-splash-knob-c {
+  0% { top: 40%; } 35% { top: 68%; } 70% { top: 26%; } 100% { top: 40%; }
+}
+
+.duet-splash-wordmark {
+  margin-top: 26px;
+  font-family: 'Bricolage Grotesque', 'Manrope', sans-serif;
+  font-size: 44px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: #f7f1e6;
+  animation: duet-splash-rise 650ms ease 1250ms both;
+}
+.duet-splash-tagline {
+  margin-top: 8px;
+  font-family: 'Manrope', sans-serif;
+  font-size: 16.5px;
+  font-weight: 600;
+  color: rgba(247, 241, 230, 0.82);
+}
+.duet-splash-tagline span { animation: duet-splash-rise 500ms ease both; }
+.duet-splash-tagline span:nth-child(1) { animation-delay: 1550ms; }
+.duet-splash-tagline span:nth-child(2) { animation-delay: 1700ms; }
+.duet-splash-tagline span:nth-child(3) { animation-delay: 1850ms; }
+.duet-splash-tagline span:nth-child(4) { animation-delay: 2000ms; }
+.duet-splash-together { color: #cdb2e8; }
+@keyframes duet-splash-rise {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* Reduced motion: static final frame, short hold (timing in the JSX). */
+.duet-android-splash.is-reduced .duet-splash-man,
+.duet-android-splash.is-reduced .duet-splash-woman,
+.duet-android-splash.is-reduced .duet-splash-icon,
+.duet-android-splash.is-reduced .duet-splash-wordmark,
+.duet-android-splash.is-reduced .duet-splash-tagline span,
+.duet-android-splash.is-reduced .duet-splash-fader i {
+  animation: none;
+}
