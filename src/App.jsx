@@ -23,6 +23,8 @@ const LandingPage = lazy(() => import('./components/LandingPage'));
 // Android app only: first-screen login (design v2). Lazy so the website
 // and desktop bundles never load it unless the Android gate below passes.
 const AndroidFirstScreen = lazy(() => import('./components/AndroidFirstScreen'));
+// Android launch splash v5. Lazy + gated below so web/desktop never load it.
+const AndroidSplash = lazy(() => import('./components/AndroidSplash'));
 const isAndroidApp = Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
 const ANDROID_GUEST_KEY = 'duet-android-guest';
 const InstallPage = lazy(() => import('./components/InstallPage'));
@@ -966,9 +968,20 @@ function DuetAppShell() {
 }
 
 export default function App() {
+  // Splash shows once per app launch (this mount), Android only. In
+  // local dev, ?androidSplash=1 forces it for screenshot checks; the
+  // query is ignored in production, matching ?androidRoom=1.
+  const devSplash = import.meta.env.DEV
+    && new URLSearchParams(window.location.search).get('androidSplash') === '1';
+  const [showSplash, setShowSplash] = useState(isAndroidApp || devSplash);
   return (
     <RoomProvider>
       <DuetAppShell />
+      {showSplash && (
+        <Suspense fallback={null}>
+          <AndroidSplash onDone={() => setShowSplash(false)} />
+        </Suspense>
+      )}
     </RoomProvider>
   );
 }
