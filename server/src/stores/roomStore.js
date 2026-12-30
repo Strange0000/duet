@@ -1551,6 +1551,7 @@ export class RoomStore {
     // Bug 9: natural end on the last song (or a 1-song queue) stops cleanly
     // at 0:00 paused instead of wrapping and looping forever.
     if (stopAtEnd && delta > 0 && atLast) {
+      this._finishHistoryPlay(room);
       const now = this._now();
       room.playback.endedQueueTrackVersion = room.playback.trackVersion;
       room.playback.playbackState = 'paused';
