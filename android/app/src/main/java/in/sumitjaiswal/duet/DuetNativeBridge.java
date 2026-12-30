@@ -234,6 +234,12 @@ public class DuetNativeBridge {
         });
     }
 
+    /** Immersive landscape video stage (no element fullscreen in WebView). */
+    @JavascriptInterface
+    public void setImmersiveFullscreen(boolean enabled) {
+        activity.setImmersiveFullscreen(enabled);
+    }
+
     @JavascriptInterface
     public boolean isPipSupported() {
         return activity.isPipSupported();

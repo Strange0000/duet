@@ -9,6 +9,10 @@
         android:supportsRtl="true"
         android:theme="@style/AppTheme">
 
+        <!-- Portrait lock (Sumit, 1.0.6): no auto-rotation anywhere,
+             including fullscreen video (immersive portrait stage).
+             configChanges stays as belt-and-braces so a config change
+             can never recreate the WebView/player. -->
         <activity
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|navigation|density"
             android:name=".MainActivity"
@@ -17,6 +21,7 @@
             android:launchMode="singleTask"
             android:windowSoftInputMode="adjustResize"
             android:supportsPictureInPicture="true"
+            android:screenOrientation="portrait"
             android:exported="true">
 
             <intent-filter>

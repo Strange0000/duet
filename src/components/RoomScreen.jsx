@@ -248,6 +248,13 @@ export default function RoomScreen({room, stageNode, screenNode}) {
   const [compact,minimize] = useState(false);
   const [state,setState] = useState('idle');
   const [error,setError] = useState('');
+  // Alerts (incl. Android screen-share unavailable) auto-dismiss:
+  // the banner used to sit over the room until manually dismissed.
+  useEffect(() => {
+    if (!error) return undefined;
+    const timer = setTimeout(() => setError(''), 4000);
+    return () => clearTimeout(timer);
+  }, [error]);
   const [offline,setOffline] = useState(false);
   const [top,setTop] = useState(false);
   const [popped,setPopped] = useState(false);
@@ -441,7 +448,7 @@ export default function RoomScreen({room, stageNode, screenNode}) {
     // Android WebView has no getDisplayMedia and there is no native
     // MediaProjection path yet: keep the option visible and say so
     // plainly instead of silently hiding screen share.
-    setError('Screen sharing is not available in the Android app yet. Join from a browser or PC to share your screen — you can still watch screens shared by others.');
+    setError('Screen share is not in the Android app yet — join from a browser or PC to share.');
   };
   useEffect(() => {
     const onRequest = () => requestShare();

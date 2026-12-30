@@ -1,6 +1,6 @@
 import { useFeature } from '../services/features';
 import React, { useEffect, useRef, useState } from 'react';
-import { Bell, Bookmark, Disc3, FileEdit, Grid3X3, MessageCircle, Plus, Settings, Trash2, X } from 'lucide-react';
+import { Bookmark, Disc3, FileEdit, Grid3X3, MessageCircle, Plus, Settings, Trash2, X } from 'lucide-react';
 import { isAndroidApp } from '../utils/androidApp';
 import { accountClient, accountsAvailable, requestAccount, saveAccountProfile } from '../services/accountClient';
 import { communityPhoto, communityRequest, useCommunityData, useCommunitySession, useCommunitySessionLoad } from '../services/communityClient';
@@ -86,8 +86,9 @@ function ProfileContent({ handle, viewer, token, onListen }) {
       <div className="ig-profile-topbar">
         <strong>@{profile.username || profile.handle}</strong>
         <span>
-          <a href="/notifications" aria-label="Notifications"><Bell size={20} aria-hidden="true" /></a>
-          {own && <a href="/settings" aria-label="Settings" title="Settings"><Settings size={20} aria-hidden="true" /></a>}
+          {/* No bell here: the app top bar bell is the single
+              notifications entry point (duplicate fix, 1.0.6). */}
+          {/* No gear: Settings lives in the sidebar only. */}
         </span>
       </div>
       <div className="ig-profile-top">
@@ -244,8 +245,8 @@ function GuestProfile({ unavailable }) {
       {android && <div className="ig-profile-topbar">
         <strong>{guest?.username ? `@${guest.username}` : 'Duet listener'}</strong>
         <span>
-          <a href="/notifications" aria-label="Notifications"><Bell size={20} aria-hidden="true" /></a>
-          <a href="/settings" aria-label="Settings"><Settings size={20} aria-hidden="true" /></a>
+          {/* No bell here: the app top bar bell is the single
+              notifications entry point (duplicate fix, 1.0.6). */}
         </span>
       </div>}
       <div className={android ? 'ig-profile-top' : 'social-profile-info'}>

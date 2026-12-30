@@ -282,6 +282,6 @@ test('without getDisplayMedia (Android WebView) the option stays visible and exp
   const btn=host.querySelector('.screen-start');
   expect(btn).toBeTruthy();
   await act(async()=>btn.click());
-  expect(document.querySelector('[role=alert]')?.textContent).toContain('not available in the Android app yet');
+  expect(document.querySelector('[role=alert]')?.textContent).toContain('not in the Android app yet');
   expect(local.createScreenTracks).not.toHaveBeenCalled();
 });

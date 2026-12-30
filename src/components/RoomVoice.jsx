@@ -2,7 +2,8 @@ import RoomScreen from './RoomScreen';
 import { createPortal } from 'react-dom';
 import { listenerColours } from '../utils/listenerProfile';
 import React, { lazy, Suspense, useEffect, useId, useRef, useState } from 'react';
-import { AlertTriangle, Headphones, Mic, MicOff, PhoneOff, RefreshCw, Volume2, X } from 'lucide-react';
+import { AlertTriangle, Headphones, Loader2, Mic, MicOff, MonitorUp, PhoneOff, RefreshCw, Volume2, X } from 'lucide-react';
+import { isAndroidApp } from '../utils/androidApp';
 import { API_URL } from '../services/apiClient';
 import {
   canRouteOutput,
@@ -509,6 +510,8 @@ export default function RoomVoice({ session, participants, onDucking, onMicState
       if (!attempt.signal.aborted) {
         resetVoice();
         setFeedback(error.message || 'Voice chat is unavailable right now.');
+        // Never a silent dead tap: show the error sheet on Android.
+        if (isAndroidApp()) setAsking(true);
       }
     } finally {
       if (!attempt.signal.aborted) setBusy(false);
@@ -603,6 +606,7 @@ export default function RoomVoice({ session, participants, onDucking, onMicState
       if (roomRef.current !== current) return;
       if (!enabled || (fromStage && stageMic.current !== current)) resetVoice();
       setFeedback('Microphone unavailable. Check permissions or rejoin voice.');
+      if (isAndroidApp()) setAsking(true);
     } finally { setChanging(false); }
   }
 
@@ -901,9 +905,44 @@ export default function RoomVoice({ session, participants, onDucking, onMicState
           <Mic size={14}/> Live
         </button>,dockNode)}
       {room && <RoomScreen room={room} screenNode={screenNode} stageNode={stageNode}/>}
-      <button ref={trigger} className="room-button room-tool-icon" type="button" aria-busy={busy}
-        aria-label="Mic" title="Speaker & Mic settings" aria-controls={panelId} aria-expanded={asking} onClick={() => setAsking((open) => !open)}>
-        {!room || muted ? <MicOff size={18} aria-hidden="true" /> : <Mic size={18} aria-hidden="true" />}
+      {!room && isAndroidApp() && (
+        // Single screen-share entry point (top bar). RoomScreen only
+        // mounts after voice joins; before that the icon still shows
+        // and honestly explains the Android limit instead of the old
+        // duplicate "Screen share" row inside the ••• menu.
+        <button type="button" className="room-button room-tool-icon screen-start"
+          aria-label="Share screen" title="Share screen"
+          onClick={() => {
+            setFeedback('Screen share is not in the Android app yet — join from a browser or PC to share.');
+            setAsking(true);
+          }}>
+          <MonitorUp size={18} aria-hidden="true" />
+        </button>
+      )}
+      <button ref={trigger} className="room-button room-tool-icon room-mic-btn" type="button" aria-busy={busy || changing}
+        data-mic-state={busy || changing ? 'joining' : !room ? 'off' : muted ? 'muted' : 'live'}
+        aria-pressed={Boolean(room && !muted)}
+        aria-label={isAndroidApp()
+          ? (busy || changing ? 'Joining voice' : !room ? 'Join voice with mic' : muted ? 'Unmute mic' : 'Mute mic')
+          : 'Mic'}
+        title={isAndroidApp() ? 'Tap: mic on/off · Long-press: Speaker & Mic settings' : 'Speaker & Mic settings'}
+        aria-controls={panelId} aria-expanded={asking}
+        onContextMenu={(event) => { if (isAndroidApp()) { event.preventDefault(); setAsking(true); } }}
+        onClick={() => {
+          // Android (1.0.5 bug): the tap only toggled a popover that
+          // the header's overflow:hidden clipped away — a dead tap.
+          // Now tap = join voice / unmute / mute directly, with busy
+          // + live states on the button itself. Long-press opens the
+          // Speaker & Mic sheet (fixed bottom sheet, see CSS).
+          if (!isAndroidApp()) { setAsking((open) => !open); return; }
+          if (busy || changing) return;
+          if (!connected) { setFeedback('Reconnecting — mic will work once the room reconnects.'); setAsking(true); return; }
+          if (!room) void join(true);
+          else void setMicrophone(room, muted);
+        }}>
+        {busy || changing
+          ? <Loader2 size={18} aria-hidden="true" className="motion-safe:animate-spin" />
+          : !room || muted ? <MicOff size={18} aria-hidden="true" /> : <Mic size={18} aria-hidden="true" />}
       </button>
       {!room && !busy && <span className="sr-only">Voice is off</span>}
       <div id={panelId} className="room-voice-popover" hidden={!asking}>
