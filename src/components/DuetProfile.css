@@ -1,0 +1,648 @@
+/* Duet-native Android listener profile (replaces the old Instagram clone).
+   Scoped strictly to [data-android-profile="true"] / .duet-profile so
+   website and Windows desktop keep their existing profile untouched.
+   Palette follows DESIGN.md: warm paper (#f3f2ea) in light, deep Atlantic
+   (#0d1b2a) in dark, cobalt action (#274fca), Manrope + Bricolage Grotesque. */
+
+#root .studio-application[data-android-profile="true"] {
+  --dp-bg: #f3f2ea;
+  --dp-surface: #fffdf7;
+  --dp-surface-soft: rgba(16, 36, 57, 0.055);
+  --dp-ink: #102439;
+  --dp-muted: #4b5f73;
+  --dp-line: rgba(16, 36, 57, 0.12);
+  --dp-accent: #274fca;
+  --dp-accent-hover: #1d3fa8;
+  --dp-accent-ink: #fffdf6;
+  --dp-chip-bg: rgba(39, 79, 202, 0.09);
+  --dp-chip-ink: #1f3ea0;
+  background: var(--dp-bg) !important;
+  background-image: none !important;
+  color: var(--dp-ink);
+  font-family: var(--font-sans, Manrope, system-ui, sans-serif);
+  grid-template: 1fr / minmax(0, 1fr);
+}
+
+#root .studio-application[data-android-profile="true"][data-theme="dark"] {
+  --dp-bg: #0d1b2a;
+  --dp-surface: #15283d;
+  --dp-surface-soft: rgba(190, 213, 223, 0.08);
+  --dp-ink: #fffdf6;
+  --dp-muted: #9eb7c9;
+  --dp-line: rgba(190, 213, 223, 0.16);
+  --dp-accent: #4c74e6;
+  --dp-accent-hover: #3b63d6;
+  --dp-accent-ink: #fffdf6;
+  --dp-chip-bg: rgba(91, 131, 242, 0.18);
+  --dp-chip-ink: #d5e2ff;
+}
+
+#root .studio-application[data-android-profile="true"]::before { display: none !important; }
+#root .studio-application[data-android-profile="true"] .studio-app-toolbar,
+#root .studio-application[data-android-profile="true"] .studio-app-rail { display: none !important; }
+#root .studio-application[data-android-profile="true"] .studio-app-content {
+  grid-area: 1 / 1;
+  padding: 0 0 calc(72px + env(safe-area-inset-bottom, 0px)) !important;
+}
+
+/* Main page container */
+#root .studio-application[data-android-profile="true"] .duet-profile {
+  display: grid;
+  gap: 1.15rem;
+  width: 100%;
+  max-width: 540px;
+  margin: 0 auto;
+  padding: calc(env(safe-area-inset-top, 0px) + 0.35rem) 1rem 2rem;
+  color: var(--dp-ink);
+  box-sizing: border-box;
+}
+
+/* Minimal top bar: page title/handle + one clear action */
+.duet-profile-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-height: 46px;
+}
+.duet-profile-bar-label {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--dp-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.duet-profile-bar-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex: none;
+}
+.duet-profile-icon-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--dp-line);
+  border-radius: 12px;
+  background: var(--dp-surface);
+  color: var(--dp-ink);
+  text-decoration: none;
+  cursor: pointer;
+  transition: transform 110ms ease, background-color 140ms ease;
+}
+.duet-profile-icon-btn:active { transform: scale(0.94); }
+
+/* Centered editorial listener hero */
+.duet-profile-hero {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 0.75rem;
+  padding: 1.35rem 1.1rem 1.2rem;
+  border-radius: 24px;
+  background: var(--dp-surface);
+  border: 1px solid var(--dp-line);
+  box-shadow: 0 12px 30px -22px rgba(16, 36, 57, 0.35);
+}
+
+.duet-profile-avatar {
+  width: 82px;
+  height: 82px;
+  border-radius: 50%;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  background: var(--dp-surface-soft);
+  border: 2px solid var(--dp-line);
+  color: var(--dp-ink);
+  font-family: var(--font-display, "Bricolage Grotesque", Georgia, serif);
+  font-size: 2rem;
+  font-weight: 700;
+  line-height: 1;
+}
+.duet-profile-avatar :is(img, .listener-avatar) {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.duet-profile-identity {
+  display: grid;
+  gap: 0.2rem;
+  justify-items: center;
+  max-width: 100%;
+}
+#root .studio-application[data-android-profile="true"] .duet-profile-name {
+  margin: 0;
+  font-family: var(--font-display, "Bricolage Grotesque", Georgia, serif);
+  font-size: 1.5rem;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  line-height: 1.15;
+  color: var(--dp-ink);
+  word-break: break-word;
+}
+.duet-profile-handle {
+  margin: 0;
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--dp-muted);
+}
+.duet-profile-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.2rem 0.65rem;
+  border-radius: 999px;
+  background: var(--dp-surface-soft);
+  color: var(--dp-muted);
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+.duet-profile-bio {
+  margin: 0.15rem 0 0;
+  max-width: 34ch;
+  font-size: 0.92rem;
+  line-height: 1.48;
+  color: var(--dp-ink);
+  white-space: pre-line;
+}
+.duet-profile-genres {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.4rem;
+  margin: 0.15rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+.duet-profile-genres li {
+  padding: 0.22rem 0.65rem;
+  border-radius: 999px;
+  background: var(--dp-chip-bg);
+  color: var(--dp-chip-ink);
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+
+/* Inline stats strip with subtle vertical dividers */
+.duet-profile-stats {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  width: 100%;
+  margin-top: 0.25rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid var(--dp-line);
+}
+.duet-profile-stats button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.1rem;
+  min-height: 44px;
+  padding: 0.15rem 0.25rem;
+  border: 0;
+  background: none;
+  color: var(--dp-ink);
+  font: inherit;
+  cursor: pointer;
+  position: relative;
+}
+.duet-profile-stats button + button::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 22%;
+  bottom: 22%;
+  width: 1px;
+  background: var(--dp-line);
+}
+.duet-profile-stats strong {
+  font-size: 1.05rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--dp-ink);
+}
+.duet-profile-stats span {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--dp-muted);
+}
+
+/* Calm action row (1 or 2 equal buttons, never an empty column) */
+.duet-profile-actions {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 0.55rem;
+  width: 100%;
+  margin-top: 0.15rem;
+}
+.duet-profile-actions > * { min-width: 0; width: 100%; }
+.duet-profile-btn,
+.duet-profile-actions .social-share > button,
+.duet-profile-actions .social-follow > button,
+.duet-profile-actions .social-follow > a,
+.duet-profile-actions .social-follow summary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 0.9rem;
+  border-radius: 12px;
+  border: 1px solid var(--dp-line);
+  background: var(--dp-surface-soft);
+  color: var(--dp-ink);
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+  box-shadow: none !important;
+  white-space: nowrap;
+  transition: transform 110ms ease, background-color 140ms ease;
+}
+.duet-profile-btn:active,
+.duet-profile-actions .social-share > button:active,
+.duet-profile-actions .social-follow > button:active {
+  transform: scale(0.965);
+}
+.duet-profile-btn-primary,
+.duet-profile-actions .social-follow > button,
+.duet-profile-actions .social-follow > a {
+  border-color: transparent;
+  background: var(--dp-accent) !important;
+  color: var(--dp-accent-ink) !important;
+}
+.duet-profile-btn-primary:hover { background: var(--dp-accent-hover) !important; }
+.duet-profile-btn:disabled { opacity: 0.5; cursor: default; }
+.duet-profile-actions .social-share { width: 100%; display: grid; gap: 0.35rem; }
+.duet-profile-actions .social-share > :is(span, input) {
+  grid-column: 1 / -1;
+  background: var(--dp-surface);
+  border: 1px solid var(--dp-line);
+  color: var(--dp-ink);
+  border-radius: 10px;
+  padding: 0.45rem 0.65rem;
+  font-size: 0.8rem;
+}
+.duet-profile-actions .social-follow-options {
+  background: var(--dp-surface);
+  border: 1px solid var(--dp-line);
+  color: var(--dp-ink);
+  border-radius: 12px;
+}
+.duet-profile-note {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--dp-muted);
+}
+.duet-profile-text-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  margin-top: 0.1rem;
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--dp-accent);
+  text-decoration: none;
+}
+
+/* Compact Duet listening links (replaces fake Instagram highlight circles) */
+.duet-profile-shortcuts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.55rem;
+}
+.duet-profile-shortcuts a {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem;
+  min-height: 62px;
+  padding: 0.65rem 0.5rem;
+  border-radius: 16px;
+  background: var(--dp-surface);
+  border: 1px solid var(--dp-line);
+  color: var(--dp-ink);
+  text-decoration: none;
+  font-size: 0.8rem;
+  font-weight: 700;
+  transition: transform 110ms ease;
+}
+.duet-profile-shortcuts a svg { color: var(--dp-accent); }
+.duet-profile-shortcuts a:active { transform: scale(0.95); }
+
+/* Guest sync message (single calm line inside hero instead of duplicate bottom card) */
+.duet-profile-guest-copy {
+  margin: 0;
+  max-width: 34ch;
+  font-size: 0.86rem;
+  line-height: 1.45;
+  color: var(--dp-muted);
+}
+
+/* Labelled pill tabs (Rooms · Moments · Saved) */
+.duet-profile-tabs {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 0.3rem;
+  padding: 0.3rem;
+  border-radius: 14px;
+  background: var(--dp-surface-soft);
+  border: 1px solid var(--dp-line);
+}
+.duet-profile-tabs button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  min-height: 40px;
+  padding: 0 0.5rem;
+  border: 0;
+  border-radius: 11px;
+  background: transparent;
+  color: var(--dp-muted);
+  font: inherit;
+  font-size: 0.86rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+.duet-profile-tabs button[aria-pressed="true"] {
+  background: var(--dp-surface);
+  color: var(--dp-ink);
+  box-shadow: 0 2px 8px -4px rgba(16, 36, 57, 0.25);
+}
+
+/* Content section & music-first cards */
+.duet-profile-section {
+  display: grid;
+  gap: 0.75rem;
+}
+.duet-profile-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.duet-profile-section-head h2 {
+  margin: 0;
+  font-size: 0.82rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--dp-muted);
+}
+.duet-profile-rooms {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.duet-profile-rooms li {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.85rem 0.95rem;
+  border-radius: 16px;
+  background: var(--dp-surface);
+  border: 1px solid var(--dp-line);
+}
+.duet-profile-room-icon {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  background: var(--dp-chip-bg);
+  color: var(--dp-accent);
+}
+.duet-profile-room-copy {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: grid;
+  gap: 0.1rem;
+}
+.duet-profile-room-copy strong {
+  font-size: 0.95rem;
+  color: var(--dp-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.duet-profile-room-copy time {
+  font-size: 0.78rem;
+  color: var(--dp-muted);
+}
+.duet-profile-room-join {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 0.85rem;
+  border-radius: 999px;
+  background: var(--dp-accent);
+  color: var(--dp-accent-ink);
+  font-size: 0.82rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+/* Music-first empty state */
+.duet-profile-empty {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 0.45rem;
+  padding: 2rem 1.25rem;
+  border-radius: 20px;
+  background: var(--dp-surface);
+  border: 1px dashed var(--dp-line);
+}
+.duet-profile-empty-icon {
+  width: 52px;
+  height: 52px;
+  border-radius: 16px;
+  display: grid;
+  place-items: center;
+  background: var(--dp-chip-bg);
+  color: var(--dp-accent);
+  margin-bottom: 0.15rem;
+}
+.duet-profile-empty h3 {
+  margin: 0;
+  font-family: var(--font-display, "Bricolage Grotesque", Georgia, serif);
+  font-size: 1.12rem;
+  color: var(--dp-ink);
+}
+.duet-profile-empty p {
+  margin: 0;
+  max-width: 30ch;
+  font-size: 0.86rem;
+  line-height: 1.45;
+  color: var(--dp-muted);
+}
+.duet-profile-empty-cta {
+  margin-top: 0.45rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 42px;
+  padding: 0 1.15rem;
+  border: 0;
+  border-radius: 12px;
+  background: var(--dp-accent);
+  color: var(--dp-accent-ink);
+  font: inherit;
+  font-size: 0.86rem;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+/* Guest note composer & cards */
+.duet-profile-composer {
+  display: grid;
+  gap: 0.6rem;
+  padding: 0.9rem;
+  border-radius: 18px;
+  background: var(--dp-surface);
+  border: 1px solid var(--dp-line);
+}
+.duet-profile-composer :is(input, textarea) {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid var(--dp-line);
+  border-radius: 12px;
+  padding: 0.65rem 0.8rem;
+  background: var(--dp-bg);
+  color: var(--dp-ink);
+  font: inherit;
+  font-size: 15px;
+}
+.duet-profile-composer-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+.duet-profile-notes {
+  display: grid;
+  gap: 0.6rem;
+}
+.duet-profile-note-card {
+  display: grid;
+  gap: 0.35rem;
+  padding: 0.85rem 0.95rem;
+  border-radius: 16px;
+  background: var(--dp-surface);
+  border: 1px solid var(--dp-line);
+}
+.duet-profile-note-head {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  color: var(--dp-muted);
+  font-size: 0.78rem;
+}
+.duet-profile-note-track {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--dp-ink);
+}
+.duet-profile-note-text {
+  margin: 0;
+  font-size: 0.88rem;
+  line-height: 1.45;
+  color: var(--dp-ink);
+}
+.duet-profile-note-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin-top: 0.15rem;
+}
+.duet-profile-note-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-height: 32px;
+  padding: 0 0.65rem;
+  border: 1px solid var(--dp-line);
+  border-radius: 999px;
+  background: var(--dp-surface-soft);
+  color: var(--dp-ink);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.duet-profile-note-actions button[data-tone="danger"] {
+  background: #dc2626;
+  border-color: #dc2626;
+  color: #fff;
+}
+
+/* Guest/signed-in clean list/feed adjustments */
+#root .studio-application[data-android-profile="true"] .social-empty {
+  border: 0;
+  background: transparent !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  color: var(--dp-muted);
+}
+
+/* Bottom dock matches Duet's warm paper / Atlantic identity */
+@media (max-width: 767px) {
+  #root .studio-application[data-android-profile="true"] .studio-mobile-dock {
+    left: 0;
+    right: 0;
+    bottom: 0;
+    inset-inline: 0;
+    height: calc(66px + env(safe-area-inset-bottom, 0px));
+    padding: 0 0 env(safe-area-inset-bottom, 0px);
+    gap: 0;
+    border: 0 !important;
+    border-top: 1px solid var(--dp-line) !important;
+    border-radius: 0 !important;
+    background: var(--dp-surface) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    box-shadow: none !important;
+  }
+  #root .studio-application[data-android-profile="true"] .studio-mobile-dock a {
+    min-height: 58px;
+    padding: 4px 0 8px;
+    border-radius: 0;
+    background: transparent !important;
+    box-shadow: none !important;
+    color: var(--dp-muted) !important;
+    font-size: 11px;
+    font-weight: 600;
+    gap: 3px;
+  }
+  #root .studio-application[data-android-profile="true"] .studio-mobile-dock a[aria-current="page"] {
+    color: var(--dp-accent) !important;
+    font-weight: 800;
+  }
+  #root .studio-application[data-android-profile="true"] .studio-mobile-dock a[aria-current="page"] .studio-dock-avatar {
+    box-shadow: 0 0 0 2px var(--dp-surface), 0 0 0 3.5px var(--dp-accent);
+  }
+}
+
+.duet-reduce-motion .duet-profile * {
+  transition: none !important;
+  animation: none !important;
+}

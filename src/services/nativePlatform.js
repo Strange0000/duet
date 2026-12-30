@@ -175,6 +175,20 @@ export function shareWithNativeSheet({ title, text, url } = {}) {
   }
 }
 
+export function canShareImageNatively() {
+  return Boolean(getBridge()?.shareImageDataUrl);
+}
+
+export function shareImageWithNativeSheet({ dataUrl, filename = 'duet-invite-qr.png', title = 'Duet room QR', text = '' } = {}) {
+  const bridge = getBridge();
+  if (!bridge?.shareImageDataUrl || !dataUrl) return false;
+  try {
+    return Boolean(bridge.shareImageDataUrl(dataUrl, filename, title, text));
+  } catch {
+    return false;
+  }
+}
+
 export function requestNativeAudioPermissions() {
   try {
     getBridge()?.requestNotificationAndBluetoothPermissions?.();
@@ -336,21 +350,35 @@ export async function checkAndroidUpdate(options = {}) {
   };
 }
 
+let lastRootBackAt = null;
+
+export function resetNativeBackExitTimer() {
+  lastRootBackAt = null;
+}
+
 /**
  * Handle Android hardware Back button cleanly:
- * 1) Close open modal dialog / Escape-dismissible overlay (e.g. Karaoke, Settings)
- * 2) Navigate back in browser history if possible
- * 3) Otherwise exit/minimize the app
+ * 1) Close open modal dialog / sheet / Escape-dismissible overlay
+ * 2) Inside the Android room, return from Queue/Lyrics/Chat/Add/Lobby to Listen
+ * 3) Navigate back in browser history if possible
+ * 4) Require a second Back tap within 2s before exiting at the root screen
  */
 export function handleNativeBackButton({ canGoBack = false } = {}, deps = {}) {
   const doc = deps.document ?? globalThis.document;
   const win = deps.window ?? globalThis.window;
+  const now = deps.now ?? Date.now;
   const exitApp = deps.exitApp ?? (() => App.exitApp());
 
   const openDialog = doc?.querySelector?.('dialog[open]');
   if (openDialog && typeof openDialog.close === 'function') {
     openDialog.close();
     return 'closed-dialog';
+  }
+
+  const openIgSheet = doc?.querySelector?.('.ig-sheet-backdrop');
+  if (openIgSheet && typeof openIgSheet.click === 'function') {
+    openIgSheet.click();
+    return 'closed-sheet';
   }
 
   const openKaraoke = doc?.querySelector?.('.karaoke-stage');
@@ -369,11 +397,52 @@ export function handleNativeBackButton({ canGoBack = false } = {}, deps = {}) {
     return 'closed-settings';
   }
 
+  const openVoice = doc?.querySelector?.('.room-voice-popover:not([hidden])');
+  if (openVoice) {
+    const voiceClose = doc?.querySelector?.('.room-voice-popover .room-panel-close, .room-voice-trigger[aria-expanded="true"]');
+    if (voiceClose && typeof voiceClose.click === 'function') {
+      voiceClose.click();
+      return 'closed-voice';
+    }
+  }
+
+  const openRoomNotifications = doc?.querySelector?.('.room-notifications');
+  if (openRoomNotifications) {
+    const notifClose = openRoomNotifications.querySelector?.('.room-panel-close, button[aria-label*="Close" i]');
+    if (notifClose && typeof notifClose.click === 'function') {
+      notifClose.click();
+      return 'closed-notifications';
+    }
+  }
+
+  const openSidebar = doc?.querySelector?.('.studio-application[data-sidebar-open="true"] .studio-app-menu');
+  if (openSidebar && typeof openSidebar.click === 'function') {
+    openSidebar.click();
+    return 'closed-sidebar';
+  }
+
+  const androidRoom = doc?.querySelector?.('.duet-android-room[data-android-tab]');
+  const activeTab = androidRoom?.getAttribute?.('data-android-tab');
+  if (androidRoom && activeTab && activeTab !== 'player') {
+    const listenBtn = androidRoom.querySelector?.('.room-mobile-nav button');
+    if (listenBtn && typeof listenBtn.click === 'function') {
+      listenBtn.click();
+      return 'room-listen-tab';
+    }
+  }
+
   if (canGoBack || (win?.history?.length ?? 0) > 1) {
     win?.history?.back?.();
     return 'history-back';
   }
 
+  const ts = now();
+  if (lastRootBackAt === null || ts - lastRootBackAt > 2000) {
+    lastRootBackAt = ts;
+    win?.dispatchEvent?.(new CustomEvent('duet:native-exit-hint'));
+    return 'exit-confirm';
+  }
+  lastRootBackAt = null;
   exitApp();
   return 'exit';
 }

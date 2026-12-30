@@ -203,9 +203,11 @@ public class DuetMediaService extends Service {
 
         NotificationCompat.Builder builder = new NotificationCompat.Builder(this, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_notification)
+                .setColor(getColor(R.color.duetNotifAccent))
                 .setContentTitle(currentTitle)
                 .setContentText(subtitle)
                 .setSubText(roomLine.isEmpty() ? "Duet · Now playing" : roomLine)
+                .setLargeIcon(DuetNotificationArtwork.roundedArtworkTile(artworkBitmap, DuetNotificationArtwork.MEDIA_SIZE_PX))
                 .setContentIntent(contentPending)
                 .setOngoing(isPlaying || hasMic)
                 .setOnlyAlertOnce(true)
@@ -214,11 +216,11 @@ public class DuetMediaService extends Service {
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
                 .setPublicVersion(new NotificationCompat.Builder(this, CHANNEL_ID)
                         .setSmallIcon(R.drawable.ic_notification)
+                        .setColor(getColor(R.color.duetNotifAccent))
                         .setContentTitle("Duet")
                         .setContentText(isPlaying ? "Music playing" : "Music paused")
                         .build())
                 .setCategory(NotificationCompat.CATEGORY_TRANSPORT);
-        if (artworkBitmap != null) builder.setLargeIcon(artworkBitmap);
         if (durationMs > 0) {
             builder.setProgress((int) Math.min(durationMs, Integer.MAX_VALUE),
                     (int) Math.max(0, Math.min(positionMs, durationMs)), false);
@@ -226,29 +228,21 @@ public class DuetMediaService extends Service {
         // Null PendingIntent renders the action disabled, matching PiP's
         // setEnabled(false): guests / single-song queues see greyed controls
         // instead of taps that silently do nothing (bug #8).
-        builder.addAction(0, "Previous", canStep ? prevPending : null);
-        builder.addAction(0, isPlaying ? "Pause" : "Play", canControl ? togglePending : null);
-        builder.addAction(0, "Next", canStep ? nextPending : null);
+        builder.addAction(R.drawable.ic_pip_previous, "Previous", canStep ? prevPending : null);
+        builder.addAction(isPlaying ? R.drawable.ic_pip_pause : R.drawable.ic_pip_play,
+                isPlaying ? "Pause" : "Play", canControl ? togglePending : null);
+        builder.addAction(R.drawable.ic_pip_next, "Next", canStep ? nextPending : null);
         return builder.build();
     }
 
     private void loadArtworkAsync(String url) {
         if (url == null || !url.startsWith("http")) return;
         new Thread(() -> {
-            try {
-                HttpURLConnection connection = (HttpURLConnection) new URL(url).openConnection();
-                connection.setConnectTimeout(4000);
-                connection.setReadTimeout(4000);
-                try (InputStream stream = connection.getInputStream()) {
-                    Bitmap bitmap = BitmapFactory.decodeStream(stream);
-                    if (bitmap != null && url.equals(artworkUrl)) {
-                        artworkBitmap = bitmap;
-                        NotificationManager manager = getSystemService(NotificationManager.class);
-                        if (manager != null) manager.notify(NOTIFICATION_ID, buildNotification());
-                    }
-                }
-            } catch (Exception ignored) {
-                // Text-only notification already posted.
+            Bitmap bitmap = DuetNotificationArtwork.fetchBitmap(url, DuetNotificationArtwork.MEDIA_SIZE_PX);
+            if (bitmap != null && url.equals(artworkUrl)) {
+                artworkBitmap = bitmap;
+                NotificationManager manager = getSystemService(NotificationManager.class);
+                if (manager != null) manager.notify(NOTIFICATION_ID, buildNotification());
             }
         }).start();
     }

@@ -78,7 +78,9 @@ describe('nativePlatform helpers', () => {
     expect(handleNativeBackButton({ canGoBack: true }, { document: emptyDoc, window: { history: { length: 2, back } }, exitApp })).toBe('history-back');
     expect(back).toHaveBeenCalledOnce();
 
-    expect(handleNativeBackButton({ canGoBack: false }, { document: emptyDoc, window: { history: { length: 1 } }, exitApp })).toBe('exit');
+    expect(handleNativeBackButton({ canGoBack: false }, { document: emptyDoc, window: { history: { length: 1 }, dispatchEvent: vi.fn() }, exitApp })).toBe('exit-confirm');
+    expect(exitApp).not.toHaveBeenCalled();
+    expect(handleNativeBackButton({ canGoBack: false }, { document: emptyDoc, window: { history: { length: 1 }, dispatchEvent: vi.fn() }, exitApp })).toBe('exit');
     expect(exitApp).toHaveBeenCalledOnce();
   });
   it('syncNativeMediaNotification forwards PiP control/video state to the bridge', () => {

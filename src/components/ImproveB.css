@@ -296,3 +296,31 @@
 .continue-empty p { margin: 0; color: var(--liquid-muted, inherit); }
 .continue-empty a { font-weight: 800; color: inherit; }
 .continue-note { margin: 0; color: var(--liquid-muted, inherit); font-size: 0.85rem; }
+
+/* 1.0.8 tactile press states & native QR share button */
+.room-qr-share-btn {
+  border: 0;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #9333ea, #db2777);
+  color: #fff;
+  padding: 0.5rem 1rem;
+  cursor: pointer;
+  transition: transform 110ms ease, opacity 120ms ease;
+}
+.room-qr-share-btn:active { transform: scale(0.95); }
+.room-qr-note { color: #991b1b; font-size: 0.76rem; font-weight: 650; }
+.continue-room,
+.continue-song,
+.room-playlists-item .room-button,
+.room-share-actions .room-button {
+  transition: transform 115ms cubic-bezier(0.22, 1, 0.36, 1), opacity 120ms ease;
+}
+.continue-room:not(:disabled):active,
+.continue-song:not(:disabled):active,
+.room-playlists-item .room-button:not(:disabled):active,
+.room-share-actions .room-button:not(:disabled):active {
+  transform: scale(0.97);
+}
+.duet-reduce-motion :is(.room-qr-share-btn, .continue-room, .continue-song, .room-playlists-item .room-button, .room-share-actions .room-button) {
+  transition: none !important;
+}

@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Eye, EyeOff, Mail } from 'lucide-react';
+import { ClipboardPaste, Eye, EyeOff, Mail } from 'lucide-react';
 import { accountClient, accountsAvailable, mayHaveSession } from '../services/accountClient';
 import { API_URL } from '../services/apiClient';
 import { NATIVE_AUTH_REDIRECT, startNativeGoogleSignIn } from '../services/nativeAuth.js';
+import { triggerNativeHaptic } from '../services/nativePlatform';
 import './AndroidFirstScreen.css';
 
 /* Android-app first screen (approved design v2, 2026-12-30).
@@ -182,6 +183,7 @@ export function AndroidFirstScreen({ initialError = '', onGuest, onJoinCode, onS
 
   function submitJoin(event) {
     event.preventDefault();
+    triggerNativeHaptic();
     // Bug 35: pasted "ABC-234" / "abc 234" normalizes to ABC234;
     // anything else (e.g. "!!!!!!") gets a clear error.
     const code = joinCode.replace(/[\s-]/g, '').toUpperCase();
@@ -192,6 +194,28 @@ export function AndroidFirstScreen({ initialError = '', onGuest, onJoinCode, onS
     setJoinError('');
     onJoinCode?.(code);
   }
+
+  async function pasteJoinCode() {
+    triggerNativeHaptic();
+    markInteracted();
+    try {
+      const text = await navigator.clipboard?.readText?.();
+      const raw = String(text ?? '').trim();
+      const urlMatch = raw.match(/\/room\/([A-Za-z2-9-]{6,9})(?:[/?#\s]|$)/i);
+      const source = urlMatch ? urlMatch[1] : raw;
+      const cleaned = source.replace(/[\s-]/g, '').toUpperCase().slice(0, 6);
+      if (!cleaned) {
+        setJoinError('Nothing found on your clipboard — type the 6-character code.');
+        return;
+      }
+      setJoinCode(cleaned);
+      setJoinError('');
+    } catch {
+      setJoinError('Clipboard access isn’t available — type or long-press Paste inside the box.');
+    }
+  }
+
+  const normalizedJoinLength = joinCode.replace(/[\s-]/g, '').length;
 
   if (checkingSession) {
     return (
@@ -216,22 +240,22 @@ export function AndroidFirstScreen({ initialError = '', onGuest, onJoinCode, onS
 
         {view === 'choices' && (
           <div className="afs-actions">
-            <button type="button" className="afs-btn afs-btn-google" disabled={busy} onClick={google}>
+            <button type="button" className="afs-btn afs-btn-google" disabled={busy} onClick={() => { triggerNativeHaptic(); google(); }}>
               <GoogleMark /> {busy ? 'Please wait…' : 'Continue with Google'}
             </button>
             <button
               type="button" className="afs-btn afs-btn-glass" disabled={busy}
-              onClick={() => { setNotice(''); setView('email'); }}
+              onClick={() => { triggerNativeHaptic(); setNotice(''); setView('email'); }}
             >
               <Mail size={19} aria-hidden="true" /> Continue with email
             </button>
-            <button type="button" className="afs-btn afs-btn-glass" disabled={busy} onClick={onGuest}>
+            <button type="button" className="afs-btn afs-btn-glass" disabled={busy} onClick={() => { triggerNativeHaptic(); onGuest?.(); }}>
               Continue as guest
             </button>
             <div className="afs-or" aria-hidden="true"><span>OR</span></div>
             <button
               type="button" className="afs-join-link" disabled={busy}
-              onClick={() => { setNotice(''); setView('join'); }}
+              onClick={() => { triggerNativeHaptic(); setNotice(''); setView('join'); }}
             >
               Join a room with code
               <small>Got an invite code? Jump straight in.</small>
@@ -289,12 +313,22 @@ export function AndroidFirstScreen({ initialError = '', onGuest, onJoinCode, onS
           <form className="afs-form" onSubmit={submitJoin}>
             <h2 className="afs-form-title">Join a room</h2>
             <label className="afs-field">
-              Room code
-              <input
-                required value={joinCode} maxLength={8} autoCapitalize="characters"
-                autoComplete="off" placeholder="ABC234"
-                onChange={(event) => { setJoinCode(event.target.value.toUpperCase()); setJoinError(''); }}
-              />
+              <span className="afs-field-head">
+                <span>Room code</span>
+                <span className="afs-code-count" aria-hidden="true">{Math.min(6, normalizedJoinLength)}/6</span>
+              </span>
+              <span className="afs-code-row">
+                <input
+                  required value={joinCode} maxLength={8} autoCapitalize="characters"
+                  autoComplete="off" spellCheck="false" placeholder="ABC234"
+                  className="afs-code-input"
+                  onChange={(event) => { setJoinCode(event.target.value.toUpperCase()); setJoinError(''); }}
+                />
+                <button type="button" className="afs-paste-btn" onClick={pasteJoinCode} aria-label="Paste room code">
+                  <ClipboardPaste size={17} aria-hidden="true" />
+                  <span>Paste</span>
+                </button>
+              </span>
             </label>
             {joinError && <p className="afs-notice" role="alert">{joinError}</p>}
             <button type="submit" className="afs-btn afs-btn-google">Join room</button>

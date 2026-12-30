@@ -24,6 +24,30 @@
 .duet-notif-copy { flex: 1; min-width: 0; display: grid; gap: .12rem; }
 .duet-notif-copy strong { font-size: .92rem; line-height: 1.3; }
 .duet-notif-copy span, .duet-notif-copy time { font-size: .8rem; opacity: .72; line-height: 1.35; }
+.duet-notif-avatar-wrap {
+  position: relative;
+  flex: 0 0 auto;
+  width: 42px;
+  height: 42px;
+}
+.duet-notif-type-badge {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  background: #7c3aed;
+  border: 2px solid var(--liquid-base, #18141c);
+}
+.duet-notif-type-badge[data-kind="like"] { background: #db2777; }
+.duet-notif-type-badge[data-kind="comment"] { background: #274fca; }
+.duet-notif-type-badge[data-kind="follow"] { background: #0f766e; }
+.duet-notif-type-badge[data-kind="roomInvite"] { background: #b45309; }
+.duet-notif-type-badge[data-kind="dedication"] { background: #79508f; }
 .duet-notif-dot {
   flex: 0 0 auto; width: 9px; height: 9px; margin-top: .35rem; border-radius: 50%;
   background: linear-gradient(135deg, #a855f7, #ec4899);
@@ -38,7 +62,7 @@
 .duet-notif-empty { display: grid; justify-items: center; gap: .45rem; padding: 1.6rem 1rem .6rem; text-align: center; }
 .duet-notif-empty .duet-notif-bell {
   width: 76px; height: 76px; border-radius: 50%; display: grid; place-items: center;
-  border: 2px dashed rgba(168, 85, 247, .45); font-size: 2rem;
+  border: 2px dashed rgba(168, 85, 247, .45); color: #9333ea;
   background: radial-gradient(circle, rgba(168, 85, 247, .14), transparent 70%);
 }
 .duet-notif-empty h3 { margin: .3rem 0 0; font-size: 1.15rem; }
