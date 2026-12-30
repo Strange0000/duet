@@ -237,6 +237,18 @@ public class MainActivity extends BridgeActivity {
         // Create the _v2 chime channels (and delete legacy ids) at
         // launch so Android settings + first notification are correct.
         DuetNotifications.ensureChannels(this);
+        // 1.0.24: background update check (WorkManager, runs when
+        // closed) + ask notification permission once on launch so
+        // the update alert can actually appear in the bar.
+        DuetUpdateWorker.schedule(this);
+        DuetUpdateWorker.checkNow(this);
+        if (Build.VERSION.SDK_INT >= 33
+                && ContextCompat.checkSelfPermission(this,
+                        android.Manifest.permission.POST_NOTIFICATIONS)
+                        != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{
+                    android.Manifest.permission.POST_NOTIFICATIONS}, 4204);
+        }
         handleNotificationIntent(getIntent());
     }
 

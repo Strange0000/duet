@@ -109,6 +109,12 @@ public class DuetNativeBridge {
         DuetNotifications.showUpdate(activity, version, downloadUrl);
     }
 
+    /** Test trigger: run the background update check right now. */
+    @JavascriptInterface
+    public void checkUpdateNow() {
+        DuetUpdateWorker.checkNow(activity);
+    }
+
     @JavascriptInterface
     public void cancelNotification(int id) {
         DuetNotifications.cancel(activity, id);

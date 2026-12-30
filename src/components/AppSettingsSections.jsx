@@ -148,6 +148,8 @@ export function AppUpdateSettingsSection({ checkStatus = checkAndroidUpdateStatu
 
   const runCheck = useCallback(async () => {
     setStatus({ state: 'checking' });
+    // Test trigger: also run the native background worker now.
+    try { window.DuetNative?.checkUpdateNow?.(); } catch { /* web */ }
     // On the web, ask this site's own manifest (same-origin); in the
     // Android app the default absolute URL is used.
     const manifestUrl = currentVersion ? undefined : '/downloads/manifest.json';
