@@ -290,15 +290,18 @@ public class DuetScreenShareService extends Service {
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         return new NotificationCompat.Builder(this, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_notification)
+                .setColor(getColor(R.color.duetNotifAccent))
+                .setLargeIcon(DuetNotificationArtwork.duetLogoTile(DuetNotificationArtwork.AVATAR_SIZE_PX))
                 .setContentTitle("Sharing your screen in Duet")
                 .setContentText("Everyone in the room can see your screen.")
+                .setSubText("Live screen share")
                 .setContentIntent(contentPending)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
                 .setShowWhen(false)
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
                 .setCategory(NotificationCompat.CATEGORY_SERVICE)
-                .addAction(0, "Stop sharing", stopPending)
+                .addAction(R.drawable.ic_notif_close, "Stop sharing", stopPending)
                 .build();
     }
 

@@ -3,7 +3,7 @@ import { useScreenReady } from '../services/useScreenReady';
 import { useStudioActivity } from '../services/studioActivity';
 import { useFeature } from '../services/features';
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Headphones, MessageCircle, RefreshCw, Search, Send, X } from 'lucide-react';
+import { ArrowLeft, Bell, CalendarDays, Disc3, Headphones, Heart, MessageCircle, Radio, RefreshCw, Search, Send, UserPlus, X } from 'lucide-react';
 import { communityRequest, useCommunityData, useCommunitySession, useCommunitySessionLoad } from '../services/communityClient';
 import { LoadMore, mergePage } from './LoadMore';
 import { CommunityAvatar, displayHandle, postLink, profilePath } from './CommunityIdentity';
@@ -328,6 +328,17 @@ function Activity({ token, entries, resource }) {
   // "All caught up" empty state. Toggles live on the separate
   // Notification Settings screen, not in the bell panel.
   if (isAndroidApp()) {
+    const BadgeIcon = (type) => {
+      switch (type) {
+        case 'like': return Heart;
+        case 'comment': return MessageCircle;
+        case 'follow': return UserPlus;
+        case 'roomInvite': return Radio;
+        case 'dedication': return Disc3;
+        case 'event': return CalendarDays;
+        default: return Bell;
+      }
+    };
     return <div className="duet-android-notifications">
       <div className="duet-notif-toolbar">
         {unreadCount > 0 && <span className="duet-notif-count" aria-label={`${unreadCount} unread`}>{unreadCount}</span>}
@@ -338,25 +349,33 @@ function Activity({ token, entries, resource }) {
         <section key={group.label} aria-label={group.label}>
           <h3 className="duet-notif-group-label">{group.label}</h3>
           <ul className="duet-notif-list">
-            {group.entries.map((entry) => (
-              <li key={entry.id}>
-                <a className="duet-notif-row" href={entryHref(entry)} data-unread={entry.unread} onClick={() => markRead(entry)}>
-                  <CommunityAvatar profile={entry.actor} />
-                  <span className="duet-notif-copy">
-                    <strong>{entry.actor.name} {activityText[entry.type] || 'sent you an update'}</strong>
-                    {entry.text && <span>{entry.text}</span>}
-                    {entry.roomCode && <span>Room {entry.roomCode}</span>}
-                    <time dateTime={entry.createdAt}>{relativeNotificationTime(entry.createdAt)}</time>
-                  </span>
-                  {entry.unread && <span className="duet-notif-dot" aria-label="Unread" />}
-                </a>
-              </li>
-            ))}
+            {group.entries.map((entry) => {
+              const Icon = BadgeIcon(entry.type);
+              return (
+                <li key={entry.id}>
+                  <a className="duet-notif-row" href={entryHref(entry)} data-unread={entry.unread} onClick={() => markRead(entry)}>
+                    <span className="duet-notif-avatar-wrap">
+                      <CommunityAvatar profile={entry.actor} />
+                      <span className="duet-notif-type-badge" data-kind={entry.type} aria-hidden="true">
+                        <Icon size={10} strokeWidth={2.4} />
+                      </span>
+                    </span>
+                    <span className="duet-notif-copy">
+                      <strong>{entry.actor.name} {activityText[entry.type] || 'sent you an update'}</strong>
+                      {entry.text && <span>{entry.text}</span>}
+                      {entry.roomCode && <span>Room {entry.roomCode}</span>}
+                      <time dateTime={entry.createdAt}>{relativeNotificationTime(entry.createdAt)}</time>
+                    </span>
+                    {entry.unread && <span className="duet-notif-dot" aria-label="Unread" />}
+                  </a>
+                </li>
+              );
+            })}
           </ul>
         </section>
       )) : (
         <div className="duet-notif-empty">
-          <span className="duet-notif-bell" aria-hidden="true">🔔</span>
+          <span className="duet-notif-bell" aria-hidden="true"><Bell size={32} strokeWidth={1.8} /></span>
           <h3>All caught up</h3>
           <p>Join requests, chat messages and karaoke turns will show up here.</p>
           <a href="/studio/create">Create a room</a>

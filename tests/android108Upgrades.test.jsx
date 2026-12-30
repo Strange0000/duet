@@ -174,4 +174,36 @@ describe('Android 1.0.8 UI, UX & version', () => {
     expect(settingsCss).toContain('.duet-offline-bar');
     expect(settingsCss).toContain('.duet-exit-toast');
   });
+
+  it('ships Duet logo status icon, notification artwork helper, MessagingStyle, and action icons', () => {
+    const ic = readFileSync('android/app/src/main/res/drawable/ic_notification.xml', 'utf8');
+    expect(ic).toContain('viewportWidth="64"');
+    expect(ic).toContain('Duet synchronized equalizer logo mark');
+
+    const artwork = readFileSync('android/app/src/main/java/in/sumitjaiswal/duet/DuetNotificationArtwork.java', 'utf8');
+    expect(artwork).toContain('static Bitmap duetLogoTile(');
+    expect(artwork).toContain('static Bitmap circlePhotoAvatar(');
+    expect(artwork).toContain('static Bitmap circleInitialAvatar(');
+    expect(artwork).toContain('static Bitmap roundedArtworkTile(');
+
+    const notifs = readFileSync('android/app/src/main/java/in/sumitjaiswal/duet/DuetNotifications.java', 'utf8');
+    expect(notifs).toContain('NotificationCompat.MessagingStyle');
+    expect(notifs).toContain('setColor(accentColor)');
+    expect(notifs).toContain('setGroup(groupKeyFor(');
+    expect(notifs).toContain('payload.put("kind", type)');
+
+    const media = readFileSync('android/app/src/main/java/in/sumitjaiswal/duet/DuetMediaService.java', 'utf8');
+    expect(media).toContain('R.drawable.ic_pip_previous');
+    expect(media).toContain('R.drawable.ic_pip_next');
+    expect(media).toContain('DuetNotificationArtwork.roundedArtworkTile(');
+
+    const screen = readFileSync('android/app/src/main/java/in/sumitjaiswal/duet/DuetScreenShareService.java', 'utf8');
+    expect(screen).toContain('R.drawable.ic_notif_close');
+    expect(screen).toContain('DuetNotificationArtwork.duetLogoTile(');
+
+    const notifJs = readFileSync('src/services/androidNotifications.js', 'utf8');
+    expect(notifJs).toContain("kind: 'chat'");
+    expect(notifJs).toContain("kind: 'karaoke'");
+    expect(notifJs).toContain("kind: 'message'");
+  });
 });

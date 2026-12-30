@@ -147,38 +147,173 @@ public final class DuetNotifications {
         manager.createNotificationChannel(channel);
     }
 
+    /** Per-type accent color so each notification kind is scannable at a glance. */
+    private static int accentColorFor(Context context, String kind, String channel) {
+        String key = kind != null ? kind : "";
+        int res;
+        switch (key) {
+            case "chat":
+                res = R.color.duetNotifChat;
+                break;
+            case "join":
+                res = R.color.duetNotifJoin;
+                break;
+            case "karaoke":
+                res = R.color.duetNotifKaraoke;
+                break;
+            case "message":
+                res = R.color.duetNotifMessage;
+                break;
+            case "event":
+            case "roomInvite":
+                res = R.color.duetNotifEvent;
+                break;
+            case "follow":
+            case "like":
+            case "comment":
+            case "dedication":
+                res = R.color.duetNotifSocial;
+                break;
+            default:
+                if (channel.startsWith("duet_chat")) res = R.color.duetNotifChat;
+                else if (channel.startsWith("duet_join")) res = R.color.duetNotifJoin;
+                else if (channel.startsWith("duet_karaoke")) res = R.color.duetNotifKaraoke;
+                else if (channel.startsWith("duet_messages")) res = R.color.duetNotifMessage;
+                else if (channel.startsWith("duet_events")) res = R.color.duetNotifEvent;
+                else res = R.color.duetNotifAccent;
+        }
+        return androidx.core.content.ContextCompat.getColor(context, res);
+    }
+
+    /** Small circular badge icon representing the notification type. */
+    private static int badgeIconFor(String kind, String channel) {
+        String key = kind != null ? kind : "";
+        switch (key) {
+            case "chat":
+            case "message":
+            case "comment":
+                return R.drawable.ic_notif_chat;
+            case "join":
+            case "follow":
+                return R.drawable.ic_notif_person_add;
+            case "karaoke":
+                return R.drawable.ic_notif_mic;
+            case "like":
+                return R.drawable.ic_notif_heart;
+            case "event":
+            case "roomInvite":
+                return R.drawable.ic_notif_event;
+            case "dedication":
+                return R.drawable.ic_notif_music;
+            default:
+                if (channel.startsWith("duet_chat") || channel.startsWith("duet_messages")) return R.drawable.ic_notif_chat;
+                if (channel.startsWith("duet_join")) return R.drawable.ic_notif_person_add;
+                if (channel.startsWith("duet_karaoke")) return R.drawable.ic_notif_mic;
+                if (channel.startsWith("duet_events")) return R.drawable.ic_notif_event;
+                return 0;
+        }
+    }
+
+    /** Vector icon for each notification action button. */
+    private static int actionIconFor(String actionId) {
+        if (actionId == null) return 0;
+        switch (actionId) {
+            case "reply-room-chat":
+            case "reply-dm":
+                return R.drawable.ic_notif_reply;
+            case "join-approve":
+                return R.drawable.ic_notif_check;
+            case "join-decline":
+            case "karaoke-pass":
+                return R.drawable.ic_notif_close;
+            case "karaoke-sing":
+                return R.drawable.ic_notif_mic;
+            case "follow-back":
+                return R.drawable.ic_notif_person_add;
+            case "open":
+                return R.drawable.ic_notif_open;
+            default:
+                return 0;
+        }
+    }
+
+    private static boolean useMessagingStyle(String kind, String channel) {
+        return "chat".equals(kind) || "message".equals(kind)
+                || channel.startsWith("duet_chat") || channel.startsWith("duet_messages");
+    }
+
+    private static boolean isSystemLogoKind(String kind, String avatarUrl) {
+        return (avatarUrl == null || !avatarUrl.startsWith("http"))
+                && ("event".equals(kind) || "announcement".equals(kind));
+    }
+
+    private static String groupKeyFor(String channel) {
+        if (channel.startsWith("duet_chat")) return "duet_group_chat";
+        if (channel.startsWith("duet_messages")) return "duet_group_messages";
+        if (channel.startsWith("duet_join")) return "duet_group_join";
+        if (channel.startsWith("duet_karaoke")) return "duet_group_karaoke";
+        if (channel.startsWith("duet_events")) return "duet_group_events";
+        return "duet_group_social";
+    }
+
     /** Show one notification from the JS payload (see androidNotifications.js). */
     public static void show(Context context, String payloadJson) {
         try {
             JSONObject payload = new JSONObject(payloadJson);
             ensureChannels(context);
             int id = payload.optInt("id", 10001);
-            String channel = normalizeChannel(payload.optString("channel", "duet_social_v2"))
-                    + channelSuffix(context);
+            String baseChannel = normalizeChannel(payload.optString("channel", "duet_social_v2"));
+            String channel = baseChannel + channelSuffix(context);
+            String kind = payload.optString("kind", "");
             String title = payload.optString("title", "Duet");
             String body = payload.optString("body", "");
             String subText = payload.optString("subText", "Duet");
             String route = payload.optString("route", "/notifications");
             String avatar = payload.optString("avatar", "");
 
+            int accentColor = accentColorFor(context, kind, baseChannel);
+            int badgeIcon = badgeIconFor(kind, baseChannel);
+            boolean messaging = useMessagingStyle(kind, baseChannel);
+            Bitmap initialLargeIcon = isSystemLogoKind(kind, avatar)
+                    ? DuetNotificationArtwork.duetLogoTile(DuetNotificationArtwork.AVATAR_SIZE_PX)
+                    : DuetNotificationArtwork.circleInitialAvatar(
+                            context, title, accentColor, badgeIcon, DuetNotificationArtwork.AVATAR_SIZE_PX);
+
             NotificationCompat.Builder builder = new NotificationCompat.Builder(context, channel)
                     .setSmallIcon(R.drawable.ic_notification)
+                    .setColor(accentColor)
                     .setContentTitle(title)
                     .setContentText(body)
                     .setSubText(subText)
-                    .setStyle(new NotificationCompat.BigTextStyle().bigText(body))
+                    .setLargeIcon(initialLargeIcon)
+                    .setGroup(groupKeyFor(baseChannel))
                     .setAutoCancel(true)
-                    .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+                    .setCategory(messaging
+                            ? NotificationCompat.CATEGORY_MESSAGE
+                            : "event".equals(kind)
+                                    ? NotificationCompat.CATEGORY_EVENT
+                                    : NotificationCompat.CATEGORY_SOCIAL)
                     .setPriority(NotificationCompat.PRIORITY_HIGH)
                     // Lock screen: Android privacy setting decides whether the
                     // body shows; public version never leaks message text.
                     .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
                     .setPublicVersion(new NotificationCompat.Builder(context, channel)
                             .setSmallIcon(R.drawable.ic_notification)
+                            .setColor(accentColor)
                             .setContentTitle("Duet")
                             .setContentText(subText)
                             .build())
                     .setContentIntent(openIntent(context, id, route, payload));
+
+            if (messaging) {
+                applyMessagingStyle(builder, title, body, subText, initialLargeIcon,
+                        "chat".equals(kind) || baseChannel.startsWith("duet_chat"));
+            } else {
+                builder.setStyle(new NotificationCompat.BigTextStyle()
+                        .bigText(body)
+                        .setBigContentTitle(title)
+                        .setSummaryText(subText));
+            }
 
             JSONArray actions = payload.optJSONArray("actions");
             if (actions != null) {
@@ -197,15 +332,38 @@ public final class DuetNotifications {
                 return;
             }
             if (avatar.startsWith("http")) {
-                loadAvatarAsync(context, id, builder, avatar);
+                loadAvatarAsync(context, id, builder, avatar, title, body, subText,
+                        accentColor, badgeIcon, messaging,
+                        "chat".equals(kind) || baseChannel.startsWith("duet_chat"));
             }
         } catch (Exception ignored) {
             // Malformed payload must never crash the app.
         }
     }
 
+    private static void applyMessagingStyle(NotificationCompat.Builder builder,
+                                            String senderName, String body, String subText,
+                                            Bitmap senderAvatar, boolean groupConversation) {
+        androidx.core.app.Person self = new androidx.core.app.Person.Builder()
+                .setName("You").build();
+        androidx.core.app.Person sender = new androidx.core.app.Person.Builder()
+                .setName(senderName != null && !senderName.isEmpty() ? senderName : "Listener")
+                .setIcon(senderAvatar != null
+                        ? androidx.core.graphics.drawable.IconCompat.createWithBitmap(senderAvatar)
+                        : null)
+                .build();
+        NotificationCompat.MessagingStyle style = new NotificationCompat.MessagingStyle(self)
+                .setGroupConversation(groupConversation)
+                .addMessage(body, System.currentTimeMillis(), sender);
+        if (groupConversation && subText != null && !subText.isEmpty()) {
+            style.setConversationTitle(subText);
+        }
+        builder.setStyle(style);
+    }
+
     private static NotificationCompat.Action buildAction(Context context, int notifId,
                                                          int index, JSONObject action) {
+        String id = action.optString("id", "");
         String label = action.optString("label", "Open");
         Intent intent = new Intent(context, DuetNotificationActionReceiver.class);
         intent.setAction("in.sumitjaiswal.duet.NOTIFICATION_ACTION");
@@ -215,7 +373,7 @@ public final class DuetNotifications {
                 context, notifId * 10 + index, intent,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_MUTABLE);
         NotificationCompat.Action.Builder actionBuilder =
-                new NotificationCompat.Action.Builder(0, label, pending);
+                new NotificationCompat.Action.Builder(actionIconFor(id), label, pending);
         if (action.optBoolean("reply", false)) {
             RemoteInput remoteInput = new RemoteInput.Builder(
                     DuetNotificationActionReceiver.KEY_REPLY_TEXT)
@@ -249,21 +407,23 @@ public final class DuetNotifications {
     }
 
     private static void loadAvatarAsync(Context context, int id,
-                                        NotificationCompat.Builder builder, String avatarUrl) {
+                                        NotificationCompat.Builder builder, String avatarUrl,
+                                        String senderName, String body, String subText,
+                                        int accentColor, int badgeIcon, boolean messaging,
+                                        boolean groupConversation) {
         new Thread(() -> {
+            Bitmap raw = DuetNotificationArtwork.fetchBitmap(avatarUrl, DuetNotificationArtwork.AVATAR_SIZE_PX);
+            if (raw == null) return;
+            Bitmap circle = DuetNotificationArtwork.circlePhotoAvatar(
+                    context, raw, accentColor, badgeIcon, DuetNotificationArtwork.AVATAR_SIZE_PX);
+            builder.setLargeIcon(circle);
+            if (messaging) {
+                applyMessagingStyle(builder, senderName, body, subText, circle, groupConversation);
+            }
             try {
-                HttpURLConnection connection = (HttpURLConnection) new URL(avatarUrl).openConnection();
-                connection.setConnectTimeout(4000);
-                connection.setReadTimeout(4000);
-                try (InputStream stream = connection.getInputStream()) {
-                    Bitmap bitmap = BitmapFactory.decodeStream(stream);
-                    if (bitmap != null) {
-                        builder.setLargeIcon(bitmap);
-                        NotificationManagerCompat.from(context).notify(id, builder.build());
-                    }
-                }
-            } catch (Exception ignored) {
-                // Initial-letter/small icon version already posted.
+                NotificationManagerCompat.from(context).notify(id, builder.build());
+            } catch (SecurityException ignored) {
+                // Permission revoked mid-flight.
             }
         }).start();
     }
@@ -346,6 +506,7 @@ public final class DuetNotifications {
 
             JSONObject payload = new JSONObject();
             payload.put("id", notificationIdForKey(value(data, "notificationKey")));
+            payload.put("kind", type);
             payload.put("channel", channel);
             payload.put("title", value(data, "title").isEmpty() ? "Duet" : value(data, "title"));
             payload.put("body", value(data, "body"));

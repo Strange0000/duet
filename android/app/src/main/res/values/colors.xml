@@ -4,4 +4,12 @@
     <color name="colorPrimaryDark">#18141c</color>
     <color name="colorAccent">#79508f</color>
     <color name="duetBackground">#18141c</color>
+    <!-- Notification shade accent palette (Duet brand + per-type cues) -->
+    <color name="duetNotifAccent">#7C3AED</color>
+    <color name="duetNotifChat">#274FCA</color>
+    <color name="duetNotifJoin">#0F766E</color>
+    <color name="duetNotifKaraoke">#DB2777</color>
+    <color name="duetNotifMessage">#6D28D9</color>
+    <color name="duetNotifEvent">#B45309</color>
+    <color name="duetNotifSocial">#79508F</color>
 </resources>

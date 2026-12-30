@@ -133,6 +133,7 @@ export function buildNotificationPayload(kind, data = {}, prefs = loadNotificati
     case 'chat':
       return {
         id: notificationId(`chat:${data.roomCode}:${data.messageId ?? data.senderName}`),
+        kind: 'chat',
         channel: NOTIFICATION_CHANNELS.chat,
         title: data.senderName || 'Room chat',
         body: data.text || 'Sent a message',
@@ -147,6 +148,7 @@ export function buildNotificationPayload(kind, data = {}, prefs = loadNotificati
     case 'join':
       return {
         id: notificationId(`join:${data.requestId}`),
+        kind: 'join',
         channel: NOTIFICATION_CHANNELS.join,
         title: `${data.name || 'Someone'} wants to join`,
         body: room ? `Your room ${data.roomCode}${data.listening ? ` · ${data.listening} listening now` : ''}` : 'Tap to approve',
@@ -161,6 +163,7 @@ export function buildNotificationPayload(kind, data = {}, prefs = loadNotificati
     case 'karaoke':
       return {
         id: notificationId(`karaoke:${data.roomCode}:${data.turnId ?? ''}`),
+        kind: 'karaoke',
         channel: NOTIFICATION_CHANNELS.karaoke,
         title: 'Your turn on stage 🎤',
         body: data.fromName
@@ -177,6 +180,7 @@ export function buildNotificationPayload(kind, data = {}, prefs = loadNotificati
     case 'message':
       return {
         id: notificationId(`dm:${data.handle}:${data.messageId ?? ''}`),
+        kind: 'message',
         channel: NOTIFICATION_CHANNELS.messages,
         title: data.name || 'New message',
         body: data.text || 'Sent you a message',
@@ -194,6 +198,7 @@ export function buildNotificationPayload(kind, data = {}, prefs = loadNotificati
         // entryId (room invites) keeps the id identical to the FCM push
         // notificationKey (event:invite-<room>-<handle>) for shade dedupe.
         id: notificationId(`event:${data.eventId ?? data.entryId ?? data.title}`),
+        kind: 'event',
         channel: NOTIFICATION_CHANNELS.events,
         title: data.title || 'Scheduled party',
         body: data.body || 'You are invited to a listening party',
@@ -212,6 +217,7 @@ export function buildNotificationPayload(kind, data = {}, prefs = loadNotificati
         : data.handle ? `/profile/${encodeURIComponent(data.handle)}` : '/notifications';
       return {
         id: notificationId(`social:${data.entryId ?? `${kind}:${actor}`}`),
+        kind: kind || 'social',
         channel: kind === 'roomInvite' ? NOTIFICATION_CHANNELS.events : NOTIFICATION_CHANNELS.social,
         title: kind === 'roomInvite' ? `${actor} invited you to a room` : `${actor} ${SOCIAL_TEXT[kind] || 'sent you an update'}`,
         body: data.text || (kind === 'roomInvite' && data.roomCode ? `Room ${data.roomCode} · tap to join` : 'Tap to view'),
