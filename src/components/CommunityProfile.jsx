@@ -74,7 +74,7 @@ function ProfileContent({ handle, viewer, token, onListen }) {
     if (allowed.includes(param)) return param;
     return 'posts';
   });
-  const [layout, setLayout] = useState('grid');
+  const [openPostId, setOpenPostId] = useState(null);
   const [showPeople, setShowPeople] = useState(null);
   const path = '/profiles/' + encodeURIComponent(handle);
   const own = viewer?.handle === handle;
@@ -242,17 +242,12 @@ function ProfileContent({ handle, viewer, token, onListen }) {
 
         {tab === 'posts' && (
           <section className="duet-profile-section" aria-label="Moments">
-            {Boolean(posts.data?.posts.length) && (
-              <div className="social-profile-layout" aria-label="Post layout" role="group">
-                <button type="button" aria-pressed={layout === 'feed'} onClick={() => setLayout('feed')}><Rows3 size={15} aria-hidden="true" /> Feed</button>
-                <button type="button" aria-pressed={layout === 'grid'} onClick={() => setLayout('grid')}><LayoutGrid size={15} aria-hidden="true" /> Grid</button>
-              </div>
-            )}
-            {layout === 'grid' && posts.data?.posts.length ? (
+            {posts.data?.posts.length ? (
               <ul className="social-profile-grid" aria-label="Moments">
                 {posts.data.posts.map(({ id, text, song, hasPhoto, hasVideo }) => (
                   <li key={id}>
-                    <a href={postLink(id)} aria-label={text || song?.title || (hasVideo ? 'Video post' : 'Photo post')}>
+                    <a href={postLink(id)} aria-label={text || song?.title || (hasVideo ? 'Video post' : 'Photo post')}
+                      onClick={(e) => { e.preventDefault(); triggerNativeHaptic(); setOpenPostId(id); }}>
                       {hasVideo ? <span className="profile-video-tile"><video muted playsInline preload="metadata" src={communityPhoto(id)} />Video</span>
                         : hasPhoto ? <img src={communityPhoto(id)} alt="" loading="lazy" />
                         : <><Disc3 size={24} aria-hidden="true" /><span>{song?.title || text}</span></>}
@@ -294,6 +289,16 @@ function ProfileContent({ handle, viewer, token, onListen }) {
           </section>
         )}
 
+        {openPostId && (
+          <div className="duet-post-viewer" role="dialog" aria-label="Profile posts">
+            <header><button type="button" aria-label="Back to profile" onClick={() => setOpenPostId(null)}><X size={20} aria-hidden="true" /></button><strong>Posts</strong></header>
+            <div className="duet-post-viewer-scroll" ref={(el) => {
+              if (el && openPostId) requestAnimationFrame(() => el.querySelector(`[data-post-id="${openPostId}"]`)?.scrollIntoView({ block: 'start' }));
+            }}>
+              <Posts resource={posts} viewer={viewer} token={token} onListen={onListen} showFollow={false} />
+            </div>
+          </div>
+        )}
         {showPeople && <PeopleDialog handle={handle} kind={showPeople} token={token} close={() => setShowPeople(null)} />}
       </main>
     );
@@ -326,11 +331,7 @@ function ProfileContent({ handle, viewer, token, onListen }) {
       {saved.data?.next && <button type="button" onClick={() => setSavedPages(pages => [...pages, '?' + new URLSearchParams(saved.data.next)])}>More saved posts</button>}
     </section>}
     {tab === 'posts' && <>
-      {Boolean(posts.data?.posts.length) && <div className="social-profile-layout" aria-label="Post layout" role="group">
-        <button type="button" aria-pressed={layout === 'grid'} onClick={() => setLayout('grid')}><LayoutGrid size={15} aria-hidden="true" /> Grid</button>
-        <button type="button" aria-pressed={layout === 'feed'} onClick={() => setLayout('feed')}><Rows3 size={15} aria-hidden="true" /> Feed</button>
-      </div>}
-      {layout === 'grid' && posts.data?.posts.length ? <ul className="social-profile-grid" aria-label="Posts">
+            {posts.data?.posts.length ? <ul className="social-profile-grid" aria-label="Posts">
         {posts.data.posts.map(({ id, text, song, hasPhoto, hasVideo }) => <li key={id}>
           <a href={postLink(id)} aria-label={text || song?.title || (hasVideo ? 'Video post' : 'Photo post')}>
             {hasVideo ? <span className="profile-video-tile"><video muted playsInline preload="metadata" src={communityPhoto(id)} />Video</span> : hasPhoto ? <img src={communityPhoto(id)} alt="" loading="lazy" /> : <>

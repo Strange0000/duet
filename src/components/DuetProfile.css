@@ -700,3 +700,9 @@
 #root .studio-application[data-android-profile="true"] .profile-video-tile {
   position: relative; display: block; width: 100%; height: 100%; font-size: 0;
 }
+
+/* 1.0.14 Instagram-style post viewer: tap grid -> scroll posts */
+.duet-post-viewer{position:fixed;inset:0;z-index:9500;background:var(--dp-bg,#0f0d13);display:flex;flex-direction:column}
+.duet-post-viewer header{display:flex;align-items:center;gap:.7rem;padding:calc(env(safe-area-inset-top,0px) + .6rem) 1rem .6rem;border-bottom:1px solid var(--dp-line)}
+.duet-post-viewer header button{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:var(--dp-surface-soft)!important;color:var(--dp-ink)!important;border:0!important}
+.duet-post-viewer-scroll{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:.8rem 1rem calc(1rem + env(safe-area-inset-bottom,0px))}
