@@ -1,0 +1,36 @@
+/* 1.0.23 edge cases: huge font, long/empty data, keyboard, battery. */
+@media (max-width: 760px) {
+  /* Huge system font: text wraps instead of clipping/overlapping. */
+  html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  body, button, input, textarea, select { overflow-wrap: anywhere; }
+  button, [role="button"], a { min-height: 44px; }
+  h1, h2, h3, p, span, div { min-width: 0; }
+  img, video { max-width: 100%; }
+
+  /* Long names/titles/messages never push layout sideways. */
+  .room-chat-message, .social-thread-bubble, .social-inbox-row,
+  .room-queue-row, .studio-card, .ig-profile-name, .ig-profile-bio {
+    overflow-wrap: anywhere; word-break: break-word; min-width: 0;
+  }
+
+  /* Keyboard open: composers and sheets sit above the keyboard,
+     bottom nav yields instead of covering the typing box. */
+  html.duet-keyboard-open .room-chat-composer,
+  html.duet-keyboard-open .social-thread-composer,
+  html.duet-keyboard-open .room-activity-surface:has(.room-chat) {
+    margin-bottom: var(--duet-kb-height, 0px);
+  }
+  html.duet-keyboard-open .studio-mobile-dock,
+  html.duet-keyboard-open .duet-bottom-nav { display: none !important; }
+
+  /* Offline: keep layout, dim only live-only actions via class hook. */
+  html.duet-offline .duet-offline-bar { display: flex; }
+}
+
+/* Battery saver / background / locked: pause decorative animation. */
+html.duet-hidden *, html.duet-hidden *::before, html.duet-hidden *::after {
+  animation-play-state: paused !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
