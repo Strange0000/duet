@@ -106,7 +106,7 @@ describe('jiosaavn proxy HTTP surface + capabilities', () => {
       : okJson({ success: true, data: { results: [{ id: 's1' }] } })));
     vi.stubEnv('ENABLE_JIOSAAVN', 'true');
     const proxy = createJiosaavnProxy({ upstream: 'https://catalog.test/api', fetcher });
-    // No autoDj injected: capability must honestly report unavailable.
+    // No autoDj injected: free Auto-DJ (no Last.fm key) is available by default.
     const backend = createApp({ jiosaavnProxy: proxy });
     try {
       const search = await request(backend.app).get('/api/jiosaavn/search/songs?query=Midnight&limit=10');
@@ -127,7 +127,7 @@ describe('jiosaavn proxy HTTP surface + capabilities', () => {
 
       const providers = await request(backend.app).get('/api/providers');
       expect(providers.body.jiosaavn).toMatchObject({ available: true, via: 'backend-proxy' });
-      expect(providers.body.autoDj.available).toBe(false);
+      expect(providers.body.autoDj).toEqual({ available: true, reason: 'Enabled' });
       expect(JSON.stringify(providers.body)).not.toMatch(/api_key|LASTFM/i);
     } finally {
       clearInterval(backend.cleanupInterval);
@@ -136,7 +136,7 @@ describe('jiosaavn proxy HTTP surface + capabilities', () => {
     }
   });
 
-  it('reports Auto-DJ available only when the service is configured', async () => {
+  it('reports Auto-DJ available with an injected service too', async () => {
     const backend = createApp({ autoDj: async () => ({ tracks: [] }) });
     try {
       const providers = await request(backend.app).get('/api/providers');

@@ -1121,7 +1121,7 @@ describe('Group E join toast and dock badge', () => {
 });
 
 describe('Auto-DJ capability', () => {
-  it('disables the Auto-DJ toggle with an honest message when the server has no Last.fm key', async () => {
+  it('disables the Auto-DJ toggle with an honest message only when the server reports it unavailable', async () => {
     const ctx = makeCtx();
     ctx.roomState = { ...ctx.roomState, autoDjAvailable: false, settings: { ...ctx.roomState.settings, autoDj: false } };
     const container = document.createElement('div');

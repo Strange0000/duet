@@ -14,10 +14,13 @@ entirely, self-host the catalog API and set `JIOSAAVN_API_URL` on Render
 (duet-backend → Environment) to its `/api` base, then redeploy the backend;
 no frontend change or redeploy is needed. Also confirm
 `ENABLE_JIOSAAVN=true` on Render, otherwise rooms do not offer JioSaavn
-search and `ENABLE_JIOSAAVN=false` disables the proxy too. Auto-DJ
-separately needs `LASTFM_API_KEY` on Render; until then `/api/providers`
-reports `autoDj.available: false` and the room toggle stays disabled with
-an honest message.
+search and `ENABLE_JIOSAAVN=false` disables the proxy too. Auto-DJ needs
+no key and no payment (Last.fm was skipped 2026-12-30 — its API is
+Pro-only): picks come free from JioSaavn/Audius same-artist songs plus
+iTunes artist/genre discovery resolved to YouTube, so `/api/providers`
+reports `autoDj.available: true` and the room toggle works. A
+`LASTFM_API_KEY` on Render is only an optional enhancement if one is ever
+added; nothing is pending on it.
 
 ## 2. Email landing in Spam / not arriving
 

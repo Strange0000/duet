@@ -54,7 +54,11 @@ export function createApp({ store: customStore, persistence, getLyrics, history,
       persistence,
       history,
     });
-  store.autoDjAvailable = Boolean(autoDj);
+  // Auto-DJ is free (JioSaavn/Audius/iTunes/YouTube sources Duet already
+  // uses); no Last.fm key needed. Default-build it sharing the JioSaavn
+  // proxy cache/breaker, with Prisma only for the optional Last.fm cache.
+  const autoDjService = autoDj ?? createAutoDj({ prisma: communityDb, jiosaavn: jiosaavnProxy });
+  store.autoDjAvailable = Boolean(autoDjService);
 
   app.use(
     helmet({
@@ -166,7 +170,7 @@ export function createApp({ store: customStore, persistence, getLyrics, history,
         localFixture: true,
         spotify: env.ENABLE_SPOTIFY,
         jiosaavn: process.env.ENABLE_JIOSAAVN !== 'false',
-        autoDj: Boolean(autoDj),
+        autoDj: Boolean(autoDjService),
       },
     });
   });
@@ -192,10 +196,10 @@ export function createApp({ store: customStore, persistence, getLyrics, history,
         note: 'Catalog search/playback resolve through /api/jiosaavn',
       },
       autoDj: {
-        // Capability only — never the key. False until LASTFM_API_KEY is
-        // set on the server; the room UI disables the toggle meanwhile.
-        available: Boolean(autoDj),
-        reason: autoDj ? 'Enabled' : 'Not set up on the server yet.',
+        // Free similar-song picks from JioSaavn/Audius/iTunes/YouTube;
+        // no key or payment. LASTFM_API_KEY is only an optional extra.
+        available: Boolean(autoDjService),
+        reason: autoDjService ? 'Enabled' : 'Not set up on the server yet.',
       },
       spotify: {
         available: env.ENABLE_SPOTIFY,
@@ -474,7 +478,7 @@ export function createApp({ store: customStore, persistence, getLyrics, history,
   io.use((_socket, next) => (startup.restoring
     ? next(new Error('Duet is starting up. Please try again in a few seconds.'))
     : next()));
-  registerSocketHandlers(io, store, env, { trustedHops, searchSongRequests, autoDj, songNotes, accounts, push });
+  registerSocketHandlers(io, store, env, { trustedHops, searchSongRequests, autoDj: autoDjService, songNotes, accounts, push });
 
   // Unknown API routes and unhandled route errors answer JSON, never
   // Express's default HTML page (which clients surface as a generic
@@ -552,7 +556,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const accounts = createAccounts(prisma, env);
   const push = accounts ? createPushNotifications({ prisma, accounts, config: env }) : null;
   const parties = createScheduledParties({ prisma, persistence, push });
-  const { server, io, cleanupInterval, snapshotInterval, restore, savePlayback } = createApp({ persistence, parties, accounts, communityDb: prisma, push, songNotes: createSongNotes(prisma), getLyrics: createLyricsService(prisma), history: createListeningHistory(prisma), playlistImport: createPlaylistImporter({ prisma }), autoDj: createAutoDj({ prisma }) });
+  const { server, io, cleanupInterval, snapshotInterval, restore, savePlayback } = createApp({ persistence, parties, accounts, communityDb: prisma, push, songNotes: createSongNotes(prisma), getLyrics: createLyricsService(prisma), history: createListeningHistory(prisma), playlistImport: createPlaylistImporter({ prisma }) });
   server.listen(env.PORT, () => {
     console.log(JSON.stringify({
       level: 'info',
