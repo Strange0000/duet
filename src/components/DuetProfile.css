@@ -706,3 +706,19 @@
 .duet-post-viewer header{display:flex;align-items:center;gap:.7rem;padding:calc(env(safe-area-inset-top,0px) + .6rem) 1rem .6rem;border-bottom:1px solid var(--dp-line)}
 .duet-post-viewer header button{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:var(--dp-surface-soft)!important;color:var(--dp-ink)!important;border:0!important}
 .duet-post-viewer-scroll{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:.8rem 1rem calc(1rem + env(safe-area-inset-bottom,0px))}
+
+/* 1.0.15 Instagram people page: swipe Followers <-> Following */
+.duet-people-page{position:fixed;inset:0;z-index:9500;background:var(--dp-bg,#0f0d13);color:var(--dp-ink,#f4f2f7);display:flex;flex-direction:column}
+.duet-people-page header{display:flex;align-items:center;gap:.7rem;padding:calc(env(safe-area-inset-top,0px) + .6rem) 1rem .4rem}
+.duet-people-page header button{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:var(--dp-surface-soft)!important;color:var(--dp-ink)!important;border:0!important}
+.duet-people-tabs{display:grid;grid-template-columns:1fr 1fr;border-bottom:1px solid var(--dp-line)}
+.duet-people-tabs button{min-height:46px;background:transparent!important;color:var(--dp-muted)!important;border:0!important;border-bottom:2px solid transparent!important;font:inherit;font-weight:800;box-shadow:none!important}
+.duet-people-tabs button[aria-pressed="true"]{color:var(--dp-ink)!important;border-bottom-color:var(--dp-accent)!important}
+.duet-people-track{flex:1;display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}
+.duet-people-track::-webkit-scrollbar{display:none}
+.duet-people-track>section{flex:0 0 100%;scroll-snap-align:start;overflow-y:auto;padding:.6rem 1rem calc(1rem + env(safe-area-inset-bottom,0px))}
+.duet-people-list{list-style:none;margin:0;padding:0;display:grid;gap:.35rem}
+.duet-people-list li{display:flex;align-items:center;gap:.7rem;padding:.45rem 0}
+.duet-people-list .social-person{flex:1;min-width:0;display:flex;align-items:center;gap:.7rem;color:inherit;text-decoration:none}
+.duet-people-list .social-follow button{min-height:38px;padding:0 1rem;border-radius:11px;font-weight:800}
+.duet-people-empty{color:var(--dp-muted);text-align:center;padding:2rem 0}

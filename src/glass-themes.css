@@ -5429,3 +5429,25 @@ html[data-android-pip="true"] #root .studio-room .room-cover {
   object-fit: cover;
   display: block;
 }
+
+/* 1.0.15 Android bottom nav never clipped: safe-area + content reserve.
+   Native insets + 100vh made Inbox dock sit below screen on some phones. */
+@media (max-width: 820px) {
+  #root .studio-application .studio-mobile-dock {
+    bottom: max(10px, env(safe-area-inset-bottom, 0px)) !important;
+    z-index: 9400 !important;
+    max-height: calc(64px + env(safe-area-inset-bottom, 0px));
+  }
+  #root .studio-application .studio-mobile-dock a { min-height: 52px !important; }
+  #root .studio-application .studio-app-content {
+    padding-bottom: calc(92px + env(safe-area-inset-bottom, 0px)) !important;
+    box-sizing: border-box;
+  }
+  #root .studio-application :is(.social-inbox, .social-messages, .social-inbox-pane) {
+    max-height: calc(100dvh - 170px - env(safe-area-inset-bottom, 0px));
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+    box-sizing: border-box;
+  }
+}

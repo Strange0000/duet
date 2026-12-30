@@ -317,6 +317,10 @@ export async function shareCommunityPath(path) {
   // Android/desktop shells have no shareable origin (https://localhost in
   // the WebView): always share the public website link there.
   const url = new URL(path, getPublicOrigin()).href;
+  // Android app: native chooser (Messages/Instagram/Facebook/WhatsApp…)
+  try {
+    if (window.DuetNative?.shareText) { window.DuetNative.shareText('Duet', 'Listen together on Duet', url); return null; }
+  } catch { /* fall through */ }
   if (navigator.share) {
     try { await navigator.share({ url }); return null; } catch (error) { if (error.name === 'AbortError') return null; }
   }
