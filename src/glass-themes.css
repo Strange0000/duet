@@ -4391,8 +4391,10 @@ html[data-glass-level="off"] #root .studio-application[data-theme="light"] :is(
   color: #ffffff !important;
 }
 
-/* Balanced Edit profile (top) + 2-column New post / Create room row */
-#root .ig-profile-actions {
+/* Balanced Edit profile (top) + 2-column New post / Create room row.
+   Guest profile only: this !important single-column grid must not leak
+   into the signed-in profile actions (Edit/Share equal row, 1.0.7). */
+#root .guest-profile-page .ig-profile-actions {
   display: grid !important;
   gap: 0.55rem !important;
 }
@@ -5176,4 +5178,207 @@ html[data-android-pip="true"] #root .studio-room .room-cover {
 .studio-sidebar-theme-row {
   justify-content: space-between;
   cursor: default;
+}
+
+/* ---- 1.0.7 Android profile: signed-in profile must visibly differ
+   from the old card. Root cause of "still the same" in 1.0.6: the
+   header kept the social-card class, and glass-on card rules
+   (#root .studio-application[data-glass="on"] .social-card) outrank
+   the transparent Android header, so the giant card kept painting;
+   mock proof also only rendered the guest profile. Markup no longer
+   carries social-card on Android; these rules pin the layout with
+   enough specificity to survive glass/light/dark overrides. ---- */
+#root .studio-application .duet-android-profile .ig-profile-header {
+  display: grid;
+  gap: 0.65rem;
+  padding: 0.25rem 0 0.75rem;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+#root .studio-application .duet-android-profile .ig-profile-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+}
+#root .studio-application .duet-android-profile .ig-profile-actions > * {
+  min-width: 0;
+  width: 100%;
+}
+#root .studio-application .duet-android-profile .ig-profile-actions .social-share,
+#root .studio-application .duet-android-profile .ig-profile-actions .social-share > button {
+  width: 100%;
+  min-height: 44px;
+}
+#root .studio-application .duet-android-profile .ig-profile-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  flex-wrap: nowrap;
+}
+#root .studio-application .duet-android-profile .social-empty {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  padding: 1.25rem 0.5rem;
+  text-align: center;
+}
+#root .studio-application .duet-android-profile .ig-profile-tabs {
+  position: static;
+}
+
+/* 1.0.7 profile page (not a card): clean page, one-row tab bar. */
+#root .studio-application .duet-android-profile {
+  max-width: none;
+  padding-inline: 1rem;
+  gap: 0.85rem;
+}
+#root .studio-application .duet-android-profile .ig-profile-topbar strong {
+  font-size: 1.05rem;
+  font-weight: 800;
+}
+#root .studio-application .duet-android-profile .ig-profile-highlights {
+  gap: 1.1rem;
+  margin-top: 0.85rem;
+}
+#root .studio-application .duet-android-profile .ig-profile-highlights span {
+  width: 52px;
+  height: 52px;
+  font-size: 1.1rem;
+}
+#root .studio-application .duet-android-profile .ig-profile-tabs {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  flex-wrap: nowrap;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  border-radius: 14px;
+  background: color-mix(in srgb, currentColor 6%, transparent);
+  border: 0;
+  box-shadow: none;
+}
+#root .studio-application .duet-android-profile .ig-profile-tabs button {
+  min-width: 0;
+  min-height: 42px;
+  padding-inline: 0.2rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 0.82rem;
+}
+#root .studio-application .duet-android-profile .ig-profile-actions :is(a, button) {
+  border-radius: 10px;
+  font-weight: 700;
+}
+
+/* 1.0.7 sidebar drawer: full-height opaque overlay on compact screens.
+   Root cause: compact rail was a static grid row, so home content and
+   the bottom dock showed below it and rows clipped under the toolbar. */
+@media (max-width: 767px) {
+  #root .studio-application[data-sidebar-open="true"] .studio-app-rail {
+    position: fixed;
+    inset: 3.75rem 0 0;
+    z-index: 34;
+    min-height: 0;
+    max-height: none;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 0.85rem 1rem calc(1.25rem + env(safe-area-inset-bottom, 0px));
+    border: 0;
+    background: var(--liquid-base, #1d1226);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  #root .studio-application[data-theme="light"][data-sidebar-open="true"] .studio-app-rail {
+    background: #f7f1fb;
+  }
+  #root .studio-application[data-sidebar-open="true"] .studio-mobile-dock {
+    display: none;
+  }
+  #root .studio-application[data-sidebar-open="true"] .studio-rail-footer {
+    position: sticky;
+    bottom: 0;
+    padding-bottom: 0.25rem;
+    background: inherit;
+  }
+}
+/* Appearance rows: switch shows current state; theme row fully tappable. */
+.studio-sidebar-appearance-label {
+  display: grid;
+  gap: 0.1rem;
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+}
+.studio-sidebar-appearance-label small {
+  font-size: 0.78rem;
+  font-weight: 500;
+  opacity: 0.72;
+}
+.studio-switch {
+  flex: none;
+  width: 52px;
+  height: 30px;
+  padding: 3px;
+  border-radius: 999px;
+  background: color-mix(in srgb, currentColor 22%, transparent);
+  transition: background-color 160ms ease;
+}
+.studio-switch > span {
+  display: block;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 2px 6px rgb(0 0 0 / 30%);
+  transition: transform 160ms ease;
+}
+.studio-switch[data-on="true"] {
+  background: #7c4da0;
+}
+.studio-switch[data-on="true"] > span {
+  transform: translateX(22px);
+}
+.studio-sidebar-theme-row {
+  flex-wrap: wrap;
+  cursor: pointer;
+}
+.studio-sidebar-theme-swatch {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+}
+.studio-sidebar-theme-row .backdrop-picker {
+  flex: none;
+}
+.studio-sidebar-theme-row .room-theme-options {
+  position: static;
+  flex-basis: 100%;
+  width: 100%;
+  margin-top: 0.5rem;
+}
+@media (max-width: 767px) {
+  #root .studio-application[data-sidebar-open="true"] .studio-app-rail {
+    height: calc(100dvh - 3.75rem) !important;
+  }
+}
+#root .studio-application .duet-android-profile .ig-profile-header,
+#root .studio-application .duet-android-profile .ig-empty-state,
+#root .studio-application .duet-android-profile .social-empty {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+#root .studio-application .duet-android-profile .ig-empty-state {
+  padding: 1.25rem 0.5rem;
+  text-align: center;
 }

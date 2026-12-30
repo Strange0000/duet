@@ -2,7 +2,7 @@ import { afterForeground } from '../services/startup';
 import { StudioActivity, useStudioActivity } from '../services/studioActivity';
 import { useDestinationEnabled } from '../services/features';
 import React, { lazy, Suspense, useEffect, useId, useRef, useState } from 'react';
-import { ArrowUpRight, Bell, CalendarDays, ChartNoAxesCombined, Headphones, HeartHandshake, History, House, Menu, MessageCircle, Moon, Plus, Radio, Settings, Sun, Ticket, UserRound, UsersRound, X } from 'lucide-react';
+import { ArrowUpRight, Bell, CalendarDays, ChartNoAxesCombined, ChevronRight, Headphones, HeartHandshake, History, House, Menu, MessageCircle, Moon, Plus, Radio, Settings, Sun, Ticket, UserRound, UsersRound, X } from 'lucide-react';
 import { onAccountProfileSaved, requestAccount } from '../services/accountClient';
 import { getGlassAppearance, getHomeTheme, LANDING_THEME_KEY, saveGlassAppearance } from '../utils/appearance';
 import { loadListenerProfile } from '../utils/listenerProfile';
@@ -325,14 +325,35 @@ function ShellContent({ path, theme, onThemeChange, toolbar, children }) {
       {isAndroidApp() && (
         <nav aria-label="Appearance" className="studio-sidebar-appearance">
           <h2>Appearance</h2>
-          <button type="button" className="studio-sidebar-appearance-row"
-            aria-label={`Switch to ${nextTheme} mode`} onClick={onThemeChange || toggleUncontrolledTheme}>
-            {nextTheme === 'light' ? <Sun size={20} aria-hidden="true" /> : <Moon size={20} aria-hidden="true" />}
-            <span>{appearance === 'light' ? 'Light mode' : 'Dark mode'}</span>
+          <button type="button" role="switch" aria-checked={appearance === 'dark'}
+            className="studio-sidebar-appearance-row studio-sidebar-darkmode-row"
+            aria-label="Dark mode" onClick={onThemeChange || toggleUncontrolledTheme}>
+            <Moon size={20} aria-hidden="true" />
+            <span className="studio-sidebar-appearance-label">Dark mode
+              <small>{appearance === 'dark' ? 'On' : 'Off — light mode'}</small>
+            </span>
+            <span className="studio-switch" data-on={appearance === 'dark'} aria-hidden="true"><span /></span>
           </button>
-          <div className="studio-sidebar-appearance-row studio-sidebar-theme-row">
-            <span>Theme</span>
+          <div className="studio-sidebar-appearance-row studio-sidebar-theme-row" role="button" tabIndex={0}
+            aria-label={`Theme, current ${backdropConfig.name}. Tap to change`}
+            onClick={event => {
+              if (!event.target.closest('.backdrop-picker')) {
+                event.currentTarget.querySelector('.backdrop-picker > button')?.click();
+              }
+            }}
+            onKeyDown={event => {
+              if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault();
+                event.currentTarget.querySelector('.backdrop-picker > button')?.click();
+              }
+            }}>
+            <span className="studio-sidebar-theme-swatch" aria-hidden="true"
+              style={{ background: backdropConfig.swatch }} />
+            <span className="studio-sidebar-appearance-label">Theme
+              <small>{backdropConfig.name}</small>
+            </span>
             <BackdropPicker lobby theme={backdrop} onChange={chooseBackdrop} glass={glass} onGlassChange={chooseGlass} />
+            <ChevronRight size={18} aria-hidden="true" />
           </div>
         </nav>
       )}

@@ -81,9 +81,11 @@ function ProfileContent({ handle, viewer, token, onListen }) {
     <button type="button" onClick={() => setShowPeople('followers')}><strong>{profile.counts.followers}</strong><span>Followers</span></button>
     <button type="button" onClick={() => setShowPeople('following')}><strong>{profile.counts.following}</strong><span>Following</span></button>
   </>;
-  return <main className={androidProfile ? 'social-page ig-profile-page duet-android-profile' : 'social-page'}>
+  // Android header carries no social-card class: glass card rules
+  // outranked the transparent header, so the old card still painted.
+  return <main className={androidProfile ? 'social-page ig-profile-page duet-android-profile' : 'social-page'} data-profile-kind={own ? 'own' : 'other'}>
     {androidProfile ? (
-    <section className="social-card ig-profile-header" aria-labelledby="listener-profile-title">
+    <section className="ig-profile-header" aria-labelledby="listener-profile-title">
       <div className="ig-profile-topbar">
         <strong>{displayHandle(profile) || profile.name}</strong>
         <span>
@@ -121,8 +123,8 @@ function ProfileContent({ handle, viewer, token, onListen }) {
       <div className="social-stats" aria-label="Profile statistics">{profileStats}</div>
     </section>
     )}
-    <nav className="social-tabs" aria-label="Profile sections">
-      {(own ? [...tabs, ['saved', 'Saved']] : tabs).filter(([key]) => feed || !['posts', 'saved'].includes(key)).map(([value, label]) => <button type="button" key={value} aria-pressed={tab === value} onClick={() => setTab(value)}>{label}</button>)}
+    <nav className={androidProfile ? 'ig-profile-tabs' : 'social-tabs'} aria-label="Profile sections">
+      {(own ? [...tabs, ['saved', 'Saved']] : tabs).filter(([key]) => feed || !['posts', 'saved'].includes(key)).map(([value, label]) => <button type="button" key={value} aria-pressed={tab === value} onClick={() => setTab(value)}>{androidProfile && value === 'rooms' ? 'Rooms' : label}</button>)}
     </nav>
     {own && tab === 'saved' && <section aria-label="Saved posts">
       {friends && memories && <a className="studio-app-button" href="/friends?view=saved">Song memories</a>}
@@ -241,8 +243,8 @@ function GuestProfile({ unavailable }) {
 
   const currentItems = activeTab === 'posts' ? posts : activeTab === 'saved' ? saved : drafts;
 
-  return <main className={android ? 'social-page ig-profile-page duet-android-profile' : 'social-page guest-profile-page'}>
-    <section className={android ? 'social-card ig-profile-header' : 'social-card social-profile'} aria-labelledby="guest-profile-name">
+  return <main className={android ? 'social-page ig-profile-page duet-android-profile guest-profile-page' : 'social-page guest-profile-page'} data-profile-kind="guest">
+    <section className={android ? 'ig-profile-header' : 'social-card social-profile'} aria-labelledby="guest-profile-name">
       {android && <div className="ig-profile-topbar">
         <strong>{guest?.username ? `@${guest.username}` : 'Duet listener'}</strong>
         <span>
