@@ -1425,7 +1425,10 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
         syncNativeMediaNotification({
           title: currentTrack?.title,
           artist: currentTrack?.artist,
-          isPlaying: Boolean(currentTrack && isPlaying),
+          // PiP/auto-PiP eligibility follows the ROOM playing state:
+          // the local player pauses when backgrounded, and syncing that
+          // pause disarmed auto-PiP before Home/app-switch could enter.
+          isPlaying: Boolean(currentTrack && (isPlaying || serverPlaying)),
           hasMic: Boolean(myParticipant?.micOn),
           canControl: Boolean(canPlay),
           canStep: Boolean(canStep),
@@ -1446,7 +1449,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
       })
       .catch(() => {});
     return undefined;
-  }, [currentTrack?.id, currentTrack?.title, currentTrack?.artist, currentTrack?.coverImage, isPlaying, myParticipant?.micOn, canPlay, canStep, hasVideo, activeTab, roomCode, isDemo, durationSec]);
+  }, [currentTrack?.id, currentTrack?.title, currentTrack?.artist, currentTrack?.coverImage, isPlaying, serverPlaying, myParticipant?.micOn, canPlay, canStep, hasVideo, activeTab, roomCode, isDemo, durationSec]);
   useEffect(() => () => {
     if (typeof window !== 'undefined' && window.DuetNative) {
       import('../services/nativePlatform.js')
