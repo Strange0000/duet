@@ -3,7 +3,10 @@ import { useFeature } from '../services/features';
 import React, { useEffect, useRef, useState } from 'react';
 import { partyLocalTime, partyPushSubscription, requestParties } from '../services/partyClient';
 import { getHomeTheme } from '../utils/appearance';
+import { getPublicOrigin } from '../desktop/desktop.js';
 import { publicOrigin } from '../desktop/desktop.js';
+import { isAndroidApp } from '../utils/androidApp';
+import { postAndroidNotification } from '../services/androidNotifications';
 
 const button = 'inline-flex min-h-12 items-center rounded-xl border border-green-200 px-4 font-bold text-green-900 disabled:opacity-50';
 const input = 'block min-h-12 w-full rounded-xl border border-green-200 px-3';
@@ -75,8 +78,27 @@ function usePartyClock(parties) {
   return Math.max(now, Date.now());
 }
 
-function PartyList({ parties, limit, onPlanAgain }) {
+function PartyList({ parties, limit, onPlanAgain, schedulingEnabled = true }) {
   const now = usePartyClock(parties);
+  // Event reminder in the Android bar when the server flags a party as
+  // starting soon / just started (party.reminder). Once per party.
+  useEffect(() => {
+    if (!isAndroidApp()) return;
+    for (const party of parties) {
+      if (!party.reminder) continue;
+      const key = `duet-event-notified-${party.roomId}`;
+      try {
+        if (localStorage.getItem(key)) continue;
+        localStorage.setItem(key, '1');
+      } catch { /* still notify once this session */ }
+      postAndroidNotification('event', {
+        eventId: party.roomId,
+        title: party.title || 'Scheduled party',
+        body: `${party.reminder} · ${partyLocalTime(party.startsAt)}`,
+        route: `/party/${party.roomId}`,
+      });
+    }
+  }, [parties]);
   return <ul className="space-y-3">
     {(limit ? parties.slice(0, limit) : parties).map((party) => {
       const start = Date.parse(party.startsAt);
@@ -88,9 +110,11 @@ function PartyList({ parties, limit, onPlanAgain }) {
             <strong>{party.title}</strong><span>{partyLocalTime(party.startsAt)}</span>
             <small>{status === 'Live now' ? 'Live now — Join' : status}</small>
           </a>
-          {(status === 'Missed' || status === 'Ended') && (onPlanAgain
-            ? <button type="button" className={button} onClick={() => onPlanAgain(party.title)}>Plan again</button>
-            : <a className={button} href={`/scheduled?title=${encodeURIComponent(party.title)}#plan-party`}>Plan again</a>)}
+          {(status === 'Missed' || status === 'Ended') && (!schedulingEnabled
+            ? <p role="status">Scheduling new rooms is currently disabled, so this party cannot be planned again yet.</p>
+            : onPlanAgain
+              ? <button type="button" className={button} onClick={() => onPlanAgain(party.title)}>Plan again</button>
+              : <a className={button} href={`/scheduled?title=${encodeURIComponent(party.title)}#plan-party`}>Plan again</a>)}
           {party.reminder && <p role="status">{party.reminder}</p>}
         </li>
       );
@@ -99,6 +123,7 @@ function PartyList({ parties, limit, onPlanAgain }) {
 }
 
 export function ComingUp() {
+  const schedulingEnabled = useFeature('scheduling');
   const { data, error, retry } = useParties();
   // Upcoming (plus just-started) only, oldest first (M10): parties from
   // earlier in the 24h window must not crowd out genuinely upcoming ones.
@@ -109,7 +134,7 @@ export function ComingUp() {
     <h2 className="text-2xl font-bold">Coming Up</h2>
     <a className="inline-flex min-h-12 items-center font-bold" href="/scheduled">Scheduled rooms</a>
     {error && !data ? <PartyError error={error} retry={retry} /> : upcoming.length > 0
-      ? <PartyList parties={upcoming} limit={3} />
+      ? <PartyList parties={upcoming} limit={3} schedulingEnabled={schedulingEnabled} />
       : data && <p className="home-upcoming-empty">No upcoming rooms yet. <a href="/scheduled">Schedule one</a>.</p>}
   </section>;
 }
@@ -131,7 +156,7 @@ function saveCalendar(party) {
   const stamp = (date) => new Date(date).toISOString().replace(/[-:]|\.\d{3}/g, '');
   const content = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Duet//Listening party//EN', 'BEGIN:VEVENT',
     `UID:${party.roomId}@duet-music-app.pages.dev`, `DTSTAMP:${stamp(Date.now())}`, `DTSTART:${stamp(party.startsAt)}`,
-    `SUMMARY:${escape(party.title)}`, `URL:${publicOrigin}/party/${party.roomId}`, 'END:VEVENT', 'END:VCALENDAR', ''].join('\r\n');
+    `SUMMARY:${escape(party.title)}`, `URL:${getPublicOrigin()}/party/${party.roomId}`, 'END:VEVENT', 'END:VCALENDAR', ''].join('\r\n');
   const url = URL.createObjectURL(new Blob([content], { type: 'text/calendar;charset=utf-8' }));
   Object.assign(document.createElement('a'), { href: url, download: 'duet-party.ics' }).click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
@@ -178,9 +203,13 @@ function PartyPlanner() {
   const titleInput = useRef(null);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState('');
+  const planning = useRef(false);
   async function plan(event) {
     event.preventDefault();
-    const form = new FormData(event.currentTarget);
+    if (planning.current) return;
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement);
+    planning.current = true;
     setBusy(true);
     setFeedback('');
     try {
@@ -191,18 +220,23 @@ function PartyPlanner() {
         setFeedback('Room scheduled. Keep this tab open to retain host access.');
       } catch { setFeedback('Room scheduled. This browser could not save host access.'); }
       setCreated(result.party);
+      // Clear the form so a second tap / re-submit cannot duplicate the
+      // party; the Share invite below belongs to the party just created.
+      formElement.reset();
+      setTitle('');
       setData(current => ({
         ...current,
         parties: [...(current?.parties ?? []).filter(item => item.roomId !== result.party.roomId), result.party]
           .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt)),
       }));
     } catch (failure) { setFeedback(displayError(failure)); }
-    finally { setBusy(false); }
+    finally { planning.current = false; setBusy(false); }
   }
   return <>
     <h1 className="text-3xl font-bold text-green-900">Scheduled rooms</h1>
     <div className="party-workspace">
-    {schedulingEnabled ? <form id="plan-party" className="party-card space-y-3" onSubmit={plan}>
+    {schedulingEnabled ? <form id="plan-party" className="party-card space-y-3" onSubmit={plan}
+      onChange={() => { if (created) setCreated(null); }}>
       <h2 className="text-xl font-bold">Plan a Party</h2>
       <label className="block">Room name<input ref={titleInput} className={input} name="title" placeholder="Friday listening room" maxLength={70} value={title} onChange={(event) => setTitle(event.target.value)} required /></label>
       <div className="party-date-fields">
@@ -212,7 +246,7 @@ function PartyPlanner() {
       <label className="block">Note (optional)<textarea className={input} name="note" maxLength={280} /></label>
       <button type="submit" data-tone="primary" disabled={busy} aria-busy={busy}>{busy ? 'Planning…' : 'Plan party'}</button>
     {created && <button type="button" className={button} onClick={async () => {
-      const url = `${publicOrigin}/party/${created.roomId}`;
+      const url = `${getPublicOrigin()}/party/${created.roomId}`;
       try {
         if (navigator.share) await navigator.share({ title: created.title, url });
         else { await navigator.clipboard.writeText(url); setFeedback('Invite link copied.'); }
@@ -223,8 +257,11 @@ function PartyPlanner() {
     <section className="party-card space-y-3" aria-labelledby="parties-list">
       <h2 id="parties-list" className="text-xl font-bold">Your schedule</h2>
       {error && <PartyError error={error} retry={retry} />}
-      {data?.parties.length ? <PartyList parties={data.parties} onPlanAgain={(name) => {
+      {data?.parties.length ? <PartyList parties={data.parties} schedulingEnabled={schedulingEnabled} onPlanAgain={(name) => {
+        setCreated(null);
+        setFeedback('');
         setTitle(name);
+        titleInput.current?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
         titleInput.current?.focus();
       }} /> : <p role="status">{data ? 'No scheduled rooms yet.' : error ? '' : 'Loading your schedule…'}</p>}
     </section>

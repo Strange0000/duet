@@ -7,8 +7,11 @@ import { afterForeground, foreground } from './startup';
 import { CommunityScope } from './communityScope';
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { isDesktopApp, notifyDesktop } from '../desktop/desktop.js';
+import { isAndroidApp } from '../utils/androidApp';
 import { communityRequest, useCommunityData, useCommunitySession } from './communityClient';
 import { useFeature } from './features';
+import { postAndroidNotification } from './androidNotifications';
+import { createPushRegistration } from './pushRegistration';
 
 const ActivityContext = createContext(null);
 
@@ -22,6 +25,27 @@ export function StudioActivity({ children, page }) {
 function ActivityOwner({ children, page }) {
   const session = useCommunitySession({ deferGuest: true });
   const token = session?.access_token;
+  // FCM push (Android): register this install's Firebase ID with the
+  // backend while signed in; unregister on sign-out. Guests register
+  // nothing. Native token refresh arrives as duet:native-push-token.
+  const pushRegistration = useRef(null);
+  if (!pushRegistration.current) pushRegistration.current = createPushRegistration();
+  useEffect(() => {
+    void pushRegistration.current.update(token, session?.user?.id);
+  }, [token, session?.user?.id]);
+  useEffect(() => {
+    if (!isAndroidApp()) return undefined;
+    const onToken = (event) => { void pushRegistration.current.handleNativeToken(event.detail?.token); };
+    const onFocus = () => { void pushRegistration.current.retry(); };
+    window.addEventListener('duet:native-push-token', onToken);
+    window.addEventListener('focus', onFocus);
+    window.addEventListener('duet:notification-prefs', onFocus);
+    return () => {
+      window.removeEventListener('duet:native-push-token', onToken);
+      window.removeEventListener('focus', onFocus);
+      window.removeEventListener('duet:notification-prefs', onFocus);
+    };
+  }, []);
   const cache = useMemo(() => new Map(), [token, session?.user?.id]);
   const drafts = useMemo(() => new Map(), [cache]);
   const view = useMemo(() => ({}), [cache]);
@@ -96,7 +120,7 @@ function ActivityOwner({ children, page }) {
   const seenActivityIds = useRef(null);
   const activityOwner = useRef(null);
   useEffect(() => {
-    if (!isDesktopApp || !resource.data) return;
+    if ((!isDesktopApp && !isAndroidApp()) || !resource.data) return;
     const unread = entries.filter(entry => entry.unread);
     // Seed from the first loaded snapshot (never the empty loading state,
     // which would toast every pre-existing unread item) and reseed when the
@@ -110,6 +134,18 @@ function ActivityOwner({ children, page }) {
       if (seenActivityIds.current.has(entry.id)) continue;
       seenActivityIds.current.add(entry.id);
       if (document.hidden || !document.hasFocus()) {
+        if (isAndroidApp()) {
+          // follow / like / comment / dedication / room invite / announcement
+          postAndroidNotification(entry.type === 'roomInvite' ? 'event' : entry.type, {
+            actorName: entry.actor?.name, handle: entry.actor?.handle,
+            avatar: entry.actor?.avatar, text: entry.text, postId: entry.postId,
+            roomCode: entry.roomCode, entryId: entry.id, createdAt: entry.createdAt,
+            title: entry.type === 'roomInvite' ? `${entry.actor?.name || 'Someone'} invited you to a room` : undefined,
+            body: entry.roomCode ? `Room ${entry.roomCode} · tap to join` : entry.text,
+            route: entry.type === 'roomInvite' && entry.roomCode ? `/room/${entry.roomCode}` : undefined,
+          });
+          continue;
+        }
         const actor = entry.actor?.name || 'Someone';
         const text = entry.text || ({
           roomInvite: 'invited you to a listening room',
@@ -134,12 +170,12 @@ function ActivityOwner({ children, page }) {
   // path is null, no fetch, behaviour unchanged). visiblePoll slows this to
   // 60s while hidden in the desktop shell.
   const inbox = useCommunityData(
-    isDesktopApp && active && token && messages ? '/inbox' : null, token, { pollMs: 30000 });
+    (isDesktopApp || isAndroidApp()) && active && token && messages ? '/inbox' : null, token, { pollMs: 30000 });
   const inboxThreads = inbox.data?.threads;
   const seenMessageIds = useRef(null);
   const inboxOwner = useRef(null);
   useEffect(() => {
-    if (!isDesktopApp || !Array.isArray(inboxThreads)) return;
+    if ((!isDesktopApp && !isAndroidApp()) || !Array.isArray(inboxThreads)) return;
     const incoming = inboxThreads.filter(thread =>
       thread.unread && thread.last && !thread.last.mine && thread.last.id);
     if (seenMessageIds.current === null || inboxOwner.current !== session?.user?.id) {
@@ -150,6 +186,16 @@ function ActivityOwner({ children, page }) {
     const fresh = incoming.filter(thread => !seenMessageIds.current.has(thread.last.id));
     for (const thread of fresh) seenMessageIds.current.add(thread.last.id);
     if (!fresh.length || (!document.hidden && document.hasFocus())) return;
+    if (isAndroidApp()) {
+      for (const thread of fresh) {
+        postAndroidNotification('message', {
+          name: thread.peer?.name, handle: thread.peer?.handle,
+          avatar: thread.peer?.avatar, text: String(thread.last.text || 'Sent you a message'),
+          messageId: thread.last.id,
+        });
+      }
+      return;
+    }
     if (fresh.length > 2) {
       void notifyDesktop('Duet messages', `${fresh.length} new messages waiting for you`, { type: 'dm', route: '/messages' });
       return;
@@ -163,8 +209,38 @@ function ActivityOwner({ children, page }) {
       });
     }
   }, [inboxThreads, session?.user?.id]);
+  // Lock-screen/bar account actions: DM reply, follow back, tap-marks-read.
+  useEffect(() => {
+    if (!isAndroidApp() || !token) return undefined;
+    const onAction = (event) => {
+      const action = event.detail ?? {};
+      const data = action.data ?? {};
+      if (action.id === 'reply-dm' && data.handle && action.replyText?.trim()) {
+        void communityRequest('/inbox/' + encodeURIComponent(data.handle), token,
+          { method: 'POST', body: { text: action.replyText.trim() } }).catch(() => {});
+      }
+      if (action.id === 'follow-back' && data.handle) {
+        void communityRequest('/profiles/' + encodeURIComponent(data.handle) + '/follow', token,
+          { method: 'PUT', body: { action: 'follow' } }).catch(() => {});
+      }
+      const markRead = data.markRead;
+      if (markRead?.kind === 'activity' && markRead.through) {
+        void communityRequest('/activity/read', token,
+          { method: 'PUT', body: { through: markRead.through } })
+          .then(() => resource.refresh?.()).catch(() => {});
+      }
+      if (markRead?.kind === 'dm' && markRead.handle && markRead.through) {
+        void communityRequest('/inbox/' + encodeURIComponent(markRead.handle) + '/read', token,
+          { method: 'PUT', body: { through: markRead.through } }).catch(() => {});
+      }
+    };
+    window.addEventListener('duet:notification-account-action', onAction);
+    return () => window.removeEventListener('duet:notification-account-action', onAction);
+  }, [token, resource]);
+  const dmUnread = Array.isArray(inboxThreads)
+    ? inboxThreads.filter((thread) => thread.unread).length : 0;
   return <CommunityScope.Provider value={scope}>
-    <ActivityContext.Provider value={{ session, resource, entries, requestActivity, inboxChange, drafts }}>{children}</ActivityContext.Provider>
+    <ActivityContext.Provider value={{ session, resource, entries, requestActivity, inboxChange, drafts, dmUnread }}>{children}</ActivityContext.Provider>
   </CommunityScope.Provider>;
 }
 

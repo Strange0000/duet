@@ -8,7 +8,31 @@ export const isDesktopApp = import.meta.env.VITE_DUET_DESKTOP === '1'
 // settings panel / error log never drift from the installed build.
 export let DESKTOP_VERSION = '0.4.0';
 export const DESKTOP_AUTH_REDIRECT = 'duet://auth-callback';
-export const publicOrigin = isDesktopApp || typeof window === 'undefined' ? 'https://duet-music-app.pages.dev' : window.location.origin;
+
+// Origin for links shared outside the app (profile/post/party/room invites).
+// The Android WebView origin is https://localhost and the desktop shell has
+// no public origin at all, so both must share the public website origin;
+// the real website keeps its own origin.
+export const PUBLIC_WEB_ORIGIN = 'https://duet-music-app.pages.dev';
+export function resolvePublicOrigin({ desktop = false, native = false, origin = '' } = {}) {
+  if (desktop || native || !origin) return PUBLIC_WEB_ORIGIN;
+  return origin;
+}
+function isNativeShell() {
+  if (typeof window === 'undefined') return false;
+  try {
+    if (window.Capacitor?.isNativePlatform?.()) return true;
+  } catch { /* fall through to the bridge check */ }
+  return Boolean(window.DuetNative);
+}
+export function getPublicOrigin() {
+  return resolvePublicOrigin({
+    desktop: isDesktopApp,
+    native: isNativeShell(),
+    origin: typeof window === 'undefined' ? '' : window.location.origin,
+  });
+}
+export const publicOrigin = getPublicOrigin();
 
 let desktopVersionPromise = null;
 export function getDesktopVersion() {

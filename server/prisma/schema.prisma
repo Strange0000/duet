@@ -72,6 +72,22 @@ model AccountProfile {
   receivedDedications SongDedication[] @relation("DedicationRecipient")
   sentMessages CommunityMessage[] @relation("MessageSender")
   receivedMessages CommunityMessage[] @relation("MessageRecipient")
+  pushDevices PushDevice[]
+}
+
+// One row per signed-in Android install for FCM push. `token` holds the
+// Firebase Installation ID (FID) — Google deprecated classic FCM
+// registration tokens; the server targets it via the HTTP v1 `fid` field.
+model PushDevice {
+  id         String   @id @default(cuid())
+  userId     String
+  token      String   @unique
+  platform   String   @default("android")
+  createdAt  DateTime @default(now())
+  lastSeenAt DateTime @default(now())
+  user       AccountProfile @relation(fields: [userId], references: [userId], onDelete: Cascade)
+
+  @@index([userId, lastSeenAt])
 }
 
 model OfflineEmail {

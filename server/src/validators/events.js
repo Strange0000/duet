@@ -167,6 +167,14 @@ export const participantUpdateSchema = z.object({
   source: sourceSchema.optional(),
 });
 
+// All 12 themes the client picker offers (THEME_CONFIG in
+// src/components/ThemeBackground.jsx). Keep in sync: a theme missing here
+// is silently rejected and the room theme "does not work".
+export const ROOM_THEMES = [
+  'velvet', 'midnight', 'sakura', 'aurora', 'ember', 'sunset',
+  'cyber', 'rose', 'forest', 'ocean', 'champagne', 'minimal',
+];
+
 export const roomSettingsSchema = commandBaseSchema.extend({
   allowGuestQueue: z.boolean().optional(),
   allowGuestControl: z.boolean().optional(),
@@ -175,7 +183,7 @@ export const roomSettingsSchema = commandBaseSchema.extend({
   requireApproval: z.boolean().optional(),
   isPublic: z.boolean().optional(),
   appearance: z.enum(['light', 'dark']).optional(),
-  theme: z.enum(['midnight', 'aurora', 'sunset', 'rose', 'ocean', 'minimal']).optional(),
+  theme: z.enum(ROOM_THEMES).optional(),
 });
 
 export const joinRespondSchema = commandBaseSchema.extend({

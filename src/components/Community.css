@@ -155,3 +155,67 @@
   .duet-friend-picker[open] { animation: duet-picker-in 170ms ease-out; }
   @keyframes duet-picker-in { from { opacity: 0; transform: translateY(8px); } }
 }
+
+/* DM conversation full screen (1.0.6): readable bubbles in light +
+   dark, composer always above bottom nav / Return-to-room bar. */
+.social-thread-messages li {
+  background: color-mix(in srgb, currentColor 9%, transparent);
+  color: inherit;
+  border: 1px solid color-mix(in srgb, currentColor 10%, transparent);
+  border-radius: 18px 18px 18px 6px;
+}
+.social-thread-messages li[data-mine="true"] {
+  background: linear-gradient(135deg, #9333ea, #db2777);
+  color: #fff;
+  border-color: transparent;
+  border-radius: 18px 18px 6px 18px;
+}
+.social-thread-messages li p { margin: 0; line-height: 1.4; }
+.social-thread-messages time, .social-thread-messages small {
+  display: block; margin-top: .25rem; opacity: .75;
+}
+.duet-dm-conversation { padding-bottom: 1rem; }
+.duet-dm-conversation .social-thread {
+  display: flex; flex-direction: column;
+  height: calc(100dvh - 170px);
+  min-height: 320px;
+  background: color-mix(in srgb, currentColor 3%, transparent);
+  border-radius: 24px;
+}
+.duet-dm-conversation .social-thread-messages {
+  flex: 1; min-height: 0; max-height: none;
+}
+.duet-dm-conversation .social-message-form {
+  flex: 0 0 auto;
+  background: color-mix(in srgb, currentColor 4%, transparent);
+}
+.duet-dm-conversation .social-inbox-header {
+  display: flex; align-items: center; gap: .7rem;
+  padding: .8rem .9rem;
+  border-bottom: 1px solid color-mix(in srgb, currentColor 10%, transparent);
+}
+.duet-dm-conversation .social-person { flex: 1; min-width: 0; }
+.duet-dm-conversation .social-person strong,
+.duet-dm-conversation .social-person small {
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+@media (max-width: 700px) {
+  /* Reserve space for bottom nav + Return-to-room mini-player so
+     the composer is never hidden under them; keyboard resize of
+     100dvh keeps it above the keyboard like room chat. */
+  .duet-dm-conversation { padding-bottom: calc(176px + env(safe-area-inset-bottom)); }
+  .duet-dm-conversation .social-thread { height: calc(100dvh - 300px); }
+  .social-chat-page:not(.duet-dm-conversation) {
+    padding-bottom: calc(176px + env(safe-area-inset-bottom));
+  }
+}
+.social-inbox-row {
+  background: color-mix(in srgb, currentColor 5%, transparent);
+  color: inherit;
+  border: 1px solid color-mix(in srgb, currentColor 9%, transparent);
+  border-radius: 18px;
+}
+.social-inbox-row[data-unread="true"] {
+  background: linear-gradient(135deg, rgba(168, 85, 247, .18), rgba(236, 72, 153, .12));
+  border-color: rgba(168, 85, 247, .4);
+}

@@ -1,0 +1,136 @@
+/* Android bell panel (notification design screens 4-5). Android-gated by
+   the .duet-android-notifications class; website/Windows unchanged. */
+.duet-android-notifications { display: grid; gap: .9rem; }
+.duet-notif-group-label {
+  margin: .2rem 0 -.2rem; font-size: .72rem; font-weight: 800;
+  letter-spacing: .12em; text-transform: uppercase; opacity: .55;
+}
+.duet-notif-list { display: grid; gap: .55rem; margin: 0; padding: 0; list-style: none; }
+.duet-notif-row {
+  display: flex; align-items: flex-start; gap: .7rem; padding: .8rem .85rem;
+  border-radius: 18px; text-decoration: none; color: inherit;
+  background: color-mix(in srgb, currentColor 4%, transparent);
+  border: 1px solid color-mix(in srgb, currentColor 8%, transparent);
+}
+.duet-notif-row[data-unread="true"] {
+  background: linear-gradient(135deg, rgba(168, 85, 247, .16), rgba(236, 72, 153, .10));
+  border-color: rgba(168, 85, 247, .35);
+}
+.duet-notif-row .social-avatar {
+  flex: 0 0 auto; width: 42px; height: 42px; border-radius: 50%;
+  display: grid; place-items: center; overflow: hidden; font-weight: 800;
+  background: linear-gradient(135deg, #a855f7, #ec4899); color: #fff;
+}
+.duet-notif-copy { flex: 1; min-width: 0; display: grid; gap: .12rem; }
+.duet-notif-copy strong { font-size: .92rem; line-height: 1.3; }
+.duet-notif-copy span, .duet-notif-copy time { font-size: .8rem; opacity: .72; line-height: 1.35; }
+.duet-notif-dot {
+  flex: 0 0 auto; width: 9px; height: 9px; margin-top: .35rem; border-radius: 50%;
+  background: linear-gradient(135deg, #a855f7, #ec4899);
+}
+.duet-notif-actions { display: flex; gap: .5rem; margin-top: .45rem; }
+.duet-notif-actions button, .duet-notif-actions a {
+  border: 0; border-radius: 999px; padding: .42rem 1rem; font-weight: 700;
+  font-size: .82rem; cursor: pointer; text-decoration: none;
+}
+.duet-notif-actions .duet-notif-primary { background: linear-gradient(135deg, #9333ea, #db2777); color: #fff; }
+.duet-notif-actions .duet-notif-ghost { background: rgba(220, 38, 38, .10); color: #dc2626; }
+.duet-notif-empty { display: grid; justify-items: center; gap: .45rem; padding: 1.6rem 1rem .6rem; text-align: center; }
+.duet-notif-empty .duet-notif-bell {
+  width: 76px; height: 76px; border-radius: 50%; display: grid; place-items: center;
+  border: 2px dashed rgba(168, 85, 247, .45); font-size: 2rem;
+  background: radial-gradient(circle, rgba(168, 85, 247, .14), transparent 70%);
+}
+.duet-notif-empty h3 { margin: .3rem 0 0; font-size: 1.15rem; }
+.duet-notif-empty p { margin: 0; opacity: .72; font-size: .88rem; max-width: 17rem; }
+.duet-notif-empty a {
+  margin-top: .5rem; border-radius: 999px; padding: .65rem 1.5rem; font-weight: 800;
+  background: linear-gradient(135deg, #9333ea, #db2777); color: #fff; text-decoration: none;
+}
+.duet-notif-settings { display: grid; gap: .55rem; }
+.duet-notif-toggle-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+  padding: .75rem .9rem; border-radius: 16px;
+  background: color-mix(in srgb, currentColor 4%, transparent);
+  border: 1px solid color-mix(in srgb, currentColor 8%, transparent);
+}
+.duet-notif-toggle-row span { display: grid; gap: .1rem; }
+.duet-notif-toggle-row small { opacity: .68; font-size: .78rem; }
+.duet-notif-switch {
+  flex: 0 0 auto; width: 50px; height: 29px; border: 0; border-radius: 999px;
+  padding: 3px; cursor: pointer; background: rgba(120, 120, 140, .45);
+  transition: background .18s ease;
+}
+.duet-notif-switch span {
+  display: block; width: 23px; height: 23px; border-radius: 50%; background: #fff;
+  transition: transform .18s ease;
+}
+.duet-notif-switch[data-on="true"] { background: linear-gradient(135deg, #9333ea, #db2777); }
+.duet-notif-switch[data-on="true"] span { transform: translateX(21px); }
+.duet-notif-permission {
+  display: grid; gap: .5rem; padding: .85rem .95rem; border-radius: 16px;
+  background: rgba(220, 38, 38, .10); border: 1px solid rgba(220, 38, 38, .35);
+  font-size: .86rem;
+}
+.duet-notif-permission p { margin: 0; }
+.duet-notif-permission button {
+  justify-self: start; border: 0; border-radius: 999px; padding: .5rem 1.1rem;
+  font-weight: 800; background: #dc2626; color: #fff; cursor: pointer;
+}
+.duet-notif-toolbar { display: flex; align-items: center; gap: .6rem; }
+.duet-notif-toolbar .duet-notif-count {
+  min-width: 22px; height: 22px; padding: 0 6px; border-radius: 999px;
+  display: inline-grid; place-items: center; font-size: .75rem; font-weight: 800;
+  background: #e11d48; color: #fff;
+}
+.duet-notif-toolbar button {
+  margin-left: auto; border: 0; background: none; cursor: pointer;
+  font-weight: 800; color: #9333ea; font-size: .88rem;
+}
+
+/* Separate Notification Settings screen (1.0.6). Scrolls fully above
+   the bottom nav + Return-to-room bar; normal pill switches in
+   light and dark (screenshot showed giant square toggles). */
+.duet-notif-settings-page {
+  display: grid; gap: 1rem; max-width: 560px; margin: 0 auto;
+  padding: 1rem 1rem calc(190px + env(safe-area-inset-bottom));
+}
+.duet-notif-settings-page h1 { margin: 0; font-size: 1.6rem; }
+.duet-notif-back { font-weight: 800; color: #9333ea; text-decoration: none; }
+.duet-notif-settings-sub { margin: 0; opacity: .72; font-size: .9rem; line-height: 1.45; }
+.duet-notif-section-title {
+  margin: .4rem 0 0; font-size: .72rem; font-weight: 800;
+  letter-spacing: .12em; text-transform: uppercase; opacity: .55;
+}
+.duet-notif-row-copy { display: grid; gap: .15rem; min-width: 0; }
+.duet-notif-toggle-row[data-disabled="true"] { opacity: .45; }
+.duet-notif-play {
+  justify-self: start; margin-top: .35rem; border: 0; border-radius: 999px;
+  padding: .45rem 1rem; font-weight: 800; font-size: .82rem; cursor: pointer;
+  background: linear-gradient(135deg, #9333ea, #db2777); color: #fff;
+  white-space: nowrap;
+}
+/* Pill switch: fixed size whatever global button styles say. */
+#root .duet-notif-switch {
+  flex: 0 0 50px; width: 50px; min-width: 50px; max-width: 50px;
+  height: 29px; min-height: 29px; max-height: 29px;
+  border: 0; border-radius: 999px; padding: 3px; cursor: pointer;
+  background: rgba(120, 120, 140, .45);
+  display: flex; align-items: center;
+  transition: background .18s ease;
+}
+#root .duet-notif-switch > span {
+  display: block; flex: 0 0 23px; width: 23px; height: 23px;
+  border-radius: 50%; background: #fff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, .35);
+  transition: transform .18s ease;
+}
+#root .duet-notif-switch[data-on="true"] {
+  background: linear-gradient(135deg, #9333ea, #db2777);
+}
+#root .duet-notif-switch[data-on="true"] > span { transform: translateX(21px); }
+#root .duet-notif-switch:disabled { cursor: default; }
+.duet-notif-settings-link {
+  display: inline-block; margin-top: .6rem; font-weight: 800;
+  color: #9333ea; text-decoration: none; font-size: .88rem;
+}

@@ -43,8 +43,11 @@ export function StageLight({art, position, title, playing = false, micEnergy = 0
       return;
     }
     let raf = 0;
+    let lastPaint = 0;
     const start = performance.now();
     const tick = (now) => {
+      if (now - lastPaint < 100) { raf = window.requestAnimationFrame(tick); return; }
+      lastPaint = now;
       const t = (now - start) / 1000;
       const turn = ((position / 55) + t * (playing ? 34 : 8)) % 360;
       // Layered rhythmic wave simulating kick + synth swell when playing
@@ -57,7 +60,7 @@ export function StageLight({art, position, title, playing = false, micEnergy = 0
     };
     raf = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(raf);
-  }, [playing, micEnergy > 0.02, Math.floor(position / 1200)]);
+  }, [playing, micEnergy > 0.02]);
 
   const seed = Array.from(title || '').reduce((sum, c) => (sum * 31 + c.charCodeAt(0)) % 360, 275);
   const [baseA, baseB] = palette || [seed, (seed + 92) % 360];

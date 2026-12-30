@@ -178,6 +178,10 @@ function installSearchChips() {
   };
   const attachChips = (input) => {
     if (input.dataset.duetChips) return;
+    // Android room: RoomView renders its own recent searches/songs
+    // (and records searches itself). Injecting chips here too showed
+    // recents twice, so quickWins stays out of the Android room.
+    if (input.closest('.duet-android-room')) return;
     input.dataset.duetChips = '1';
     let saveTimer = null;
 

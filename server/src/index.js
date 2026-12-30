@@ -23,13 +23,14 @@ import { featureFlags } from './services/featureFlags.js';
 import { createAdmin } from './services/admin.js';
 import { inboxUpdates } from './services/inboxUpdates.js';
 import { createCommunity } from './services/community.js';
+import { createPushNotifications } from './services/pushNotifications.js';
 import { createErrorReports } from './services/errorReports.js';
 import { RoomPersistence } from './stores/roomPersistence.js';
 import { RoomStore } from './stores/roomStore.js';
 import { registerSocketHandlers } from './sockets/registerSocketHandlers.js';
 import { unifiedSearch, lookupYouTubeVideo, resolveYouTubeTrack } from './services/searchService.js';
 
-export function createApp({ store: customStore, persistence, getLyrics, history, searchSongRequests, autoDj, parties, songNotes, accounts, communityDb, playlistImport = createPlaylistImporter(), issueVoiceToken = createVoiceTokenIssuer(env) } = {}) {
+export function createApp({ store: customStore, persistence, getLyrics, history, searchSongRequests, autoDj, parties, songNotes, accounts, communityDb, push: customPush, playlistImport = createPlaylistImporter(), issueVoiceToken = createVoiceTokenIssuer(env) } = {}) {
   const app = express();
   // Direct development connections do not trust forwarding headers.
   const hops = process.env.DUET_PROXY_HOPS ?? (process.env.RENDER === 'true' ? '1' : '0');
@@ -432,6 +433,12 @@ export function createApp({ store: customStore, persistence, getLyrics, history,
     maxHttpBufferSize: 64 * 1024,
   });
 
+  // FCM push (Android): device registry + event fan-out. Sender no-ops
+  // until FIREBASE_SERVICE_ACCOUNT_JSON is set on Render.
+  const push = customPush ?? (communityDb && accounts
+    ? createPushNotifications({ prisma: communityDb, accounts, config: env }) : null);
+  if (push) app.use('/api/push', push.router);
+  else app.use('/api/push', (_req, res) => res.status(503).json({ error: 'Push registration is unavailable.' }));
   if (accounts) app.use('/api/account', accounts.router);
   else app.use('/api/account', (_req, res) => res.status(503).json({ error: 'Duet accounts are unavailable.' }));
   if (!communityDb && env.NODE_ENV === 'production') {
@@ -442,14 +449,14 @@ export function createApp({ store: customStore, persistence, getLyrics, history,
   }));
   if (communityDb) app.use('/api/community', createCommunity(communityDb, accounts, () => store.listLiveRooms(),
     (code, token) => Boolean(store.getParticipantBySessionToken(code, token)?.connected), flags, store,
-    accounts ? inboxUpdates(io, accounts, flags) : undefined));
+    accounts ? inboxUpdates(io, accounts, flags) : undefined, push));
   // Socket.IO clients auto-reconnect, so refusing connections during the
   // brief restore window is safe and prevents joins against rooms that
   // have not been loaded yet (false "room not found") or code collisions.
   io.use((_socket, next) => (startup.restoring
     ? next(new Error('Duet is starting up. Please try again in a few seconds.'))
     : next()));
-  registerSocketHandlers(io, store, env, { trustedHops, searchSongRequests, autoDj, songNotes, accounts });
+  registerSocketHandlers(io, store, env, { trustedHops, searchSongRequests, autoDj, songNotes, accounts, push });
 
   // Unknown API routes and unhandled route errors answer JSON, never
   // Express's default HTML page (which clients surface as a generic
@@ -524,9 +531,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   }
   const prisma = new PrismaClient({ datasourceUrl: env.DATABASE_URL });
   const persistence = new RoomPersistence(prisma);
-  const parties = createScheduledParties({ prisma, persistence });
   const accounts = createAccounts(prisma, env);
-  const { server, io, cleanupInterval, snapshotInterval, restore, savePlayback } = createApp({ persistence, parties, accounts, communityDb: prisma, songNotes: createSongNotes(prisma), getLyrics: createLyricsService(prisma), history: createListeningHistory(prisma), playlistImport: createPlaylistImporter({ prisma }), autoDj: createAutoDj({ prisma }) });
+  const push = accounts ? createPushNotifications({ prisma, accounts, config: env }) : null;
+  const parties = createScheduledParties({ prisma, persistence, push });
+  const { server, io, cleanupInterval, snapshotInterval, restore, savePlayback } = createApp({ persistence, parties, accounts, communityDb: prisma, push, songNotes: createSongNotes(prisma), getLyrics: createLyricsService(prisma), history: createListeningHistory(prisma), playlistImport: createPlaylistImporter({ prisma }), autoDj: createAutoDj({ prisma }) });
   server.listen(env.PORT, () => {
     console.log(JSON.stringify({
       level: 'info',

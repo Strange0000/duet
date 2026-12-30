@@ -37,3 +37,6 @@ public/downloads/
 *.p12
 *.pfx
 key.properties
+
+# Generated at Android build time (scripts/generate-notification-sound.py)
+android/app/src/main/res/raw/duet_chime.wav

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Eye, EyeOff, Mail } from 'lucide-react';
 import { accountClient, accountsAvailable, mayHaveSession } from '../services/accountClient';
 import { API_URL } from '../services/apiClient';
@@ -106,6 +106,11 @@ export function AndroidFirstScreen({ initialError = '', onGuest, onJoinCode, onS
   const [joinCode, setJoinCode] = useState('');
   const [joinError, setJoinError] = useState('');
   const [checkingSession, setCheckingSession] = useState(() => mayHaveSession());
+  // Bug 34: once the user starts interacting (taps into the email/join
+  // form, types), a slow session check resolving later must not
+  // navigate away mid-typing.
+  const interactedRef = useRef(false);
+  const markInteracted = () => { interactedRef.current = true; };
 
   // Returning signed-in user: skip the login screen entirely.
   useEffect(() => {
@@ -116,7 +121,10 @@ export function AndroidFirstScreen({ initialError = '', onGuest, onJoinCode, onS
       ?.then(({ auth }) => auth.getSession())
       .then(({ data }) => {
         if (!active) return;
-        if (data?.session) onSignedIn?.();
+        // Bug 34: only auto-skip for a user who has not touched the
+        // screen yet; if they are mid-email-typing, stay put (they can
+        // sign in manually) instead of hijacking the form.
+        if (data?.session && !interactedRef.current) onSignedIn?.();
         else setCheckingSession(false);
       })
       .catch(() => { if (active) setCheckingSession(false); })
@@ -174,9 +182,11 @@ export function AndroidFirstScreen({ initialError = '', onGuest, onJoinCode, onS
 
   function submitJoin(event) {
     event.preventDefault();
-    const code = joinCode.trim().toUpperCase();
+    // Bug 35: pasted "ABC-234" / "abc 234" normalizes to ABC234;
+    // anything else (e.g. "!!!!!!") gets a clear error.
+    const code = joinCode.replace(/[\s-]/g, '').toUpperCase();
     if (!/^[A-Z2-9]{6}$/.test(code)) {
-      setJoinError('Enter the 6-character room code from your invite.');
+      setJoinError('Enter the 6-character room code — letters and numbers only, like ABC234.');
       return;
     }
     setJoinError('');
@@ -196,7 +206,7 @@ export function AndroidFirstScreen({ initialError = '', onGuest, onJoinCode, onS
   }
 
   return (
-    <main className="android-first-screen">
+    <main className="android-first-screen" onPointerDownCapture={markInteracted} onClickCapture={markInteracted} onKeyDownCapture={markInteracted} onInputCapture={markInteracted} onFocusCapture={markInteracted}>
       <div className="afs-main">
         <img className="afs-logo" src="/duet-icon.svg" alt="Duet logo" width="84" height="84" />
         <h1 className="afs-title">Duet</h1>
@@ -281,7 +291,7 @@ export function AndroidFirstScreen({ initialError = '', onGuest, onJoinCode, onS
             <label className="afs-field">
               Room code
               <input
-                required value={joinCode} maxLength={6} autoCapitalize="characters"
+                required value={joinCode} maxLength={8} autoCapitalize="characters"
                 autoComplete="off" placeholder="ABC234"
                 onChange={(event) => { setJoinCode(event.target.value.toUpperCase()); setJoinError(''); }}
               />

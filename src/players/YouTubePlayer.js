@@ -1,6 +1,29 @@
 import { BasePlayer } from './BasePlayer.js';
+import { isAndroidApp } from '../utils/androidApp.js';
 
 let ytApiPromise = null;
+
+// Bug 11: data-saver toggle (RoomView) writes this key; quality must
+// follow it live, not only at onReady.
+export const DATA_SAVER_KEY = 'duet-data-saver';
+
+export function preferredPlaybackQuality() {
+  try {
+    return localStorage.getItem(DATA_SAVER_KEY) === '1' ? 'small' : 'medium';
+  } catch {
+    return 'medium';
+  }
+}
+
+// load/cue options; suggestedQuality is Android-only (the toggle only
+// exists there) so website/Windows loads are byte-identical to before.
+function loadOptions(videoId, startSeconds) {
+  return {
+    videoId,
+    startSeconds,
+    ...(isAndroidApp() ? { suggestedQuality: preferredPlaybackQuality() } : {}),
+  };
+}
 
 const YT_LOAD_TIMEOUT_MS = 15000;
 
@@ -127,6 +150,7 @@ export class YouTubePlayer extends BasePlayer {
     this.readyTimeoutMs = 10000;
     this.volume = 0.85;
     this.muted = false;
+    this.appliedQuality = null;
   }
 
   getCapabilities() {
@@ -185,6 +209,10 @@ export class YouTubePlayer extends BasePlayer {
             }
             this.isReady = true;
             this.state = 'ready';
+            // Android phone: cap quality so the small stage does not
+            // pull HD video and stall on "Buffering" (audio-first app).
+            this.appliedQuality = null;
+            this.applyDataSaverQuality(true);
             this.callbacks.onReady?.();
             if (this.pendingVideo) {
               const { videoId, startSec, shouldPlay } = this.pendingVideo;
@@ -192,9 +220,9 @@ export class YouTubePlayer extends BasePlayer {
               // B1: load AND play when the room is playing, otherwise cue paused.
               if (shouldPlay) {
                 this.loadIssuedForVideoId = videoId;
-                this.player.loadVideoById({ videoId, startSeconds: startSec });
+                this.player.loadVideoById(loadOptions(videoId, startSec));
               } else {
-                this.player.cueVideoById({ videoId, startSeconds: startSec });
+                this.player.cueVideoById(loadOptions(videoId, startSec));
               }
             }
             // Apply any volume/muted state set before the player was ready.
@@ -256,6 +284,28 @@ export class YouTubePlayer extends BasePlayer {
     });
   }
 
+  /**
+   * Bug 11: apply the data-saver quality to the EXISTING player. The
+   * toggle only writes localStorage (same-tab writes fire no storage
+   * event), so RoomContext's 1s poll calls this; it no-ops unless the
+   * preferred quality changed since the last apply. New tracks also get
+   * suggestedQuality on load/cue and a forced re-apply on PLAYING
+   * (YouTube can reset quality per video). Android-only, as before:
+   * the toggle only exists in the Android room menu.
+   */
+  applyDataSaverQuality(force = false) {
+    if (!isAndroidApp() || !this.isReady || !this.player?.setPlaybackQuality) return false;
+    const quality = preferredPlaybackQuality();
+    if (!force && quality === this.appliedQuality) return false;
+    try {
+      this.player.setPlaybackQuality(quality);
+      this.appliedQuality = quality;
+      return true;
+    } catch {
+      return false; /* quality API optional */
+    }
+  }
+
   updateIframeState(code) {
     const codes = window.YT?.PlayerState;
     if (!codes || typeof code !== 'number') return;
@@ -274,6 +324,8 @@ export class YouTubePlayer extends BasePlayer {
 
     this.state = state;
     if (state === 'playing') {
+      // Bug 11: a new video can reset quality; re-apply per track.
+      this.applyDataSaverQuality(true);
       this.hasPlayedVideoId = this.currentVideoId;
       this.loadIssuedForVideoId = null;
       this.playerFailed = false;
@@ -447,7 +499,7 @@ export class YouTubePlayer extends BasePlayer {
     } else {
       this.state = 'cued';
       this.callbacks.onStateChange?.('cued');
-      this.player.cueVideoById({ videoId, startSeconds: startSec });
+      this.player.cueVideoById(loadOptions(videoId, startSec));
     }
   }
 
@@ -473,10 +525,10 @@ export class YouTubePlayer extends BasePlayer {
       this.state = 'buffering';
       this.callbacks.onStateChange?.('buffering');
     }
-    this.player.loadVideoById({
-      videoId: this.currentVideoId,
-      startSeconds: Math.max(0, positionMs / 1000),
-    });
+    this.player.loadVideoById(loadOptions(
+      this.currentVideoId,
+      Math.max(0, positionMs / 1000),
+    ));
   }
 
   async play(positionMs) {

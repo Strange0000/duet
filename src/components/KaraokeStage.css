@@ -2565,3 +2565,229 @@ html[data-karaoke="true"] .duet-youtube-frame {
     height: calc(100dvh - max(0.5rem, env(safe-area-inset-top)) - 0.5rem);
   }
 }
+
+/* ==========================================================================
+   Android APK karaoke (Sumit-approved design 2026-12-30): clean front,
+   no expand button, secondary controls in a ••• bottom sheet.
+   Scoped to .karaoke-android so website/Windows karaoke is unchanged.
+   ========================================================================== */
+.karaoke-stage.karaoke-android,
+.karaoke-stage.karaoke-android[data-shared="true"] {
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+}
+.karaoke-android .karaoke-topbar {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 0.65rem;
+  padding: max(0.85rem, env(safe-area-inset-top)) 1rem 0.7rem;
+}
+.karaoke-android .karaoke-track-chip { flex: 1 1 auto; padding-right: 0; align-items: flex-start; }
+.karaoke-android .karaoke-track-chip img,
+.karaoke-android .karaoke-cover-fallback { width: 56px; height: 56px; border-radius: 16px; }
+.karaoke-android .karaoke-track-meta h2 {
+  font-family: var(--font-sans, system-ui, sans-serif);
+  font-size: 1.22rem;
+  line-height: 1.25;
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+.karaoke-android .karaoke-track-meta p { font-size: 0.86rem; margin-top: 0.2rem; }
+.karaoke-android .karaoke-topbar-actions { width: auto; overflow: visible; flex: none; padding: 0; }
+.karaoke-android .karaoke-topbar-window { position: static; gap: 0.5rem; }
+#root .karaoke-stage.karaoke-android .karaoke-android-menu-btn,
+#root .karaoke-stage.karaoke-android .karaoke-close-btn {
+  width: 46px; min-width: 46px; height: 46px; min-height: 46px;
+  padding: 0; justify-content: center; border-radius: 50%;
+}
+.karaoke-android .karaoke-android-notice {
+  position: absolute; top: calc(max(0.85rem, env(safe-area-inset-top)) + 4.6rem);
+  left: 50%; transform: translateX(-50%); z-index: 6; width: max-content; max-width: calc(100% - 2rem);
+  padding: 0.45rem 0.9rem; border-radius: 999px; background: rgb(24 15 34 / 90%);
+  border: 1px solid rgb(244 114 182 / 38%); font-size: 0.8rem; text-align: center;
+}
+.karaoke-android .karaoke-stage-strip { width: calc(100% - 2rem); margin-top: 0.85rem; }
+.karaoke-android .karaoke-spotlight-pill { width: 100%; padding: 0.35rem 0.4rem 0.35rem 1rem; }
+.karaoke-android .karaoke-spotlight-copy { flex: 1; min-width: 0; }
+.karaoke-android .karaoke-spotlight-copy small { font-size: 0.72rem; }
+.karaoke-android .karaoke-spotlight-copy strong { font-size: 1rem; max-width: none; }
+#root .karaoke-stage.karaoke-android .karaoke-mini-btn { min-height: 44px; height: 44px; padding: 0 1.1rem; font-size: 0.85rem; }
+.karaoke-android .karaoke-duet-legend { display: none; }
+.karaoke-android .karaoke-viewport { min-height: 0; padding-inline: 1.25rem; mask-image: none; -webkit-mask-image: none; }
+.karaoke-android .karaoke-lines { padding: 16dvh 0 20dvh; }
+.karaoke-android .karaoke-empty { min-height: 100%; height: auto; padding: 1.5rem 0.5rem; gap: 1rem; align-content: center; }
+.karaoke-android .karaoke-empty h3 { font-family: var(--font-sans, system-ui, sans-serif); font-weight: 650; font-size: 2rem; }
+.karaoke-android .karaoke-empty p { font-size: 1.05rem; }
+#root .karaoke-stage.karaoke-android .karaoke-pill-cta {
+  width: min(100%, 22rem); min-height: 56px; justify-content: center; font-size: 1rem;
+  background: linear-gradient(90deg, #c53fd6, #e05299); border-color: transparent;
+}
+.karaoke-android .karaoke-footer-stack { gap: 0.7rem; padding-inline: 1rem; }
+.karaoke-android .karaoke-reactions-strip { gap: 0.9rem; padding: 0.35rem 1.1rem; }
+#root .karaoke-stage.karaoke-android .karaoke-react-btn { width: 44px; min-width: 44px; height: 44px; min-height: 44px; font-size: 1.45rem; }
+.karaoke-android .karaoke-dock { width: 100%; margin-inline: 0; padding: 0.9rem 1rem; border-radius: 26px; }
+#root .karaoke-stage.karaoke-android .karaoke-ctrl,
+#root .karaoke-stage.karaoke-android .karaoke-offset-readout { min-height: 44px; height: 44px; min-width: 44px; }
+#root .karaoke-stage.karaoke-android .karaoke-play-btn { width: 68px; height: 68px; min-width: 68px; min-height: 68px; }
+
+/* ••• bottom sheet: always mounted (voice/screen portals live inside),
+   hidden with visibility so it leaves the tab order when closed. */
+.karaoke-android-sheet-backdrop {
+  position: fixed; inset: 0; z-index: 79; border: 0; padding: 0; cursor: pointer;
+  background: rgb(8 4 16 / 55%); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px);
+}
+.karaoke-android-sheet {
+  position: fixed; z-index: 80;
+  left: 0.75rem; right: 0.75rem; bottom: max(0.75rem, env(safe-area-inset-bottom));
+  max-height: 80dvh; display: grid; grid-template-rows: auto minmax(0, 1fr);
+  padding: 1.1rem 1rem 0.8rem; border-radius: 28px;
+  background: rgb(38 22 58 / 97%); border: 1px solid rgb(236 205 245 / 26%);
+  box-shadow: 0 24px 56px -16px rgb(0 0 0 / 80%);
+  transform: translateY(calc(100% + 1.5rem)); visibility: hidden;
+  transition: transform 260ms cubic-bezier(0.23, 1, 0.32, 1), visibility 0s linear 260ms;
+}
+.karaoke-android-sheet[data-open="true"] { transform: none; visibility: visible; transition: transform 260ms cubic-bezier(0.23, 1, 0.32, 1); }
+.karaoke-android-sheet-head { display: flex; align-items: flex-start; gap: 0.75rem; margin-bottom: 0.6rem; }
+.karaoke-android-sheet-head > div { flex: 1; min-width: 0; display: grid; gap: 0.2rem; }
+.karaoke-android-sheet-head strong { font-size: 1.25rem; }
+.karaoke-android-sheet-head small { color: rgb(224 202 238 / 78%); font-size: 0.82rem; line-height: 1.4; }
+#root .karaoke-stage.karaoke-android .karaoke-android-sheet-head button {
+  width: 44px; min-width: 44px; height: 44px; min-height: 44px; padding: 0;
+  display: grid; place-items: center; border-radius: 50%;
+  border: 1px solid rgb(236 205 245 / 24%); background: rgb(255 255 255 / 10%); color: #fff; box-shadow: none;
+}
+.karaoke-android-sheet-scroll { overflow-y: auto; overscroll-behavior: contain; display: grid; gap: 0.65rem; padding-bottom: 0.4rem; }
+.karaoke-android-sheet-chips { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+#root .karaoke-stage.karaoke-android .karaoke-android-sheet .karaoke-action-chip { min-height: 48px; height: 48px; padding: 0 1rem; font-size: 0.9rem; }
+.karaoke-android-sheet .karaoke-source-pill { min-height: 48px; padding-inline: 1rem; font-size: 0.85rem; }
+#root .karaoke-stage.karaoke-android .karaoke-android-sheet .karaoke-room-controls {
+  display: grid; justify-content: stretch; gap: 0.65rem; padding: 0; width: auto;
+}
+.karaoke-android-sheet .karaoke-room-notice { display: none; }
+.karaoke-android-sheet .stage-bar-group { display: grid; gap: 0.5rem; min-width: 0; }
+.karaoke-android-sheet .stage-voice-slot { display: grid; gap: 0.5rem; }
+#root .karaoke-stage.karaoke-android .karaoke-android-sheet .karaoke-room-controls :is(button, select) {
+  min-height: 48px; font-size: 0.95rem; border-radius: 16px;
+}
+#root .karaoke-stage.karaoke-android .karaoke-android-sheet .stage-voice-slot > button {
+  display: flex; align-items: center; justify-content: flex-start; gap: 0.6rem; width: 100%; text-align: left; padding-inline: 1rem;
+}
+.karaoke-android-sheet .screen-start::after { content: "Screen share"; font-size: 0.95rem; font-weight: 700; }
+.karaoke-android-sheet .stage-music { display: flex; align-items: center; gap: 0.6rem; }
+.karaoke-android-sheet .stage-music input[type="range"] { flex: 1; min-width: 0; height: 44px; }
+.karaoke-android-sheet .stage-bar-song { display: flex; align-items: center; gap: 0.5rem; }
+.karaoke-android-sheet .stage-bar-song select { flex: 1; min-width: 0; max-width: none; }
+.karaoke-android-sheet .stage-bar-actions { grid-template-columns: 1fr 1fr; }
+#root .karaoke-stage.karaoke-android .karaoke-android-sheet .stage-end-btn { color: #ff9db1; font-weight: 800; }
+.karaoke-android-sheet .karaoke-mic-cluster { flex-wrap: wrap; gap: 0.5rem; }
+#root .karaoke-stage.karaoke-android .karaoke-android-sheet .karaoke-mini-pill { min-height: 48px; height: 48px; padding: 0 1rem; font-size: 0.9rem; }
+#root .karaoke-stage.karaoke-android .karaoke-android-sheet-item {
+  display: flex; align-items: center; justify-content: space-between; gap: 0.75rem;
+  min-height: 52px; padding: 0.7rem 0.4rem; border: 0; border-top: 1px solid rgb(236 205 245 / 14%);
+  background: transparent; color: #fbf6ff; box-shadow: none; font-size: 1rem; font-weight: 600; text-align: left; cursor: pointer;
+}
+.karaoke-android-sheet-item span:last-child { color: rgb(224 202 238 / 78%); font-size: 0.88rem; }
+@media (prefers-reduced-motion: reduce) { .karaoke-android-sheet { transition: none; } }
+@media (max-width: 380px), (max-height: 680px) {
+  .karaoke-android .karaoke-track-chip img,
+  .karaoke-android .karaoke-cover-fallback { width: 48px; height: 48px; }
+  .karaoke-android .karaoke-track-meta h2 { font-size: 1.05rem; }
+  .karaoke-android .karaoke-empty h3 { font-size: 1.65rem; }
+  .karaoke-android .karaoke-empty p { font-size: 0.95rem; }
+  #root .karaoke-stage.karaoke-android .karaoke-play-btn { width: 60px; height: 60px; min-width: 60px; min-height: 60px; }
+  .karaoke-android-sheet { max-height: 86dvh; }
+}
+@media (orientation: landscape) and (max-height: 540px) {
+  .karaoke-android .karaoke-topbar { padding-top: max(0.5rem, env(safe-area-inset-top)); padding-bottom: 0.45rem; }
+  .karaoke-android .karaoke-track-chip img,
+  .karaoke-android .karaoke-cover-fallback { width: 40px; height: 40px; }
+  .karaoke-android .karaoke-track-meta h2 { -webkit-line-clamp: 1; font-size: 1rem; }
+  .karaoke-android .karaoke-stage-strip { margin-top: 0.45rem; }
+  .karaoke-android .karaoke-lines { padding: 8dvh 0 12dvh; }
+  .karaoke-android .karaoke-empty { padding-block: 0.6rem; gap: 0.6rem; }
+  .karaoke-android .karaoke-empty h3 { font-size: 1.4rem; }
+  .karaoke-android-sheet { left: auto; width: min(34rem, calc(100% - 1.5rem)); max-height: 94dvh; }
+}
+/* Android sheet: chip labels stay visible (mobile CSS hides them in the
+   crowded topbar this design replaces); current lyric gets a pill. */
+#root .karaoke-stage.karaoke-android .karaoke-android-sheet .karaoke-action-chip { width: auto; }
+#root .karaoke-stage.karaoke-android .karaoke-android-sheet .karaoke-action-chip span { display: inline; }
+.karaoke-android-sheet .karaoke-source-pill { display: inline-flex; }
+.karaoke-android-sheet .karaoke-shortcuts-btn { display: inline-flex; }
+#root .karaoke-stage.karaoke-android .karaoke-line[data-current="true"] .karaoke-line-btn {
+  background: rgb(56 36 94 / 88%) !important;
+  padding: 0.85rem 1.1rem !important;
+  border-radius: 18px;
+}
+
+/* ---------- 1.0.5 Android smoothness ----------
+   The ••• sheet scroll was very laggy: every sheet button carried glass
+   backdrop-blur over a full-screen blurred backdrop while the stage
+   re-rendered ~30x/s behind it. No blur inside the sheet, no blurred
+   backdrop, compositor-friendly scroll, static backdrop drift. */
+.karaoke-android .karaoke-backdrop-art {
+  animation: none !important;
+  filter: none !important;
+}
+.karaoke-android-sheet-backdrop {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.karaoke-android-sheet {
+  will-change: transform;
+  box-shadow: 0 16px 40px -16px rgb(0 0 0 / 75%);
+}
+.karaoke-android-sheet[data-open="true"] { will-change: auto; }
+.karaoke-android-sheet-scroll {
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+.karaoke-android-sheet-scroll::-webkit-scrollbar { display: none; }
+#root .karaoke-stage.karaoke-android .karaoke-android-sheet :is(button, select, input) {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  box-shadow: none;
+}
+.karaoke-android .karaoke-progress-track span,
+.karaoke-android .karaoke-inst-progress i {
+  transition: none;
+}
+.karaoke-android :is(.karaoke-dock, .karaoke-reactions-strip, .karaoke-spotlight-pill) {
+  backdrop-filter: blur(12px) saturate(140%);
+  -webkit-backdrop-filter: blur(12px) saturate(140%);
+}
+.karaoke-stage:has(.karaoke-android-sheet[data-open="true"]) :is(.stage-rim, .karaoke-backdrop-art) { animation-play-state: paused; }
+.karaoke-android-sheet-scroll { will-change: scroll-position; contain: content; }
+
+/* ---------- 1.0.6 phone-test fixes (Android karaoke) ---------- */
+/* Controls sheet: fully opaque, safe-area bottom padding so Paste LRC
+   is not clipped, scroll padding for the last rows. */
+.karaoke-android .karaoke-android-sheet {
+  background: rgb(38 22 58);
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 1rem);
+}
+.karaoke-android .karaoke-android-sheet-scroll {
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 0.75rem);
+  scroll-padding-bottom: 1rem;
+}
+.karaoke-android .karaoke-android-sheet-backdrop {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+/* Lyric sweep: drop-shadow + scale over background-clip:text repainted
+   badly on Android (letters ghosting in the video). Keep the gradient
+   fill, drop the expensive effects; fill is quantized in JS. */
+.karaoke-android .karaoke-line[data-current="true"] .karaoke-line-btn {
+  transform: none;
+}
+.karaoke-android .karaoke-line[data-current="true"] .karaoke-line-text,
+.karaoke-android .karaoke-line[data-current="true"][data-part="guest"] .karaoke-line-text,
+.karaoke-android .karaoke-line[data-current="true"][data-part="both"] .karaoke-line-text {
+  filter: none;
+}
+.karaoke-android .karaoke-line-text {
+  transition: color 160ms ease;
+}

@@ -7,6 +7,8 @@ import { getSocket } from '../services/socketClient';
 import { API_URL } from '../services/apiClient';
 
 export async function noteRequest(session, version, path = '', { method = 'GET', data, signal } = {}) {
+  if (!session?.roomCode || !session?.sessionToken) throw new Error('Join the room before using song notes.');
+  if (!version) throw new Error('Play a song first — notes belong to the current track.');
   const response = await fetch(`${API_URL}/api/rooms/${session.roomCode}/notes${path}?version=${version}`, {
     method, signal,
     headers: { Authorization: `Bearer ${session.sessionToken}`, ...(data ? { 'Content-Type': 'application/json' } : {}) },
@@ -98,6 +100,7 @@ function NoteText({ note }) {
 
 export function SongNoteList({ notes, session, isHost, version }) {
   const [error, setError] = useState('');
+  const [confirmDeleteId, setConfirmDeleteId] = useState(null);
   if (!notes.length) return null;
   return <section className="mt-4">
     <h3 className="font-bold">Song notes</h3>
@@ -105,10 +108,20 @@ export function SongNoteList({ notes, session, isHost, version }) {
     <ul>{notes.map((note) => (
       <li className="py-2" key={note.id}>
         <NoteText note={note} />
-        {(isHost || note.authorId === session?.participantId) && <button type="button" className="room-button min-h-12" data-tone="danger"
-          onClick={() => noteRequest(session, version, `/${encodeURIComponent(note.id)}`, { method: 'DELETE' }).catch((e) => setError(e.message))}>
+        {(isHost || note.authorId === session?.participantId) && (confirmDeleteId === note.id ? <>
+          <span>Delete this note?</span>
+          <button type="button" className="room-button min-h-12" onClick={() => setConfirmDeleteId(null)}>Cancel</button>
+          <button type="button" className="room-button min-h-12" data-tone="danger"
+            onClick={() => {
+              setConfirmDeleteId(null);
+              noteRequest(session, version, `/${encodeURIComponent(note.id)}`, { method: 'DELETE' }).catch((e) => setError(e.message));
+            }}>
+            Confirm delete
+          </button>
+        </> : <button type="button" className="room-button min-h-12" data-tone="danger"
+          onClick={() => setConfirmDeleteId(note.id)}>
           Delete note
-        </button>}
+        </button>)}
       </li>
     ))}</ul>
   </section>;
@@ -121,6 +134,7 @@ export function SongNoteForm({ dialog, session, version, second }) {
     <RoomDialogHeading dialog={dialog}>Add Note at {formatTime(second)}</RoomDialogHeading>
     <form className="space-y-3" onSubmit={async (event) => {
       event.preventDefault();
+      if (!version) { setFeedback('Play a song first — notes belong to the current track.'); return; }
       const form = event.currentTarget;
       const text = new FormData(form).get('note');
       setBusy(true);
@@ -133,7 +147,8 @@ export function SongNoteForm({ dialog, session, version, second }) {
     }}>
       <label className="block">Your note<textarea className="block w-full rounded-lg border border-green-200 p-2" name="note" maxLength={240} required /></label>
       {feedback && <p role="alert">{feedback}</p>}
-      <button type="submit" className="room-button min-h-12" data-tone="primary" disabled={busy} aria-busy={busy}>{busy ? 'Saving…' : 'Save note'}</button>
+      {!version && <p role="status">No track is playing yet, so there is nothing to attach a note to.</p>}
+      <button type="submit" className="room-button min-h-12" data-tone="primary" disabled={busy || !version} aria-busy={busy}>{busy ? 'Saving…' : 'Save note'}</button>
     </form>
     <form method="dialog"><button className="room-button min-h-12">Cancel</button></form>
   </dialog>;
@@ -143,6 +158,7 @@ export function SongNoteComposer({ session, version, getSecond }) {
   const dialog = useRef(null);
   const [second, setSecond] = useState(0);
   if (!session) return null;
+  if (!version) return <p role="status">Play a song to add a note at this moment.</p>;
   return <>
     <button type="button" className="room-button min-h-12" onClick={() => {
       setSecond(Math.max(0, getSecond?.() || 0));

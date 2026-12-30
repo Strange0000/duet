@@ -55,7 +55,7 @@ function publicParty(party, deviceKey, now = new Date()) {
   };
 }
 
-export function createScheduledParties({ prisma, persistence, config = env, sendPush = sendNotification }) {
+export function createScheduledParties({ prisma, persistence, config = env, sendPush = sendNotification, push = null }) {
   const canPush = Boolean(config.VAPID_PUBLIC_KEY && config.VAPID_PRIVATE_KEY && config.VAPID_SUBJECT);
   const publicKey = canPush ? config.VAPID_PUBLIC_KEY : null;
 
@@ -148,15 +148,38 @@ export function createScheduledParties({ prisma, persistence, config = env, send
         const roomId = party.roomId;
         // Party flags claim the event once, including its email trigger.
         // Device jobs survive process restarts independently of the event flag.
+        let claimedEvent = false;
         if (!party[flag]) {
           await prisma.$transaction(async tx => {
             const claim = await tx.scheduledParty.updateMany({
               where: { roomId, [flag]: false }, data: { [flag]: true },
             });
+            claimedEvent = claim.count > 0;
             if (claim.count && canPush) await tx.partyReminder.updateMany({
               where: { roomId }, data: { [due]: now },
             });
           });
+        }
+        // FCM (Android) fires once on the claim, to every account that set
+        // a reminder — independent of VAPID web-push availability. The
+        // notificationKey matches the in-app event reminder, so the shade
+        // shows one notification even if both paths deliver.
+        if (claimedEvent && push) {
+          try {
+            const reminders = await prisma.partyReminder.findMany({
+              where: { roomId, accountId: { not: null } },
+              select: { accountId: true }, distinct: ['accountId'],
+            });
+            for (const { accountId } of reminders) {
+              void push.notifyEvent?.(accountId, 'event', {
+                eventId: roomId, title: party.title,
+                body: atStart
+                  ? 'Your listening party is starting now.'
+                  : 'Your listening party starts soon.',
+                route: `/party/${roomId}`,
+              })?.catch?.(() => {});
+            }
+          } catch { /* reminder push is best-effort */ }
         }
         if (!canPush) continue;
         const expires = +party.startsAt + (atStart ? FIFTEEN_MINUTES : 0);

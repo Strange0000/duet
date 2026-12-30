@@ -6,8 +6,10 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Headphones, MessageCircle, RefreshCw, Search, Send, X } from 'lucide-react';
 import { communityRequest, useCommunityData, useCommunitySession, useCommunitySessionLoad } from '../services/communityClient';
 import { LoadMore, mergePage } from './LoadMore';
-import { CommunityAvatar, postLink, profilePath } from './CommunityIdentity';
+import { CommunityAvatar, displayHandle, postLink, profilePath } from './CommunityIdentity';
 import './Community.css';
+import { isAndroidApp } from '../utils/androidApp';
+import { groupNotificationsByDay, relativeNotificationTime } from '../services/androidNotifications';
 
 const formatDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'short', timeStyle: 'short' });
 const messagePath = (handle) => '/messages?to=' + encodeURIComponent(handle);
@@ -103,7 +105,7 @@ function Thread({ handle, token, change }) {
       <a className="studio-app-button social-thread-back" href="/messages" aria-label="Back to messages"><ArrowLeft size={18} aria-hidden="true" /></a>
       <a className="social-person" href={profilePath(peer.handle)}>
         <CommunityAvatar profile={peer} />
-        <span><strong>{peer.name}</strong><small>@{peer.handle}</small></span>
+        <span><strong>{peer.name}</strong>{displayHandle(peer) && <small>{displayHandle(peer)}</small>}</span>
       </a>
       <button type="button" onClick={resource.refresh} disabled={busy} aria-label="Refresh conversation" title="Refresh">
         <RefreshCw size={16} aria-hidden="true" />
@@ -189,7 +191,7 @@ function FriendPicker({ token }) {
           <li key={friend.handle}><a className="social-inbox-row" href={messagePath(friend.handle)}
             onClick={() => dialog.current.close()}>
             <CommunityAvatar profile={friend} />
-            <span><strong>{friend.name}</strong><small>@{friend.username || friend.handle}</small></span>
+            <span><strong>{friend.name}</strong>{displayHandle(friend) && <small>{displayHandle(friend)}</small>}</span>
             <MessageCircle size={17} aria-hidden="true" />
           </a></li>)}</ul>
         : <p role="status">{!list.data || (more && !extra.data) ? 'Finding friends…'
@@ -212,7 +214,9 @@ function InboxList({ token, activeHandle, change }) {
     ? threads.filter(({ peer, last }) => peer.name.toLowerCase().includes(term) || (last.text || '').toLowerCase().includes(term))
     : threads;
 
+  const unreadCount = threads.filter((thread) => thread.unread).length;
   return <div className="social-inbox-pane">
+    {unreadCount > 0 && <p role="status">{unreadCount} unread {unreadCount === 1 ? 'conversation' : 'conversations'}</p>}
     <div className="social-inbox-filter">
       <label className="social-inbox-search">
         <Search size={15} aria-hidden="true" />
@@ -255,6 +259,7 @@ function InboxList({ token, activeHandle, change }) {
 
 function Activity({ token, entries, resource }) {
   const [busy, setBusy] = useState(false);
+  const [confirmClear, setConfirmClear] = useState(false);
   const [error, setError] = useState('');
   const [extra, setExtra] = useState([]);
   const [extraHasMore, setExtraHasMore] = useState(null);
@@ -289,16 +294,86 @@ function Activity({ token, entries, resource }) {
     finally { setBusy(false); }
   }
 
+  function markRead(entry) {
+    if (!entry.unread) return;
+    const through = entry.createdAt;
+    const mark = (list) => list.map((item) => (
+      item.createdAt <= through ? { ...item, unread: false } : item));
+    resource.update?.((current) => ({ ...current, entries: mark(current.entries || []) }));
+    setExtra((previous) => mark(previous));
+    void communityRequest('/activity/read', token, { method: 'PUT', body: { through } })
+      .then(() => resource.refresh())
+      .catch((failure) => setError(failure.message));
+  }
+  const entryHref = ({ type, postId, roomCode, actor, id }) => type === 'dedication' ? '/friends?view=received&id=' + encodeURIComponent(id) : type === 'announcement' ? '/studio' : type === 'roomInvite' ? '/room/' + encodeURIComponent(roomCode) : postId ? postLink(postId) : profilePath(actor.handle);
+  const unreadCount = allEntries.filter((entry) => entry.unread).length;
+
+  // Android bell panel per the approved notification design: Today/Earlier,
+  // unread dot + tint, photo + name + detail + time, mark all read,
+  // "All caught up" empty state. Toggles live on the separate
+  // Notification Settings screen, not in the bell panel.
+  if (isAndroidApp()) {
+    return <div className="duet-android-notifications">
+      <div className="duet-notif-toolbar">
+        {unreadCount > 0 && <span className="duet-notif-count" aria-label={`${unreadCount} unread`}>{unreadCount}</span>}
+        {unreadCount > 0 && <button type="button" onClick={() => changeActivity(false)} disabled={busy}>Mark all read</button>}
+      </div>
+      {error && <p role="alert">{error}</p>}
+      {allEntries.length ? groupNotificationsByDay(allEntries).map((group) => (
+        <section key={group.label} aria-label={group.label}>
+          <h3 className="duet-notif-group-label">{group.label}</h3>
+          <ul className="duet-notif-list">
+            {group.entries.map((entry) => (
+              <li key={entry.id}>
+                <a className="duet-notif-row" href={entryHref(entry)} data-unread={entry.unread} onClick={() => markRead(entry)}>
+                  <CommunityAvatar profile={entry.actor} />
+                  <span className="duet-notif-copy">
+                    <strong>{entry.actor.name} {activityText[entry.type] || 'sent you an update'}</strong>
+                    {entry.text && <span>{entry.text}</span>}
+                    {entry.roomCode && <span>Room {entry.roomCode}</span>}
+                    <time dateTime={entry.createdAt}>{relativeNotificationTime(entry.createdAt)}</time>
+                  </span>
+                  {entry.unread && <span className="duet-notif-dot" aria-label="Unread" />}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )) : (
+        <div className="duet-notif-empty">
+          <span className="duet-notif-bell" aria-hidden="true">🔔</span>
+          <h3>All caught up</h3>
+          <p>Join requests, chat messages and karaoke turns will show up here.</p>
+          <a href="/studio/create">Create a room</a>
+        </div>
+      )}
+      <LoadMore hasMore={extraHasMore ?? resource.data.hasMore} label="Load more notifications" onLoad={async () => {
+        const offset = (resource.data.entries?.length ?? 0) + extra.length;
+        const page = await communityRequest('/activity?offset=' + offset + '&limit=50', token);
+        setExtra((previous) => mergePage(previous, page.entries, (entry) => entry.id));
+        setExtraHasMore(page.hasMore);
+      }} />
+      <a className="duet-notif-settings-link" href="/settings/notifications">
+        Notification settings →
+      </a>
+    </div>;
+  }
+
   return <>
     <div className="social-inbox-toolbar">
       {allEntries.some((entry) => entry.unread) && <button type="button" onClick={() => changeActivity(false)} disabled={busy}>Mark all as read</button>}
-      <button type="button" disabled={!allEntries.length || busy} onClick={() => changeActivity(true)}>Clear notifications</button>
+      {confirmClear ? <>
+        <span>Clear all notifications?</span>
+        <button type="button" disabled={busy} onClick={() => setConfirmClear(false)}>Cancel</button>
+        <button type="button" data-tone="danger" disabled={!allEntries.length || busy}
+          onClick={() => { setConfirmClear(false); void changeActivity(true); }}>Confirm clear</button>
+      </> : <button type="button" disabled={!allEntries.length || busy} onClick={() => setConfirmClear(true)}>Clear notifications</button>}
       <button type="button" onClick={resource.refresh} disabled={busy}>Refresh</button>
     </div>
     {error && <p role="alert">{error}</p>}
     {allEntries.length ? <ul className="social-inbox-list">
       {allEntries.map(({ id, actor, type, text, createdAt, postId, roomCode, unread }) => <li key={id}>
-        <a className="social-inbox-row" href={type === 'dedication' ? '/friends?view=received&id=' + encodeURIComponent(id) : type === 'announcement' ? '/studio' : type === 'roomInvite' ? '/room/' + encodeURIComponent(roomCode) : postId ? postLink(postId) : profilePath(actor.handle)} data-unread={unread}>
+        <a className="social-inbox-row" onClick={() => markRead({ id, createdAt, unread })} href={type === 'dedication' ? '/friends?view=received&id=' + encodeURIComponent(id) : type === 'announcement' ? '/studio' : type === 'roomInvite' ? '/room/' + encodeURIComponent(roomCode) : postId ? postLink(postId) : profilePath(actor.handle)} data-unread={unread}>
           <CommunityAvatar profile={actor} />
           <span><span><strong>{actor.name}</strong> {activityText[type]}</span>{text && <span>{text}</span>}
             <time dateTime={createdAt}>{formatDate.format(new Date(createdAt))}</time>
@@ -339,8 +414,10 @@ export default function CommunityInbox({ activity }) {
   const handle = activity ? null : new URLSearchParams(location.search).get('to');
   const title = activity ? 'Notifications' : 'Messages';
 
-  return <main className={activity ? 'social-page' : 'social-page social-chat-page'}>
-    <header className="social-page-header">
+  const conversationOpen = !activity && Boolean(handle);
+  return <main className={activity ? 'social-page'
+    : `social-page social-chat-page${conversationOpen ? ' duet-dm-conversation' : ''}`}>
+    {!conversationOpen && <header className="social-page-header">
       <div>
         <h1>{title}</h1>
         <p className="social-header-sub">
@@ -353,7 +430,7 @@ export default function CommunityInbox({ activity }) {
         {!activity && friends && dedications && <a className="studio-app-button" href="/friends?view=received">Dedications</a>}
         {activity && messages && <a className="studio-app-button" href="/messages"><MessageCircle size={17} aria-hidden="true" /> Messages</a>}
       </div>
-    </header>
+    </header>}
 
     {session === undefined ? <InboxPlaceholder />
       : !session && sessionLoad.error ? <div className="social-empty" role="alert">
