@@ -156,10 +156,10 @@ describe('Duet-native Android profile redesign', () => {
     expect(glass).not.toContain('--ig-bg: #000000');
   });
 
-  it('version is 1.0.12 / 411', () => {
+  it('version is 1.0.13 / 412', () => {
     const gradle = readFileSync('android/app/build.gradle', 'utf8');
-    expect(gradle).toContain("appVersionName = '1.0.12'");
-    expect(gradle).toContain('appVersionCode = 411');
+    expect(gradle).toContain("appVersionName = '1.0.13'");
+    expect(gradle).toContain('appVersionCode = 412');
   });
 });
 

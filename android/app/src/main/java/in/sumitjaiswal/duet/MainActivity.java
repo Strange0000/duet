@@ -41,8 +41,8 @@ public class MainActivity extends BridgeActivity {
 
     private static WeakReference<MainActivity> activeInstance = new WeakReference<>(null);
     private boolean noisyReceiverRegistered = false;
-    private boolean pipEligible = false;
-    private boolean pipPlaying = false;
+    private volatile boolean pipEligible = false;
+    private volatile boolean pipPlaying = false;
     private boolean pipCanControl = false;
     private boolean pipCanStep = false;
     private boolean pipHasVideo = false;
@@ -193,6 +193,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
         EdgeToEdge.enable(this);
         activeInstance = new WeakReference<>(this);
 
@@ -313,16 +314,16 @@ public class MainActivity extends BridgeActivity {
     }
 
     /**
-     * Native immersive portrait for the video stage (Android WebView
+     * Native immersive landscape for the video stage (Android WebView
      * has no element fullscreen). The app is portrait-locked (Sumit,
      * 1.0.6), so fullscreen fills the portrait screen: JS pins the
      * stage full-screen in CSS, native hides the system bars and
-     * keeps portrait. Exit restores the bars.
+     * sensor-landscape so rotating the phone fills the screen. Exit restores portrait + bars.
      */
     public void setImmersiveFullscreen(boolean enabled) {
         runOnUiThread(() -> {
             try {
-                setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+                setRequestedOrientation(enabled ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE : ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
                 WindowInsetsControllerCompat controller = new WindowInsetsControllerCompat(
                         getWindow(), getWindow().getDecorView());
                 if (enabled) {
@@ -378,14 +379,14 @@ public class MainActivity extends BridgeActivity {
 
     /** Sync playback state from JS so PiP shows the right controls/aspect. */
     public void setPipState(boolean playing, boolean canControl, boolean canStep, boolean hasVideo) {
-        runOnUiThread(() -> {
-            this.pipPlaying = playing;
-            this.pipCanControl = canControl;
-            this.pipCanStep = canStep;
-            this.pipHasVideo = hasVideo;
-            this.pipEligible = playing && !screenShareActive;
-            refreshPipParams();
-        });
+        // Synchronous: Home/app-switch can fire onUserLeaveHint before a
+        // posted UI runnable runs, which left auto-PiP disarmed (1.0.12).
+        this.pipPlaying = playing;
+        this.pipCanControl = canControl;
+        this.pipCanStep = canStep;
+        this.pipHasVideo = hasVideo;
+        this.pipEligible = playing && !screenShareActive;
+        runOnUiThread(this::refreshPipParams);
     }
 
     /** Video/artwork rect (device px) so PiP morphs from the stage. */
@@ -470,6 +471,15 @@ public class MainActivity extends BridgeActivity {
             enterPictureInPictureMode(buildPipParams());
         } catch (Exception ignored) {
             // Device policy or multi-window state may disallow PiP.
+        }
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        if (pipEligible && pipPlaying && !screenShareActive && isPipSupported()
+                && !isInPictureInPictureMode() && !isFinishing()) {
+            enterPipMode();
         }
     }
 

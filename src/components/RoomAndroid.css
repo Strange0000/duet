@@ -1800,3 +1800,52 @@ body:has(.room-video[data-android-fullscreen="true"]) :is(.room-header, .room-re
     height: 42px;
   }
 }
+
+/* 1.0.13 QR/share page: clean bottom-sheet, big QR, code chip,
+   one primary share action, calm secondary actions. Android only. */
+.duet-android-room .room-share-dialog {
+  width: min(94vw, 430px) !important; max-height: 92dvh; overflow-y: auto;
+  border-radius: 26px !important; padding: 1.1rem !important;
+  background: #17101f !important; color: #f4f2f7 !important;
+  border: 1px solid rgb(255 255 255 / 12%) !important;
+}
+.duet-android-room .room-share-dialog::backdrop { background: rgb(5 2 10 / 72%); }
+.duet-android-room .room-share-heading { display:flex; align-items:center; justify-content:space-between; }
+.duet-android-room .room-share-heading h2 { font-size: 1.15rem; margin: 0; }
+.duet-android-room .room-share-heading button {
+  width: 40px; height: 40px; border-radius: 50%; display:grid; place-items:center;
+  background: rgb(255 255 255 / 8%) !important; color: #fff !important; border: 0 !important;
+}
+.duet-android-room .room-share-qr-row {
+  display: grid; justify-items: center; gap: 0.55rem; text-align: center;
+  padding: 1rem 0.5rem 0.4rem;
+}
+.duet-android-room .room-qr-card {
+  display: grid; justify-items: center; gap: 0.55rem; margin: 0;
+  padding: 0.9rem; border-radius: 22px; background: #fff; color: #1e1326;
+}
+.duet-android-room .room-qr-card img { width: 216px !important; height: 216px !important; border-radius: 12px; }
+.duet-android-room .room-qr-card figcaption { font-weight: 800; font-size: 0.9rem; }
+.duet-android-room .room-share-code {
+  font-size: 1.5rem; font-weight: 900; letter-spacing: 0.22em;
+  padding: 0.35rem 0.9rem 0.35rem 1.1rem; border-radius: 999px;
+  background: rgb(139 92 168 / 22%); color: #e4d4ef;
+}
+.duet-android-room .room-share-code-hint { color: #a69fb2; font-size: 0.82rem; }
+.duet-android-room .room-share-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 0.55rem; margin-top: 0.8rem; }
+.duet-android-room .room-share-actions .room-button[data-tone="primary"] { grid-column: 1 / -1; min-height: 50px; border-radius: 14px; font-weight: 800; }
+.duet-android-room .room-share-actions a {
+  display:flex; align-items:center; justify-content:center; min-height:46px; border-radius:14px;
+  background: rgb(255 255 255 / 8%); color:#f4f2f7; text-decoration:none; font-weight:700;
+}
+.duet-android-room .room-share-link-row { display:flex; gap:0.5rem; }
+.duet-android-room .room-share-link-row input {
+  flex:1; min-width:0; min-height:46px; border-radius:14px; padding:0 0.8rem;
+  background: rgb(255 255 255 / 7%); border:1px solid rgb(255 255 255 / 12%); color:#f4f2f7;
+}
+.duet-android-room .room-share-link-row .room-button { min-height:46px; border-radius:14px; padding:0 1rem; font-weight:800; }
+.duet-android-room .room-friend-invite { display:grid; gap:0.5rem; margin-top:0.8rem; }
+.duet-android-room .room-friend-invite select {
+  min-height:48px; border-radius:14px; padding:0 0.8rem;
+  background: rgb(255 255 255 / 7%); border:1px solid rgb(255 255 255 / 12%); color:#f4f2f7;
+}

@@ -650,3 +650,53 @@
   transition: none !important;
   animation: none !important;
 }
+
+/* 1.0.13 phone fix: global purple button rules were painting every
+   profile control purple (stats, tabs, Feed/Grid). Calm stable styles
+   with scoped !important so icons/buttons never change look. */
+#root .studio-application[data-android-profile="true"] .duet-profile-stats button {
+  background: transparent !important; border: 0 !important; box-shadow: none !important;
+  color: var(--dp-ink) !important; border-radius: 0 !important;
+}
+#root .studio-application[data-android-profile="true"] .duet-profile-actions :is(.duet-profile-btn, .social-share > button) {
+  background: var(--dp-surface-soft) !important; color: var(--dp-ink) !important;
+  border: 1px solid var(--dp-line) !important; box-shadow: none !important;
+}
+#root .studio-application[data-android-profile="true"] .duet-profile-actions .duet-profile-btn-primary {
+  background: var(--dp-accent) !important; color: #fff !important; border-color: transparent !important;
+}
+#root .studio-application[data-android-profile="true"] .duet-profile-tabs button {
+  background: transparent !important; color: var(--dp-muted) !important; box-shadow: none !important;
+}
+#root .studio-application[data-android-profile="true"] .duet-profile-tabs button[aria-pressed="true"] {
+  background: var(--dp-surface) !important; color: var(--dp-ink) !important;
+}
+#root .studio-application[data-android-profile="true"] .social-profile-layout {
+  display: grid !important; grid-template-columns: 1fr 1fr; gap: 0.3rem;
+  padding: 0.3rem; border-radius: 14px; background: var(--dp-surface-soft);
+  border: 1px solid var(--dp-line); width: 100%;
+}
+#root .studio-application[data-android-profile="true"] .social-profile-layout button {
+  display: inline-flex !important; align-items: center; justify-content: center; gap: 0.4rem;
+  min-height: 40px; border: 0 !important; border-radius: 11px;
+  background: transparent !important; color: var(--dp-muted) !important;
+  font: inherit; font-size: 0.86rem; font-weight: 700; box-shadow: none !important;
+}
+#root .studio-application[data-android-profile="true"] .social-profile-layout button[aria-pressed="true"] {
+  background: var(--dp-surface) !important; color: var(--dp-ink) !important;
+}
+#root .studio-application[data-android-profile="true"] .social-profile-grid {
+  display: grid !important; grid-template-columns: repeat(3, 1fr); gap: 3px;
+  margin: 0; padding: 0; list-style: none;
+}
+#root .studio-application[data-android-profile="true"] .social-profile-grid li a {
+  display: grid; place-items: center; aspect-ratio: 1; overflow: hidden;
+  border-radius: 10px; background: var(--dp-surface-soft); color: var(--dp-muted);
+  text-decoration: none; font-size: 0.72rem; font-weight: 700; text-align: center; padding: 0.4rem;
+}
+#root .studio-application[data-android-profile="true"] .social-profile-grid :is(img, video) {
+  width: 100%; height: 100%; object-fit: cover; display: block;
+}
+#root .studio-application[data-android-profile="true"] .profile-video-tile {
+  position: relative; display: block; width: 100%; height: 100%; font-size: 0;
+}
