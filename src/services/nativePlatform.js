@@ -419,6 +419,12 @@ export function handleNativeBackButton({ canGoBack = false } = {}, deps = {}) {
     }
   }
 
+  const openFullscreen = doc?.querySelector?.('.room-video[data-android-fullscreen="true"] .room-video-fullscreen');
+  if (openFullscreen && typeof openFullscreen.click === 'function') {
+    openFullscreen.click();
+    return 'closed-fullscreen';
+  }
+
   const openSidebar = doc?.querySelector?.('.studio-application[data-sidebar-open="true"] .studio-app-menu');
   if (openSidebar && typeof openSidebar.click === 'function') {
     openSidebar.click();

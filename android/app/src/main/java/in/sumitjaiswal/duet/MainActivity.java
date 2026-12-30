@@ -476,6 +476,12 @@ public class MainActivity extends BridgeActivity {
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        refreshPipParams();
+    }
+
+    @Override
     protected void onUserLeaveHint() {
         super.onUserLeaveHint();
         if (pipEligible && pipPlaying && !screenShareActive && isPipSupported() && !isInPictureInPictureMode()) {
