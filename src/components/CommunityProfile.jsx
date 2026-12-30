@@ -568,151 +568,35 @@ function GuestProfile({ unavailable }) {
     );
   }
 
-  return <main className="social-page guest-profile-page" data-profile-kind="guest">
-    <section className="social-card social-profile" aria-labelledby="guest-profile-name">
-      <div className="social-profile-info">
-        <div className="guest-profile-avatar">
-          {guest?.avatar ? <ListenerAvatar avatar={guest.avatar} /> : <span>{(guest?.name || 'D')[0].toUpperCase()}</span>}
-        </div>
-        <div className="social-stats" aria-label="Profile counts">
-          <button type="button" onClick={() => setActiveTab('posts')}><strong>{posts.length}</strong><span>{posts.length === 1 ? 'post' : 'posts'}</span></button>
-          <button type="button" onClick={() => setActiveTab('saved')}><strong>{saved.length}</strong><span>saved</span></button>
-          <button type="button" onClick={() => setActiveTab('drafts')}><strong>{drafts.length}</strong><span>{drafts.length === 1 ? 'draft' : 'drafts'}</span></button>
-        </div>
-      </div>
-      <div>
-        <h1 id="guest-profile-name">{guest?.name || 'Duet listener'}</h1>
-        {!guest?.username && <p className="social-muted">Add a @username in Edit profile</p>}
-        {guest?.bio && <p className="social-bio">{guest.bio}</p>}
-      </div>
+  const displayName = guest?.name || 'Duet listener';
+  const initial = displayName[0]?.toUpperCase() || 'D';
 
-      <div className="social-profile-actions">
-        <a className="ig-btn-primary ig-profile-edit-btn" href="/settings/profile">Edit profile</a>
+  return <main className="social-page duet-ed-profile-page" data-profile-kind="guest">
+    <section className="duet-ed-card duet-ed-profile-header" aria-labelledby="guest-profile-name">
+      <div className="duet-ed-profile-top">
+        <div className="duet-ed-avatar" aria-hidden="true">
+          {guest?.avatar ? <ListenerAvatar avatar={guest.avatar} /> : <span>{initial}</span>}
+        </div>
+        <div className="duet-ed-profile-identity">
+          <h1 id="guest-profile-name">{displayName}</h1>
+          <p className="duet-ed-muted">{guest?.username ? `@${guest.username}` : 'Guest profile on this device'}</p>
+        </div>
+        <a href="/settings" className="duet-ed-icon-btn" aria-label="Settings" title="Settings"><Settings size={18} aria-hidden="true" /></a>
+      </div>
+      {guest?.bio && <p className="duet-ed-bio">{guest.bio}</p>}
+      <div className="duet-ed-actions">
+        <a className="studio-app-button" data-variant="primary" href="/settings/profile">Edit profile</a>
         <ShareControl path="/" label="Share Duet" />
-        <div className="social-profile-actions">
-          <button type="button" className="ig-btn-secondary" onClick={() => setComposerOpen((open) => !open)}>
-            <Plus size={15} aria-hidden="true" />
-            New post
-          </button>
-          <a className="ig-btn-secondary" href="/studio/create">Create room</a>
-        </div>
       </div>
-
-      {composerOpen && (
-        <div className="social-card" ref={composerRef}>
-          <input
-            type="text"
-            value={trackTitle}
-            maxLength={80}
-            placeholder="Song title or artist (optional)"
-            onChange={(event) => setTrackTitle(event.target.value)}
-          />
-          <textarea
-            ref={noteRef}
-            rows={2}
-            value={noteText}
-            maxLength={240}
-            placeholder="Share a note about what you’re playing…"
-            onChange={(event) => setNoteText(event.target.value)}
-          />
-          <div className="ig-composer-actions">
-            <button type="button" className="ig-btn-secondary" onClick={() => addEntry('drafts')} disabled={!noteText.trim() && !trackTitle.trim()}>
-              Save draft
-            </button>
-            <button type="button" className="ig-btn-primary" onClick={() => addEntry('posts')} disabled={!noteText.trim() && !trackTitle.trim()}>
-              Share post
-            </button>
-          </div>
-        </div>
-      )}
     </section>
 
-    <nav className="social-tabs" aria-label="Profile content">
-      {[['posts', 'Posts', Disc3], ['saved', 'Saved', Bookmark], ['drafts', 'Drafts', Clock]]
-        .map(([value, label, Icon]) => <button type="button" key={value} aria-pressed={activeTab === value}
-          onClick={() => setActiveTab(value)}>
-          <Icon size={16} strokeWidth={1.8} aria-hidden="true" />
-          <span>{label}</span>
-        </button>)}
-    </nav>
-
-    <section className="guest-profile-section" aria-label={activeTab}>
-      {currentItems.length > 0 ? (
-        <div className="social-feed">
-          {currentItems.map((item) => {
-            const isSaved = saved.some((s) => s.id === item.id);
-            return (
-              <article key={item.id} className="social-card">
-                <div>
-                  <Disc3 size={18} aria-hidden="true" />
-                  <time dateTime={item.createdAt}>{when.format(new Date(item.createdAt))}</time>
-                </div>
-                {item.track && <strong className="ig-content-track">{item.track}</strong>}
-                {item.text && <p className="ig-content-text">{item.text}</p>}
-                <div className="social-post-actions">
-                  {activeTab === 'posts' && (
-                    <button type="button" onClick={() => toggleSavePost(item)}>
-                      <Bookmark size={13} aria-hidden="true" />
-                      {isSaved ? 'Saved' : 'Save'}
-                    </button>
-                  )}
-                  {activeTab === 'drafts' && (
-                    <button type="button" className="ig-mini-primary" onClick={() => publishDraft(item)}>
-                      Publish
-                    </button>
-                  )}
-                  {activeTab !== 'saved' && confirmDeleteId === item.id ? <>
-                    <span>Delete this {activeTab === 'drafts' ? 'draft' : 'post'}?</span>
-                    <button type="button" onClick={() => setConfirmDeleteId(null)}>Cancel</button>
-                    <button type="button" data-tone="danger" onClick={() => { removeItem(activeTab, item.id); setConfirmDeleteId(null); }}>
-                      Confirm delete
-                    </button>
-                  </> : (
-                    <button type="button" aria-label="Delete item" onClick={() => {
-                      if (activeTab === 'saved') removeItem(activeTab, item.id);
-                      else setConfirmDeleteId(item.id);
-                    }}>
-                      <Trash2 size={13} aria-hidden="true" />
-                    </button>
-                  )}
-                </div>
-              </article>
-            );
-          })}
-        </div>
-      ) : (
-        <div className="social-empty">
-          <span aria-hidden="true">
-            {activeTab === 'posts' ? <Disc3 size={30} strokeWidth={1.6} /> : activeTab === 'saved' ? <Bookmark size={30} strokeWidth={1.6} /> : <Clock size={30} strokeWidth={1.6} />}
-          </span>
-          <h2>
-            {activeTab === 'posts' ? 'No posts yet' : activeTab === 'saved' ? 'No saved posts' : 'No drafts yet'}
-          </h2>
-          <p>
-            {activeTab === 'posts'
-              ? 'Share your first listening moment with your followers.'
-              : activeTab === 'saved'
-                ? 'Bookmark your favourite tracks and posts to keep them handy.'
-                : 'Start writing a post and save it as a draft to finish later.'}
-          </p>
-          {activeTab !== 'saved' && (
-            <button type="button" className="ig-btn-primary" onClick={() => setComposerOpen(true)}>
-              {activeTab === 'drafts' ? 'Write a draft' : 'Create your first post'}
-            </button>
-          )}
-        </div>
-      )}
-    </section>
-
-    <section className="social-empty social-profile-account">
-        <h2>{guest ? 'Keep this profile everywhere' : unavailable ? 'Create your Duet account' : 'Make a Community profile'}</h2>
-        <p>{guest
-          ? 'You are using a guest profile on this device. Sign in or create an account to keep your name, username, and photo across devices, rooms, Karaoke, and chat.'
-          : 'Keep your name, username, and uploaded photo across rooms, Karaoke, and chat.'}</p>
-        <div className="social-profile-actions">
-          <a className="studio-app-button" data-variant="primary" href="/sign-up">Create account</a>
-          <a className="studio-app-button" href="/sign-in">Log in</a>
-        </div>
+    <section className="duet-ed-card duet-ed-callout" aria-label="Account sync">
+      <h2>{unavailable ? 'Create your Duet account' : 'Save your profile everywhere'}</h2>
+      <p className="duet-ed-muted">Sign in to keep your name, handle, and photo across rooms and devices.</p>
+      <div className="duet-ed-actions">
+        <a className="studio-app-button" data-variant="primary" href="/sign-up">Create account</a>
+        <a className="studio-app-button" href="/sign-in">Sign in</a>
+      </div>
     </section>
   </main>;
 }
@@ -724,7 +608,6 @@ export default function CommunityProfile({ handle, edit, onListen }) {
   const account = useCommunityData(token && !edit ? '/me' : null, token);
   const [editable, setEditable] = useState(null);
   const [editError, setEditError] = useState('');
-  const [signingOut, setSigningOut] = useState(false);
   const profile = account.data?.profile;
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {

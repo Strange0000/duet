@@ -1,7 +1,35 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-11-30T16:47:52Z",
-  "title": "Design System: Duet",
+  "generatedAt": "2026-12-30T12:41:00Z",
+  "title": "Design System: Duet (Editorial Dark-First Minimalism)",
+  "tokens": {
+    "dark": {
+      "bg": "#0f0d13",
+      "surface": "#16131c",
+      "surfaceRaised": "#1f1b27",
+      "line": "rgba(255, 255, 255, 0.10)",
+      "ink": "#f4f2f7",
+      "muted": "#a79fb3",
+      "accent": "#8b5ca8",
+      "accentInk": "#ffffff",
+      "danger": "#f43f5e"
+    },
+    "light": {
+      "bg": "#f7f6f9",
+      "surface": "#ffffff",
+      "surfaceRaised": "#efedf3",
+      "line": "rgba(25, 22, 29, 0.11)",
+      "ink": "#19161d",
+      "muted": "#5d5568",
+      "accent": "#6d4384",
+      "accentInk": "#ffffff",
+      "danger": "#be123c"
+    }
+  },
+  "typography": {
+    "display": "Bricolage Grotesque, system-ui, sans-serif",
+    "body": "Manrope, system-ui, sans-serif"
+  },
   "extensions": {
     "breakpoints": [
       { "name": "compact-studio", "value": "620px" },
@@ -13,14 +41,19 @@
       "name": "Primary button",
       "kind": "button",
       "refersTo": "button-primary",
-      "description": "Start a room or submit the current step.",
-      "html": "<button class=\"duet-primary\">Create a Room</button>",
-      "css": ".duet-primary{min-height:44px;border:1px solid #ffb768;border-radius:.65rem;padding:.625rem .75rem;background:#ffb768;color:#25180c;font:700 1rem/1.25 Manrope,system-ui,sans-serif}.duet-primary:hover{background:#ffd1a0}.duet-primary:focus-visible{outline:2px solid #ffb768;outline-offset:2px}"
+      "description": "Primary action with flat plum fill and crisp label contrast.",
+      "html": "<button class=\"duet-primary\">Create room</button>",
+      "css": ".duet-primary{min-height:44px;border:1px solid transparent;border-radius:10px;padding:0.625rem 1rem;background:#8b5ca8;color:#fff;font:600 0.9375rem/1.25 Manrope,system-ui,sans-serif}.duet-primary:hover{background:#7c4e98}.duet-primary:focus-visible{outline:2px solid #8b5ca8;outline-offset:2px}"
     }
   ],
   "narrative": {
-    "northStar": "A shared listening studio",
-    "overview": "Charcoal surfaces and amber controls connect the homepage, account pages, and the room. The public homepage gives guests immediate access and links to focused pages for the other features.",
-    "keyCharacteristics": ["Centered account actions", "Original record-booth photography", "Separate discovery and playback pages"]
+    "northStar": "Editorial dark-first minimalism for synced listening",
+    "overview": "Flat, quiet charcoal surfaces and crisp off-white ink anchored by a single plum accent. Light mode mirrors the same clean hierarchy with neutral paper surfaces and deep plum accents. Zero rainbow glass clutter, single-purpose sections, and direct human copy.",
+    "keyCharacteristics": [
+      "Flat surfaces with hairline borders instead of heavy nested blur cards",
+      "Single plum accent reserved for primary actions and active states",
+      "Short, honest copy with no marketing fluff or fake empty-state clutter",
+      "Consistent 44px touch targets and compact single-line headings"
+    ]
   }
 }
