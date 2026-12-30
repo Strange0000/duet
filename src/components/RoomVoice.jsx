@@ -334,6 +334,7 @@ export default function RoomVoice({ session, participants, onDucking, onMicState
   const stagePanelId = useId();
   const activeAttempt = useRef(null);
   const leftVoice = useRef(false);
+  const pendingScreenShare = useRef(false);
   const [room, setRoom] = useState(null);
   const [boosted, setBoosted] = useState(() => Boolean(loadVoicePrefs().boosted));
   const [muted, setMuted] = useState(true);
@@ -376,6 +377,17 @@ export default function RoomVoice({ session, participants, onDucking, onMicState
     document.addEventListener('keydown', escape);
     return () => { document.removeEventListener('keydown', escape); };
   }, [stageAudioOpen]);
+
+  // Screen share tapped before voice joined: join first (listen-only,
+  // mic stays off), then open the share flow once RoomScreen mounts.
+  useEffect(() => {
+    if (!room || !pendingScreenShare.current) return undefined;
+    pendingScreenShare.current = false;
+    const timer = setTimeout(() => {
+      window.dispatchEvent(new CustomEvent('duet:screen-share-request'));
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [room]);
 
   // Both listeners keep their own music mix for the entire shared performance.
   const duck = !karaoke && speakers.length > 0;
@@ -907,14 +919,22 @@ export default function RoomVoice({ session, participants, onDucking, onMicState
       {room && <RoomScreen room={room} screenNode={screenNode} stageNode={stageNode}/>}
       {!room && isAndroidApp() && (
         // Single screen-share entry point (top bar). RoomScreen only
-        // mounts after voice joins; before that the icon still shows
-        // and honestly explains the Android limit instead of the old
-        // duplicate "Screen share" row inside the ••• menu.
+        // mounts after voice joins, so before that tapping share joins
+        // voice first (mic stays off) and then opens the native
+        // screen-share consent dialog. No duplicate ••• row.
         <button type="button" className="room-button room-tool-icon screen-start"
+          data-screen-state={busy ? 'choosing' : 'idle'}
           aria-label="Share screen" title="Share screen"
           onClick={() => {
-            setFeedback('Screen share is not in the Android app yet — join from a browser or PC to share.');
-            setAsking(true);
+            if (!connected) {
+              setFeedback('Reconnecting — screen share will work once the room reconnects.');
+              setAsking(true);
+              return;
+            }
+            pendingScreenShare.current = true;
+            setFeedback('Joining voice, then screen share will open…');
+            // Voice may already be auto-joining; don't restart it.
+            if (!busy) void join(false);
           }}>
           <MonitorUp size={18} aria-hidden="true" />
         </button>

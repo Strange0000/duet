@@ -9,6 +9,8 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.media.AudioAttributes;
+import android.net.Uri;
 import android.os.Build;
 import androidx.core.app.NotificationCompat;
 import androidx.core.app.NotificationManagerCompat;
@@ -34,30 +36,77 @@ public final class DuetNotifications {
 
     private DuetNotifications() {}
 
+    // _v2 ids (1.0.6): Android freezes a channel's sound at creation,
+    // so adding the signature Duet chime (res/raw/duet_chime — the
+    // A4->C#5->E5 plum arpeggio from Windows/web, soft pluck duet
+    // harmony) required fresh channels. Old ids are deleted below;
+    // per-channel user tweaks on the old ids do not carry over, which
+    // is an Android platform limit. Playback/media channel unchanged.
+    private static final String[] LEGACY_CHANNELS = {
+            "duet_chat", "duet_join_requests", "duet_karaoke",
+            "duet_messages", "duet_social", "duet_events"
+    };
+
+    /** Map any legacy/unknown channel id onto its _v2 chime channel. */
+    static String normalizeChannel(String channel) {
+        if (channel == null) return "duet_social_v2";
+        switch (channel) {
+            case "duet_chat":
+            case "duet_chat_v2":
+                return "duet_chat_v2";
+            case "duet_join_requests":
+            case "duet_join_requests_v2":
+                return "duet_join_requests_v2";
+            case "duet_karaoke":
+            case "duet_karaoke_v2":
+                return "duet_karaoke_v2";
+            case "duet_messages":
+            case "duet_messages_v2":
+                return "duet_messages_v2";
+            case "duet_events":
+            case "duet_events_v2":
+                return "duet_events_v2";
+            case "duet_social":
+            case "duet_social_v2":
+            default:
+                return "duet_social_v2";
+        }
+    }
+
     public static void ensureChannels(Context context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
         NotificationManager manager = context.getSystemService(NotificationManager.class);
         if (manager == null) return;
-        createChannel(manager, "duet_chat", "Room chat",
-                "Messages in your listening room", NotificationManager.IMPORTANCE_HIGH);
-        createChannel(manager, "duet_join_requests", "Join requests",
-                "People asking to join your room", NotificationManager.IMPORTANCE_HIGH);
-        createChannel(manager, "duet_karaoke", "Karaoke turns",
-                "When the mic passes to you", NotificationManager.IMPORTANCE_HIGH);
-        createChannel(manager, "duet_messages", "Messages",
-                "Direct messages from listeners", NotificationManager.IMPORTANCE_HIGH);
-        createChannel(manager, "duet_social", "Social",
-                "New followers, likes and comments", NotificationManager.IMPORTANCE_DEFAULT);
-        createChannel(manager, "duet_events", "Events",
-                "Scheduled party invites and reminders", NotificationManager.IMPORTANCE_DEFAULT);
+        Uri chime = Uri.parse("android.resource://" + context.getPackageName()
+                + "/" + R.raw.duet_chime);
+        createChannel(manager, "duet_chat_v2", "Room chat",
+                "Messages in your listening room", NotificationManager.IMPORTANCE_HIGH, chime);
+        createChannel(manager, "duet_join_requests_v2", "Join requests",
+                "People asking to join your room", NotificationManager.IMPORTANCE_HIGH, chime);
+        createChannel(manager, "duet_karaoke_v2", "Karaoke turns",
+                "When the mic passes to you", NotificationManager.IMPORTANCE_HIGH, chime);
+        createChannel(manager, "duet_messages_v2", "Messages",
+                "Direct messages from listeners", NotificationManager.IMPORTANCE_HIGH, chime);
+        createChannel(manager, "duet_social_v2", "Social",
+                "New followers, likes and comments", NotificationManager.IMPORTANCE_DEFAULT, chime);
+        createChannel(manager, "duet_events_v2", "Events",
+                "Scheduled party invites and reminders", NotificationManager.IMPORTANCE_DEFAULT, chime);
+        for (String legacy : LEGACY_CHANNELS) {
+            manager.deleteNotificationChannel(legacy);
+        }
     }
 
     private static void createChannel(NotificationManager manager, String id, String name,
-                                      String description, int importance) {
+                                      String description, int importance, Uri sound) {
         NotificationChannel channel = new NotificationChannel(id, name, importance);
         channel.setDescription(description);
         channel.setShowBadge(true);
         channel.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
+        // Signature Duet chime; DND / channel settings still respected.
+        channel.setSound(sound, new AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build());
         manager.createNotificationChannel(channel);
     }
 
@@ -67,7 +116,7 @@ public final class DuetNotifications {
             JSONObject payload = new JSONObject(payloadJson);
             ensureChannels(context);
             int id = payload.optInt("id", 10001);
-            String channel = payload.optString("channel", "duet_social");
+            String channel = normalizeChannel(payload.optString("channel", "duet_social_v2"));
             String title = payload.optString("title", "Duet");
             String body = payload.optString("body", "");
             String subText = payload.optString("subText", "Duet");
@@ -238,18 +287,9 @@ public final class DuetNotifications {
             String type = value(data, "type");
             String route = value(data, "route");
             if (!route.startsWith("/") || route.startsWith("//")) route = "/notifications";
-            String channel = value(data, "channel");
-            switch (channel) {
-                case "duet_chat":
-                case "duet_join_requests":
-                case "duet_karaoke":
-                case "duet_messages":
-                case "duet_social":
-                case "duet_events":
-                    break;
-                default:
-                    channel = "duet_social";
-            }
+            // FCM payloads carry the _v2 id; legacy ids from an older
+            // server deploy are normalised onto the chime channels.
+            String channel = normalizeChannel(value(data, "channel"));
 
             JSONObject payload = new JSONObject();
             payload.put("id", notificationIdForKey(value(data, "notificationKey")));

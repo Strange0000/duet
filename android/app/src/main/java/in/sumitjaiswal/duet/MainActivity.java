@@ -15,6 +15,8 @@ import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.content.res.Configuration;
 import android.media.AudioManager;
+import android.media.projection.MediaProjectionConfig;
+import android.media.projection.MediaProjectionManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.util.Rational;
@@ -33,6 +35,8 @@ import java.util.List;
 
 public class MainActivity extends BridgeActivity {
     public static final int REQ_MEDIA_PERMISSIONS = 4202;
+    public static final int REQ_SCREEN_SHARE = 4203;
+    private boolean pendingScreenShareDataSaver = false;
 
     private static WeakReference<MainActivity> activeInstance = new WeakReference<>(null);
     private boolean noisyReceiverRegistered = false;
@@ -90,6 +94,87 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    /** Screen-share state for JS: started / denied / stopped / error. */
+    public static void dispatchScreenShareEvent(String state, String extraJson) {
+        MainActivity activity = activeInstance.get();
+        if (activity != null && state != null) {
+            String detail = "{\"state\":\"" + state + "\""
+                    + (extraJson != null && !extraJson.isEmpty() ? "," + extraJson : "") + "}";
+            activity.emitJsEvent("duet:native-screen-share", detail);
+        }
+    }
+
+    /** One captured JPEG frame (base64) for the JS canvas track. */
+    public static void emitScreenFrame(String base64Jpeg) {
+        MainActivity activity = activeInstance.get();
+        if (activity == null || base64Jpeg == null) return;
+        activity.runOnUiThread(() -> {
+            if (activity.getBridge() == null || activity.getBridge().getWebView() == null) return;
+            // Base64 alphabet has no quote/backslash, safe to inline.
+            activity.getBridge().getWebView().evaluateJavascript(
+                    "window.__duetScreenFrame&&window.__duetScreenFrame('" + base64Jpeg + "');",
+                    null);
+        });
+    }
+
+    /**
+     * Show the system screen-capture consent dialog (every session).
+     * The result starts DuetScreenShareService, which owns capture.
+     */
+    public void requestScreenShare(boolean dataSaver) {
+        runOnUiThread(() -> {
+            try {
+                pendingScreenShareDataSaver = dataSaver;
+                MediaProjectionManager manager =
+                        (MediaProjectionManager) getSystemService(Context.MEDIA_PROJECTION_SERVICE);
+                Intent consent;
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                    // Android 14+: let the user choose whole screen or
+                    // a single app; default config would force one app.
+                    consent = manager.createScreenCaptureIntent(
+                            MediaProjectionConfig.createConfigForUserChoice());
+                } else {
+                    consent = manager.createScreenCaptureIntent();
+                }
+                startActivityForResult(consent, REQ_SCREEN_SHARE);
+            } catch (Exception e) {
+                dispatchScreenShareEvent("error",
+                        "\"message\":\"Screen share is not available on this phone.\"");
+            }
+        });
+    }
+
+    public void stopScreenShare() {
+        Intent intent = new Intent(this, DuetScreenShareService.class);
+        intent.setAction(DuetScreenShareService.ACTION_STOP);
+        try {
+            startService(intent);
+        } catch (Exception ignored) {
+            // Service may already be stopped.
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != REQ_SCREEN_SHARE) return;
+        if (resultCode != RESULT_OK || data == null) {
+            dispatchScreenShareEvent("denied", "");
+            return;
+        }
+        Intent intent = new Intent(this, DuetScreenShareService.class);
+        intent.setAction(DuetScreenShareService.ACTION_START);
+        intent.putExtra(DuetScreenShareService.EXTRA_RESULT_CODE, resultCode);
+        intent.putExtra(DuetScreenShareService.EXTRA_RESULT_DATA, data);
+        intent.putExtra(DuetScreenShareService.EXTRA_DATA_SAVER, pendingScreenShareDataSaver);
+        try {
+            ContextCompat.startForegroundService(this, intent);
+        } catch (Exception e) {
+            dispatchScreenShareEvent("error",
+                    "\"message\":\"Screen share could not start on this phone.\"");
+        }
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -126,6 +211,9 @@ public class MainActivity extends BridgeActivity {
 
         registerNoisyReceiver();
         registerPipReceiver();
+        // Create the _v2 chime channels (and delete legacy ids) at
+        // launch so Android settings + first notification are correct.
+        DuetNotifications.ensureChannels(this);
     }
 
     private void registerNoisyReceiver() {
@@ -362,6 +450,7 @@ public class MainActivity extends BridgeActivity {
             }
             pipReceiverRegistered = false;
         }
+        stopScreenShare();
         if (activeInstance.get() == this) {
             activeInstance.clear();
         }

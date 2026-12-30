@@ -440,3 +440,13 @@ button.screen-stop {background:#982846;color:#fff;cursor:pointer;min-height:42px
     text-align: center;
   }
 }
+
+/* Android screen share states on the single top-bar icon. */
+#root .screen-start[data-screen-state="live"] {
+  background: #982846;
+  color: #fff;
+}
+#root .screen-start[data-screen-state="choosing"],
+#root .screen-start[data-screen-state="publishing"] {
+  opacity: 0.65;
+}

@@ -3,14 +3,19 @@
 // DuetNotifications.java behind window.DuetNative.showNotification(json).
 // Website/Windows never call this (callers gate on isAndroidApp()).
 
+// _v2 channel ids (1.0.6): Android freezes a channel's sound at
+// creation, so the signature Duet chime (res/raw/duet_chime, the
+// A4->C#5->E5 plum arpeggio) needed fresh channels. Native deletes
+// the old ids in DuetNotifications.ensureChannels. Playback/media
+// channel is unchanged and stays silent/low.
 export const NOTIFICATION_CHANNELS = {
   playback: 'duet_playback',
-  chat: 'duet_chat',
-  join: 'duet_join_requests',
-  karaoke: 'duet_karaoke',
-  messages: 'duet_messages',
-  social: 'duet_social',
-  events: 'duet_events',
+  chat: 'duet_chat_v2',
+  join: 'duet_join_requests_v2',
+  karaoke: 'duet_karaoke_v2',
+  messages: 'duet_messages_v2',
+  social: 'duet_social_v2',
+  events: 'duet_events_v2',
 };
 
 export const NOTIFICATION_TOGGLES = [

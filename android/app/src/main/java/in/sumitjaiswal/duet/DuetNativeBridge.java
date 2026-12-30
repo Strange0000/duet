@@ -234,6 +234,22 @@ public class DuetNativeBridge {
         });
     }
 
+    /** Real Android screen share: system consent dialog, then capture. */
+    @JavascriptInterface
+    public boolean isScreenShareSupported() {
+        return true;
+    }
+
+    @JavascriptInterface
+    public void startScreenShare(boolean dataSaver) {
+        activity.requestScreenShare(dataSaver);
+    }
+
+    @JavascriptInterface
+    public void stopScreenShare() {
+        activity.stopScreenShare();
+    }
+
     /** Immersive landscape video stage (no element fullscreen in WebView). */
     @JavascriptInterface
     public void setImmersiveFullscreen(boolean enabled) {

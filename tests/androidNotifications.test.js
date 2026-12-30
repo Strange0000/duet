@@ -16,7 +16,7 @@ describe('android notification payloads', () => {
     const payload = buildNotificationPayload('chat', {
       senderName: 'Aarav', text: 'This song is perfect', roomCode: 'MQ2Y4Q', messageId: 'm1',
     }, allOn);
-    expect(payload.channel).toBe('duet_chat');
+    expect(payload.channel).toBe('duet_chat_v2');
     expect(payload.title).toBe('Aarav');
     expect(payload.actions.map((a) => a.id)).toEqual(['reply-room-chat', 'open']);
     expect(payload.actions[0].reply).toBe(true);
@@ -24,7 +24,7 @@ describe('android notification payloads', () => {
 
   it('join request has approve/decline; karaoke has sing/pass', () => {
     const join = buildNotificationPayload('join', { name: 'Meera', requestId: 'r1', roomCode: 'MQ2Y4Q', listening: 3 }, allOn);
-    expect(join.channel).toBe('duet_join_requests');
+    expect(join.channel).toBe('duet_join_requests_v2');
     expect(join.actions.map((a) => a.label)).toEqual(['Approve', 'Decline']);
     const karaoke = buildNotificationPayload('karaoke', { roomCode: 'MQ2Y4Q', fromName: 'Aarav' }, allOn);
     expect(karaoke.actions.map((a) => a.label)).toEqual(['Sing now', 'Pass']);
@@ -32,18 +32,18 @@ describe('android notification payloads', () => {
 
   it('message/follow/like/comment/event use their own channels and routes', () => {
     const dm = buildNotificationPayload('message', { name: 'Sana', handle: 'sana', text: 'hi', messageId: 'd1' }, allOn);
-    expect(dm.channel).toBe('duet_messages');
+    expect(dm.channel).toBe('duet_messages_v2');
     expect(dm.route).toBe('/messages?to=sana');
     expect(dm.markRead).toEqual({ kind: 'dm', handle: 'sana', through: 'd1' });
     const follow = buildNotificationPayload('follow', { actorName: 'Sana', handle: 'sana', entryId: 'e1' }, allOn);
-    expect(follow.channel).toBe('duet_social');
+    expect(follow.channel).toBe('duet_social_v2');
     expect(follow.actions[0].id).toBe('follow-back');
     const like = buildNotificationPayload('like', { actorName: 'Rohan', postId: 'p1', entryId: 'e2' }, allOn);
     expect(like.route).toBe('/community?post=p1');
     const comment = buildNotificationPayload('comment', { actorName: 'Rohan', postId: 'p1', text: 'nice', entryId: 'e3' }, allOn);
     expect(comment.title).toContain('commented');
     const event = buildNotificationPayload('event', { eventId: 'MQ2Y4Q', title: 'Party', route: '/party/MQ2Y4Q' }, allOn);
-    expect(event.channel).toBe('duet_events');
+    expect(event.channel).toBe('duet_events_v2');
     expect(event.actions[0].label).toBe('View event');
   });
 
@@ -113,5 +113,32 @@ describe('notification action routing', () => {
     expect(result).toBe('open');
     expect(win.dispatchEvent).toHaveBeenCalled();
     expect(win.location.assign).toHaveBeenCalledWith('/messages?to=sana');
+  });
+});
+
+describe('signature Duet chime channels (1.0.6)', () => {
+  it('all alert channels are _v2 with the raw chime sound; legacy deleted', async () => {
+    const { readFileSync, existsSync } = await import('node:fs');
+    const java = readFileSync(
+      'android/app/src/main/java/in/sumitjaiswal/duet/DuetNotifications.java', 'utf8');
+    for (const id of ['duet_chat_v2', 'duet_join_requests_v2', 'duet_karaoke_v2',
+      'duet_messages_v2', 'duet_social_v2', 'duet_events_v2']) {
+      expect(java).toContain(`"${id}"`);
+    }
+    expect(java).toContain('R.raw.duet_chime');
+    expect(java).toContain('channel.setSound(sound');
+    expect(java).toContain('USAGE_NOTIFICATION');
+    expect(java).toContain('deleteNotificationChannel(legacy)');
+    expect(java).toContain('normalizeChannel');
+    // Playback/media channel is not a chime channel.
+    expect(java).not.toContain('duet_playback_v2');
+    // WAV is generated at Android build time, not committed.
+    expect(existsSync('scripts/generate-notification-sound.py')).toBe(true);
+    const gradle = readFileSync('android/app/build.gradle', 'utf8');
+    expect(gradle).toContain('generateDuetChime');
+    expect(gradle).toContain('generate-notification-sound.py');
+    const server = readFileSync('server/src/services/pushNotifications.js', 'utf8');
+    expect(server).toContain("channel: 'duet_messages_v2'");
+    expect(server).not.toContain("channel: 'duet_messages'");
   });
 });

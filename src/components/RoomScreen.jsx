@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import './RoomScreen.css';
 import { isDesktopApp } from '../desktop/desktop.js';
+import { createScreenCanvasTrack, isDataSaverOn, nativeScreenShareBridge } from '../utils/androidScreenShare';
 
 const SHARE_SOURCES = [
   {
@@ -293,11 +294,22 @@ export default function RoomScreen({room, stageNode, screenNode}) {
     if (!session || current.current !== session) return;
     current.current = null;
     releaseSound(session);
+    if (session.android) {
+      // Stop native capture (app stop, room leave, unmount, revoke).
+      // Idempotent in native; also unblocks a consent-dialog wait.
+      session.expectingNative = false;
+      session.nativeResolve?.({ok:false,cancelled:true});
+      if (typeof window !== 'undefined' && window.__duetScreenFrame === session.frameHandler) {
+        delete window.__duetScreenFrame;
+      }
+      try { nativeScreenShareBridge()?.stopScreenShare(); } catch { /* bridge gone */ }
+    }
     if (session.track) {
       session.track.mediaStreamTrack.removeEventListener('ended',session.ended);
       session.track.stop();
       // LiveKit waits for an in-flight publish before unpublishing the track.
-      if (!unpublished) void room.localParticipant.unpublishTrack(session.track).catch(()=>{});
+      // Android publishes the canvas MediaStreamTrack directly.
+      if (!unpublished) void room.localParticipant.unpublishTrack(session.publishTarget || session.track).catch(()=>{});
     }
     setLocalTrack(null);
     setState('idle');
@@ -334,7 +346,8 @@ export default function RoomScreen({room, stageNode, screenNode}) {
     }
     function revoked(pub) {
       const session = current.current;
-      if (session?.track && session.track === pub.track) finish(session,true);
+      if (session?.track && (session.track === pub.track
+        || session.track.mediaStreamTrack === pub.track?.mediaStreamTrack)) finish(session,true);
       else if (session?.audio && session.audio===pub.track) releaseSound(session,true);
     }
     // LiveKit emits unsubscribe before clearing publication.track.
@@ -347,11 +360,24 @@ export default function RoomScreen({room, stageNode, screenNode}) {
     };
     for (const [name,fn] of Object.entries(handlers)) room.on(name,fn);
     window.addEventListener('pagehide',stop);
+    // Native Android capture events: notification Stop / system revoke
+    // must unpublish here; a late consent approval after the user
+    // cancelled in-app must not leave capture running orphaned.
+    const onNativeScreenShare = (event) => {
+      const detail = event.detail || {};
+      const session = current.current;
+      if (detail.state === 'stopped' && session?.android) finish(session);
+      else if (detail.state === 'started' && !session?.expectingNative) {
+        try { nativeScreenShareBridge()?.stopScreenShare(); } catch { /* ignore */ }
+      }
+    };
+    window.addEventListener('duet:native-screen-share', onNativeScreenShare);
     if (room.state && room.state!=='connected') lost(); else restored();
     return () => {
       disposed = true;
       for (const [name,fn] of Object.entries(handlers)) room.off?.(name,fn);
       window.removeEventListener('pagehide',stop);
+      window.removeEventListener('duet:native-screen-share', onNativeScreenShare);
       stop();
     };
   },[room]);
@@ -443,28 +469,104 @@ export default function RoomScreen({room, stageNode, screenNode}) {
     ...(localTrack ? [{id:'local-screen', name:'You', track:localTrack, audio:null, local:true}] : []),
   ];
   const focusedScreen = desktopScreens.find(screen => screen.id === focusedId) || desktopScreens[0];
+  // Real Android screen share: native MediaProjection capture ->
+  // JPEG frames over the bridge -> canvas track -> same LiveKit
+  // screen_share publication web uses, so viewers need no changes.
+  async function startAndroid(bridge) {
+    if (current.current || interrupted.current) return;
+    const session = {android:true, expectingNative:true, dataSaver:isDataSaverOn()};
+    current.current = session;
+    setError('');
+    setState('choosing');
+    const started = await new Promise((resolve) => {
+      session.nativeResolve = resolve;
+      session.nativeListener = (event) => {
+        const detail = event.detail || {};
+        if (detail.state === 'started') resolve({ok:true, width:detail.width, height:detail.height});
+        else if (detail.state === 'denied') resolve({ok:false, denied:true});
+        else if (detail.state === 'error') resolve({ok:false, message:detail.message});
+      };
+      window.addEventListener('duet:native-screen-share', session.nativeListener);
+      try { bridge.startScreenShare(session.dataSaver); }
+      catch { resolve({ok:false}); }
+    });
+    window.removeEventListener('duet:native-screen-share', session.nativeListener);
+    session.expectingNative = false;
+    if (current.current !== session) {
+      // Cancelled while the consent dialog was open; native capture
+      // (if it just started) is stopped by the orphan guard / here.
+      try { bridge.stopScreenShare(); } catch { /* ignore */ }
+      return;
+    }
+    if (!started.ok) {
+      current.current = null;
+      setState('idle');
+      if (!started.cancelled) {
+        setError(started.denied
+          ? 'Screen sharing cancelled. Tap share and allow the system dialog to share your screen.'
+          : started.message || 'Unable to share. Rejoin voice and try again.');
+      }
+      return;
+    }
+    try {
+      const canvasTrack = createScreenCanvasTrack({width:started.width, height:started.height});
+      session.canvasTrack = canvasTrack;
+      session.frameHandler = (base64) => canvasTrack.drawFrame(base64);
+      window.__duetScreenFrame = session.frameHandler;
+      const mediaStreamTrack = canvasTrack.mediaStreamTrack;
+      if (!mediaStreamTrack) throw new Error('No canvas track');
+      session.track = {kind:'video', mediaStreamTrack, stop:() => canvasTrack.stop()};
+      session.publishTarget = mediaStreamTrack;
+      session.ended = () => finish(session);
+      mediaStreamTrack.addEventListener?.('ended', session.ended, {once:true});
+      setLocalTrack(session.track);
+      setState('publishing');
+      await room.localParticipant.publishTrack(mediaStreamTrack, {
+        source:'screen_share', simulcast:false,
+        screenShareEncoding:{
+          maxBitrate:session.dataSaver ? 600000 : 1500000,
+          maxFramerate:session.dataSaver ? 8 : 15,
+        },
+      });
+      if (current.current !== session) return;
+      setWithSound(false);
+      setState('live');
+    } catch {
+      if (current.current === session) {
+        finish(session);
+        setError('Unable to share. Rejoin voice and try again.');
+      }
+    }
+  }
+
+  const androidBridge = nativeScreenShareBridge();
   const requestShare = () => {
     if (supported) { setOptions(true); return; }
-    // Android WebView has no getDisplayMedia and there is no native
-    // MediaProjection path yet: keep the option visible and say so
-    // plainly instead of silently hiding screen share.
-    setError('Screen share is not in the Android app yet — join from a browser or PC to share.');
+    if (androidBridge) { void startAndroid(androidBridge); return; }
+    // No getDisplayMedia and no native bridge (older app / browser):
+    // keep the option visible and say so plainly.
+    setError('Screen sharing is not available here — join from a browser, PC, or the updated Android app to share.');
   };
   useEffect(() => {
     const onRequest = () => requestShare();
     window.addEventListener('duet:screen-share-request', onRequest);
     return () => window.removeEventListener('duet:screen-share-request', onRequest);
   });
+  const sharing = state !== 'idle';
   const control = <button type="button" className="room-button room-tool-icon screen-start"
-    disabled={offline} aria-label="Share screen" title="Share screen" onClick={requestShare}>
-    <MonitorUp size={18}/>
+    data-screen-state={state}
+    disabled={offline}
+    aria-label={live ? 'Stop sharing screen' : sharing ? 'Cancel screen share' : 'Share screen'}
+    title={live ? 'Sharing your screen · Stop' : sharing ? 'Starting screen share…' : 'Share screen'}
+    onClick={() => { if (sharing) stop(); else requestShare(); }}>
+    {live ? <MonitorOff size={18}/> : <MonitorUp size={18}/>}
   </button>;
   return <>
     {options && createPortal(<ShareOptions cancel={()=>setOptions(false)} start={start}/>,document.body)}
-    {state==='idle' && (stageNode ? createPortal(control,stageNode) : control)}
+    {(state==='idle' || androidBridge) && (stageNode ? createPortal(control,stageNode) : control)}
     {createPortal(<>
       {state!=='idle' && <button type="button" className="screen-stop" onClick={stop}>
-        <MonitorOff size={17}/>{live ? (withSound?'Sharing with sound · Stop':'Video only · Stop') : 'Cancel screen share'}
+        <MonitorOff size={17}/>{live ? (withSound?'Sharing with sound · Stop':androidBridge?'Sharing your screen · Stop':'Video only · Stop') : 'Cancel screen share'}
       </button>}
       {error && <div className="screen-alert" role="alert">{error}<button onClick={()=>setError('')}>Dismiss</button></div>}
     </>,stageNode || document.body)}
