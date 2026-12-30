@@ -572,10 +572,10 @@ html[data-karaoke="true"] .duet-youtube-frame {
 .karaoke-line-text {
   display: inline;
   font-family: var(--studio-display, Georgia, serif);
-  font-size: calc(clamp(1.45rem, 3.8vw, 2.8rem) * var(--karaoke-scale, 1));
+  font-size: calc(clamp(1.1rem, 2.6vw, 2.05rem) * var(--karaoke-scale, 1));
   font-weight: 400;
-  line-height: 1.26;
-  letter-spacing: -0.025em;
+  line-height: 1.32;
+  letter-spacing: -0.02em;
   color: rgb(244 231 252 / 56%);
   overflow-wrap: anywhere;
   transition: color 220ms ease, font-size 200ms ease, text-shadow 220ms ease;
@@ -587,7 +587,7 @@ html[data-karaoke="true"] .duet-youtube-frame {
 
 /* Active glowing lyric line with real-time left-to-right karaoke fill sweep */
 .karaoke-line[data-current="true"] .karaoke-line-btn {
-  transform: scale(1.06);
+  transform: scale(1.03);
 }
 
 .karaoke-line[data-current="true"] .karaoke-line-text {

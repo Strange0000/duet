@@ -1040,7 +1040,7 @@
 }
 
 .duet-room .room-video-details .room-track-title {
-  font-size: clamp(1.3rem, 2.1vw, 2rem);
+  font-size: clamp(1.15rem, 1.8vw, 1.65rem);
   line-height: 1.1;
 }
 
