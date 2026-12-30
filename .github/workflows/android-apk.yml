@@ -86,6 +86,27 @@ jobs:
             android/app/build/outputs/bundle/**/*.aab
           if-no-files-found: error
 
+      - name: Publish APK to GitHub Release
+        if: github.event_name == 'workflow_dispatch' && inputs.release == true && steps.keystore.outputs.signed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VER=$(sed -nE "s/.*appVersionName[[:space:]]*=[[:space:]]*'([^']+)'.*/\1/p" android/app/build.gradle | head -n1)
+          if [ -z "$VER" ]; then echo "Failed to read appVersionName"; exit 1; fi
+          APK="Duet-${VER}.apk"
+          TAG="android-v${VER}"
+          cp android/app/build/outputs/apk/release/app-release.apk "$APK"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK" --clobber
+          else
+            gh release create "$TAG" "$APK" \
+              --target "$GITHUB_SHA" \
+              --latest=false \
+              --title "Duet Android ${VER}" \
+              --notes "Signed Android APK release ${VER}. Direct download: https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/${APK}"
+          fi
+          rm -f "$APK"
+
       - name: Clean up keystore
         if: always()
         run: rm -f "$RUNNER_TEMP/duet-release.jks"

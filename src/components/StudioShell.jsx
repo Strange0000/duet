@@ -348,6 +348,7 @@ function ShellContent({ path, theme, onThemeChange, toolbar, children }) {
               }
             }}
             onKeyDown={event => {
+              if (event.target.closest('.backdrop-picker')) return;
               if (event.key === 'Enter' || event.key === ' ') {
                 event.preventDefault();
                 event.currentTarget.querySelector('.backdrop-picker > button')?.click();

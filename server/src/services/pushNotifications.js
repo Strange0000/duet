@@ -188,25 +188,32 @@ export function createFcmSender({ config = {}, fetcher = fetch, now = Date.now, 
   const account = parseServiceAccount(config.FIREBASE_SERVICE_ACCOUNT_JSON);
   let accessToken = null;
   let accessTokenExpiresAt = 0;
+  let inFlightToken = null;
   let loggedUnconfigured = false;
 
   async function getAccessToken() {
     if (accessToken && now() < accessTokenExpiresAt - 60_000) return accessToken;
-    const response = await fetcher(account.tokenUri, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({
-        grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
-        assertion: serviceAccountJwt(account, now()),
-      }).toString(),
-      signal: AbortSignal.timeout(8000),
+    if (inFlightToken) return inFlightToken;
+    inFlightToken = (async () => {
+      const response = await fetcher(account.tokenUri, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({
+          grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
+          assertion: serviceAccountJwt(account, now()),
+        }).toString(),
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!response.ok) throw new Error(`FCM token exchange failed (${response.status})`);
+      const body = await response.json();
+      if (!body?.access_token) throw new Error('FCM token exchange returned no token');
+      accessToken = body.access_token;
+      accessTokenExpiresAt = now() + (Number(body.expires_in) || 3600) * 1000;
+      return accessToken;
+    })().finally(() => {
+      inFlightToken = null;
     });
-    if (!response.ok) throw new Error(`FCM token exchange failed (${response.status})`);
-    const body = await response.json();
-    if (!body?.access_token) throw new Error('FCM token exchange returned no token');
-    accessToken = body.access_token;
-    accessTokenExpiresAt = now() + (Number(body.expires_in) || 3600) * 1000;
-    return accessToken;
+    return inFlightToken;
   }
 
   return {

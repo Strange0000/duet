@@ -89,3 +89,7 @@ export const env = {
     }
   },
 };
+
+export function isJiosaavnEnabled() {
+  return process.env.ENABLE_JIOSAAVN === 'true';
+}

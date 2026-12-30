@@ -74,6 +74,8 @@ export function createPushRegistration({
   let current = null; // { accessToken, userId }
   let lastPushToken = '';
   let registeredKey = '';
+  let inFlightKey = '';
+  let inFlightPromise = null;
 
   async function attemptRegister() {
     if (!android || !current?.accessToken) return false;
@@ -82,10 +84,21 @@ export function createPushRegistration({
     lastPushToken = pushToken;
     const key = `${current.userId ?? ''}:${pushToken}`;
     if (key === registeredKey) return true;
-    registeredKey = key;
-    const ok = await registerPushDevice(current.accessToken, pushToken, { fetchImpl, apiUrl });
-    if (!ok && registeredKey === key) registeredKey = '';
-    return ok;
+    if (key === inFlightKey && inFlightPromise) return inFlightPromise;
+    inFlightKey = key;
+    const run = registerPushDevice(current.accessToken, pushToken, { fetchImpl, apiUrl })
+      .then((ok) => {
+        if (ok && inFlightKey === key) registeredKey = key;
+        return ok;
+      })
+      .finally(() => {
+        if (inFlightKey === key) {
+          inFlightKey = '';
+          inFlightPromise = null;
+        }
+      });
+    inFlightPromise = run;
+    return run;
   }
 
   return {

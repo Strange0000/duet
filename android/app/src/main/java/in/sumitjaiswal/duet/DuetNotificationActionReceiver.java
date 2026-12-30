@@ -33,12 +33,6 @@ public class DuetNotificationActionReceiver extends BroadcastReceiver {
 
             DuetNotifications.queueAction(context, action);
             if (notificationId != 0) DuetNotifications.cancel(context, notificationId);
-
-            Intent open = new Intent(context, MainActivity.class);
-            open.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK
-                    | Intent.FLAG_ACTIVITY_SINGLE_TOP
-                    | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-            context.startActivity(open);
         } catch (Exception ignored) {
             // A broken action must not crash the receiver.
         }

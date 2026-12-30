@@ -159,10 +159,10 @@ describe('Android 1.0.8 UI, UX & version', () => {
     expect(container.querySelector('.afs-code-input')?.value).toBe('XYZ789');
   });
 
-  it('ships version 1.0.8 / 407, FileProvider bridge, R8 keep rule, and contrast/eq fixes', () => {
+  it('ships version 1.0.9 / 408, FileProvider bridge, R8 keep rule, and contrast/eq fixes', () => {
     const gradle = readFileSync('android/app/build.gradle', 'utf8');
-    expect(gradle).toContain("appVersionName = '1.0.8'");
-    expect(gradle).toContain('appVersionCode = 407');
+    expect(gradle).toContain("appVersionName = '1.0.9'");
+    expect(gradle).toContain('appVersionCode = 408');
 
     const proguard = readFileSync('android/app/proguard-rules.pro', 'utf8');
     expect(proguard).toContain('in.sumitjaiswal.duet.DuetNativeBridge');
@@ -216,5 +216,27 @@ describe('Android 1.0.8 UI, UX & version', () => {
     expect(notifJs).toContain("kind: 'chat'");
     expect(notifJs).toContain("kind: 'karaoke'");
     expect(notifJs).toContain("kind: 'message'");
+  });
+
+  it('includes 1.0.9 bugfixes: no trampoline, IME insets, FGS mic check, Release upload', () => {
+    const receiver = readFileSync('android/app/src/main/java/in/sumitjaiswal/duet/DuetNotificationActionReceiver.java', 'utf8');
+    expect(receiver).not.toContain('startActivity(');
+
+    const notifs = readFileSync('android/app/src/main/java/in/sumitjaiswal/duet/DuetNotifications.java', 'utf8');
+    expect(notifs).toContain('PendingIntent.getActivity(');
+    expect(notifs).toContain('cancelledTokens');
+
+    const main = readFileSync('android/app/src/main/java/in/sumitjaiswal/duet/MainActivity.java', 'utf8');
+    expect(main).toContain('handleNotificationIntent(');
+    expect(main).not.toContain('return WindowInsetsCompat.CONSUMED;');
+    expect(main).toContain('if (screenShareActive)');
+
+    const media = readFileSync('android/app/src/main/java/in/sumitjaiswal/duet/DuetMediaService.java', 'utf8');
+    expect(media).toContain('RECORD_AUDIO');
+    expect(media).toContain('private volatile boolean stopped = false;');
+
+    const wf = readFileSync('.github/workflows/android-apk.yml', 'utf8');
+    expect(wf).toContain('Publish APK to GitHub Release');
+    expect(wf).toContain('--latest=false');
   });
 });

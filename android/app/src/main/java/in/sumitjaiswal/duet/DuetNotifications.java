@@ -255,11 +255,12 @@ public final class DuetNotifications {
     /** Show one notification from the JS payload (see androidNotifications.js). */
     public static void show(Context context, String payloadJson) {
         try {
+            Context appContext = context.getApplicationContext();
             JSONObject payload = new JSONObject(payloadJson);
-            ensureChannels(context);
+            ensureChannels(appContext);
             int id = payload.optInt("id", 10001);
             String baseChannel = normalizeChannel(payload.optString("channel", "duet_social_v2"));
-            String channel = baseChannel + channelSuffix(context);
+            String channel = baseChannel + channelSuffix(appContext);
             String kind = payload.optString("kind", "");
             String title = payload.optString("title", "Duet");
             String body = payload.optString("body", "");
@@ -267,7 +268,7 @@ public final class DuetNotifications {
             String route = payload.optString("route", "/notifications");
             String avatar = payload.optString("avatar", "");
 
-            int accentColor = accentColorFor(context, kind, baseChannel);
+            int accentColor = accentColorFor(appContext, kind, baseChannel);
             int badgeIcon = badgeIconFor(kind, baseChannel);
             boolean messaging = useMessagingStyle(kind, baseChannel);
             boolean groupConversation = "chat".equals(kind) || baseChannel.startsWith("duet_chat");
@@ -275,9 +276,9 @@ public final class DuetNotifications {
             Bitmap initialLargeIcon = isSystemLogoKind(kind, avatar)
                     ? DuetNotificationArtwork.duetLogoTile(DuetNotificationArtwork.AVATAR_SIZE_PX)
                     : DuetNotificationArtwork.circleInitialAvatar(
-                            context, title, accentColor, badgeIcon, DuetNotificationArtwork.AVATAR_SIZE_PX);
+                            appContext, title, accentColor, badgeIcon, DuetNotificationArtwork.AVATAR_SIZE_PX);
 
-            NotificationCompat.Builder builder = new NotificationCompat.Builder(context, channel)
+            NotificationCompat.Builder builder = new NotificationCompat.Builder(appContext, channel)
                     .setSmallIcon(R.drawable.ic_notification)
                     .setColor(accentColor)
                     .setContentTitle(title)
@@ -297,13 +298,13 @@ public final class DuetNotifications {
                     // Lock screen: Android privacy setting decides whether the
                     // body shows; public version never leaks message text.
                     .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-                    .setPublicVersion(new NotificationCompat.Builder(context, channel)
+                    .setPublicVersion(new NotificationCompat.Builder(appContext, channel)
                             .setSmallIcon(R.drawable.ic_notification)
                             .setColor(accentColor)
                             .setContentTitle("Duet")
                             .setContentText(subText)
                             .build())
-                    .setContentIntent(openIntent(context, id, route, payload));
+                    .setContentIntent(openIntent(appContext, id, route, payload));
 
             if (messaging) {
                 applyMessagingStyle(builder, title, body, subText, initialLargeIcon,
@@ -320,25 +321,31 @@ public final class DuetNotifications {
                 for (int i = 0; i < actions.length() && i < 3; i++) {
                     JSONObject action = actions.optJSONObject(i);
                     if (action == null) continue;
-                    builder.addAction(buildAction(context, id, i, action));
+                    builder.addAction(buildAction(appContext, id, i, action));
                 }
             }
 
-            NotificationManagerCompat manager = NotificationManagerCompat.from(context);
+            NotificationManagerCompat manager = NotificationManagerCompat.from(appContext);
             try {
+                cancelledTokens.remove(id);
+                int token = notificationTokens.merge(id, 1, Integer::sum);
                 manager.notify(id, builder.build());
+                if (avatar.startsWith("http")) {
+                    loadAvatarAsync(appContext, id, token, builder, avatar, title, body, subText,
+                            accentColor, badgeIcon, messaging, groupConversation, postedAtMs);
+                }
             } catch (SecurityException ignored) {
                 // POST_NOTIFICATIONS denied; in-app bell still shows it.
-                return;
-            }
-            if (avatar.startsWith("http")) {
-                loadAvatarAsync(context, id, builder, avatar, title, body, subText,
-                        accentColor, badgeIcon, messaging, groupConversation, postedAtMs);
             }
         } catch (Exception ignored) {
             // Malformed payload must never crash the app.
         }
     }
+
+    private static final java.util.concurrent.ConcurrentHashMap<Integer, Integer> notificationTokens =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    private static final java.util.Set<Integer> cancelledTokens =
+            java.util.concurrent.ConcurrentHashMap.newKeySet();
 
     private static void applyMessagingStyle(NotificationCompat.Builder builder,
                                             String senderName, String body, String subText,
@@ -365,16 +372,31 @@ public final class DuetNotifications {
                                                          int index, JSONObject action) {
         String id = action.optString("id", "");
         String label = action.optString("label", "Open");
-        Intent intent = new Intent(context, DuetNotificationActionReceiver.class);
-        intent.setAction("in.sumitjaiswal.duet.NOTIFICATION_ACTION");
-        intent.putExtra("notificationId", notifId);
-        intent.putExtra(EXTRA_ACTION_JSON, action.toString());
-        PendingIntent pending = PendingIntent.getBroadcast(
-                context, notifId * 10 + index, intent,
-                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_MUTABLE);
+        boolean isReply = action.optBoolean("reply", false);
+        PendingIntent pending;
+        if (isReply) {
+            // Inline RemoteInput reply runs in BroadcastReceiver without trampoline.
+            Intent intent = new Intent(context, DuetNotificationActionReceiver.class);
+            intent.setAction("in.sumitjaiswal.duet.NOTIFICATION_ACTION");
+            intent.putExtra("notificationId", notifId);
+            intent.putExtra(EXTRA_ACTION_JSON, action.toString());
+            pending = PendingIntent.getBroadcast(
+                    context, notifId * 10 + index, intent,
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_MUTABLE);
+        } else {
+            // Launch MainActivity directly to avoid Android 12+ notification trampoline block.
+            Intent intent = new Intent(context, MainActivity.class);
+            intent.setAction("in.sumitjaiswal.duet.NOTIFICATION_ACTION");
+            intent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            intent.putExtra("notificationId", notifId);
+            intent.putExtra(EXTRA_ACTION_JSON, action.toString());
+            pending = PendingIntent.getActivity(
+                    context, notifId * 10 + index, intent,
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        }
         NotificationCompat.Action.Builder actionBuilder =
                 new NotificationCompat.Action.Builder(actionIconFor(id), label, pending);
-        if (action.optBoolean("reply", false)) {
+        if (isReply) {
             RemoteInput remoteInput = new RemoteInput.Builder(
                     DuetNotificationActionReceiver.KEY_REPLY_TEXT)
                     .setLabel(label)
@@ -397,16 +419,17 @@ public final class DuetNotifications {
             }
             open.put("data", data);
         } catch (Exception ignored) {}
-        Intent intent = new Intent(context, DuetNotificationActionReceiver.class);
+        Intent intent = new Intent(context, MainActivity.class);
         intent.setAction("in.sumitjaiswal.duet.NOTIFICATION_ACTION");
+        intent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         intent.putExtra("notificationId", notifId);
         intent.putExtra(EXTRA_ACTION_JSON, open.toString());
-        return PendingIntent.getBroadcast(
+        return PendingIntent.getActivity(
                 context, notifId * 10 + 9, intent,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
-    private static void loadAvatarAsync(Context context, int id,
+    private static void loadAvatarAsync(Context appContext, int id, int token,
                                         NotificationCompat.Builder builder, String avatarUrl,
                                         String senderName, String body, String subText,
                                         int accentColor, int badgeIcon, boolean messaging,
@@ -414,8 +437,9 @@ public final class DuetNotifications {
         new Thread(() -> {
             Bitmap raw = DuetNotificationArtwork.fetchBitmap(avatarUrl, DuetNotificationArtwork.AVATAR_SIZE_PX);
             if (raw == null) return;
+            if (cancelledTokens.contains(id) || !Integer.valueOf(token).equals(notificationTokens.get(id))) return;
             Bitmap circle = DuetNotificationArtwork.circlePhotoAvatar(
-                    context, raw, accentColor, badgeIcon, DuetNotificationArtwork.AVATAR_SIZE_PX);
+                    appContext, raw, accentColor, badgeIcon, DuetNotificationArtwork.AVATAR_SIZE_PX);
             // Prevent a second chime/buzz/heads-up flash when swapping in the photo.
             builder.setOnlyAlertOnce(true);
             builder.setLargeIcon(circle);
@@ -423,7 +447,8 @@ public final class DuetNotifications {
                 applyMessagingStyle(builder, senderName, body, subText, circle, groupConversation, postedAtMs);
             }
             try {
-                NotificationManagerCompat.from(context).notify(id, builder.build());
+                if (cancelledTokens.contains(id) || !Integer.valueOf(token).equals(notificationTokens.get(id))) return;
+                NotificationManagerCompat.from(appContext).notify(id, builder.build());
             } catch (SecurityException ignored) {
                 // Permission revoked mid-flight.
             }
@@ -431,6 +456,7 @@ public final class DuetNotifications {
     }
 
     public static void cancel(Context context, int id) {
+        cancelledTokens.add(id);
         NotificationManagerCompat.from(context).cancel(id);
     }
 

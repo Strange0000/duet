@@ -77,7 +77,7 @@ public class DuetScreenShareService extends Service {
     private ImageReader imageReader;
     private HandlerThread captureThread;
     private Handler captureHandler;
-    private boolean stopping = false;
+    private volatile boolean stopping = false;
     private long lastFrameAtMs = 0;
     private int frameIntervalMs = 1000 / FPS_NORMAL;
     private int jpegQuality = JPEG_NORMAL;
@@ -125,7 +125,7 @@ public class DuetScreenShareService extends Service {
         }
         if (projection != null) {
             // Already sharing; a second consent must not stack captures.
-            return START_STICKY;
+            return START_NOT_STICKY;
         }
 
         boolean dataSaver = intent.getBooleanExtra(EXTRA_DATA_SAVER, false);
@@ -212,7 +212,7 @@ public class DuetScreenShareService extends Service {
             ByteBuffer buffer = plane.getBuffer();
             int pixelStride = plane.getPixelStride();
             int rowStride = plane.getRowStride();
-            int rowPadding = rowStride - pixelStride * captureWidth;
+            int rowPadding = Math.max(0, rowStride - pixelStride * captureWidth);
             int bitmapWidth = captureWidth + (pixelStride > 0 ? rowPadding / pixelStride : 0);
             Bitmap bitmap = Bitmap.createBitmap(bitmapWidth, captureHeight, Bitmap.Config.ARGB_8888);
             bitmap.copyPixelsFromBuffer(buffer);

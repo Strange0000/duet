@@ -58,6 +58,8 @@ public class DuetMediaService extends Service {
     // Bug #8: notification transport must respect host/DJ control rules.
     private boolean canControl = false;
     private boolean canStep = false;
+    private volatile boolean stopped = false;
+    private final android.os.Handler mainHandler = new android.os.Handler(android.os.Looper.getMainLooper());
 
     @Override
     public void onCreate() {
@@ -77,6 +79,7 @@ public class DuetMediaService extends Service {
         }
         String action = intent.getAction();
         if (ACTION_STOP.equals(action)) {
+            stopped = true;
             releaseWakeLock();
             stopForeground(STOP_FOREGROUND_REMOVE);
             stopSelf();
@@ -97,6 +100,7 @@ public class DuetMediaService extends Service {
             return START_STICKY;
         }
 
+        stopped = false;
         if (intent.hasExtra(EXTRA_TITLE)) {
             String t = intent.getStringExtra(EXTRA_TITLE);
             currentTitle = (t != null && !t.isEmpty()) ? t : "Duet";
@@ -123,14 +127,32 @@ public class DuetMediaService extends Service {
         canStep = intent.getBooleanExtra(EXTRA_CAN_STEP, canStep);
 
         Notification notification = buildNotification();
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            int fgsType = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK;
-            if (hasMic && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                fgsType |= ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE;
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                int fgsType = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK;
+                boolean micGranted = androidx.core.content.ContextCompat.checkSelfPermission(
+                        this, android.Manifest.permission.RECORD_AUDIO)
+                        == android.content.pm.PackageManager.PERMISSION_GRANTED;
+                if (hasMic && micGranted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    fgsType |= ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE;
+                }
+                startForeground(NOTIFICATION_ID, notification, fgsType);
+            } else {
+                startForeground(NOTIFICATION_ID, notification);
             }
-            startForeground(NOTIFICATION_ID, notification, fgsType);
-        } else {
-            startForeground(NOTIFICATION_ID, notification);
+        } catch (Exception e) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                try {
+                    startForeground(NOTIFICATION_ID, notification,
+                            ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
+                } catch (Exception ignored) {
+                    stopSelf();
+                    return START_NOT_STICKY;
+                }
+            } else {
+                stopSelf();
+                return START_NOT_STICKY;
+            }
         }
 
         if (isPlaying || hasMic) {
@@ -239,11 +261,13 @@ public class DuetMediaService extends Service {
         if (url == null || !url.startsWith("http")) return;
         new Thread(() -> {
             Bitmap bitmap = DuetNotificationArtwork.fetchBitmap(url, DuetNotificationArtwork.MEDIA_SIZE_PX);
-            if (bitmap != null && url.equals(artworkUrl)) {
+            if (bitmap == null || stopped) return;
+            mainHandler.post(() -> {
+                if (stopped || !url.equals(artworkUrl)) return;
                 artworkBitmap = bitmap;
                 NotificationManager manager = getSystemService(NotificationManager.class);
                 if (manager != null) manager.notify(NOTIFICATION_ID, buildNotification());
-            }
+            });
         }).start();
     }
 
@@ -265,6 +289,7 @@ public class DuetMediaService extends Service {
 
     @Override
     public void onDestroy() {
+        stopped = true;
         releaseWakeLock();
         super.onDestroy();
     }

@@ -117,6 +117,10 @@ public class DuetNativeBridge {
                         activity, R.raw.duet_chime);
                 if (player == null) return;
                 player.setOnCompletionListener(android.media.MediaPlayer::release);
+                player.setOnErrorListener((mp, what, extra) -> {
+                    mp.release();
+                    return true;
+                });
                 player.start();
             } catch (Exception ignored) {
                 // Test sound is best-effort.
@@ -226,7 +230,11 @@ public class DuetNativeBridge {
             }
             sendIntent.putExtra(Intent.EXTRA_TEXT, body.toString());
             Intent chooser = Intent.createChooser(sendIntent, title != null ? title : "Share");
-            activity.startActivity(chooser);
+            try {
+                activity.startActivity(chooser);
+            } catch (Exception ignored) {
+                // No activity available to receive text share intents.
+            }
         });
     }
 

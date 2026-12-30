@@ -958,7 +958,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
       clearTimeout(toastTimerRef.current);
       toastTimerRef.current = setTimeout(() => setChatToast(null), 5000);
     }
-  }, [isDemo, roomState?.roomCode, roomState?.chat, session?.participantId, chatInView]);
+  }, [isDemo, roomState?.roomCode, roomState?.chat, session?.participantId, chatInView, currentTrack?.title]);
 
   // Notify when a partner joins or requests to join
   useEffect(() => {
@@ -2831,7 +2831,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                     setShowSettings(false);
                     openListenerProfile();
                   }}>Edit listener profile</button>}
-                  <a href={isDesktopApp ? "https://duet-music-app.pages.dev/privacy" : "/privacy"} target="_blank" rel="noopener noreferrer" className="room-button" aria-label="Privacy (opens in a new tab)">
+                  <a href={(isDesktopApp || isAndroidApp()) ? "https://duet-music-app.pages.dev/privacy" : "/privacy"} target="_blank" rel="noopener noreferrer" className="room-button" aria-label="Privacy (opens in a new tab)">
                     <Shield size={15} aria-hidden="true" /> Privacy
                   </a>
                   {!isDemo && isHost && (

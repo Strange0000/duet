@@ -216,7 +216,9 @@ export function buildNotificationPayload(kind, data = {}, prefs = loadNotificati
         : data.postId ? `/community?post=${encodeURIComponent(data.postId)}`
         : data.handle ? `/profile/${encodeURIComponent(data.handle)}` : '/notifications';
       return {
-        id: notificationId(`social:${data.entryId ?? `${kind}:${actor}`}`),
+        id: notificationId(kind === 'roomInvite'
+          ? `event:${data.eventId ?? data.entryId ?? data.title}`
+          : `social:${data.entryId ?? `${kind}:${actor}`}`),
         kind: kind || 'social',
         channel: kind === 'roomInvite' ? NOTIFICATION_CHANNELS.events : NOTIFICATION_CHANNELS.social,
         title: kind === 'roomInvite' ? `${actor} invited you to a room` : `${actor} ${SOCIAL_TEXT[kind] || 'sent you an update'}`,
@@ -330,6 +332,9 @@ export function playDuetChime() {
         osc.stop(t0 + 0.65);
       });
     });
+    window.setTimeout(() => {
+      try { void ctx.close?.(); } catch { /* ignore */ }
+    }, 950);
     return true;
   } catch { return false; }
 }

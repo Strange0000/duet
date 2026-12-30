@@ -125,9 +125,10 @@ export function createScheduledParties({ prisma, persistence, config = env, send
       const parsed = pushSubscription.safeParse(subscription);
       const data = parsed.success && canPush ? { subscription: parsed.data } : {};
       await this.invite(roomId, key);
+      const updateData = accountId ? { ...data, accountId } : data;
       await prisma.partyReminder.upsert({
         where: { roomId_deviceKey: { roomId, deviceKey } },
-        create: { roomId, deviceKey, ...data, accountId }, update: { ...data, accountId },
+        create: { roomId, deviceKey, ...data, accountId }, update: updateData,
       });
     },
     async sendDue(now = new Date()) {
