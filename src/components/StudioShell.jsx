@@ -310,7 +310,11 @@ function ShellContent({ path, theme, onThemeChange, toolbar, children }) {
         }
       }}>
       {destinations.map(([heading, links]) => [
-        heading === 'Community' && !communityEnabled ? 'Social' : heading, links.filter(([href]) => enabled(href)),
+        heading === 'Community' && !communityEnabled ? 'Social' : heading,
+        // Android: Lobby/Live/Community/Messages live in the bottom
+        // nav (Lobby/Live/Feed/Inbox) — not duplicated in the sidebar.
+        links.filter(([href]) => enabled(href)
+          && (!isAndroidApp() || !['/studio', '/live', '/community', '/messages'].includes(href))),
       ]).filter(([, links]) => links.length).map(([heading, items]) => <nav key={heading} aria-label={heading}>
         <h2>{heading}</h2>
         {items.map(([href, label, Icon]) => <a key={href} href={href} aria-label={label}
