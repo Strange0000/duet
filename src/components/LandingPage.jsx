@@ -18,7 +18,7 @@ import LiveRooms from './LiveRooms';
 import ContinueListening from './ContinueListening';
 import GuestAccountReminder from './GuestAccountReminder';
 import StudioShell, { useStudioAppearance } from './StudioShell';
-import { ScrollProgressBar, VinylSyncCanvas } from './DuetMotion';
+import { LandingOpenIntro, ScrollProgressBar, VinylSyncCanvas } from './DuetMotion';
 import { previousMonth, requestHistory, requestRecap } from '../services/historyClient';
 import { communityPhoto, useCommunityData, useCommunitySession } from '../services/communityClient';
 import { loadListenerProfile } from '../utils/listenerProfile';
@@ -752,6 +752,10 @@ export default function LandingPage({
           <p>{pageDetails[1]}</p>
         </header>}
         {landing && <section className="studio-hero home-shell" aria-labelledby="home-headline">
+          <LandingOpenIntro />
+          <div className="duet-hero-motion-bg" aria-hidden="true" data-paused={sleevePaused}>
+            <img src="/home/duet-hero-motion.jpg" alt="" decoding="async" />
+          </div>
           <VinylSyncCanvas paused={sleevePaused} />
           <div className="sleeve-pair" aria-hidden="true" data-paused={sleevePaused}>
             <img className="sleeve-crowd" src={heroManImage} alt="" />

@@ -981,8 +981,8 @@
 
 @media not all and (prefers-reduced-transparency: reduce) {
   .duet-home[data-glass="on"] :is(.home-header, .home-steps > div, .home-source-dropdown) {
-    background: color-mix(in srgb, var(--home-surface) 79%, transparent);
-    backdrop-filter: blur(16px) saturate(135%);
+    background: color-mix(in srgb, var(--home-surface) 92%, transparent);
+    backdrop-filter: blur(8px);
   }
 }
 
@@ -1500,4 +1500,188 @@
 @keyframes home-sleeve-drift {
   from { translate: 0 3px; }
   to { translate: 0 -5px; }
+}
+
+/* ==========================================================================
+   First-Open Editorial Motion Graphic & Ambient Dual-Vinyl Hero Backdrop
+   Strictly GPU-composited (transform + opacity). Zero layout shift.
+   ========================================================================== */
+
+.duet-hero-motion-bg {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 0;
+  border-radius: inherit;
+  opacity: 0.34;
+  mask-image: radial-gradient(ellipse 88% 82% at 62% 50%, #000 32%, transparent 94%);
+  -webkit-mask-image: radial-gradient(ellipse 88% 82% at 62% 50%, #000 32%, transparent 94%);
+}
+
+[data-theme="light"] .duet-hero-motion-bg {
+  opacity: 0.14;
+  filter: invert(1) hue-rotate(180deg);
+}
+
+.duet-hero-motion-bg img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 62% center;
+  transform-origin: 60% 50%;
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .duet-hero-motion-bg img {
+    animation: duet-hero-motion-drift 20s ease-in-out infinite alternate;
+  }
+  .duet-hero-motion-bg[data-paused="true"] img {
+    animation-play-state: paused;
+  }
+}
+
+@keyframes duet-hero-motion-drift {
+  from { transform: scale(1.03) translate3d(-0.8%, 0.6%, 0); }
+  to { transform: scale(1.1) translate3d(1%, -0.8%, 0); }
+}
+
+.duet-open-intro {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: grid;
+  place-items: center;
+  background: #0f0d13;
+  overflow: hidden;
+  cursor: pointer;
+  opacity: 1;
+  transition: opacity 520ms cubic-bezier(0.22, 1, 0.36, 1), visibility 520ms ease;
+}
+
+.duet-open-intro[data-phase="leaving"] {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.duet-open-intro-art {
+  position: absolute;
+  inset: -4%;
+  width: 108%;
+  height: 108%;
+  object-fit: cover;
+  object-position: center;
+  opacity: 0;
+  transform: scale(1.12);
+  will-change: transform, opacity;
+  animation: duet-intro-art-reveal 1650ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.duet-open-intro-vignette {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at center, rgb(15 13 19 / 28%) 0%, rgb(15 13 19 / 84%) 72%, #0f0d13 100%);
+  pointer-events: none;
+}
+
+.duet-open-intro-ring {
+  position: absolute;
+  width: min(56vw, 380px);
+  height: min(56vw, 380px);
+  border-radius: 50%;
+  border: 1px solid rgb(226 216 238 / 26%);
+  pointer-events: none;
+  opacity: 0;
+  transform: scale(0.72);
+  will-change: transform, opacity;
+}
+
+.duet-open-intro-ring-a {
+  border-color: rgb(139 92 168 / 48%);
+  animation: duet-intro-ring-pulse 1500ms cubic-bezier(0.22, 1, 0.36, 1) 80ms forwards;
+}
+
+.duet-open-intro-ring-b {
+  width: min(70vw, 480px);
+  height: min(70vw, 480px);
+  animation: duet-intro-ring-pulse 1650ms cubic-bezier(0.22, 1, 0.36, 1) 180ms forwards;
+}
+
+.duet-open-intro-copy {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  justify-items: center;
+  gap: 0.45rem;
+  text-align: center;
+  padding: 1rem;
+  color: #f4f2f7;
+}
+
+.duet-open-intro-mark {
+  font-family: var(--font-display, 'Bricolage Grotesque', system-ui, sans-serif);
+  font-size: clamp(2.6rem, 7vw, 4.4rem);
+  font-weight: 700;
+  letter-spacing: -0.055em;
+  line-height: 1;
+  opacity: 0;
+  transform: translate3d(0, 14px, 0);
+  animation: duet-intro-copy-rise 720ms cubic-bezier(0.22, 1, 0.36, 1) 160ms forwards;
+}
+
+.duet-open-intro-line {
+  font-family: var(--font-sans, 'Manrope', system-ui, sans-serif);
+  font-size: clamp(0.88rem, 2vw, 1.05rem);
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #c8bdd6;
+  opacity: 0;
+  transform: translate3d(0, 10px, 0);
+  animation: duet-intro-copy-rise 680ms cubic-bezier(0.22, 1, 0.36, 1) 340ms forwards;
+}
+
+.duet-open-intro-bar {
+  width: 96px;
+  height: 2px;
+  margin-top: 0.65rem;
+  border-radius: 999px;
+  background: rgb(244 242 247 / 16%);
+  overflow: hidden;
+}
+
+.duet-open-intro-bar i {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: #8b5ca8;
+  transform-origin: left center;
+  transform: scaleX(0);
+  animation: duet-intro-bar-fill 1350ms cubic-bezier(0.22, 1, 0.36, 1) 180ms forwards;
+}
+
+@keyframes duet-intro-art-reveal {
+  0% { opacity: 0; transform: scale(1.12); }
+  28% { opacity: 0.92; }
+  100% { opacity: 0.78; transform: scale(1.02); }
+}
+
+@keyframes duet-intro-ring-pulse {
+  0% { opacity: 0; transform: scale(0.72); }
+  40% { opacity: 0.75; }
+  100% { opacity: 0; transform: scale(1.22); }
+}
+
+@keyframes duet-intro-copy-rise {
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+@keyframes duet-intro-bar-fill {
+  to { transform: scaleX(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .duet-open-intro { display: none !important; }
 }

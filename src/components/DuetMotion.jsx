@@ -323,6 +323,65 @@ export function AuthVinylArc() {
   );
 }
 
+export function LandingOpenIntro() {
+  const reduced = usePrefersReducedMotion();
+  const [phase, setPhase] = useState(() => {
+    if (typeof window === 'undefined') return 'done';
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return 'done';
+    try {
+      if (window.sessionStorage.getItem('duet-open-intro-seen') === '1') return 'done';
+    } catch { /* ignore storage errors */ }
+    return 'playing';
+  });
+
+  useEffect(() => {
+    if (reduced && phase !== 'done') {
+      setPhase('done');
+      return;
+    }
+    if (phase === 'done') return;
+
+    try { window.sessionStorage.setItem('duet-open-intro-seen', '1'); } catch { /* ignore */ }
+    const exitTimer = window.setTimeout(() => setPhase('leaving'), 1550);
+    const doneTimer = window.setTimeout(() => setPhase('done'), 2100);
+    const onKey = (event) => {
+      if (event.key === 'Escape' || event.key === 'Enter' || event.key === ' ') setPhase('leaving');
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.clearTimeout(exitTimer);
+      window.clearTimeout(doneTimer);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [phase, reduced]);
+
+  if (phase === 'done') return null;
+
+  return (
+    <div
+      className="duet-open-intro"
+      data-phase={phase}
+      aria-hidden="true"
+      onClick={() => setPhase('leaving')}
+    >
+      <img
+        className="duet-open-intro-art"
+        src="/home/duet-hero-motion.jpg"
+        alt=""
+        decoding="async"
+      />
+      <div className="duet-open-intro-vignette" />
+      <div className="duet-open-intro-ring duet-open-intro-ring-a" />
+      <div className="duet-open-intro-ring duet-open-intro-ring-b" />
+      <div className="duet-open-intro-copy">
+        <span className="duet-open-intro-mark">Duet</span>
+        <span className="duet-open-intro-line">One song. Same second.</span>
+        <span className="duet-open-intro-bar"><i /></span>
+      </div>
+    </div>
+  );
+}
+
 export const HeroWaveform = () => null;
 export const AmbientOrbs = () => null;
 export const SyncSignalBridge = SyncScopeCanvas;
