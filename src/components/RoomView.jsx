@@ -1958,6 +1958,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
   const [dockWidth, setDockWidth] = useState(null);
   const dockDragRef = useRef(null);
   const dockPinchRef = useRef(null);
+  const dockMovedRef = useRef(0);
   const [dockVoice,setDockVoice] = useState(null);
 
   const clampDockPos = (x, y, el = dockRef.current) => {
@@ -2003,7 +2004,9 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
       const [a, b] = [...dockPointersRef.current.values()];
       dockDragRef.current = null;
       dockPinchRef.current = { dist: Math.max(20, Math.hypot(b.x - a.x, b.y - a.y)), width: rect.width };
-    } else if (!e.target.closest('button')) {
+    } else if (!e.target.closest('.dock-end,.dock-mic,.dock-badge')) {
+      // Drag from anywhere incl. the wide restore/title area (it used
+      // to block one-finger moves); click is suppressed after a drag.
       const edgeEl = e.target.closest('[data-dock-edge]');
       const resizing = Boolean(edgeEl);
       dockDragRef.current = { id: e.pointerId, offsetX: e.clientX - rect.left, offsetY: e.clientY - rect.top, startX: e.clientX, startY: e.clientY, left: rect.left, top: rect.top, width: rect.width, resizing, edge: edgeEl?.dataset.dockEdge || 'se' };
@@ -2022,6 +2025,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
     }
     const drag = dockDragRef.current;
     if (!drag || drag.id !== e.pointerId) return;
+    if (Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) > 6) dockMovedRef.current = Date.now();
     if (drag.resizing) {
       const maxW = Math.max(140, (window.innerWidth || 390) - 16);
       const dx = e.clientX - drag.startX; const dy = e.clientY - drag.startY;
@@ -2400,7 +2404,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
         onPointerUp={handleDockBarPointerUp}
         onPointerCancel={handleDockBarPointerUp}
       >
-        <span className="dock-grip" aria-hidden="true">⠿</span><button className="dock-restore" type="button" onClick={onRestoreRoom}>
+        <span className="dock-grip" aria-hidden="true">⠿</span><button className="dock-restore" type="button" onClick={() => { if (Date.now() - dockMovedRef.current > 250) onRestoreRoom?.(); }}>
           <strong>{roomConnected ? 'Return to room' : 'Reconnecting…'}</strong>
           <span>{currentTrack?.title || 'Waiting for a song'}</span>
         </button>

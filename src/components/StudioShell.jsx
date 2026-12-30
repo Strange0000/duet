@@ -102,6 +102,23 @@ function StudioPopover({ label, icon: Icon, children, count = 0 }) {
   </div>;
 }
 
+// Only upload:/https/data avatars render; preset ids render null and
+// used to leave the bottom-nav avatar as a default/blank circle while
+// the sidebar later showed the real photo. Prefer the account photo,
+// then the Google photo, and cache it so every surface matches at once.
+const renderableAvatar = (avatar) => typeof avatar === 'string'
+  && (/^https:\/\//.test(avatar) || /^upload:[a-f\d-]{36}:\d+$/i.test(avatar)
+    || /^data:image\/(jpeg|png|webp);base64,/.test(avatar)) ? avatar : null;
+const avatarCacheKey = (id) => `duet-avatar-${id}`;
+function cachedAvatar(id) {
+  try { return renderableAvatar(localStorage.getItem(avatarCacheKey(id))); } catch { return null; }
+}
+function cacheAvatar(id, avatar) {
+  try {
+    if (renderableAvatar(avatar)) localStorage.setItem(avatarCacheKey(id), avatar);
+  } catch { /* storage unavailable */ }
+}
+
 function useShellIdentity() {
   const { session } = useStudioActivity();
   const [guest, setGuest] = useState(loadListenerProfile);
@@ -126,14 +143,13 @@ function useShellIdentity() {
       setAccount((current) => current?.id === user.id ? current : {
         id: user.id,
         name: metadata.display_name || metadata.full_name || 'Listener',
-        avatar: metadata.avatar_url || metadata.picture || null,
+        avatar: cachedAvatar(user.id) || renderableAvatar(metadata.avatar_url) || renderableAvatar(metadata.picture) || null,
       });
 
       const fetchProfile = () => requestAccount(session.access_token, 'profile', { signal: controller.signal }).then(({ accountId, profile }) => {
-        if (active && !controller.signal.aborted && profile && (!accountId || accountId === user.id)) setAccount({ ...profile, avatar: profile.avatar || metadata.avatar_url || metadata.picture || null, id: user.id });
+        if (active && !controller.signal.aborted && profile && (!accountId || accountId === user.id)) (() => { const avatar = renderableAvatar(profile.avatar) || cachedAvatar(user.id) || renderableAvatar(metadata.avatar_url) || renderableAvatar(metadata.picture) || null; cacheAvatar(user.id, avatar); setAccount({ ...profile, avatar, id: user.id }); })();
       }).catch(() => { /* The session name remains available. */ });
-      if (immediate) fetchProfile();
-      else cancelProfile = afterForeground(fetchProfile);
+      fetchProfile();
     }
     const unsubscribeSaved = onAccountProfileSaved((accountId) => {
       if (session?.user.id === accountId) loadAccount(true);
@@ -151,7 +167,7 @@ function useShellIdentity() {
   const metadata = user?.user_metadata;
   const profile = session === undefined ? null : !user ? guest : account?.id === user.id ? account : {
     name: metadata?.display_name || metadata?.full_name || 'Listener',
-    avatar: metadata?.avatar_url || metadata?.picture || null,
+    avatar: cachedAvatar(user.id) || renderableAvatar(metadata?.avatar_url) || renderableAvatar(metadata?.picture) || null,
   };
   return { profile, loading: session === undefined, signedIn: Boolean(user), setGuest };
 }
