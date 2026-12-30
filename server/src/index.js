@@ -15,6 +15,7 @@ import { createLyricsService, lyricsQuery } from './services/lyricsService.js';
 import { createListeningHistory, isHistoryKey } from './services/listeningHistory.js';
 import { createPlaylistImporter, parsePlaylistLink } from './services/playlistImport.js';
 import { createAutoDj } from './services/autoDj.js';
+import { createJiosaavnProxy } from './services/jiosaavnProxy.js';
 import { createScheduledParties, partyInput } from './services/scheduledParties.js';
 import { createSongNotes, noteTrackKey } from './services/songNotes.js';
 import { createVoiceTokenIssuer } from './services/voiceTokens.js';
@@ -30,7 +31,7 @@ import { RoomStore } from './stores/roomStore.js';
 import { registerSocketHandlers } from './sockets/registerSocketHandlers.js';
 import { unifiedSearch, lookupYouTubeVideo, resolveYouTubeTrack } from './services/searchService.js';
 
-export function createApp({ store: customStore, persistence, getLyrics, history, searchSongRequests, autoDj, parties, songNotes, accounts, communityDb, push: customPush, playlistImport = createPlaylistImporter(), issueVoiceToken = createVoiceTokenIssuer(env) } = {}) {
+export function createApp({ store: customStore, persistence, getLyrics, history, searchSongRequests, autoDj, parties, songNotes, accounts, communityDb, push: customPush, playlistImport = createPlaylistImporter(), jiosaavnProxy = createJiosaavnProxy({ upstream: env.JIOSAAVN_API_URL || undefined }), issueVoiceToken = createVoiceTokenIssuer(env) } = {}) {
   const app = express();
   // Direct development connections do not trust forwarding headers.
   const hops = process.env.DUET_PROXY_HOPS ?? (process.env.RENDER === 'true' ? '1' : '0');
@@ -164,9 +165,15 @@ export function createApp({ store: customStore, persistence, getLyrics, history,
         youtubeSearchApi: Boolean(env.YOUTUBE_API_KEY),
         localFixture: true,
         spotify: env.ENABLE_SPOTIFY,
+        jiosaavn: process.env.ENABLE_JIOSAAVN !== 'false',
+        autoDj: Boolean(autoDj),
       },
     });
   });
+
+  // JioSaavn catalog via the backend proxy (shared cache/dedupe/429
+  // breaker); clients no longer call the third-party catalog directly.
+  app.use('/api/jiosaavn', searchLimiter, jiosaavnProxy.handler);
 
   app.get('/api/providers', (_req, res) => {
     res.json({
@@ -178,6 +185,17 @@ export function createApp({ store: customStore, persistence, getLyrics, history,
       local: {
         available: true,
         note: 'Built-in synthesized audio fixture for deterministic sync testing',
+      },
+      jiosaavn: {
+        available: process.env.ENABLE_JIOSAAVN !== 'false',
+        via: 'backend-proxy',
+        note: 'Catalog search/playback resolve through /api/jiosaavn',
+      },
+      autoDj: {
+        // Capability only — never the key. False until LASTFM_API_KEY is
+        // set on the server; the room UI disables the toggle meanwhile.
+        available: Boolean(autoDj),
+        reason: autoDj ? 'Enabled' : 'Not set up on the server yet.',
       },
       spotify: {
         available: env.ENABLE_SPOTIFY,

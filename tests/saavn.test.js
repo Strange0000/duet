@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { RoomAudioPlayer, saavnCatalog, trialCatalog, roomPlaybackSource, saavn, saavnSearchEnabled } from '../src/players/SaavnPlayer';
+import { RoomAudioPlayer, saavnCatalog, saavnSearchBase, roomPlaybackSource, saavn, saavnSearchEnabled } from '../src/players/SaavnPlayer';
 
-import { resetSaavnApiState } from '../src/services/saavnApi';
+import { resetSaavnApiState, resolveSaavnApiBase, saavnApiBase } from '../src/services/saavnApi';
 
 afterEach(() => { vi.unstubAllGlobals(); resetSaavnApiState(); });
 const catalog = saavnCatalog('https://catalog.test/api');
@@ -52,28 +52,38 @@ it('keeps the newest song when requests finish out of order and handles blocked 
   expect(await player.getLoadedVideoId()).toBeNull();
 });
 
-it('keeps the catalog trial in one tab until opted out and ignores arbitrary endpoints', () => {
+it('defaults to the backend proxy, keeps the env override, and never accepts a catalog URL from a link', () => {
+  // URL resolution: proxy under the Render backend by default.
+  expect(resolveSaavnApiBase({ apiUrl: 'https://duet-backend-x9tm.onrender.com/' }))
+    .toBe('https://duet-backend-x9tm.onrender.com/api/jiosaavn');
+  expect(resolveSaavnApiBase({ apiUrl: '' })).toBe('/api/jiosaavn');
+  expect(resolveSaavnApiBase({ override: 'https://catalog.example/api/', apiUrl: 'https://backend.example' }))
+    .toBe('https://catalog.example/api');
+  expect(saavnApiBase()).not.toContain('saavn.sumit.co');
+
   const data = new Map();
   vi.stubGlobal('sessionStorage', {
     getItem: key => data.get(key), setItem: (key, value) => data.set(key, value),
     removeItem: key => data.delete(key),
   });
-  expect(trialCatalog('?saavn=https://example.org')).toBeUndefined();
-  expect(trialCatalog('?saavn=1')).toBe('https://saavn.sumit.co/api');
-  expect(trialCatalog('')).toBe('https://saavn.sumit.co/api');
-  expect(trialCatalog('?saavn=0')).toBeUndefined();
-  expect(trialCatalog('')).toBeUndefined();
+  const base = 'https://backend.example/api/jiosaavn';
+  expect(saavnSearchBase('?saavn=https://example.org', base)).toBe(base);
+  expect(saavnSearchBase('', base)).toBe(base);
+  expect(saavnSearchBase('?saavn=0', base)).toBeUndefined();
+  expect(saavnSearchBase('', base)).toBeUndefined();
+  expect(saavnSearchBase('?saavn=1', base)).toBe(base);
 });
 
-it('plays a shared song for an invite guest without enabling search or changing their next source', async () => {
-  expect(saavnSearchEnabled).toBe(false);
+it('plays a shared song for an invite guest through the backend proxy', async () => {
+  expect(saavnSearchEnabled).toBe(true);
   const track = { saavnId: song.id };
   expect(roomPlaybackSource(track, 'youtube')).toBe('saavn');
   const url = 'https://aac.saavncdn.com/test.mp4';
   const request = vi.fn(async () => Response.json({ data: [{ ...song, downloadUrl: [{ url }] }] }));
   vi.stubGlobal('fetch', request);
   await expect(saavn.resolve(track.saavnId, new AbortController().signal)).resolves.toBe(url);
-  expect(request.mock.calls[0][0]).toBe('https://saavn.sumit.co/api/songs/' + song.id);
+  expect(request.mock.calls[0][0]).toBe(saavnApiBase() + '/songs/' + song.id);
+  expect(request.mock.calls[0][0]).not.toContain('saavn.sumit.co');
   expect(roomPlaybackSource({ youtubeId: 'video' }, 'youtube')).toBe('youtube');
   expect(roomPlaybackSource({}, 'spotify')).toBe('spotify');
 });
