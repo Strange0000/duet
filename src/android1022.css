@@ -1,0 +1,213 @@
+/* 1.0.22 Android layout/contrast/scroll root fix.
+   Imported LAST in main.jsx. Previous fixes appended dark-only
+   backgrounds (#17101f) in lazy-chunk CSS: in light mode the page
+   went dark while text stayed dark, and outer containers locked
+   the wrong scroller. One theme-aware sheet, fixed top/bottom,
+   content below scrolls up inside. Mobile width only. */
+@media (max-width: 767px) {
+  html, body, #root {
+    width: 100%; max-width: 100vw; height: 100dvh;
+    overflow: hidden !important; overscroll-behavior: none;
+  }
+  #root .studio-application {
+    --a22-bg: #17101f; --a22-surface: #241832; --a22-surface2: #2e1d42;
+    --a22-ink: #f7f0ff; --a22-muted: #cbb8dd; --a22-line: rgb(236 205 245 / 22%);
+    display: flex !important; flex-direction: column;
+    width: 100%; max-width: 100vw; height: 100dvh; min-height: 0;
+    overflow: hidden !important; background: var(--a22-bg) !important; color: var(--a22-ink);
+  }
+  #root .studio-application[data-theme="light"] {
+    --a22-bg: #f7f1fb; --a22-surface: #ffffff; --a22-surface2: #f1e6f9;
+    --a22-ink: #241432; --a22-muted: #5f4a73; --a22-line: rgb(93 60 112 / 24%);
+  }
+  #root .studio-application .studio-app-toolbar {
+    flex: none; position: relative; z-index: 40; width: 100%; max-width: 100vw;
+    box-sizing: border-box; background: var(--a22-surface) !important; color: var(--a22-ink);
+    border-bottom: 1px solid var(--a22-line); backdrop-filter: none !important;
+  }
+  #root .studio-application .studio-app-content {
+    flex: 1 1 auto; min-height: 0; min-width: 0; width: 100%; max-width: 100vw;
+    box-sizing: border-box; overflow-y: auto !important; overflow-x: hidden !important;
+    overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y;
+    background: var(--a22-bg) !important; color: var(--a22-ink);
+    padding: 1rem 1rem calc(6.5rem + env(safe-area-inset-bottom)) !important;
+    contain: layout paint;
+  }
+  #root .studio-application .studio-app-content > *,
+  #root .studio-application .studio-app-content main {
+    max-width: 100%; min-width: 0; box-sizing: border-box;
+  }
+  #root .studio-application :is(img, video) { max-width: 100%; }
+  #root .studio-application .studio-mobile-dock {
+    position: fixed !important; left: .85rem !important; right: .85rem !important;
+    bottom: max(.7rem, env(safe-area-inset-bottom)) !important; z-index: 9400 !important;
+    width: auto; max-width: calc(100vw - 1.7rem); box-sizing: border-box;
+  }
+
+  /* Horizontal overflow: lobby hero/controls/join row fit phone. */
+  #root .studio-application :is(.studio-lobby, .studio-lobby-welcome, .studio-lobby-controls,
+    .studio-room-actions, .studio-library-panel, .party-card, .studio-lobby-stat) {
+    width: auto; max-width: 100%; min-width: 0; box-sizing: border-box; overflow-x: hidden;
+  }
+  #root .studio-application .studio-lobby-welcome { padding: 1.25rem; min-height: 0; color: #f5edf6; }
+  #root .studio-application .studio-lobby-welcome h1 { font-size: clamp(2rem, 11vw, 3rem); overflow-wrap: anywhere; }
+  #root .studio-application :is(.studio-lobby-controls, .studio-join-row, .home-join) {
+    display: flex; flex-wrap: wrap; gap: .6rem; min-width: 0;
+  }
+  #root .studio-application :is(.studio-lobby-controls, .studio-join-row) :is(input, button, a) { min-width: 0; }
+  #root .studio-application :is(.studio-lobby-controls, .studio-join-row) input { flex: 1 1 10rem; }
+
+  /* Contrast: every card/surface follows theme, text always readable. */
+  #root .studio-application :is(.ig-settings-card, .ig-settings-search, .social-card, .social-empty,
+    .studio-library-panel, .party-card, .social-inbox-row, .studio-notification-popover,
+    .studio-profile-popover, .ig-edit-photo-card, .ig-edit-fields) {
+    background: var(--a22-surface) !important; color: var(--a22-ink) !important;
+    border-color: var(--a22-line) !important; backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important; animation: none !important; transform: none !important;
+  }
+  #root .studio-application :is(h1, h2, h3, strong, .ig-settings-row-text strong) { color: var(--a22-ink); }
+  #root .studio-application :is(p, small, .social-muted, .social-header-sub,
+    .ig-settings-row-text small, .ig-settings-group h2, .ig-settings-status, .ig-settings-empty) {
+    color: var(--a22-muted);
+  }
+  #root .studio-application .studio-lobby-welcome :is(h1, p, strong, small) { color: #f5edf6; }
+  #root .studio-application .ig-settings-search input {
+    background: transparent !important; color: var(--a22-ink) !important; min-width: 0;
+  }
+  #root .studio-application .ig-settings-search input::placeholder { color: var(--a22-muted) !important; opacity: 1; }
+  #root .studio-application .ig-settings-row { color: var(--a22-ink) !important; border-color: var(--a22-line); }
+  #root .studio-application .ig-settings-row-icon { background: var(--a22-surface2) !important; color: var(--a22-ink) !important; }
+
+  /* Sidebar + Appearance: light mode no dark box/dark text. */
+  #root .studio-application .studio-app-rail {
+    background: var(--a22-bg) !important; color: var(--a22-ink) !important;
+    max-width: 100vw; box-sizing: border-box; overflow-y: auto !important;
+    overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+  }
+  #root .studio-application .studio-app-rail :is(a, h2, strong) { color: var(--a22-ink); }
+  #root .studio-application .studio-app-rail small { color: var(--a22-muted); }
+  #root .studio-application .studio-sidebar-appearance {
+    background: var(--a22-surface) !important; border: 1px solid var(--a22-line);
+    border-radius: 16px; padding: .5rem; overflow: visible;
+  }
+  #root .studio-application .studio-sidebar-appearance-row {
+    background: var(--a22-surface2) !important; color: var(--a22-ink) !important;
+    min-height: 52px; animation: none !important; transform: none !important;
+  }
+  #root .studio-application .studio-sidebar-appearance-label,
+  #root .studio-application .studio-sidebar-appearance-label small { color: var(--a22-ink) !important; opacity: 1; }
+  #root .studio-application .studio-sidebar-appearance-label small { color: var(--a22-muted) !important; }
+  #root .studio-application .studio-rail-footer { background: var(--a22-bg) !important; }
+
+  /* Messages: heading/actions/filter fixed, conversation list scrolls. */
+  #root .studio-application .studio-app-content:has(.social-chat-page) {
+    overflow: hidden !important; display: flex; flex-direction: column;
+    padding-bottom: calc(6.5rem + env(safe-area-inset-bottom)) !important;
+  }
+  #root .studio-application .social-chat-page {
+    flex: 1 1 auto; min-height: 0; width: 100%; max-width: 100%;
+    display: flex; flex-direction: column; overflow: hidden; margin: 0;
+  }
+  #root .studio-application .social-chat-page .social-page-header { flex: none; margin-bottom: .75rem; }
+  #root .studio-application .social-chat-shell {
+    flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden;
+  }
+  #root .studio-application .social-chat-placeholder { display: none !important; }
+  #root .studio-application .social-inbox-pane {
+    flex: 1 1 auto; min-height: 0; height: auto; display: flex; flex-direction: column;
+    overflow: hidden; background: transparent !important;
+  }
+  #root .studio-application .social-inbox-filter {
+    flex: none; position: static; display: flex; gap: .5rem; padding: .5rem 0;
+    background: var(--a22-bg) !important;
+  }
+  #root .studio-application .social-inbox-search { flex: 1; min-width: 0; display: flex; align-items: center; gap: .5rem; }
+  #root .studio-application .social-inbox-search input {
+    flex: 1; min-width: 0; background: var(--a22-surface) !important; color: var(--a22-ink) !important;
+    border: 1px solid var(--a22-line); border-radius: 999px; padding: .65rem .9rem;
+  }
+  #root .studio-application .social-inbox-list {
+    flex: 1 1 auto; min-height: 0; overflow-y: auto !important; overflow-x: hidden;
+    overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y;
+    display: grid; align-content: start; gap: .5rem; padding-bottom: 1rem; margin: 0;
+  }
+  #root .studio-application .social-inbox-row { min-height: 64px; box-sizing: border-box; }
+  /* DM thread: header/composer fixed, messages scroll. */
+  #root .studio-application .duet-dm-conversation .social-thread {
+    flex: 1 1 auto; min-height: 0; height: auto; display: flex; flex-direction: column; overflow: hidden;
+  }
+  #root .studio-application .duet-dm-conversation :is(.social-inbox-header, .social-message-form) { flex: none; }
+  #root .studio-application .duet-dm-conversation .social-thread-messages {
+    flex: 1 1 auto; min-height: 0; max-height: none; overflow-y: auto !important;
+    overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y;
+  }
+
+  /* Community/feed same pattern. */
+  #root .studio-application .studio-app-content:has(.social-page:not(.social-chat-page)) {
+    overflow-y: auto !important;
+  }
+
+  /* Room (Add/Queue/Lobby/Lyrics/Chat): header fixed, middle scrolls
+     up, mini-player + bottom bar fixed, nothing hides under them. */
+  #root .studio-room.duet-android-room {
+    height: 100dvh !important; max-height: 100dvh; width: 100%; max-width: 100vw;
+    display: flex; flex-direction: column; overflow: hidden !important; box-sizing: border-box;
+  }
+  #root .studio-room.duet-android-room .room-header { flex: none; position: relative; z-index: 30; }
+  #root .studio-room.duet-android-room .room-main {
+    flex: 1 1 auto; min-height: 0; min-width: 0; overflow: hidden !important;
+    padding-bottom: 0 !important; box-sizing: border-box;
+  }
+  #root .studio-room.duet-android-room .room-layout {
+    height: 100%; min-height: 0; min-width: 0; overflow: hidden;
+  }
+  #root .studio-room.duet-android-room:not([data-android-tab="player"]) .room-activity {
+    height: 100%; min-height: 0 !important; display: flex; flex-direction: column; overflow: hidden;
+  }
+  #root .studio-room.duet-android-room .room-activity-surface {
+    flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden;
+    padding-bottom: 0;
+  }
+  #root .studio-room.duet-android-room .room-activity-heading { flex: none; }
+  #root .studio-room.duet-android-room .room-activity-content {
+    flex: 1 1 auto; min-height: 0; min-width: 0; overflow-y: auto !important; overflow-x: hidden !important;
+    overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y;
+    padding-bottom: calc(var(--room-bottom, 4.5rem) + var(--android-mini, 96px) + 1rem);
+    box-sizing: border-box;
+  }
+  /* Chat/Lyrics keep their inner scroller; outer content must not scroll. */
+  #root .studio-room.duet-android-room:is([data-android-tab="chat"], [data-android-tab="lyrics"]) .room-activity-content {
+    overflow: hidden !important; display: flex; flex-direction: column;
+    padding-bottom: calc(var(--room-bottom, 4.5rem) + var(--android-mini, 96px) + .5rem);
+  }
+  #root .studio-room.duet-android-room[data-android-tab="queue"] .room-queue {
+    max-height: none; overflow: visible !important;
+  }
+  #root .studio-room.duet-android-room[data-android-tab="lobby"] .room-lobby { max-height: none; }
+  #root .studio-room.duet-android-room .room-android-mini {
+    position: fixed !important; left: .75rem; right: .75rem;
+    bottom: calc(var(--room-bottom, 4.5rem) + .5rem); z-index: 60; max-width: calc(100vw - 1.5rem);
+    box-sizing: border-box;
+  }
+  #root .studio-room.duet-android-room .room-mobile-nav {
+    position: fixed !important; left: .5rem; right: .5rem;
+    bottom: max(.5rem, env(safe-area-inset-bottom)); z-index: 61;
+    max-width: calc(100vw - 1rem); box-sizing: border-box;
+  }
+  #root .studio-room.duet-android-room[data-android-tab="player"] .room-main {
+    overflow-y: auto !important; overflow-x: hidden !important;
+    -webkit-overflow-scrolling: touch; touch-action: pan-y;
+    padding-bottom: calc(var(--room-bottom, 4.5rem) + 1rem) !important;
+  }
+
+  /* Dock popup: big one-finger hit areas on every edge/corner. */
+  #root .studio-room[data-docked="true"] .dock-edge-n { height: 30px; left: 30px; right: 30px; }
+  #root .studio-room[data-docked="true"] .dock-edge-s { height: 30px; left: 30px; right: 30px; }
+  #root .studio-room[data-docked="true"] .dock-edge-w { width: 30px; top: 30px; bottom: 30px; }
+  #root .studio-room[data-docked="true"] .dock-edge-e { width: 30px; top: 30px; bottom: 30px; }
+  #root .studio-room[data-docked="true"] :is(.dock-edge-nw, .dock-edge-ne, .dock-edge-sw, .dock-edge-se) {
+    width: 48px; height: 48px;
+  }
+  #root .studio-room[data-docked="true"] .room-dock-bar { touch-action: none; }
+  #root .studio-room[data-docked="true"] .dock-restore { touch-action: none; }
+}

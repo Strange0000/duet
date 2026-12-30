@@ -103,6 +103,12 @@ public class DuetNativeBridge {
         DuetNotifications.show(activity, payloadJson);
     }
 
+    /** Update alert in the Android notification bar; tap opens APK install. */
+    @JavascriptInterface
+    public void showUpdateNotification(String version, String downloadUrl) {
+        DuetNotifications.showUpdate(activity, version, downloadUrl);
+    }
+
     @JavascriptInterface
     public void cancelNotification(int id) {
         DuetNotifications.cancel(activity, id);

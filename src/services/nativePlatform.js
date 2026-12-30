@@ -521,12 +521,39 @@ export function registerNativePlatform() {
     drainNotificationActions();
   }
 
-  // 6. Non-blocking APK update check
-  checkAndroidUpdate().then((update) => {
-    if (update && typeof window !== 'undefined') {
+  // 6. APK update check: on open, when app returns to foreground,
+  // and every 6 hours while open. New version -> in-app banner plus
+  // ONE Android notification-bar alert per version; tapping it opens
+  // the APK download/install prompt (nothing installs silently).
+  const UPDATE_NOTIFIED_KEY = 'duet-update-notified-version';
+  let lastUpdateCheckAt = 0;
+  const runUpdateCheck = () => {
+    const now = Date.now();
+    if (now - lastUpdateCheckAt < 60_000) return;
+    lastUpdateCheckAt = now;
+    checkAndroidUpdate().then((update) => {
+      if (!update || typeof window === 'undefined') return;
       window.dispatchEvent(new CustomEvent('duet:android-update', { detail: update }));
-    }
-  }).catch(() => {});
+      let notified = '';
+      try { notified = localStorage.getItem(UPDATE_NOTIFIED_KEY) || ''; } catch { /* ignore */ }
+      if (notified === update.latestVersion) return;
+      try { localStorage.setItem(UPDATE_NOTIFIED_KEY, update.latestVersion); } catch { /* ignore */ }
+      const bridge = getBridge();
+      try {
+        if (bridge?.notificationPermissionState?.() === 'denied') bridge.requestNotificationPermission?.();
+        bridge?.showUpdateNotification?.(update.latestVersion, update.downloadUrl);
+      } catch { /* banner still shows */ }
+    }).catch(() => {});
+  };
+  runUpdateCheck();
+  if (typeof window !== 'undefined') {
+    window.setInterval(runUpdateCheck, 6 * 60 * 60 * 1000);
+    document.addEventListener?.('visibilitychange', () => {
+      if (!document.hidden) runUpdateCheck();
+    });
+    window.addEventListener('focus', runUpdateCheck);
+    App.addListener('appStateChange', ({ isActive }) => { if (isActive) runUpdateCheck(); }).catch(() => {});
+  }
 
   // 7. Toggle compact full-bleed stage CSS during native Android PiP mode,
   // and keep the PiP source rect fresh on scroll/rotate (bug 22).

@@ -112,6 +112,8 @@ public final class DuetNotifications {
                 "Direct messages from listeners", NotificationManager.IMPORTANCE_HIGH, chime, vibration);
         createChannel(manager, "duet_social_v2" + suffix, "Social",
                 "New followers, likes and comments", NotificationManager.IMPORTANCE_DEFAULT, chime, vibration);
+        createChannel(manager, "duet_updates", "App updates",
+                "New Duet version available to install", NotificationManager.IMPORTANCE_DEFAULT, chime, vibration);
         createChannel(manager, "duet_events_v2" + suffix, "Events",
                 "Scheduled party invites and reminders", NotificationManager.IMPORTANCE_DEFAULT, chime, vibration);
         for (String legacy : LEGACY_CHANNELS) {
@@ -453,6 +455,45 @@ public final class DuetNotifications {
                 // Permission revoked mid-flight.
             }
         }).start();
+    }
+
+    private static final String PREFS_UPDATE = "duet_update_notification";
+    private static final int UPDATE_NOTIFICATION_ID = 902210;
+
+    /** Once per version (native guard too): tap opens the APK install. */
+    public static void showUpdate(Context context, String version, String downloadUrl) {
+        try {
+            if (version == null || version.isEmpty() || downloadUrl == null) return;
+            Uri uri = Uri.parse(downloadUrl);
+            if (!"https".equals(uri.getScheme())
+                    || !"duet-music-app.pages.dev".equals(uri.getHost())
+                    || uri.getPath() == null || !uri.getPath().startsWith("/downloads/")) return;
+            Context appContext = context.getApplicationContext();
+            SharedPreferences prefs = appContext.getSharedPreferences(PREFS_UPDATE, Context.MODE_PRIVATE);
+            if (version.equals(prefs.getString("notifiedVersion", ""))) return;
+            ensureChannels(appContext);
+            Intent intent = new Intent(Intent.ACTION_VIEW, uri);
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            PendingIntent pending = PendingIntent.getActivity(
+                    appContext, UPDATE_NOTIFICATION_ID, intent,
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            NotificationCompat.Builder builder = new NotificationCompat.Builder(appContext, "duet_updates")
+                    .setSmallIcon(R.drawable.ic_notification)
+                    .setContentTitle("Duet update available")
+                    .setContentText("Version " + version + " is ready. Tap to download and install.")
+                    .setStyle(new NotificationCompat.BigTextStyle()
+                            .bigText("Duet " + version + " is ready. Tap to download the new APK and install it over this one — your sign-in stays."))
+                    .setSubText("App update")
+                    .setCategory(NotificationCompat.CATEGORY_STATUS)
+                    .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+                    .setAutoCancel(true)
+                    .setContentIntent(pending)
+                    .addAction(R.drawable.ic_notification, "Download & install", pending);
+            NotificationManagerCompat.from(appContext).notify(UPDATE_NOTIFICATION_ID, builder.build());
+            prefs.edit().putString("notifiedVersion", version).apply();
+        } catch (Exception ignored) {
+            // Permission denied / malformed: in-app banner still shows.
+        }
     }
 
     public static void cancel(Context context, int id) {
