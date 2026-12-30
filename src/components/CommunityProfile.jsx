@@ -8,6 +8,7 @@ import { LoadMore, mergePage } from './LoadMore';
 import { CommunityAvatar, FollowControl, MorePosts, Posts, postLink, profilePath, ShareControl } from './CommunityPage';
 import ListenerProfile, { ListenerAvatar } from './ListenerProfile';
 import { loadLocalCollection, loadListenerProfile, saveLocalCollection, saveListenerProfile } from '../utils/listenerProfile';
+import { displayHandle } from './CommunityIdentity';
 import './Community.css';
 
 const tabs = [['posts', 'Posts'], ['rooms', 'Rooms hosted'], ['about', 'About']];
@@ -24,7 +25,7 @@ function PeopleDialog({ handle, kind, token, close }) {
       : !result.data ? <p role="status">Loading listeners…</p>
         : result.data.profiles.length ? <ul>{result.data.profiles.map((profile) => <li key={profile.handle}>
           <a className="social-person" href={profilePath(profile.handle)}><CommunityAvatar profile={profile} />
-          <span><strong>{profile.name}</strong><small>@{profile.username || profile.handle}</small></span></a>
+          <span><strong>{profile.name}</strong>{displayHandle(profile) && <small>{displayHandle(profile)}</small>}</span></a>
         </li>)}</ul> : <p>{kind === 'followers' ? 'No followers yet.' : 'This listener hasn’t followed anyone yet.'}</p>}
     {result.data?.hasMore && <LoadMore hasMore label={'Load more ' + kind} onLoad={async () => {
       const offset = result.data.profiles.length;
@@ -84,7 +85,7 @@ function ProfileContent({ handle, viewer, token, onListen }) {
     {androidProfile ? (
     <section className="social-card ig-profile-header" aria-labelledby="listener-profile-title">
       <div className="ig-profile-topbar">
-        <strong>@{profile.username || profile.handle}</strong>
+        <strong>{displayHandle(profile) || profile.name}</strong>
         <span>
           {/* No bell here: the app top bar bell is the single
               notifications entry point (duplicate fix, 1.0.6). */}
@@ -110,7 +111,7 @@ function ProfileContent({ handle, viewer, token, onListen }) {
     <section className="social-card social-profile" aria-labelledby="listener-profile-title">
       <div className="social-profile-info">
         <CommunityAvatar profile={profile} />
-        <div><h1 id="listener-profile-title">{profile.name}</h1><p className="social-muted">@{profile.username || profile.handle}</p></div>
+        <div><h1 id="listener-profile-title">{profile.name}</h1>{displayHandle(profile) && <p className="social-muted">{displayHandle(profile)}</p>}</div>
         {own && <a href="/settings" className="studio-app-button social-settings-gear" aria-label="Settings" title="Settings"><Settings size={18} aria-hidden="true" /></a>}
       </div>
       {profile.bio && <p className="social-bio">{profile.bio}</p>}

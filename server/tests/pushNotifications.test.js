@@ -123,8 +123,8 @@ describe('push event payloads mirror the JS notification builders', () => {
   it('channels, toggles and routes are correct per kind', () => {
     const dm = pushEventData('message', { name: 'Sana', handle: 'sana', text: 'hi', messageId: 'd1' });
     expect(dm).toMatchObject({ channel: 'duet_messages_v2', toggle: 'messages', route: '/messages?to=sana' });
-    expect(pushEventData('follow', { handle: 'sana' })).toMatchObject({ channel: 'duet_social_v2', toggle: 'social', route: '/profile/sana' });
-    expect(pushEventData('roomInvite', { handle: 'sana', roomCode: 'MQ2Y4Q' })).toMatchObject({ channel: 'duet_events_v2', toggle: 'events', route: '/room/MQ2Y4Q' });
+    expect(pushEventData('follow', { handle: 'sana' })).toMatchObject({ channel: 'duet_social_v2', toggle: 'followers', route: '/profile/sana' });
+    expect(pushEventData('roomInvite', { handle: 'sana', roomCode: 'MQ2Y4Q' })).toMatchObject({ channel: 'duet_events_v2', toggle: 'invites', route: '/room/MQ2Y4Q' });
     expect(pushEventData('join', { requestId: 'r1', roomCode: 'MQ2Y4Q' })).toMatchObject({ channel: 'duet_join_requests_v2', toggle: 'join', route: '/room/MQ2Y4Q' });
     expect(pushEventData('nope', {})).toBeNull();
   });

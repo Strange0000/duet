@@ -28,6 +28,7 @@ const ANDROID_GUEST_KEY = 'duet-android-guest';
 const InstallPage = lazy(() => import('./components/InstallPage'));
 const AdminPage = lazy(() => import('./components/AdminPage'));
 const AccountPage = lazy(() => import('./components/AccountPage'));
+const AndroidNotificationSettings = lazy(() => import('./components/AndroidNotificationSettings'));
 import { communityRequest } from './services/communityClient';
 const MusicFriends = lazy(() => import('./components/MusicFriends'));
 import { CommunityInbox, CommunityPage, CommunityProfile } from './services/studioPages';
@@ -868,6 +869,16 @@ function DuetAppShell() {
             onListen={listenTogether} />
         </Suspense>
       }</StudioShell>;
+    }
+    if (page === '/settings/notifications') {
+      // Separate Notification Settings screen (not inside the bell).
+      return (
+        <StudioShell path="/settings">
+          <Suspense fallback={<LoadingFallback />}>
+            <AndroidNotificationSettings />
+          </Suspense>
+        </StudioShell>
+      );
     }
     if (page === '/history' || page === '/settings') {
       return (

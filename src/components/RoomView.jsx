@@ -1,3 +1,4 @@
+import { displayHandle } from './CommunityIdentity';
 import { coverArt } from '../utils/coverArt';
 import { useFeature } from '../services/features';
 import ListenerProfile, { ListenerAvatar, ListenerDot } from './ListenerProfile';
@@ -87,7 +88,6 @@ import './RoomDesktop.css';
 import './RoomGlass.css';
 import './RoomAndroid.css';
 import { isAndroidApp } from '../utils/androidApp';
-import AndroidNotificationSettings from './AndroidNotificationSettings';
 import { postAndroidNotification, cancelAndroidNotification, notificationId, loadNotificationPrefs, saveNotificationPrefs, NOTIFICATION_TOGGLES, notificationPermissionState, openAndroidNotificationSettings, relativeNotificationTime } from '../services/androidNotifications';
 import { isDesktopApp, notifyDesktop, publicOrigin } from '../desktop/desktop.js';
 import { getGlassAppearance, getHomeTheme, getRoomAppearance, saveGlassAppearance, ROOM_APPEARANCE_KEY } from '../utils/appearance';
@@ -207,7 +207,7 @@ function InviteDialog({ invite, roomSession, onClose, isPublic }) {
         <label htmlFor="room-invite-recipient">Invite someone you follow</label>
         <select id="room-invite-recipient" value={recipient} disabled={busy} onChange={e => { setRecipient(e.target.value); setNotice(''); }}>
           <option value="">Select a listener</option>
-          {friends.data?.profiles.map(friend => <option key={friend.handle} value={friend.handle}>{friend.name} (@{friend.handle})</option>)}
+          {friends.data?.profiles.map(friend => <option key={friend.handle} value={friend.handle}>{friend.name}{displayHandle(friend) ? ` (${displayHandle(friend)})` : ''}</option>)}
         </select>
         <button type="submit" className="room-button" disabled={!recipient || busy}>{busy ? 'Sending…' : 'Send invite'}</button>
         <p role="status">{notice || me.error || friends.error || (friends.data && !friends.data.profiles.length ? 'Follow a listener to invite them here.' : me.data && !handle ? 'Set up your listener profile to invite friends.' : '')}</p>
@@ -2549,7 +2549,13 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                         ))}
                       </div>
                     )}
-                    {androidRoom && <div className="mt-2 border-t border-white/5 pt-2"><AndroidNotificationSettings /></div>}
+                    {androidRoom && (
+                      <div className="mt-2 border-t border-white/5 pt-2">
+                        <a className="duet-notif-settings-link" href="/settings/notifications">
+                          Notification settings →
+                        </a>
+                      </div>
+                    )}
                   </div>
                 )}
 

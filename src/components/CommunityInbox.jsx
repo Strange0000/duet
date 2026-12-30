@@ -6,11 +6,10 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Headphones, MessageCircle, RefreshCw, Search, Send, X } from 'lucide-react';
 import { communityRequest, useCommunityData, useCommunitySession, useCommunitySessionLoad } from '../services/communityClient';
 import { LoadMore, mergePage } from './LoadMore';
-import { CommunityAvatar, postLink, profilePath } from './CommunityIdentity';
+import { CommunityAvatar, displayHandle, postLink, profilePath } from './CommunityIdentity';
 import './Community.css';
 import { isAndroidApp } from '../utils/androidApp';
 import { groupNotificationsByDay, relativeNotificationTime } from '../services/androidNotifications';
-import AndroidNotificationSettings from './AndroidNotificationSettings';
 
 const formatDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'short', timeStyle: 'short' });
 const messagePath = (handle) => '/messages?to=' + encodeURIComponent(handle);
@@ -106,7 +105,7 @@ function Thread({ handle, token, change }) {
       <a className="studio-app-button social-thread-back" href="/messages" aria-label="Back to messages"><ArrowLeft size={18} aria-hidden="true" /></a>
       <a className="social-person" href={profilePath(peer.handle)}>
         <CommunityAvatar profile={peer} />
-        <span><strong>{peer.name}</strong><small>@{peer.handle}</small></span>
+        <span><strong>{peer.name}</strong>{displayHandle(peer) && <small>{displayHandle(peer)}</small>}</span>
       </a>
       <button type="button" onClick={resource.refresh} disabled={busy} aria-label="Refresh conversation" title="Refresh">
         <RefreshCw size={16} aria-hidden="true" />
@@ -192,7 +191,7 @@ function FriendPicker({ token }) {
           <li key={friend.handle}><a className="social-inbox-row" href={messagePath(friend.handle)}
             onClick={() => dialog.current.close()}>
             <CommunityAvatar profile={friend} />
-            <span><strong>{friend.name}</strong><small>@{friend.username || friend.handle}</small></span>
+            <span><strong>{friend.name}</strong>{displayHandle(friend) && <small>{displayHandle(friend)}</small>}</span>
             <MessageCircle size={17} aria-hidden="true" />
           </a></li>)}</ul>
         : <p role="status">{!list.data || (more && !extra.data) ? 'Finding friends…'
@@ -311,7 +310,8 @@ function Activity({ token, entries, resource }) {
 
   // Android bell panel per the approved notification design: Today/Earlier,
   // unread dot + tint, photo + name + detail + time, mark all read,
-  // "All caught up" empty state and per-type switches.
+  // "All caught up" empty state. Toggles live on the separate
+  // Notification Settings screen, not in the bell panel.
   if (isAndroidApp()) {
     return <div className="duet-android-notifications">
       <div className="duet-notif-toolbar">
@@ -353,7 +353,9 @@ function Activity({ token, entries, resource }) {
         setExtra((previous) => mergePage(previous, page.entries, (entry) => entry.id));
         setExtraHasMore(page.hasMore);
       }} />
-      <AndroidNotificationSettings />
+      <a className="duet-notif-settings-link" href="/settings/notifications">
+        Notification settings →
+      </a>
     </div>;
   }
 
@@ -412,8 +414,10 @@ export default function CommunityInbox({ activity }) {
   const handle = activity ? null : new URLSearchParams(location.search).get('to');
   const title = activity ? 'Notifications' : 'Messages';
 
-  return <main className={activity ? 'social-page' : 'social-page social-chat-page'}>
-    <header className="social-page-header">
+  const conversationOpen = !activity && Boolean(handle);
+  return <main className={activity ? 'social-page'
+    : `social-page social-chat-page${conversationOpen ? ' duet-dm-conversation' : ''}`}>
+    {!conversationOpen && <header className="social-page-header">
       <div>
         <h1>{title}</h1>
         <p className="social-header-sub">
@@ -426,7 +430,7 @@ export default function CommunityInbox({ activity }) {
         {!activity && friends && dedications && <a className="studio-app-button" href="/friends?view=received">Dedications</a>}
         {activity && messages && <a className="studio-app-button" href="/messages"><MessageCircle size={17} aria-hidden="true" /> Messages</a>}
       </div>
-    </header>
+    </header>}
 
     {session === undefined ? <InboxPlaceholder />
       : !session && sessionLoad.error ? <div className="social-empty" role="alert">

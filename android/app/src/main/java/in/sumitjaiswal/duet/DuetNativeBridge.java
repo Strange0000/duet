@@ -108,6 +108,22 @@ public class DuetNativeBridge {
         DuetNotifications.cancel(activity, id);
     }
 
+    /** Play the signature Duet chime (Notification Settings test). */
+    @JavascriptInterface
+    public void playNotificationSound() {
+        activity.runOnUiThread(() -> {
+            try {
+                android.media.MediaPlayer player = android.media.MediaPlayer.create(
+                        activity, R.raw.duet_chime);
+                if (player == null) return;
+                player.setOnCompletionListener(android.media.MediaPlayer::release);
+                player.start();
+            } catch (Exception ignored) {
+                // Test sound is best-effort.
+            }
+        });
+    }
+
     /** Mirror JS notification toggles natively for killed-app FCM pushes. */
     @JavascriptInterface
     public void setNotificationPrefs(String prefsJson) {

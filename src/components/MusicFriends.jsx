@@ -1,3 +1,4 @@
+import { displayHandle } from './CommunityIdentity';
 import React, { useState } from 'react';
 import { Bookmark, Check, Disc3, Headphones, Send, Users, X } from 'lucide-react';
 import { communityRequest, useCommunityData, useCommunitySession, useCommunitySessionLoad } from '../services/communityClient';
@@ -146,7 +147,7 @@ function Requests({ token, onAccept }) {
     <p>These listeners follow you. Follow back to become friends.</p>
     {failure && <p role="alert">{failure}</p>}
     <ul>{requests.map(person => <li key={person.handle}>
-      <a href={profilePath(person.handle)}>{person.name} · @{person.username || person.handle}</a>
+      <a href={profilePath(person.handle)}>{person.name}{displayHandle(person) ? ` · ${displayHandle(person)}` : ''}</a>
       <button className="studio-app-button" disabled={busy} onClick={() => accept(person.handle)}>Follow back</button>
     </li>)}</ul>
     <LoadMore hasMore={extraHasMore ?? data.hasMore} label="Load more requests" onLoad={async () => {
@@ -199,7 +200,7 @@ export default function MusicFriends({ onStart }) {
           <ul>{friends.map(f => <li key={f.handle}>
             <button aria-pressed={handle === f.handle} onClick={() => select(f.handle)}>
               <CommunityAvatar profile={f}/><span><strong>{f.name}</strong>
-              <small>{f.room ? (f.room.playing ? 'Playing · ' : 'Paused · ') + (f.room.track?.title || f.room.roomName) : '@' + (f.username || f.handle)}</small></span>
+              <small>{f.room ? (f.room.playing ? 'Playing · ' : 'Paused · ') + (f.room.track?.title || f.room.roomName) : (displayHandle(f) || 'Listener')}</small></span>
               {f.room?.playing && <span className="mf-eq" aria-hidden="true"><i/><i/><i/></span>}
             </button>
             {f.room && (f.room.full ? <small>Full</small> : <a href={'/room/' + f.room.roomCode}>{f.room.requireApproval ? 'Ask to join' : 'Join'}</a>)}

@@ -9,7 +9,7 @@ import {
 } from '../src/services/androidNotifications';
 import { handleNotificationAction } from '../src/services/nativePlatform';
 
-const allOn = { chat: true, join: true, karaoke: true, messages: true, social: true, events: true };
+const allOn = { all: true, sound: true, vibration: true, chat: true, join: true, karaoke: true, invites: true, messages: true, followers: true, likes: true, comments: true, events: true, social: true };
 
 describe('android notification payloads', () => {
   it('chat has reply + open room actions on the chat channel', () => {
@@ -49,7 +49,7 @@ describe('android notification payloads', () => {
 
   it('toggled-off types produce no notification', () => {
     expect(buildNotificationPayload('chat', { roomCode: 'X' }, { ...allOn, chat: false })).toBeNull();
-    expect(buildNotificationPayload('follow', {}, { ...allOn, social: false })).toBeNull();
+    expect(buildNotificationPayload('follow', {}, { ...allOn, followers: false })).toBeNull();
     expect(buildNotificationPayload('event', {}, { ...allOn, events: false })).toBeNull();
   });
 
@@ -140,5 +140,66 @@ describe('signature Duet chime channels (1.0.6)', () => {
     const server = readFileSync('server/src/services/pushNotifications.js', 'utf8');
     expect(server).toContain("channel: 'duet_messages_v2'");
     expect(server).not.toContain("channel: 'duet_messages'");
+  });
+});
+
+
+describe('separate notification settings prefs (1.0.6)', () => {
+  it('master switch gates every kind', () => {
+    const off = { ...allOn, all: false };
+    expect(buildNotificationPayload('chat', { roomCode: 'X' }, off)).toBeNull();
+    expect(buildNotificationPayload('message', { handle: 'sana' }, off)).toBeNull();
+    expect(buildNotificationPayload('follow', { handle: 'sana' }, off)).toBeNull();
+  });
+
+  it('followers/likes/comments/invites gate independently', () => {
+    expect(buildNotificationPayload('follow', { handle: 'sana' }, { ...allOn, followers: false })).toBeNull();
+    expect(buildNotificationPayload('like', { postId: 'p1' }, { ...allOn, followers: false })).not.toBeNull();
+    expect(buildNotificationPayload('like', { postId: 'p1' }, { ...allOn, likes: false })).toBeNull();
+    expect(buildNotificationPayload('comment', { postId: 'p1' }, { ...allOn, comments: false })).toBeNull();
+    expect(buildNotificationPayload('roomInvite', { roomCode: 'MQ2Y4Q' }, { ...allOn, invites: false })).toBeNull();
+    expect(buildNotificationPayload('event', { eventId: 'e1' }, { ...allOn, invites: false })).not.toBeNull();
+  });
+
+  it('pre-split social/events off migrates to split keys', () => {
+    const store = new Map([['duet-notification-prefs',
+      JSON.stringify({ social: false, events: false, chat: true })]]);
+    const storage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
+    const prefs = loadNotificationPrefs(storage);
+    expect(prefs.followers).toBe(false);
+    expect(prefs.likes).toBe(false);
+    expect(prefs.comments).toBe(false);
+    expect(prefs.invites).toBe(false);
+    expect(prefs.chat).toBe(true);
+    expect(prefs.sound).toBe(true);
+  });
+
+  it('save mirrors every key to native for killed-app FCM', () => {
+    const store = new Map();
+    const storage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
+    const mirrored = [];
+    globalThis.window = { DuetNative: { setNotificationPrefs: (json) => mirrored.push(JSON.parse(json)) },
+      dispatchEvent: () => {} };
+    try {
+      saveNotificationPrefs({ ...allOn, sound: false, vibration: false, likes: false }, storage);
+    } finally {
+      delete globalThis.window;
+    }
+    expect(mirrored).toHaveLength(1);
+    expect(mirrored[0]).toMatchObject({
+      all: true, sound: false, vibration: false, likes: false,
+      followers: true, invites: true, chat: true,
+    });
+  });
+});
+
+describe('displayHandle hides listener-UUID handles', () => {
+  it('hides raw listener handles, shows real usernames', async () => {
+    const { displayHandle } = await import('../src/components/CommunityIdentity.jsx');
+    expect(displayHandle({ handle: 'listener-4267c70034e3fabcf4d08968507715d6' })).toBeNull();
+    expect(displayHandle({ handle: 'listener-4267c70034e3fabcf4d08968507715d6', username: 'yamsum' })).toBe('@yamsum');
+    expect(displayHandle({ handle: 'sana' })).toBe('@sana');
+    expect(displayHandle({})).toBeNull();
+    expect(displayHandle(null)).toBeNull();
   });
 });

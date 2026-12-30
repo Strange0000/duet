@@ -102,7 +102,7 @@ export function pushEventData(kind, data = {}) {
       };
     case 'follow':
       return {
-        ...base, toggle: 'social', channel: 'duet_social_v2',
+        ...base, toggle: 'followers', channel: 'duet_social_v2',
         notificationKey: `social:follow-${data.handle}`,
         entryId: `follow-${data.handle}`,
         title: `${actor} started following you`,
@@ -112,7 +112,7 @@ export function pushEventData(kind, data = {}) {
       };
     case 'like':
       return {
-        ...base, toggle: 'social', channel: 'duet_social_v2',
+        ...base, toggle: 'likes', channel: 'duet_social_v2',
         notificationKey: `social:like-${data.postId}-${data.handle}`,
         entryId: `like-${data.postId}-${data.handle}`,
         title: `${actor} liked your post`,
@@ -123,7 +123,7 @@ export function pushEventData(kind, data = {}) {
       };
     case 'comment':
       return {
-        ...base, toggle: 'social', channel: 'duet_social_v2',
+        ...base, toggle: 'comments', channel: 'duet_social_v2',
         notificationKey: `social:${data.entryId}`,
         entryId: data.entryId || '',
         title: `${actor} commented on your post`,
@@ -135,7 +135,7 @@ export function pushEventData(kind, data = {}) {
       };
     case 'roomInvite':
       return {
-        ...base, toggle: 'events', channel: 'duet_events_v2',
+        ...base, toggle: 'invites', channel: 'duet_events_v2',
         notificationKey: `event:invite-${data.roomCode}-${data.handle}`,
         entryId: `invite-${data.roomCode}-${data.handle}`,
         title: `${actor} invited you to a room`,
