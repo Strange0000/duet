@@ -20,8 +20,10 @@ import {
   Plus,
   RefreshCw,
   RotateCcw,
+  Settings,
   Share2,
   SkipForward,
+  SlidersHorizontal,
   Sparkles,
   Square,
   Trophy,
@@ -179,6 +181,8 @@ export default function KaraokeStage({
   const [autoScrollPaused, setAutoScrollPaused] = useState(false);
   const programmaticScrollRef = useRef(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [mobileControlsOpen, setMobileControlsOpen] = useState(false);
   // v0.3.8 expand/hide: 'expanded' fullscreen stage or 'mini' bottom panel
   // (room stays visible). Preference remembered per device.
   const [viewMode, setViewMode] = useState(() => {
@@ -1015,9 +1019,25 @@ export default function KaraokeStage({
           </div>
         </div>
 
-        <div className="karaoke-topbar-actions">
+        <div className="karaoke-topbar-actions" data-mobile-open={mobileMenuOpen || undefined}>
+          <div className="karaoke-settings-head">
+            <span className="karaoke-settings-title">
+              <Settings size={15} aria-hidden="true" />
+              <strong>Karaoke settings</strong>
+            </span>
+            <button
+              type="button"
+              className="karaoke-settings-close"
+              aria-label="Close karaoke settings"
+              onClick={() => setMobileMenuOpen(false)}
+            >
+              <X size={15} aria-hidden="true" />
+            </button>
+          </div>
+          <div className="karaoke-settings-group-label">Stage tools</div>
           <button type="button" className="karaoke-action-chip" aria-label="Record a take"
             aria-expanded={recordOpen} onClick={() => {
+              setMobileMenuOpen(false);
               if (recordOpen) { dialogRef.current?.querySelector('.take-desk button')?.focus(); return; }
               stopMic();
               setStageOpen(false); setInstOpen(false); setPasteOpen(false); setPosterOpen(false);
@@ -1034,7 +1054,7 @@ export default function KaraokeStage({
             type="button"
             className="karaoke-action-chip"
             aria-label="Share lyric poster card"
-            onClick={() => void openSharePoster()}
+            onClick={() => { setMobileMenuOpen(false); void openSharePoster(); }}
           >
             <Share2 size={15} aria-hidden="true" />
             <span>Share</span>
@@ -1044,7 +1064,7 @@ export default function KaraokeStage({
             className="karaoke-action-chip"
             aria-label="Open Pass the Mic stage queue"
             aria-expanded={stageOpen}
-            onClick={() => { setStageOpen((v) => !v); setPasteOpen(false); setPosterOpen(false); }}
+            onClick={() => { setMobileMenuOpen(false); setStageOpen((v) => !v); setPasteOpen(false); setPosterOpen(false); }}
           >
             <Users size={15} aria-hidden="true" />
             <span>Stage</span>
@@ -1056,7 +1076,7 @@ export default function KaraokeStage({
             disabled={privateTrack || (shared && !host)}
             aria-label="Open instrumental versions"
             aria-expanded={instOpen}
-            onClick={() => { setInstOpen((v) => !v); setStageOpen(false); setPasteOpen(false); setPosterOpen(false); }}
+            onClick={() => { setMobileMenuOpen(false); setInstOpen((v) => !v); setStageOpen(false); setPasteOpen(false); setPosterOpen(false); }}
           >
             <ListMusic size={16} aria-hidden="true" />
             <span>Instrumental</span>
@@ -1067,33 +1087,73 @@ export default function KaraokeStage({
             className="karaoke-action-chip karaoke-shortcuts-btn"
             aria-label="Keyboard shortcuts"
             aria-expanded={shortcutsOpen}
-            onClick={() => setShortcutsOpen((v) => !v)}
+            onClick={() => { setMobileMenuOpen(false); setShortcutsOpen((v) => !v); }}
           >
             <HelpCircle size={15} aria-hidden="true" />
             <span>Keys</span>
           </button>
-          <div className="karaoke-topbar-window">
-            <button
-              type="button"
-              className="karaoke-action-chip"
-              aria-label={viewMode === 'mini' ? 'Expand karaoke' : 'Hide karaoke to mini panel'}
-              aria-expanded={viewMode === 'expanded'}
-              title={viewMode === 'mini' ? 'Expand karaoke' : 'Mini karaoke (Esc)'}
-              onClick={toggleViewMode}
-            >
-              {viewMode === 'mini' ? <Maximize2 size={15} aria-hidden="true" /> : <Minimize2 size={15} aria-hidden="true" />}
-              <span>{viewMode === 'mini' ? 'Expand' : 'Mini'}</span>
-            </button>
-            <button
-              ref={closeRef}
-              type="button"
-              className="karaoke-close-btn"
-              aria-label={shared ? 'Minimize karaoke' : 'Close Karaoke mode'}
-              onClick={onClose}
-            >
-              {shared ? <Minus size={20} aria-hidden="true" /> : <X size={20} aria-hidden="true" />}
-            </button>
+          <div className="karaoke-settings-section">
+            <div className="karaoke-settings-group-label">Lyrics sync &amp; text</div>
+            <div className="karaoke-settings-control-row">
+              <span>Timing</span>
+              <div className="karaoke-settings-stepper" role="group" aria-label="Lyric timing offset">
+                <button type="button" onClick={() => setOffsetMs((v) => v - 500)} aria-label="Delay lyrics half second">−0.5s</button>
+                <button type="button" onClick={() => setOffsetMs(0)} aria-label="Reset lyric timing">{(offsetMs / 1000).toFixed(1)}s</button>
+                <button type="button" onClick={() => setOffsetMs((v) => v + 500)} aria-label="Advance lyrics half second">+0.5s</button>
+              </div>
+            </div>
+            <div className="karaoke-settings-control-row">
+              <span>Text size</span>
+              <div className="karaoke-settings-stepper" role="group" aria-label="Lyric text size">
+                <button type="button" onClick={() => setFontScale((s) => Math.max(0.8, Number((s - 0.1).toFixed(1))))} aria-label="Smaller lyrics">A−</button>
+                <span>{Math.round(fontScale * 100)}%</span>
+                <button type="button" onClick={() => setFontScale((s) => Math.min(1.5, Number((s + 0.1).toFixed(1))))} aria-label="Larger lyrics">A+</button>
+              </div>
+            </div>
+            <div className="karaoke-settings-control-row">
+              <span>Mode</span>
+              <button
+                type="button"
+                className="karaoke-settings-pill"
+                aria-pressed={duetMode}
+                onClick={() => setDuetMode((v) => !v)}
+              >
+                {duetMode ? 'Duet split' : 'Solo'}
+              </button>
+            </div>
           </div>
+        </div>
+        <div className="karaoke-topbar-window">
+          <button
+            type="button"
+            className="karaoke-action-chip karaoke-more-btn"
+            aria-label="Karaoke settings"
+            title="Karaoke settings"
+            aria-expanded={mobileMenuOpen}
+            onClick={() => { setMobileMenuOpen((v) => !v); setMobileControlsOpen(false); }}
+          >
+            <Settings size={16} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className="karaoke-action-chip"
+            aria-label={viewMode === 'mini' ? 'Expand karaoke' : 'Hide karaoke to mini panel'}
+            aria-expanded={viewMode === 'expanded'}
+            title={viewMode === 'mini' ? 'Expand karaoke' : 'Mini karaoke (Esc)'}
+            onClick={toggleViewMode}
+          >
+            {viewMode === 'mini' ? <Maximize2 size={15} aria-hidden="true" /> : <Minimize2 size={15} aria-hidden="true" />}
+            <span>{viewMode === 'mini' ? 'Expand' : 'Mini'}</span>
+          </button>
+          <button
+            ref={closeRef}
+            type="button"
+            className="karaoke-close-btn"
+            aria-label={shared ? 'Minimize karaoke' : 'Close Karaoke mode'}
+            onClick={onClose}
+          >
+            {shared ? <Minus size={20} aria-hidden="true" /> : <X size={20} aria-hidden="true" />}
+          </button>
         </div>
       </header>
       {shortcutsOpen && (
@@ -1114,7 +1174,28 @@ export default function KaraokeStage({
         </div>
       )}
       {shared && (
-        <div className="karaoke-room-controls">
+        <div className="karaoke-room-controls" data-mobile-open={mobileControlsOpen || undefined}>
+          <div className="stage-mobile-toggle-row">
+            <button
+              type="button"
+              className="stage-controls-toggle"
+              aria-expanded={mobileControlsOpen}
+              onClick={() => { setMobileControlsOpen((v) => !v); setMobileMenuOpen(false); }}
+            >
+              <SlidersHorizontal size={14} aria-hidden="true" />
+              <span>{mobileControlsOpen ? 'Hide controls' : 'Controls'}</span>
+            </button>
+            {host && (
+              <button
+                type="button"
+                className="stage-end-btn stage-end-inline"
+                onClick={onEnd}
+                disabled={!canControl}
+              >
+                End
+              </button>
+            )}
+          </div>
           {notice && <div role="status" className="karaoke-room-notice">
             {notice}
             {onRecover && <button type="button" onClick={onRecover}>Reload player</button>}

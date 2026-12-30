@@ -4934,3 +4934,92 @@ html[data-android-pip="true"] #root .studio-room .room-stage {
   border-radius: 0 !important;
   overflow: hidden !important;
 }
+
+/* Redesigned Room Settings: modern grouped frosted-glass cards (Light & Dark) */
+#root .studio-room .room-settings {
+  border-radius: 22px !important;
+  padding: 0 1.15rem 1.2rem !important;
+  max-width: 1120px;
+  margin-inline: auto !important;
+}
+#root .studio-room .room-settings-heading {
+  padding: 0.9rem 1.15rem 0.75rem;
+  margin-inline: -1.15rem;
+  margin-bottom: 0.95rem;
+  border-bottom: 1px solid var(--room-edge);
+  border-radius: 22px 22px 0 0;
+}
+#root .studio-room .room-settings-heading h2 {
+  font-size: 1.08rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+#root .studio-room .room-settings-inner {
+  display: grid !important;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  align-items: start;
+  gap: 0.85rem;
+  padding: 0 !important;
+  max-width: none;
+}
+#root .studio-room .room-settings-section {
+  display: grid;
+  gap: 0.65rem;
+  padding: 0.95rem 1rem;
+  border-radius: 16px;
+  border: 1px solid var(--room-edge);
+  background: rgb(255 255 255 / 5%);
+}
+#root .studio-room[data-appearance="light"] .room-settings-section {
+  background: rgb(255 255 255 / 66%);
+  border-color: rgb(93 60 112 / 16%);
+}
+#root .studio-room .room-settings-section > h2 {
+  margin: 0;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--room-muted);
+}
+#root .studio-room .room-settings-group {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.55rem;
+}
+#root .studio-room .room-settings-group .room-color-mode {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.45rem;
+}
+#root .studio-room .room-settings .room-switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 0.35rem 0.1rem;
+}
+#root .studio-room .room-settings .room-button[data-tone="danger"] {
+  margin-top: 0.25rem;
+  justify-content: center;
+}
+@media (max-width: 767px) {
+  #root .studio-room .room-settings {
+    width: calc(100% - 1.1rem);
+    padding: 0 0.85rem 0.95rem !important;
+    border-radius: 20px !important;
+  }
+  #root .studio-room .room-settings-heading {
+    margin-inline: -0.85rem;
+    padding: 0.75rem 0.85rem 0.6rem;
+    border-radius: 20px 20px 0 0;
+  }
+  #root .studio-room .room-settings-inner {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.65rem;
+  }
+  #root .studio-room .room-settings-section {
+    padding: 0.8rem 0.85rem;
+  }
+}
