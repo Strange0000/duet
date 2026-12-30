@@ -60,7 +60,7 @@ export function createListeningHistory(prisma) {
         where: { deviceKeys: { has: key }, plays: { some: { deviceKeys: { has: key } } } },
         orderBy: [{ startedAt: 'desc' }, { id: 'desc' }],
         select: {
-          id: true, roomName: true, startedAt: true, endedAt: true, memberNames: true, memberColors: true,
+          id: true, roomCode: true, roomName: true, startedAt: true, endedAt: true, memberNames: true, memberColors: true,
           plays: {
             where: { deviceKeys: { has: key } },
             orderBy: [{ playedAt: 'asc' }, { id: 'asc' }],

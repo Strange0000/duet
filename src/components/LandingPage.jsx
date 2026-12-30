@@ -15,6 +15,7 @@ import { fetchSongArtwork } from '../utils/artworkApi';
 import { canUseSpotify, getStoredSpotifyAuth } from '../utils/spotifyAuth';
 import { getGlassAppearance } from '../utils/appearance';
 import LiveRooms from './LiveRooms';
+import ContinueListening from './ContinueListening';
 import GuestAccountReminder from './GuestAccountReminder';
 import StudioShell, { useStudioAppearance } from './StudioShell';
 import { ScrollProgressBar, VinylSyncCanvas } from './DuetMotion';
@@ -781,12 +782,13 @@ export default function LandingPage({
             </div>
             {(joinErr || roomError) && <p role="alert">{joinErr || friendlyRoomError(roomError)}</p>}
           </LobbyWelcome>
+          <ContinueListening lastRoomCode={lastRoomCode} busy={busy}
+            historyEnabled={enabled('/history')}
+            onJoinRoom={(code) => void joinWithSource(code)}
+            onPlaySong={(track) => createWithSource(track)} />
           {enabled('/tracks') && <LobbyTrendingBento disabled={busy} onPlayTrack={(track) => createWithSource(track)} />}
           {communityEnabled && <LobbyCommunity />}
           <div className="studio-lobby-links">
-            {lastRoomCode && <a className="studio-lobby-recent" href="/studio/join">
-              <RotateCcw size={19} aria-hidden="true" /><span>Rejoin your last room <strong>{lastRoomCode}</strong></span><ArrowRight size={18} aria-hidden="true" />
-            </a>}
             <h2 id="studio-discover-title">Discover</h2>
             <nav className="studio-lobby-discover" aria-labelledby="studio-discover-title">
               {enabled('/live') && <a href="/live"><Radio size={20} aria-hidden="true" /><span><strong>Live rooms</strong>See who’s listening now</span><ArrowRight size={17} aria-hidden="true" /></a>}

@@ -136,8 +136,12 @@ export const queueAddSchema = commandBaseSchema.extend({
   playNow: z.boolean().optional().default(false),
 });
 
+// Batch add: playlist import (YouTube-resolved tracks) and saved
+// playlist reuse (any reusable source). Every track still goes through
+// addToQueue, so guest-add/DJ/host rules, upload ownership and dedupe
+// are enforced per track exactly like a single queue:add.
 export const queueImportSchema = z.object({
-  tracks: z.array(roomTrack.refine((track) => /^[A-Za-z0-9_-]{11}$/.test(track.youtubeId ?? ''))).min(1).max(50),
+  tracks: z.array(roomTrack).min(1).max(50),
 });
 
 export const queueRemoveSchema = commandBaseSchema.extend({

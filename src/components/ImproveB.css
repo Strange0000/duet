@@ -1,0 +1,298 @@
+/* Improvements B (2026-12-30): saved queue playlists, continue
+   listening, speaking indicator, invite QR/share polish.
+   Colours come from the room (--room-*) and lobby (--liquid-*)
+   variables so light and dark both work without a second palette. */
+
+/* ---------- Speaking indicator: fixed slots, zero layout shift ---------- */
+/* People one-liner (Android Listen): the speaking slot always occupies
+   the same space; only its text/opacity changes. */
+.duet-room .room-speaking-now {
+  flex: 0 1 8.5rem;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--room-action, #a855f7);
+  font-weight: 700;
+  opacity: 0;
+  transition: opacity 160ms ease;
+}
+.duet-room .room-speaking-now[data-speaking="true"] { opacity: 1; }
+.duet-room .room-android-people-dots i {
+  box-shadow: 0 0 0 0 transparent;
+  transition: box-shadow 160ms ease;
+}
+.duet-room .room-android-people-dots i[data-speaking="true"] {
+  box-shadow: 0 0 0 2px var(--room-surface, #171124), 0 0 0 4px var(--room-action, #a855f7);
+}
+/* Desktop people button: ring around the icon, same box either way. */
+.duet-room .room-people-status .room-people-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 50%;
+  box-shadow: 0 0 0 0 transparent;
+  transition: box-shadow 160ms ease;
+}
+.duet-room .room-people-status[data-speaking="true"] .room-people-icon {
+  box-shadow: 0 0 0 2px var(--room-action, #a855f7);
+}
+/* Lobby: avatar ring + a reserved-width "Speaking" slot in the status
+   line, so rows never grow or shuffle when someone starts talking. */
+.duet-room .room-lobby-avatar {
+  box-shadow: 0 0 0 0 transparent;
+  transition: box-shadow 160ms ease;
+}
+.duet-room .room-lobby-person[data-speaking="true"] .room-lobby-avatar {
+  box-shadow: 0 0 0 2px var(--room-surface, #171124), 0 0 0 4px var(--room-action, #a855f7);
+}
+.duet-room .room-lobby-speaking {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  inline-size: 5.4rem;
+  color: var(--room-action, #a855f7);
+  font-weight: 700;
+  opacity: 0;
+  transition: opacity 160ms ease;
+}
+.duet-room .room-lobby-speaking[data-speaking="true"] { opacity: 1; }
+.duet-room .room-lobby-speaking i {
+  width: 0.45rem;
+  height: 0.45rem;
+  flex: none;
+  border-radius: 50%;
+  background: currentColor;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .duet-room .room-lobby-speaking[data-speaking="true"] i,
+  .duet-room .room-speaking-now[data-speaking="true"]::before {
+    animation: duet-speaking-pulse 1.1s ease-in-out infinite;
+  }
+}
+@keyframes duet-speaking-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
+/* ---------- Saved queue playlists dialog ---------- */
+.room-playlists-dialog { width: min(28rem, calc(100% - 2rem)); }
+/* The shared dialog heading paints a deep bar that hides its title in
+   light appearance; this dialog keeps the surface colour instead. */
+#root .studio-room .room-playlists-dialog .room-dialog-heading {
+  background: transparent;
+  color: inherit;
+}
+.room-playlists-dialog h3.room-playlists-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-block: 0.9rem 0;
+  font-size: 0.85rem;
+  font-weight: 750;
+}
+.room-playlists-save { display: grid; gap: 0.5rem; margin-block: 0.75rem; }
+.room-playlists-save label { display: grid; gap: 0.35rem; }
+.room-playlists-meta { color: var(--room-muted); font-size: 0.8rem; }
+.room-playlists-list {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  list-style: none;
+  max-height: min(46dvh, 24rem);
+  overflow-y: auto;
+}
+.room-playlists-item {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.6rem 0.7rem;
+  border: 1px solid var(--room-button-border, rgb(255 255 255 / 14%));
+  border-radius: 0.9rem;
+  background: var(--room-button-fill, rgb(255 255 255 / 6%));
+}
+.room-playlists-item-copy { flex: 1; min-width: 0; display: grid; gap: 0.1rem; }
+.room-playlists-item-copy strong,
+.room-playlists-item-copy small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.room-playlists-item-copy small { color: var(--room-muted); font-size: 0.78rem; }
+.room-playlists-item .room-button { flex: none; min-height: 44px; }
+.room-playlists-empty { color: var(--room-muted); font-size: 0.875rem; margin-block: 0.75rem 0; }
+.room-playlists-status { min-height: 1.25rem; font-size: 0.82rem; margin-block: 0.5rem 0; }
+
+/* ---------- Invite QR / share polish ---------- */
+.room-share-qr-row {
+  display: grid;
+  justify-items: center;
+  gap: 0.35rem;
+  margin-block: 0.5rem 0.25rem;
+}
+.room-share-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 1.35rem;
+  font-weight: 800;
+  letter-spacing: 0.32em;
+  text-indent: 0.32em;
+}
+.room-share-code-hint { color: var(--room-muted); font-size: 0.8rem; }
+.room-qr-placeholder {
+  display: grid;
+  place-items: center;
+  width: 180px;
+  height: 180px;
+  border-radius: 18px;
+  background: rgb(255 255 255 / 92%);
+  color: #3a264a;
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-align: center;
+  padding: 1rem;
+}
+.room-share-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin-block: 0.75rem;
+}
+.room-share-actions .room-button,
+.room-share-actions a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  min-height: 48px;
+  padding-inline: 0.75rem;
+  border: 1px solid var(--room-button-border, rgb(255 255 255 / 14%));
+  border-radius: 0.8rem;
+  background: var(--room-button-fill, rgb(255 255 255 / 6%));
+  color: var(--room-ink);
+  font-size: 0.875rem;
+  font-weight: 750;
+  text-decoration: none;
+  cursor: pointer;
+}
+.room-share-actions [data-tone="primary"] { grid-column: 1 / -1; }
+.room-share-link-row { display: flex; gap: 0.5rem; align-items: stretch; }
+.room-share-link-row input { flex: 1; min-width: 0; }
+.room-share-link-row .room-button { flex: none; min-height: 44px; }
+.room-share-status { min-height: 1.25rem; font-size: 0.82rem; margin-block: 0.4rem 0; }
+.room-share-dialog .room-qr-card img { width: 180px; height: 180px; }
+.room-qr-save {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 44px;
+  padding-inline: 0.6rem;
+  color: #3a264a;
+  font-size: 0.8rem;
+  font-weight: 750;
+}
+
+/* ---------- Continue listening (home / lobby) ---------- */
+.continue-listening {
+  display: grid;
+  gap: 1rem;
+  padding: clamp(1rem, 2.4vw, 1.5rem);
+  border-radius: 24px;
+  background: var(--liquid-panel, rgb(32 22 42 / 54%));
+  border: 1px solid var(--liquid-border, rgb(236 205 245 / 22%));
+  box-shadow: var(--liquid-shadow, none);
+  backdrop-filter: var(--liquid-blur, none);
+  -webkit-backdrop-filter: var(--liquid-blur, none);
+  color: var(--liquid-ink, inherit);
+}
+.continue-listening > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+.continue-listening h2 {
+  margin: 0;
+  font-size: clamp(1.35rem, 2.6vw, 1.9rem);
+  letter-spacing: -0.03em;
+}
+.continue-listening header p { margin: 0.2rem 0 0; color: var(--liquid-muted, inherit); font-size: 0.9rem; }
+.continue-listening h3 {
+  margin: 0 0 0.55rem;
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--liquid-muted, inherit);
+}
+.continue-rooms, .continue-songs {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+@media (min-width: 720px) {
+  .continue-rooms { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .continue-songs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.continue-room, .continue-song {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  min-width: 0;
+  min-height: 64px;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--liquid-border, rgb(236 205 245 / 22%));
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--liquid-panel-strong, rgb(26 18 35 / 72%)) 82%, transparent);
+  color: var(--liquid-ink, inherit);
+  text-align: left;
+  cursor: pointer;
+}
+.continue-room:disabled, .continue-song:disabled { opacity: 0.65; cursor: wait; }
+.continue-room img, .continue-song img {
+  width: 48px;
+  height: 48px;
+  flex: none;
+  border-radius: 10px;
+  object-fit: cover;
+}
+.continue-art-fallback {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  flex: none;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #8b5ca8, #6d4384);
+  color: #fff;
+}
+.continue-copy { flex: 1; min-width: 0; display: grid; gap: 0.08rem; }
+.continue-copy strong, .continue-copy small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.continue-copy strong { font-size: 0.95rem; }
+.continue-copy small { color: var(--liquid-muted, inherit); font-size: 0.8rem; }
+.continue-action {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.82rem;
+  font-weight: 800;
+}
+.continue-empty {
+  display: grid;
+  gap: 0.35rem;
+  justify-items: start;
+  padding: 0.4rem 0 0.2rem;
+}
+.continue-empty p { margin: 0; color: var(--liquid-muted, inherit); }
+.continue-empty a { font-weight: 800; color: inherit; }
+.continue-note { margin: 0; color: var(--liquid-muted, inherit); font-size: 0.85rem; }

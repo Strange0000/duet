@@ -73,6 +73,22 @@ model AccountProfile {
   sentMessages CommunityMessage[] @relation("MessageSender")
   receivedMessages CommunityMessage[] @relation("MessageRecipient")
   pushDevices PushDevice[]
+  savedPlaylists SavedPlaylist[]
+}
+
+// A named queue a signed-in listener saved to reuse in a later room.
+// `tracks` is the ordered, reusable track list (uploads/demo fixtures
+// are excluded client- and server-side; they cannot join another room).
+model SavedPlaylist {
+  id        String   @id @default(cuid())
+  userId    String
+  name      String
+  tracks    Json
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user      AccountProfile @relation(fields: [userId], references: [userId], onDelete: Cascade)
+
+  @@index([userId, createdAt])
 }
 
 // One row per signed-in Android install for FCM push. `token` holds the

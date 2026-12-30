@@ -5,6 +5,41 @@ import { createHash } from 'node:crypto';
 import sharp from 'sharp';
 import { z } from 'zod';
 import { listenerColor, listenerName, presetAvatar } from '../validators/listenerProfile.js';
+import { trackSchema } from '../validators/events.js';
+
+// Saved queue playlists: only tracks that can be re-added to a
+// different room. Uploads belong to their room and local fixtures to
+// the demo, so both are rejected here as well as in the client.
+const PLAYABLE_IDS = ['youtubeId', 'saavnId', 'audiusId', 'spotifyUri'];
+const playlistTrackInput = trackSchema.omit({ dedication: true }).refine(
+  (track) => !track.uploadId && !track.localFixtureId
+    && PLAYABLE_IDS.filter((field) => track[field]).length === 1,
+  'Choose one reusable recording source.',
+);
+export const playlistInput = z.object({
+  name: z.string().trim().min(1).max(60),
+  tracks: z.array(playlistTrackInput).min(1).max(100),
+});
+export const MAX_SAVED_PLAYLISTS = 50;
+
+function dedupePlaylistTracks(tracks) {
+  const seen = new Set();
+  return tracks.filter((track) => {
+    const identity = PLAYABLE_IDS.map((field) => track[field] && `${field}:${track[field]}`).find(Boolean) || track.id;
+    if (seen.has(identity)) return false;
+    seen.add(identity);
+    return true;
+  });
+}
+
+const playlistView = (playlist) => ({
+  id: playlist.id,
+  name: playlist.name,
+  tracks: playlist.tracks,
+  source: 'account',
+  createdAt: playlist.createdAt,
+  updatedAt: playlist.updatedAt,
+});
 
 const limit = 2 * 1024 * 1024;
 const imageMessage = 'Please choose a square JPG, PNG, or WebP image under 2 MB.';
@@ -127,6 +162,35 @@ export function createAccounts(prisma, config, fetcher = fetch) {
       }
       throw error;
     }
+  }));
+  router.get('/playlists', authorized(async (req, res) => {
+    const playlists = await prisma.savedPlaylist.findMany({
+      where: { userId: req.accountUser.id },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: MAX_SAVED_PLAYLISTS,
+      select: { id: true, name: true, tracks: true, createdAt: true, updatedAt: true },
+    });
+    res.json({ playlists: playlists.map(playlistView) });
+  }));
+  router.post('/playlists', authorized(async (req, res) => {
+    const input = playlistInput.safeParse(req.body);
+    if (!input.success) {
+      return res.status(400).json({ error: 'Give the playlist a name and at least one reusable song.' });
+    }
+    const tracks = dedupePlaylistTracks(input.data.tracks);
+    // The playlist row references the account profile; create the
+    // default profile for a signed-in listener who has not set one up
+    // yet (same defaults as saving a profile).
+    await save(req.accountUser.id, {});
+    const count = await prisma.savedPlaylist.count({ where: { userId: req.accountUser.id } });
+    if (count >= MAX_SAVED_PLAYLISTS) {
+      return res.status(409).json({ error: `You already have ${MAX_SAVED_PLAYLISTS} saved playlists.` });
+    }
+    const playlist = await prisma.savedPlaylist.create({
+      data: { userId: req.accountUser.id, name: input.data.name, tracks },
+      select: { id: true, name: true, tracks: true, createdAt: true, updatedAt: true },
+    });
+    return res.status(201).json({ playlist: playlistView(playlist) });
   }));
   const readImage = express.raw({ limit, inflate: false, type: ['image/jpeg', 'image/png', 'image/webp'] });
   router.put('/avatar', (req, res, next) => readImage(req, res, (error) => {

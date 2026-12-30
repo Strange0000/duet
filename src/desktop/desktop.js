@@ -12,11 +12,21 @@ export const DESKTOP_AUTH_REDIRECT = 'duet://auth-callback';
 // Origin for links shared outside the app (profile/post/party/room invites).
 // The Android WebView origin is https://localhost and the desktop shell has
 // no public origin at all, so both must share the public website origin;
-// the real website keeps its own origin.
+// the real website keeps its own origin. A local dev/preview origin
+// (localhost, 127.0.0.1, *.local, plain http) is never shareable either:
+// an invite QR or link must always land on the public site.
 export const PUBLIC_WEB_ORIGIN = 'https://duet-music-app.pages.dev';
 export function resolvePublicOrigin({ desktop = false, native = false, origin = '' } = {}) {
   if (desktop || native || !origin) return PUBLIC_WEB_ORIGIN;
-  return origin;
+  try {
+    const url = new URL(origin);
+    const local = url.hostname === 'localhost' || url.hostname === '127.0.0.1'
+      || url.hostname === '::1' || url.hostname.endsWith('.local');
+    if (local || url.protocol !== 'https:') return PUBLIC_WEB_ORIGIN;
+    return url.origin;
+  } catch {
+    return PUBLIC_WEB_ORIGIN;
+  }
 }
 function isNativeShell() {
   if (typeof window === 'undefined') return false;

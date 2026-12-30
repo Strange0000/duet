@@ -7,6 +7,10 @@ import { listenerColours } from '../utils/listenerProfile';
 import { SongNoteComposer, SongNoteList, SongNotePopups, useSongNotes } from './SongNotes';
 import ChatSongRequest from './ChatSongRequest';
 import PlaylistImport from './PlaylistImport';
+import SavedPlaylists from './SavedPlaylists';
+import { recordRecentRoom } from '../utils/continueListening';
+import { shareWithNativeSheet } from '../services/nativePlatform';
+import './ImproveB.css';
 import RoomVoice from './RoomVoice';
 import './RoomDock.css';
 import SleepTimer from './SleepTimer';
@@ -90,7 +94,7 @@ import './RoomGlass.css';
 import './RoomAndroid.css';
 import { isAndroidApp } from '../utils/androidApp';
 import { postAndroidNotification, cancelAndroidNotification, notificationId, loadNotificationPrefs, saveNotificationPrefs, NOTIFICATION_TOGGLES, notificationPermissionState, openAndroidNotificationSettings, relativeNotificationTime } from '../services/androidNotifications';
-import { isDesktopApp, notifyDesktop, publicOrigin } from '../desktop/desktop.js';
+import { getPublicOrigin, isDesktopApp, notifyDesktop } from '../desktop/desktop.js';
 import { getGlassAppearance, getHomeTheme, getRoomAppearance, saveGlassAppearance, ROOM_APPEARANCE_KEY } from '../utils/appearance';
 import ListeningStats from './ListeningStats';
 import {
@@ -181,6 +185,8 @@ function InviteDialog({ invite, roomSession, onClose, isPublic }) {
   const [recipient, setRecipient] = useState('');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
+  const [shareNotice, setShareNotice] = useState('');
+  const [linkCopied, setLinkCopied] = useState(false);
   async function send(event) {
     event.preventDefault();
     setBusy(true);
@@ -213,17 +219,46 @@ function InviteDialog({ invite, roomSession, onClose, isPublic }) {
         <button type="submit" className="room-button" disabled={!recipient || busy}>{busy ? 'Sending…' : 'Send invite'}</button>
         <p role="status">{notice || me.error || friends.error || (friends.data && !friends.data.profiles.length ? 'Follow a listener to invite them here.' : me.data && !handle ? 'Set up your listener profile to invite friends.' : '')}</p>
       </form>}
-      <RoomQrCode url={invite.url} label={roomSession?.roomCode ? `Scan to join ${roomSession.roomCode}` : 'Scan to join this room'} />
-      <div className="room-share-targets">
-        {typeof navigator.share === 'function' && <button type="button" className="room-button" onClick={async () => {
-          try { await navigator.share({ title: 'Duet — listen together', ...invite }); }
-          catch (error) { if (error.name !== 'AbortError') setNotice('Use the invite link below.'); }
-        }}>More sharing options</button>}
+      <div className="room-share-qr-row">
+        <RoomQrCode url={invite.url} roomCode={roomSession?.roomCode}
+          label={roomSession?.roomCode ? `Scan to join ${roomSession.roomCode}` : 'Scan to join this room'} />
+        {roomSession?.roomCode && <>
+          <span className="room-share-code" aria-label={`Room code ${roomSession.roomCode}`}>{roomSession.roomCode}</span>
+          <span className="room-share-code-hint">Scan the QR, open the link, or enter this code</span>
+        </>}
+      </div>
+      <div className="room-share-actions">
+        <button type="button" className="room-button" data-tone="primary" onClick={async () => {
+          setShareNotice('');
+          // Android app: the native share sheet. Web/desktop:
+          // navigator.share when present, else the targets below.
+          if (shareWithNativeSheet({ title: 'Duet — listen together', text: invite.text, url: invite.url })) return;
+          if (typeof navigator.share === 'function') {
+            try { await navigator.share({ title: 'Duet — listen together', ...invite }); }
+            catch (error) { if (error.name !== 'AbortError') setShareNotice('Sharing did not open — use the invite link below.'); }
+          } else {
+            setShareNotice('Use WhatsApp, Email, or copy the invite link below.');
+          }
+        }}><Share2 size={16} aria-hidden="true" />More sharing options</button>
         <a href={`https://wa.me/?text=${message}`} target="_blank" rel="noopener noreferrer">WhatsApp</a>
         <a href={`mailto:?subject=${encodeURIComponent('Join my Duet room')}&body=${message}`}>Email</a>
       </div>
       <label htmlFor="room-share-url">Invite link</label>
-      <input id="room-share-url" type="url" readOnly value={invite.url} onFocus={(event) => event.currentTarget.select()} />
+      <div className="room-share-link-row">
+        <input id="room-share-url" type="url" readOnly value={invite.url} onFocus={(event) => event.currentTarget.select()} />
+        <button type="button" className="room-button" aria-label="Copy invite link" onClick={async () => {
+          try {
+            await navigator.clipboard.writeText(invite.url);
+            setLinkCopied(true);
+            setShareNotice('Invite link copied.');
+            setTimeout(() => setLinkCopied(false), 2000);
+          } catch {
+            setShareNotice('Copy did not work — long-press the link to copy it.');
+          }
+        }}>{linkCopied ? <Check size={15} aria-hidden="true" /> : <Copy size={15} aria-hidden="true" />}
+          {linkCopied ? 'Copied' : 'Copy'}</button>
+      </div>
+      <p className="room-share-status" role="status">{shareNotice}</p>
     </dialog>
   );
 }
@@ -477,6 +512,13 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
   // ——— Shared UI State ———
   const [copied, setCopied] = useState(false);
   const [shareInvite, setShareInvite] = useState(null);
+  // LiveKit active speakers (participant ids), reported by RoomVoice.
+  const [speakingIds, setSpeakingIds] = useState([]);
+  const handleSpeakingChange = useCallback((ids) => {
+    setSpeakingIds((current) => (
+      current.length === ids.length && current.every((id, index) => id === ids[index]) ? current : ids
+    ));
+  }, []);
   // Round 4: disables the "Reload player" button while a reload is running.
   const [reloadingPlayer, setReloadingPlayer] = useState(false);
   const [activeTab, setActiveTab] = useState(isDemo ? 'queue' : 'search');
@@ -1135,7 +1177,9 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
   };
 
   const handleShareInvite = async () => {
-    const url = `${publicOrigin}/room/${roomCode}`;
+    // Always the public website origin — never localhost (Android
+    // WebView / desktop / local dev), so QR + share links just work.
+    const url = `${getPublicOrigin()}/room/${roomCode}`;
     const track = currentTrack?.title
       ? ` We’re listening to “${currentTrack.title}”${currentTrack.artist ? ` by ${currentTrack.artist}` : ''}.`
       : '';
@@ -1405,6 +1449,17 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
     try {
       if (!isDemo && roomCode && roomCode !== '------') {
         localStorage.setItem('duet-last-room', JSON.stringify({ code: roomCode, at: Date.now() }));
+        // Continue listening: remember this real room (name, current
+        // song, who is here) for a fast rejoin from home/lobby. This
+        // list survives leaving, unlike the last-room banner keys.
+        recordRecentRoom({
+          code: roomCode,
+          name: roomState?.roomName,
+          trackTitle: currentTrack.title,
+          trackArtist: currentTrack.artist,
+          coverImage: currentTrack.coverImage,
+          people: (roomState?.participants ?? []).filter((person) => person.connected).map((person) => person.name),
+        });
       }
     } catch { /* storage unavailable */ }
     // Media keys / MediaSession have ONE owner: RoomContext via
@@ -2029,6 +2084,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
     color: myParticipant?.color,
     avatar: myParticipant?.avatar,
     micOn: myParticipant?.micOn,
+    speaking: speakingIds.includes(session?.participantId),
     source: mySource,
     isSelf: true,
     connected: isDemo || connectionStatus === 'connected',
@@ -2053,6 +2109,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
       lobbyParticipants.push({
         ...participant,
         connected,
+        speaking: speakingIds.includes(participant.id),
         canTransferHost: participant.connected && participant.role === 'guest',
         detail: connected ? `${participant.ready ? 'Ready' : 'Loading'}${position}` : null,
       });
@@ -2062,6 +2119,10 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
   const connectedCount = lobbyParticipants.filter(person => person.connected).length;
   const reconnectingCount = lobbyParticipants.length - connectedCount;
   const presenceLabel = `${connectedCount} online` + (reconnectingCount ? `, ${reconnectingCount} reconnecting` : '');
+  const speakingPeople = lobbyParticipants.filter((person) => person.speaking);
+  const speakingLabel = speakingPeople.length
+    ? `${speakingPeople.map((person) => person.isSelf ? 'You' : person.name).join(', ')} speaking`
+    : '';
 
   const transferTarget = isHost && roomConnected
     ? lobbyParticipants.find((participant) => participant.id === transferTargetId && participant.canTransferHost)
@@ -2446,7 +2507,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
           <div className="room-header-actions flex shrink-0 items-center gap-1.5 sm:gap-2">
                     {voiceEnabled && !isDemo && session?.sessionToken && setVoiceDucking && (
                       <RoomVoice key={session.roomCode} session={session} participants={roomState?.participants ?? []}
-                        screenNode={screenNode} dockNode={dockVoice} stageNode={stageVoice} karaoke={Boolean(stage)} onDucking={setVoiceDucking} onMicState={sendMicState} connected={roomConnected} />
+                        screenNode={screenNode} dockNode={dockVoice} stageNode={stageVoice} karaoke={Boolean(stage)} onDucking={setVoiceDucking} onMicState={sendMicState} onSpeakingChange={handleSpeakingChange} connected={roomConnected} />
                     )}
             {typeof window !== 'undefined' && window.DuetNative?.isPipSupported?.() && currentTrack && (
               <button
@@ -2843,10 +2904,15 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
           <p className="room-android-people">
             <span className="room-android-people-dots" aria-hidden="true">
               {lobbyParticipants.slice(0, 4).map((person) => (
-                <i key={person.id} style={person.color ? { background: listenerColours[person.color] || undefined } : undefined} />
+                <i key={person.id} data-speaking={Boolean(person.speaking)}
+                  style={person.color ? { background: listenerColours[person.color] || undefined } : undefined} />
               ))}
             </span>
             <span><strong>{connectedCount} listening</strong>{' · '}<span className="room-android-sync">{syncLabel}</span></span>
+            {/* Reserved slot (fixed flex basis): speaking text fades in
+                without moving the listening/sync text. */}
+            <span className="room-speaking-now" data-speaking={Boolean(speakingLabel)}
+              role="status" aria-label={speakingLabel || undefined}>{speakingLabel}</span>
           </p>
         )}
         {/* Errors */}
@@ -3266,9 +3332,12 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                       detailsTarget={toolDetails} />
                     {!isDemo && changeSleepTimer && <SleepTimer timer={sleepTimer} sleeping={locallySleeping} detailsTarget={toolDetails}
                       onChange={changeSleepTimer} onResume={resumeLocalPlayback} />}
-                    <button type="button" className="room-button room-people-status" onClick={() => navigateRoom('lobby')}
-                      aria-label={presenceLabel + '. Open room lobby'} title={presenceLabel}>
-                      <Users size={17} aria-hidden="true" /><span>{connectedCount} online</span>
+                    <button type="button" className="room-button room-people-status" data-speaking={Boolean(speakingLabel)}
+                      onClick={() => navigateRoom('lobby')}
+                      aria-label={presenceLabel + (speakingLabel ? `. ${speakingLabel}` : '') + '. Open room lobby'}
+                      title={speakingLabel || presenceLabel}>
+                      <span className="room-people-icon"><Users size={17} aria-hidden="true" /></span>
+                      <span>{connectedCount} online</span>
                     </button>
                   </div>
                 </div>
@@ -3405,6 +3474,14 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                     disabled={!canAddTracks} onClick={() => navigateRoom('search')}><Plus size={20} aria-hidden="true" /></button>
                   {!isDemo && <PlaylistImport disabled={!canAddTracks} onAdd={(tracks) => sendCommand('queue:import', { tracks })}
                     onDone={(count) => showToast(`Added ${count} ${count === 1 ? 'song' : 'songs'} to queue`)} />}
+                  {!isDemo && <SavedPlaylists queue={queue} roomCode={roomCode} canAdd={canAddTracks}
+                    addReason={!roomConnected
+                      ? 'You can add a saved playlist once the room reconnects.'
+                      : djId && !isDj
+                        ? 'Only the DJ can add songs right now — ask the DJ to add this playlist.'
+                        : 'The host has turned off guest queue additions.'}
+                    onAddTracks={(tracks) => sendCommand('queue:import', { tracks })}
+                    onToast={showToast} />}
                   {canControlQueue && queue.length > 0 && !isDemo && (
                     <button type="button" className="room-button room-queue-tool" data-tone="danger"
                       data-armed={armedAction === 'clear-queue'}

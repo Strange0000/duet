@@ -84,6 +84,9 @@ export function createApp({ store: customStore, persistence, getLyrics, history,
   // larger JSON parser before the global 64kb one.
   if (communityDb) app.use('/api/error-reports', createErrorReports(communityDb));
   else app.use('/api/error-reports', (_req, res) => res.status(503).json({ error: 'Reports are temporarily unavailable.' }));
+  // A saved playlist can hold a full 100-song queue, which does not fit
+  // the global 64kb JSON limit; only that route gets a larger parser.
+  app.use('/api/account/playlists', express.json({ limit: '256kb' }));
   app.use(express.json({ limit: '64kb' }));
   app.use('/api', (error, _req, res, next) => {
     if (error.message === 'Origin not allowed by CORS') return res.status(403).json({ error: 'This origin cannot access the Duet API.' });
