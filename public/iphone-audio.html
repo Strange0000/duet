@@ -1,0 +1,260 @@
+<!doctype html><html lang="en"><meta name="viewport" content="width=device-width,initial-scale=1"><meta charset="utf-8"><title>Duet · Screen lock test</title>
+<style>*{box-sizing:border-box}body{background:#18141c;color:#f8eef9;font:17px/1.5 system-ui;margin:0 auto;padding:8vh 24px;max-width:490px}b{color:#dbb3eb}h1{font:42px/1.06 Georgia;margin:.7em 0}p{color:#ccc1d1}button{width:100%;border:0;border-radius:14px;background:#e1bbee;color:#25152d;font:600 18px system-ui;padding:17px}progress{width:100%;accent-color:#e1bbee}output{display:block;font-variant-numeric:tabular-nums;font-size:32px;margin-top:30px}small{color:#bdb0c3}</style>
+<b>Duet &nbsp; / &nbsp; Audio test</b><h1>Lock your screen.</h1><p>Tap Play, listen for the melody, then lock your iPhone for 30 seconds. Unlock and return here to check playback.</p>
+<output>0:00</output><progress max="120" value="0"></progress><p><button disabled>Loading…</button></p><p id="result" role="status">Waiting for playback.</p><small>Generated melody · 2 minutes<br>Local test only. No account needed.</small>
+<script>var Duet = (() => {
+  var __defProp = Object.defineProperty;
+  var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
+  var __getOwnPropNames = Object.getOwnPropertyNames;
+  var __hasOwnProp = Object.prototype.hasOwnProperty;
+  var __export = (target, all) => {
+    for (var name in all)
+      __defProp(target, name, { get: all[name], enumerable: true });
+  };
+  var __copyProps = (to, from, except, desc) => {
+    if (from && typeof from === "object" || typeof from === "function") {
+      for (let key of __getOwnPropNames(from))
+        if (!__hasOwnProp.call(to, key) && key !== except)
+          __defProp(to, key, { get: () => from[key], enumerable: !(desc = __getOwnPropDesc(from, key)) || desc.enumerable });
+    }
+    return to;
+  };
+  var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
+
+  // src/players/SaavnPlayer.js
+  var SaavnPlayer_exports = {};
+  __export(SaavnPlayer_exports, {
+    SaavnPlayer: () => SaavnPlayer,
+    saavn: () => saavn,
+    saavnCatalog: () => saavnCatalog,
+    saavnEnabled: () => saavnEnabled
+  });
+
+  // src/players/BasePlayer.js
+  var BasePlayer = class {
+    constructor(callbacks = {}) {
+      this.callbacks = callbacks;
+    }
+    async initialize(_containerEl) {
+    }
+    async loadTrack(_track, _startPositionMs = 0, _shouldPlay = false) {
+    }
+    async play() {
+    }
+    async pause() {
+    }
+    async seek(_positionMs) {
+    }
+    async getPosition() {
+      return 0;
+    }
+    async getDuration() {
+      return 0;
+    }
+    // Identifier of the media actually loaded in the player right now, or
+    // null when unknown. The drift loop uses this to avoid seeking a player
+    // that is still on the previous track while a new one loads (B1).
+    async getLoadedVideoId() {
+      return null;
+    }
+    async getState() {
+      return "idle";
+    }
+    async setVolume(_volume01) {
+    }
+    async setMuted(_muted) {
+    }
+    async getVolume() {
+      return 1;
+    }
+    async destroy() {
+    }
+    getCapabilities() {
+      return {
+        canSeek: false,
+        canAdjustSpeed: false,
+        canReportPosition: false,
+        requiresGesture: true,
+        hasNativeControls: false,
+        canSchedule: false,
+        backgroundPlayback: false
+      };
+    }
+  };
+
+  // src/players/SaavnPlayer.js
+  var api = void 0;
+  var saavnEnabled = Boolean(api && (/^https:\/\//.test(api) || false));
+  function mediaUrl(value, base) {
+    try {
+      const url = new URL(value);
+      if (url.username || url.password) return null;
+      if (url.origin === new URL(base).origin || url.protocol === "https:" && /(^|\.)saavncdn\.com$/.test(url.hostname)) return url.href;
+    } catch {
+    }
+    return null;
+  }
+  function saavnCatalog(base) {
+    async function read(path, signal) {
+      if (!base) throw new Error("JioSaavn is unavailable on this site.");
+      const response = await fetch(base + path, { signal: AbortSignal.any([signal, AbortSignal.timeout(12e3)]), credentials: "omit" });
+      if (!response.ok) throw new Error("JioSaavn is unavailable. Try again later.");
+      const json = await response.json();
+      if (!json.data || json.success === false) throw new Error("JioSaavn returned an invalid response.");
+      return json.data;
+    }
+    function audio(song) {
+      const links = Array.isArray(song?.downloadUrl) ? song.downloadUrl : [];
+      return links.map((link) => mediaUrl(link?.url, base)).filter(Boolean).at(-1);
+    }
+    return {
+      async search(query, signal) {
+        const data = await read("/search/songs?limit=10&query=" + encodeURIComponent(query), signal);
+        return data.results.filter((s) => /^[\w-]{1,64}$/.test(s?.id || "") && s.name?.trim() && audio(s)).map((s) => ({
+          id: "saavn-" + s.id,
+          saavnId: s.id,
+          title: s.name.trim().slice(0, 200),
+          artist: s.artists?.primary?.map((a) => a.name).join(", ").slice(0, 200) || "Unknown artist",
+          album: s.album?.name?.slice(0, 200) || "Single",
+          durationSec: s.duration > 0 && s.duration <= 43200 ? Number(s.duration) : null,
+          coverImage: mediaUrl(s.image?.at(-1)?.url, base),
+          sourceAttribution: "JioSaavn"
+        }));
+      },
+      async resolve(id, signal) {
+        if (!/^[\w-]{1,64}$/.test(id || "")) throw new Error("Invalid song ID.");
+        const songs = await read("/songs/" + id, signal);
+        const url = audio(songs.find((s) => s.id === id));
+        if (!url) throw new Error("This recording is unavailable. Choose another song.");
+        return url;
+      }
+    };
+  }
+  var saavn = saavnCatalog(saavnEnabled ? api : null);
+  var SaavnPlayer = class extends BasePlayer {
+    constructor(callbacks, catalog = saavn) {
+      super(callbacks);
+      this.catalog = catalog;
+      this.audio = new Audio();
+      this.audio.preload = "metadata";
+      this.audio.onended = () => {
+        this.change("ended");
+        callbacks.onEnded?.();
+      };
+      this.audio.onplaying = () => this.change("playing");
+      this.audio.onwaiting = () => this.change("buffering");
+      this.audio.onerror = () => this.fail("Could not play this JioSaavn track.");
+    }
+    change(state) {
+      this.state = state;
+      this.callbacks.onStateChange?.(state);
+    }
+    fail(message) {
+      this.change("error");
+      this.callbacks.onError?.({ code: "SAAVN_AUDIO", message });
+    }
+    async initialize() {
+      this.callbacks.onReady?.();
+    }
+    async loadTrack(track, position = 0, play = false) {
+      this.request?.abort();
+      this.request = new AbortController();
+      const { signal } = this.request;
+      this.audio.pause();
+      this.audio.removeAttribute("src");
+      this.audio.load();
+      this.id = null;
+      this.position = position;
+      this.wanted = play;
+      this.change("buffering");
+      try {
+        const url = await this.catalog.resolve(track.saavnId, signal);
+        if (signal.aborted) return;
+        this.audio.src = url;
+        this.id = track.saavnId;
+        await this.seek(this.position);
+        if (signal.aborted) return;
+        if (this.wanted) await this.play();
+        else this.change("paused");
+      } catch (err) {
+        if (!signal.aborted) this.fail(err.message);
+      }
+    }
+    async play() {
+      this.wanted = true;
+      if (!this.id || this.state === "error") return;
+      const request = this.request;
+      try {
+        await this.audio.play();
+      } catch (error) {
+        if (request.signal.aborted || !this.wanted || error.name === "AbortError") return;
+        if (error.name === "NotAllowedError") {
+          this.change("paused");
+          this.callbacks.onAutoplayBlocked?.();
+        } else this.fail("Unable to play this track. Try reloading the player.");
+      }
+    }
+    async pause() {
+      this.wanted = false;
+      this.audio.pause();
+      this.change("paused");
+    }
+    async seek(ms) {
+      this.position = ms;
+      if (this.id) this.audio.currentTime = Math.max(0, ms / 1e3);
+    }
+    async getPosition() {
+      return this.id ? this.audio.currentTime * 1e3 : this.position || 0;
+    }
+    async getDuration() {
+      return Number.isFinite(this.audio.duration) ? this.audio.duration * 1e3 : 0;
+    }
+    async getLoadedVideoId() {
+      return this.id;
+    }
+    async getState() {
+      return this.state || "idle";
+    }
+    async setVolume(level) {
+      this.audio.volume = Math.max(0, Math.min(1, level));
+    }
+    async getVolume() {
+      return this.audio.volume;
+    }
+    async setMuted(muted) {
+      this.audio.muted = muted;
+    }
+    getCapabilities() {
+      return { ...super.getCapabilities(), canSeek: true, canReportPosition: true, backgroundPlayback: true };
+    }
+    async destroy() {
+      this.request?.abort();
+      this.id = null;
+      this.audio.onended = this.audio.onplaying = this.audio.onwaiting = this.audio.onerror = null;
+      this.audio.pause();
+      this.audio.removeAttribute("src");
+      this.audio.load();
+    }
+  };
+  return __toCommonJS(SaavnPlayer_exports);
+})();
+</script><script>
+const hz=22050,N=hz*120,w=new DataView(new ArrayBuffer(44+2*N));
+function tag(i,s){for(const c of s)w.setUint8(i++,c.charCodeAt(0))}
+tag(0,'RIFF');w.setUint32(4,w.byteLength-8,true);tag(8,'WAVEfmt ');w.setUint32(16,16,true);w.setUint16(20,1,true);w.setUint16(22,1,true);w.setUint32(24,hz,true);w.setUint32(28,hz*2,true);w.setUint16(32,2,true);w.setUint16(34,16,true);tag(36,'data');w.setUint32(40,N*2,true);
+for(let i=0;i<N;i++){const t=i/hz,b=Math.floor(t*2),a=t-b*.5,f=[220,329.63,440,523.25,174.61,261.63,329.63,392,196,293.66,392,493.88,164.81,246.94,329.63,392][b%16],x=Math.PI*2*a*f;w.setInt16(44+2*i,5500*Math.min(1,80*a)*Math.exp(-6*a)*Math.min(1,50*(.5-a))*(Math.sin(x)+.25*Math.sin(2*x)+.12*Math.sin(3*x)),true)}
+const url=URL.createObjectURL(new Blob([w.buffer],{type:'audio/wav'}));
+const button=document.querySelector('button'),bar=document.querySelector('progress'),result=document.querySelector('#result');
+const player=new Duet.SaavnPlayer({onAutoplayBlocked(){result.textContent='Tap Play to allow audio.'},onError(e){result.textContent=e.message},onEnded(){button.textContent='Replay'}},{resolve:async()=>url});
+const a=player.audio;let start;
+a.addEventListener('timeupdate',()=>{bar.value=a.currentTime;document.querySelector('output').textContent=Math.floor(a.currentTime/60)+':'+String(Math.floor(a.currentTime%60)).padStart(2,'0')});
+a.onplay=()=>{button.textContent='Pause';result.textContent='Playing. Lock your screen now.'};
+a.onpause=()=>button.textContent='Play';
+button.onclick=()=>a.paused?player.play():player.pause();
+document.addEventListener('visibilitychange',()=>{
+if(document.hidden){start=[Date.now(),a.currentTime];return}
+if(!start)return;
+const sec=(Date.now()-start[0])/1000,delta=a.currentTime-start[1];
+result.textContent='While away for '+sec.toFixed(1)+' seconds, audio advanced '+delta.toFixed(1)+' seconds. '+(a.ended?'Track ended.':a.paused?'Playback paused.':'');start=null});
+player.initialize().then(()=>player.loadTrack({saavnId:'demo'})).then(()=>{if(a.src){button.disabled=false;button.textContent='Play'}});
+</script></html>
