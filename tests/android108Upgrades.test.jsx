@@ -159,10 +159,10 @@ describe('Android 1.0.8 UI, UX & version', () => {
     expect(container.querySelector('.afs-code-input')?.value).toBe('XYZ789');
   });
 
-  it('ships version 1.0.17 / 416, FileProvider bridge, R8 keep rule, and contrast/eq fixes', () => {
+  it('ships version 1.0.18 / 417, FileProvider bridge, R8 keep rule, and contrast/eq fixes', () => {
     const gradle = readFileSync('android/app/build.gradle', 'utf8');
-    expect(gradle).toContain("appVersionName = '1.0.17'");
-    expect(gradle).toContain('appVersionCode = 416');
+    expect(gradle).toContain("appVersionName = '1.0.18'");
+    expect(gradle).toContain('appVersionCode = 417');
 
     const proguard = readFileSync('android/app/proguard-rules.pro', 'utf8');
     expect(proguard).toContain('in.sumitjaiswal.duet.DuetNativeBridge');

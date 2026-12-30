@@ -1941,3 +1941,29 @@ body:has(.room-video[data-android-fullscreen="true"]) :is(.room-header, .room-re
   -webkit-overflow-scrolling: touch; touch-action: pan-y;
   scroll-padding-bottom: 0.75rem; padding-bottom: 0.75rem;
 }
+
+/* ---- 1.0.18: Lyrics + Chat inner scroll only. Outer page does not
+   scroll; header, mini-player and bottom bar stay fixed. ---- */
+#root .studio-room.duet-android-room:is([data-android-tab="lyrics"], [data-android-tab="chat"]) .room-activity,
+#root .studio-room.duet-android-room:is([data-android-tab="lyrics"], [data-android-tab="chat"]) .room-activity-content {
+  overflow: hidden !important; min-height: 0;
+}
+#root .studio-room.duet-android-room[data-android-tab="lyrics"] .room-lyrics-panel {
+  display: flex; flex-direction: column; min-height: 0;
+  max-height: calc(100dvh - var(--room-top, 4rem) - var(--room-bottom, 4.5rem) - var(--android-mini, 96px) - 6rem);
+  overflow: hidden;
+}
+#root .studio-room.duet-android-room[data-android-tab="lyrics"] .room-mobile-karaoke-bar { flex: none; }
+#root .studio-room.duet-android-room[data-android-tab="lyrics"] :is(.room-lyrics-lines, .room-lyrics-scroll, .room-lyrics-body) {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto !important;
+  overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y;
+}
+#root .studio-room.duet-android-room[data-android-tab="chat"] .room-chat {
+  overflow: hidden;
+  max-height: calc(100dvh - var(--room-top, 4rem) - var(--room-bottom, 4.5rem) - var(--android-mini, 96px) - 6rem);
+}
+#root .studio-room.duet-android-room[data-android-tab="chat"] .room-messages {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto !important;
+  overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y;
+}
+#root .studio-room.duet-android-room[data-android-tab="chat"] .room-composer { flex: none; }

@@ -19,9 +19,9 @@ describe('1.0.16 onPause + Listen rearrange + Lobby scroll + Queue row', () => {
     expect(css).toContain('room-lobby-people-section .room-lobby-list');
     expect(css).toContain('overflow-y: auto');
   });
-  it('queue row single border, version 1.0.17 / 416', () => {
+  it('queue row single border, version 1.0.18 / 417', () => {
     expect(read('src/components/RoomAndroid.css')).toContain('Queue: one clean row');
-    expect(read('android/app/build.gradle')).toContain("appVersionName = '1.0.17'");
-    expect(read('android/app/build.gradle')).toContain('appVersionCode = 416');
+    expect(read('android/app/build.gradle')).toContain("appVersionName = '1.0.18'");
+    expect(read('android/app/build.gradle')).toContain('appVersionCode = 417');
   });
 });
