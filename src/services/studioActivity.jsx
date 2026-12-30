@@ -136,7 +136,7 @@ function ActivityOwner({ children, page }) {
       if (document.hidden || !document.hasFocus()) {
         if (isAndroidApp()) {
           // follow / like / comment / dedication / room invite / announcement
-          postAndroidNotification(entry.type === 'roomInvite' ? 'event' : entry.type, {
+          postAndroidNotification(entry.type, {
             actorName: entry.actor?.name, handle: entry.actor?.handle,
             avatar: entry.actor?.avatar, text: entry.text, postId: entry.postId,
             roomCode: entry.roomCode, entryId: entry.id, createdAt: entry.createdAt,
@@ -209,6 +209,8 @@ function ActivityOwner({ children, page }) {
       });
     }
   }, [inboxThreads, session?.user?.id]);
+  const refreshActivityRef = useRef(resource.refresh);
+  refreshActivityRef.current = resource.refresh;
   // Lock-screen/bar account actions: DM reply, follow back, tap-marks-read.
   useEffect(() => {
     if (!isAndroidApp() || !token) return undefined;
@@ -227,7 +229,7 @@ function ActivityOwner({ children, page }) {
       if (markRead?.kind === 'activity' && markRead.through) {
         void communityRequest('/activity/read', token,
           { method: 'PUT', body: { through: markRead.through } })
-          .then(() => resource.refresh?.()).catch(() => {});
+          .then(() => refreshActivityRef.current?.()).catch(() => {});
       }
       if (markRead?.kind === 'dm' && markRead.handle && markRead.through) {
         void communityRequest('/inbox/' + encodeURIComponent(markRead.handle) + '/read', token,
@@ -236,14 +238,14 @@ function ActivityOwner({ children, page }) {
     };
     window.addEventListener('duet:notification-account-action', onAction);
     return () => window.removeEventListener('duet:notification-account-action', onAction);
-  }, [token, resource]);
+  }, [token]);
   const dmUnread = Array.isArray(inboxThreads)
     ? inboxThreads.filter((thread) => thread.unread).length : 0;
   // Mark ALL read (bell): activity + every unread DM thread, optimistic
   // so the badge clears immediately; backend PUTs persist it.
   async function markAllRead() {
     if (!token) return;
-    const through = entries[0]?.createdAt;
+    const through = resource.data?.entries?.[0]?.createdAt ?? entries[0]?.createdAt;
     resource.update?.((current) => ({
       ...current,
       entries: (current.entries || []).map((entry) => ({ ...entry, unread: false })),
@@ -258,9 +260,12 @@ function ActivityOwner({ children, page }) {
       jobs.push(communityRequest('/inbox/' + encodeURIComponent(thread.peer.handle) + '/read', token,
         { method: 'PUT', body: { through: thread.last.id } }));
     }
-    await Promise.all(jobs);
-    resource.refresh?.();
-    inbox.refresh?.();
+    try {
+      await Promise.allSettled(jobs);
+    } finally {
+      resource.refresh?.();
+      inbox.refresh?.();
+    }
   }
   return <CommunityScope.Provider value={scope}>
     <ActivityContext.Provider value={{ session, resource, entries, requestActivity, inboxChange, drafts, dmUnread, markAllRead }}>{children}</ActivityContext.Provider>

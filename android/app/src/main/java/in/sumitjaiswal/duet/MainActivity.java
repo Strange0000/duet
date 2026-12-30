@@ -100,6 +100,12 @@ public class MainActivity extends BridgeActivity {
     public static void dispatchScreenShareEvent(String state, String extraJson) {
         MainActivity activity = activeInstance.get();
         if (activity != null && state != null) {
+            if ("stopped".equals(state) || "error".equals(state) || "denied".equals(state)) {
+                activity.runOnUiThread(() -> {
+                    activity.screenShareActive = false;
+                    activity.refreshPipParams();
+                });
+            }
             String detail = "{\"state\":\"" + state + "\""
                     + (extraJson != null && !extraJson.isEmpty() ? "," + extraJson : "") + "}";
             activity.emitJsEvent("duet:native-screen-share", detail);
@@ -214,7 +220,11 @@ public class MainActivity extends BridgeActivity {
                 } else {
                     view.setPadding(bars.left, bars.top, bars.right, bars.bottom);
                 }
-                return WindowInsetsCompat.CONSUMED;
+                return new WindowInsetsCompat.Builder(windowInsets)
+                        .setInsets(
+                                WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout(),
+                                Insets.NONE)
+                        .build();
             });
         }
 
@@ -226,6 +236,7 @@ public class MainActivity extends BridgeActivity {
         // Create the _v2 chime channels (and delete legacy ids) at
         // launch so Android settings + first notification are correct.
         DuetNotifications.ensureChannels(this);
+        handleNotificationIntent(getIntent());
     }
 
     /**
@@ -240,10 +251,34 @@ public class MainActivity extends BridgeActivity {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
+        handleNotificationIntent(intent);
         String action = shortcutAction(intent);
         if (action != null) {
             emitJsEvent("duet:native-shortcut",
                     "{\"action\":" + org.json.JSONObject.quote(action) + "}");
+        }
+    }
+
+    /**
+     * Handle notification tap / action button launches delivered directly to
+     * MainActivity (avoiding Android 12+ notification trampoline blocks).
+     */
+    private void handleNotificationIntent(Intent intent) {
+        if (intent == null || !intent.hasExtra(DuetNotifications.EXTRA_ACTION_JSON)) return;
+        String raw = intent.getStringExtra(DuetNotifications.EXTRA_ACTION_JSON);
+        int notifId = intent.getIntExtra("notificationId", -1);
+        intent.removeExtra(DuetNotifications.EXTRA_ACTION_JSON);
+        intent.removeExtra("notificationId");
+        if (notifId >= 0) {
+            DuetNotifications.cancel(this, notifId);
+        }
+        if (raw == null || raw.isEmpty()) return;
+        try {
+            org.json.JSONObject action = new org.json.JSONObject(raw);
+            action.put("at", System.currentTimeMillis());
+            DuetNotifications.queueAction(this, action);
+        } catch (Exception ignored) {
+            // Ignore malformed notification intent payloads.
         }
     }
 
@@ -498,7 +533,9 @@ public class MainActivity extends BridgeActivity {
             }
             pipReceiverRegistered = false;
         }
-        stopScreenShare();
+        if (screenShareActive) {
+            stopScreenShare();
+        }
         if (activeInstance.get() == this) {
             activeInstance.clear();
         }

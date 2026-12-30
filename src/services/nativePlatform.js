@@ -125,23 +125,27 @@ const PENDING_ROOM_ACTION_KEY = 'duet-pending-room-action';
 export function handleNotificationAction(action, win = globalThis.window) {
   if (!action?.id || !win) return 'ignored';
   const data = action.data ?? {};
+  const safeRoomCode = typeof data.roomCode === 'string' && /^[A-Za-z0-9_-]{1,32}$/.test(data.roomCode)
+    ? data.roomCode
+    : '';
+  const safeRoute = typeof data.route === 'string' && /^\/(?!\/)/.test(data.route) ? data.route : '';
   const roomActions = ['reply-room-chat', 'join-approve', 'join-decline', 'karaoke-sing', 'karaoke-pass'];
   if (roomActions.includes(action.id)) {
-    const inRoom = data.roomCode && win.location.pathname === `/room/${data.roomCode}`;
+    const inRoom = Boolean(safeRoomCode) && win.location.pathname === `/room/${safeRoomCode}`;
     if (inRoom) {
       win.dispatchEvent(new CustomEvent('duet:notification-room-action', { detail: action }));
       return 'room';
     }
     try { win.localStorage?.setItem(PENDING_ROOM_ACTION_KEY, JSON.stringify(action)); } catch { /* ignore */ }
-    if (data.roomCode) win.location.assign(`/room/${data.roomCode}`);
+    if (safeRoomCode) win.location.assign(`/room/${encodeURIComponent(safeRoomCode)}`);
     return 'queued-room';
   }
   if (['reply-dm', 'follow-back'].includes(action.id) || data.markRead) {
     win.dispatchEvent(new CustomEvent('duet:notification-account-action', { detail: action }));
   }
-  if (action.id === 'open' && data.route
-      && `${win.location.pathname}${win.location.search}` !== data.route) {
-    win.location.assign(data.route);
+  if (action.id === 'open' && safeRoute
+      && `${win.location.pathname}${win.location.search}` !== safeRoute) {
+    win.location.assign(safeRoute);
     return 'open';
   }
   return 'account';

@@ -15,11 +15,14 @@ export default function AndroidOfflineBar() {
   const [checking, setChecking] = useState(false);
   const [exitHint, setExitHint] = useState(false);
   const exitTimer = useRef(null);
+  const retryTimer = useRef(null);
 
   useEffect(() => {
     if (!isAndroid || typeof window === 'undefined') return undefined;
     const onOffline = () => setOnline(false);
     const onOnline = () => {
+      if (retryTimer.current) window.clearTimeout(retryTimer.current);
+      setChecking(false);
       setOnline(true);
       window.dispatchEvent(new CustomEvent('duet:app-resume'));
     };
@@ -36,6 +39,7 @@ export default function AndroidOfflineBar() {
       window.removeEventListener('online', onOnline);
       window.removeEventListener('duet:native-exit-hint', onExitHint);
       if (exitTimer.current) window.clearTimeout(exitTimer.current);
+      if (retryTimer.current) window.clearTimeout(retryTimer.current);
     };
   }, [isAndroid]);
 
@@ -43,11 +47,13 @@ export default function AndroidOfflineBar() {
 
   const retry = () => {
     setChecking(true);
-    const stillOnline = typeof navigator === 'undefined' ? true : navigator.onLine !== false;
     window.dispatchEvent(new CustomEvent('duet:app-resume'));
-    window.setTimeout(() => {
+    if (retryTimer.current) window.clearTimeout(retryTimer.current);
+    retryTimer.current = window.setTimeout(() => {
+      const stillOnline = typeof navigator === 'undefined' ? true : navigator.onLine !== false;
       setOnline(stillOnline);
       setChecking(false);
+      retryTimer.current = null;
     }, 350);
   };
 

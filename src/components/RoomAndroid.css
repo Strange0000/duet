@@ -1086,8 +1086,8 @@
   -webkit-overflow-scrolling: touch;
   padding: 0.25rem 1rem calc(env(safe-area-inset-bottom, 0px) + 1.25rem) !important;
   border-radius: 1.75rem;
-  background: var(--room-surface, #1d1229) !important;
-  color: var(--room-ink, #fff);
+  background: var(--android-surface, var(--room-surface, #1d1229)) !important;
+  color: var(--android-ink, var(--room-ink, #fff));
   box-shadow: 0 24px 56px -16px rgb(0 0 0 / 80%);
   animation: none !important;
 }
@@ -1096,7 +1096,7 @@
   top: 0;
   z-index: 2;
   padding-block: 0.8rem 0.6rem;
-  background: var(--room-surface, #1d1229);
+  background: var(--android-surface, var(--room-surface, #1d1229));
 }
 #root .studio-room.duet-android-room .room-settings-inner {
   display: grid;
@@ -1136,8 +1136,8 @@
   overscroll-behavior: contain;
   padding: 1rem 1rem calc(env(safe-area-inset-bottom, 0px) + 1rem);
   border-radius: 1.75rem;
-  background: var(--room-surface, #1d1229) !important;
-  color: var(--room-ink, #fff);
+  background: var(--android-surface, var(--room-surface, #1d1229)) !important;
+  color: var(--android-ink, var(--room-ink, #fff));
   box-shadow: 0 24px 56px -16px rgb(0 0 0 / 80%);
 }
 #root .studio-room.duet-android-room .room-header-actions .room-voice-popover[hidden] {
@@ -1267,7 +1267,8 @@
   width: auto;
   max-height: min(70dvh, 34rem);
   overflow-y: auto;
-  background: var(--room-surface, #1d1229) !important;
+  background: var(--android-surface, var(--room-surface, #1d1229)) !important;
+  color: var(--android-ink, var(--room-ink, #fff));
 }
 
 /* Landscape room (850x392): compact header/nav, video capped so
@@ -1431,7 +1432,10 @@
 }
 #root .studio-room.duet-android-room .room-recents-clear {
   border: 0; background: none; cursor: pointer;
-  font-weight: 800; color: #9333ea; font-size: 0.82rem;
+  font-weight: 800; color: #7e22ce; font-size: 0.82rem;
+}
+#root .studio-room.duet-android-room[data-theme="dark"] .room-recents-clear {
+  color: #d8b4fe;
 }
 #root .studio-room.duet-android-room .room-recent-chip {
   display: inline-flex; align-items: center; gap: 0.15rem;
@@ -1474,13 +1478,14 @@
   flex: 1 1 auto !important; min-width: 0;
 }
 
-/* Listen fits exactly one screen, no scroll (Sumit 2026-12-30):
-   video/artwork hero keeps full height — sections just come closer.
-   Overflow hidden on Listen only; other tabs keep their scroll. */
+/* Listen fits cleanly on one screen at normal size while allowing scroll
+   if a larger font size or small phone needs room for transport controls. */
 #root .studio-room.duet-android-room[data-android-tab="player"] .room-main {
   padding-top: 0.35rem !important;
   padding-bottom: calc(var(--room-bottom, 4.5rem) + 0.75rem) !important;
-  overflow: hidden;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior-y: contain;
 }
 #root .studio-room.duet-android-room[data-android-tab="player"] .room-android-people {
   margin: 0 0 0.4rem;

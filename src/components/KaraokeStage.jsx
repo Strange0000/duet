@@ -1825,6 +1825,7 @@ export default function KaraokeStage({
             role="dialog"
             aria-label="Karaoke controls"
             aria-hidden={!androidMenuOpen || undefined}
+            inert={!androidMenuOpen || undefined}
           >
             <div className="karaoke-android-sheet-head">
               <div>

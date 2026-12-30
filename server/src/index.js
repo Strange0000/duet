@@ -10,7 +10,7 @@ import cors from 'cors';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
 import { Server as SocketIOServer } from 'socket.io';
-import { env } from './config/env.js';
+import { env, isJiosaavnEnabled } from './config/env.js';
 import { createLyricsService, lyricsQuery } from './services/lyricsService.js';
 import { createListeningHistory, isHistoryKey } from './services/listeningHistory.js';
 import { createPlaylistImporter, parsePlaylistLink } from './services/playlistImport.js';
@@ -172,7 +172,7 @@ export function createApp({ store: customStore, persistence, getLyrics, history,
         youtubeSearchApi: Boolean(env.YOUTUBE_API_KEY),
         localFixture: true,
         spotify: env.ENABLE_SPOTIFY,
-        jiosaavn: process.env.ENABLE_JIOSAAVN !== 'false',
+        jiosaavn: isJiosaavnEnabled(),
         autoDj: Boolean(autoDjService),
       },
     });
@@ -194,7 +194,7 @@ export function createApp({ store: customStore, persistence, getLyrics, history,
         note: 'Built-in synthesized audio fixture for deterministic sync testing',
       },
       jiosaavn: {
-        available: process.env.ENABLE_JIOSAAVN !== 'false',
+        available: isJiosaavnEnabled(),
         via: 'backend-proxy',
         note: 'Catalog search/playback resolve through /api/jiosaavn',
       },

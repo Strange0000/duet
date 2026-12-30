@@ -323,9 +323,8 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
       // E-01: on host grace expiry, auto-promote guest and broadcast the
       // updated state (including the role change) so the guest's UI updates.
       const emitGraceExpiredState = (expiredRoom) => {
-        const serialized = store.serializeRoom(expiredRoom);
-        io.to(expiredRoom.code).emit('room:state', serialized);
-        io.to(expiredRoom.code).emit('playback:state', serialized.playback);
+        broadcastRoomState(expiredRoom);
+        io.to(expiredRoom.code).emit('playback:state', expiredRoom.playback);
         // E-01: notify the new host (promoted guest) about the role change.
         io.to(expiredRoom.code).emit('host:promoted', {
           reason: 'The host disconnected. You are now the host.',
@@ -338,7 +337,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
         // N-15: when a disconnected guest is removed after the grace period,
         // broadcast the updated room state so the host sees the freed slot.
         (removedRoom) => {
-          io.to(removedRoom.code).emit('room:state', store.serializeRoom(removedRoom));
+          broadcastRoomState(removedRoom);
         },
         { checkVotes, socketId }
       );
@@ -858,7 +857,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
       if (typeof payload?.on !== 'boolean') return reply(ack, { ok: false, error: 'Invalid microphone state' });
       if (Boolean(ctx.participant.micOn) !== payload.on) {
         ctx.participant.micOn = payload.on;
-        io.to(ctx.room.code).emit('room:state', store.serializeRoom(ctx.room));
+        broadcastRoomState(ctx.room);
       }
       reply(ack, { ok: true });
     });

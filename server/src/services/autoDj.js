@@ -251,7 +251,9 @@ export function createAutoDj({
       const ready = playable(pick);
       if (ready) tracks.push(ready);
     }
-    await prisma.similarTrackCache.update({ where: { trackKey }, data: { tracks } });
+    if (!state.quotaExceeded) {
+      await prisma.similarTrackCache.update({ where: { trackKey }, data: { tracks } });
+    }
     return tracks;
   }
 

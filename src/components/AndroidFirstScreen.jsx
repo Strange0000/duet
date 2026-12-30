@@ -356,7 +356,7 @@ export function AndroidFirstScreen({ initialError = '', onGuest, onJoinCode, onS
         )}
         <p className="afs-terms">
           By continuing you agree to Duet&apos;s{' '}
-          <a href="/privacy" target="_blank" rel="noopener noreferrer">Privacy Policy</a>.
+          <a href="https://duet-music-app.pages.dev/privacy" target="_blank" rel="noopener noreferrer">Privacy Policy</a>.
         </p>
       </footer>
     </main>

@@ -58,7 +58,7 @@ export async function handleAuthCallback(rawUrl, deps = {}) {
     navigate('/?error_code=session_failed');
     return true;
   }
-  navigate('/studio');
+  navigate(parsed.recovery ? '/?reset=1' : '/studio');
   return true;
 }
 

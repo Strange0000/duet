@@ -64,7 +64,8 @@ export async function prepareAvatar(bytes, mimeType) {
   try {
     const image = sharp(bytes, { limitInputPixels: 16_777_216, failOn: 'warning' });
     const meta = await image.metadata();
-    const format = { 'image/jpeg': 'jpeg', 'image/png': 'png', 'image/webp': 'webp' }[mimeType];
+    const baseMime = String(mimeType || '').split(';')[0].trim().toLowerCase();
+    const format = { 'image/jpeg': 'jpeg', 'image/png': 'png', 'image/webp': 'webp' }[baseMime];
     if (!format || format !== meta.format || meta.width !== meta.height || (meta.pages ?? 1) !== 1) throw new Error();
     return await image.resize(512, 512).webp({ quality: 85 }).toBuffer();
   } catch {
@@ -193,10 +194,10 @@ export function createAccounts(prisma, config, fetcher = fetch) {
     return res.status(201).json({ playlist: playlistView(playlist) });
   }));
   const readImage = express.raw({ limit, inflate: false, type: ['image/jpeg', 'image/png', 'image/webp'] });
-  router.put('/avatar', (req, res, next) => readImage(req, res, (error) => {
+  router.put('/avatar', authorized((_req, _res, next) => next()), (req, res, next) => readImage(req, res, (error) => {
     if (error) return res.status(error.status === 413 ? 413 : 400).json({ error: imageMessage });
     next();
-  }), authorized(async (req, res) => {
+  }), async (req, res) => {
     if (!SUPABASE_SERVICE_ROLE_KEY) return res.status(503).json({ error: 'Picture uploads are unavailable.' });
     if (!req.is(['image/jpeg', 'image/png', 'image/webp'])) return res.status(415).json({ error: imageMessage });
     let image;
@@ -225,7 +226,7 @@ export function createAccounts(prisma, config, fetcher = fetch) {
       console.warn('Avatar upload did not complete', { type: failure?.name });
       res.status(503).json({ error: 'Couldn’t upload your picture. Try again.' });
     }
-  }));
+  });
   return {
     router,
     authenticate,

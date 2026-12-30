@@ -125,7 +125,7 @@ export function createJiosaavnProxy({
   async function handler(req, res) {
     res.set('Cache-Control', 'no-store');
     if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed.' });
-    if (process.env.ENABLE_JIOSAAVN === 'false') {
+    if (process.env.ENABLE_JIOSAAVN !== 'true') {
       return res.status(503).json({ error: 'JioSaavn is disabled on this server.' });
     }
     try {

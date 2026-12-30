@@ -168,7 +168,7 @@ describe('AndroidFirstScreen (design v2)', () => {
   it('has no fake language selector and links the real Privacy page', () => {
     act(() => root.render(<AndroidFirstScreen {...props()} />));
     expect(host.textContent).not.toContain('English (India)');
-    const privacy = host.querySelector('a[href="/privacy"]');
+    const privacy = host.querySelector('a[href="https://duet-music-app.pages.dev/privacy"]');
     expect(privacy).not.toBeNull();
     expect(privacy.textContent).toContain('Privacy Policy');
   });
