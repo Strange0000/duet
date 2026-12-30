@@ -14,6 +14,7 @@ import {
   Maximize2,
   MicVocal,
   Minimize2,
+  MoreHorizontal,
   Minus,
   Pause,
   Play,
@@ -49,6 +50,7 @@ import {
 import { StageLight, sharePoster } from '../karaoke/StageLight';
 import { timedWords } from '../karaoke/pitch';
 import { parseLrc } from './RoomLyrics';
+import { isAndroidApp } from '../utils/androidApp';
 import './KaraokeStage.css';
 
 const STAGE_REACTIONS = [
@@ -189,6 +191,12 @@ export default function KaraokeStage({
     try { localStorage.setItem('duet-karaoke-view', next); } catch { /* ignore */ }
     return next;
   });
+  // Android APK only: clean karaoke front, secondary controls in a •••
+  // bottom sheet, and no expand/mini toggle at all (Sumit, 2026-12-30).
+  // Website/Windows keep the exact existing layout and expand/mini.
+  const androidKaraoke = isAndroidApp();
+  const effectiveViewMode = androidKaraoke ? 'expanded' : viewMode;
+  const [androidMenuOpen, setAndroidMenuOpen] = useState(false);
   const [tapSyncActive, setTapSyncActive] = useState(false);
   const [tapSyncIdx, setTapSyncIdx] = useState(0);
 
@@ -754,7 +762,8 @@ export default function KaraokeStage({
         else if (instOpen) setInstOpen(false);
         else if (pasteOpen) setPasteOpen(false);
         else if (stageOpen) setStageOpen(false);
-        else if (viewMode === 'expanded') toggleViewMode();
+        else if (androidMenuOpen) setAndroidMenuOpen(false);
+        else if (!androidKaraoke && viewMode === 'expanded') toggleViewMode();
         else onClose?.();
         return;
       }
@@ -863,7 +872,11 @@ export default function KaraokeStage({
   }
 
   const lines = parsedCustom || (lyricsState.sig === signature ? lyricsState.lines : []);
-  const source = parsedCustom ? 'custom' : lyricsState.source;
+  // Android: tracks with no lyric lookup (private/upload or bad duration)
+  // must reach the empty state instead of "Tuning synced lyrics…" forever.
+  const source = parsedCustom ? 'custom'
+    : androidKaraoke && (!signature || seconds < 1 || seconds > 3600) ? 'empty'
+    : lyricsState.source;
 
   const adjustedPosMs = Math.max(0, framePos + offsetMs);
   const currentIdx = lines.length ? findActiveLine(lines, adjustedPosMs) : -1;
@@ -939,89 +952,13 @@ export default function KaraokeStage({
       : source === 'loading' ? 'Loading…'
       : 'No synced lyrics';
 
-  return (
-    <div
-      ref={dialogRef}
-      className="karaoke-stage"
-      role="dialog"
-      aria-modal={viewMode === "expanded"}
-      aria-labelledby="karaoke-stage-title"
-      data-shared={shared}
-      data-view={viewMode}
-      data-playing={playing}
-      data-mic={micOn}
-      style={{ '--mic-energy': micOn ? micEnergy.toFixed(3) : '0' }}
-    >
-      {recordOpen && <React.Suspense fallback={<aside className="take-desk">Opening recorder…</aside>}>
-        <Recorder key={trackKey} impulse={createReverbImpulse} roomPlaying={playing || instPlaying}
-          close={() => setRecordOpen(false)} />
-      </React.Suspense>}
-      <StageLight
-        title={title}
-        art={track?.coverImage ? coverArt(track.coverImage, 480) : null}
-        position={usingInstControls ? instCurrentSec * 1000 : framePos}
-        playing={controlPlaying}
-        micEnergy={micOn ? micEnergy : 0}
-      />
-      {/* Living blurred album art backdrop */}
-      {track?.coverImage && (
-        <img className="karaoke-backdrop-art" src={coverArt(track.coverImage, 480)} alt="" aria-hidden="true" />
-      )}
-      <div className="karaoke-backdrop-veil" aria-hidden="true" />
-
-      {/* Floating chorus confetti & emoji reactions layer */}
-      <div className="karaoke-burst-layer" aria-hidden="true">
-        {bursts.map((b) => (
-          <span
-            key={b.id}
-            className="karaoke-burst-item"
-            style={{
-              left: `${b.left}%`,
-              '--burst-drift': `${b.drift}px`,
-              animationDelay: `${b.delay}ms`,
-              animationDuration: `${b.duration}ms`,
-            }}
-          >
-            {b.emoji}
-          </span>
-        ))}
-      </div>
-
-      {/* Header bar (supports mobile swipe-down to close) */}
-      <header
-        className="karaoke-topbar"
-        onTouchStart={(e) => { swipeStartYRef.current = e.touches?.[0]?.clientY ?? null; }}
-        onTouchEnd={(e) => {
-          const startY = swipeStartYRef.current;
-          const endY = e.changedTouches?.[0]?.clientY;
-          swipeStartYRef.current = null;
-          if (startY != null && endY != null && endY - startY > 70) {
-            if (instOpen) setInstOpen(false);
-            else if (stageOpen) setStageOpen(false);
-            else if (pasteOpen) setPasteOpen(false);
-            else onClose?.();
-          }
-        }}
-      >
-        <div className="karaoke-track-chip">
-          {track?.coverImage ? (
-            <img src={coverArt(track.coverImage, 480)} alt="" width="44" height="44" />
-          ) : (
-            <span className="karaoke-cover-fallback" aria-hidden="true"><MicVocal size={18} /></span>
-          )}
-          <div className="karaoke-track-meta">
-            <h2 id="karaoke-stage-title">{title || 'Karaoke Stage'}</h2>
-            <p>{artist || 'Duet room'}</p>
-          </div>
-        </div>
-
-        <div className="karaoke-topbar-actions">
+  const topbarChips = (<>
           <button type="button" className="karaoke-action-chip" aria-label="Record a take"
             aria-expanded={recordOpen} onClick={() => {
               if (recordOpen) { dialogRef.current?.querySelector('.take-desk button')?.focus(); return; }
               stopMic();
               setStageOpen(false); setInstOpen(false); setPasteOpen(false); setPosterOpen(false);
-              setRecordOpen(true);
+              setRecordOpen(true); setAndroidMenuOpen(false);
             }}>
             <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="8" fill="none" stroke="#ff9cb5"/><circle cx="9" cy="9" r="5" fill="#ff6488"/></svg>
             <span>Record</span>
@@ -1034,7 +971,7 @@ export default function KaraokeStage({
             type="button"
             className="karaoke-action-chip"
             aria-label="Share lyric poster card"
-            onClick={() => void openSharePoster()}
+            onClick={() => { setAndroidMenuOpen(false); void openSharePoster(); }}
           >
             <Share2 size={15} aria-hidden="true" />
             <span>Share</span>
@@ -1044,7 +981,7 @@ export default function KaraokeStage({
             className="karaoke-action-chip"
             aria-label="Open Pass the Mic stage queue"
             aria-expanded={stageOpen}
-            onClick={() => { setStageOpen((v) => !v); setPasteOpen(false); setPosterOpen(false); }}
+            onClick={() => { setAndroidMenuOpen(false); setStageOpen((v) => !v); setPasteOpen(false); setPosterOpen(false); }}
           >
             <Users size={15} aria-hidden="true" />
             <span>Stage</span>
@@ -1056,7 +993,7 @@ export default function KaraokeStage({
             disabled={privateTrack || (shared && !host)}
             aria-label="Open instrumental versions"
             aria-expanded={instOpen}
-            onClick={() => { setInstOpen((v) => !v); setStageOpen(false); setPasteOpen(false); setPosterOpen(false); }}
+            onClick={() => { setAndroidMenuOpen(false); setInstOpen((v) => !v); setStageOpen(false); setPasteOpen(false); setPosterOpen(false); }}
           >
             <ListMusic size={16} aria-hidden="true" />
             <span>Instrumental</span>
@@ -1067,53 +1004,14 @@ export default function KaraokeStage({
             className="karaoke-action-chip karaoke-shortcuts-btn"
             aria-label="Keyboard shortcuts"
             aria-expanded={shortcutsOpen}
-            onClick={() => setShortcutsOpen((v) => !v)}
+            onClick={() => { setAndroidMenuOpen(false); setShortcutsOpen((v) => !v); }}
           >
             <HelpCircle size={15} aria-hidden="true" />
             <span>Keys</span>
           </button>
-          <div className="karaoke-topbar-window">
-            <button
-              type="button"
-              className="karaoke-action-chip"
-              aria-label={viewMode === 'mini' ? 'Expand karaoke' : 'Hide karaoke to mini panel'}
-              aria-expanded={viewMode === 'expanded'}
-              title={viewMode === 'mini' ? 'Expand karaoke' : 'Mini karaoke (Esc)'}
-              onClick={toggleViewMode}
-            >
-              {viewMode === 'mini' ? <Maximize2 size={15} aria-hidden="true" /> : <Minimize2 size={15} aria-hidden="true" />}
-              <span>{viewMode === 'mini' ? 'Expand' : 'Mini'}</span>
-            </button>
-            <button
-              ref={closeRef}
-              type="button"
-              className="karaoke-close-btn"
-              aria-label={shared ? 'Minimize karaoke' : 'Close Karaoke mode'}
-              onClick={onClose}
-            >
-              {shared ? <Minus size={20} aria-hidden="true" /> : <X size={20} aria-hidden="true" />}
-            </button>
-          </div>
-        </div>
-      </header>
-      {shortcutsOpen && (
-        <div className="karaoke-shortcuts-popover" role="dialog" aria-label="Karaoke keyboard shortcuts">
-          <div className="karaoke-paste-head">
-            <strong>Keyboard shortcuts</strong>
-            <button type="button" aria-label="Close shortcuts" onClick={() => setShortcutsOpen(false)}><X size={15} /></button>
-          </div>
-          <ul className="karaoke-shortcuts-list">
-            <li><kbd>Space</kbd><span>Play / Pause</span></li>
-            <li><kbd>[</kbd> <kbd>]</kbd><span>Lyric timing −0.5s / +0.5s</span></li>
-            <li><kbd>↑</kbd> <kbd>↓</kbd><span>Jump previous / next line</span></li>
-            <li><kbd>D</kbd><span>Toggle Duet / Solo split</span></li>
-            <li><kbd>M</kbd><span>Toggle Mic meter</span></li>
-            <li><kbd>L</kbd><span>Open LRC &amp; Tap-to-Sync</span></li>
-            <li><kbd>Esc</kbd><span>Close drawer or stage</span></li>
-          </ul>
-        </div>
-      )}
-      {shared && (
+  </>);
+
+  const roomControls = shared ? (
         <div className="karaoke-room-controls">
           {notice && <div role="status" className="karaoke-room-notice">
             {notice}
@@ -1153,46 +1051,9 @@ export default function KaraokeStage({
             </div>
           )}
         </div>
-      )}
+  ) : null;
 
-      {/* Slim On-Stage Spotlight & Live Mic Meter strip */}
-      <div className="karaoke-stage-strip">
-        <div className="karaoke-spotlight-pill">
-          <span
-            className="karaoke-singer-dot"
-            style={{ '--singer-color': currentSinger.color }}
-            aria-hidden="true"
-          />
-          <span className="karaoke-spotlight-copy">
-            <small>On stage</small>
-            <strong>{currentSinger.name}</strong>
-          </span>
-          {micOn && (
-            <span className="karaoke-mic-bars" aria-hidden="true">
-              {[0.55, 0.92, 1.0, 0.78, 0.48].map((mult, i) => (
-                <i key={i} style={{ transform: `scaleY(${Math.max(0.18, Math.min(1, micEnergy * mult + 0.14)).toFixed(2)})` }} />
-              ))}
-            </span>
-          )}
-          <button
-            type="button"
-            className="karaoke-mini-btn"
-            aria-label="Pass the mic to next singer"
-            disabled={shared && (!host || !canControl || singerQueue.length < 2)} onClick={passMicNext}
-          >
-            <SkipForward size={13} aria-hidden="true" />
-            <span>Pass</span>
-          </button>
-        </div>
-
-        {duetMode && (
-          <div className="karaoke-duet-legend" aria-label="Duet parts legend">
-            <span className="karaoke-part-tag" data-part="host">{baseSingers[0]?.name || PART_LABEL.host}</span>
-            <span className="karaoke-part-tag" data-part="guest">{baseSingers[1]?.name || PART_LABEL.guest}</span>
-            <span className="karaoke-part-tag" data-part="both">{PART_LABEL.both}</span>
-          </div>
-        )}
-
+  const micCluster = (
         <div className="karaoke-mic-cluster">
           {micOn && singingStreak > 0 && (
             <span className="karaoke-streak-pill" title="Live singing streak">
@@ -1236,7 +1097,7 @@ export default function KaraokeStage({
               className="stage-audio-backdrop"
               onPointerDown={(e) => { if (e.target === e.currentTarget) setAudioMenuOpen(false); }}
             >
-              <div ref={audioMenuRef} className="stage-audio-popover" role="dialog" aria-modal={viewMode === "expanded"} aria-label="Speaker and microphone settings">
+              <div ref={audioMenuRef} className="stage-audio-popover" role="dialog" aria-modal={effectiveViewMode === "expanded"} aria-label="Speaker and microphone settings">
                 <div className="stage-audio-head">
                   <div>
                     <strong>Speaker &amp; Mic</strong>
@@ -1346,6 +1207,187 @@ export default function KaraokeStage({
             </button>
           )}
         </div>
+  );
+
+  return (
+    <div
+      ref={dialogRef}
+      className={androidKaraoke ? "karaoke-stage karaoke-android" : "karaoke-stage"}
+      role="dialog"
+      aria-modal={effectiveViewMode === "expanded"}
+      aria-labelledby="karaoke-stage-title"
+      data-shared={shared}
+      data-view={effectiveViewMode}
+      data-playing={playing}
+      data-mic={micOn}
+      style={{ '--mic-energy': micOn ? micEnergy.toFixed(3) : '0' }}
+    >
+      {recordOpen && <React.Suspense fallback={<aside className="take-desk">Opening recorder…</aside>}>
+        <Recorder key={trackKey} impulse={createReverbImpulse} roomPlaying={playing || instPlaying}
+          close={() => setRecordOpen(false)} />
+      </React.Suspense>}
+      <StageLight
+        title={title}
+        art={track?.coverImage ? coverArt(track.coverImage, 480) : null}
+        position={usingInstControls ? instCurrentSec * 1000 : framePos}
+        playing={controlPlaying}
+        micEnergy={micOn ? micEnergy : 0}
+      />
+      {/* Living blurred album art backdrop */}
+      {track?.coverImage && (
+        <img className="karaoke-backdrop-art" src={coverArt(track.coverImage, 480)} alt="" aria-hidden="true" />
+      )}
+      <div className="karaoke-backdrop-veil" aria-hidden="true" />
+
+      {/* Floating chorus confetti & emoji reactions layer */}
+      <div className="karaoke-burst-layer" aria-hidden="true">
+        {bursts.map((b) => (
+          <span
+            key={b.id}
+            className="karaoke-burst-item"
+            style={{
+              left: `${b.left}%`,
+              '--burst-drift': `${b.drift}px`,
+              animationDelay: `${b.delay}ms`,
+              animationDuration: `${b.duration}ms`,
+            }}
+          >
+            {b.emoji}
+          </span>
+        ))}
+      </div>
+
+      {/* Header bar (supports mobile swipe-down to close) */}
+      <header
+        className="karaoke-topbar"
+        onTouchStart={(e) => { swipeStartYRef.current = e.touches?.[0]?.clientY ?? null; }}
+        onTouchEnd={(e) => {
+          const startY = swipeStartYRef.current;
+          const endY = e.changedTouches?.[0]?.clientY;
+          swipeStartYRef.current = null;
+          if (startY != null && endY != null && endY - startY > 70) {
+            if (instOpen) setInstOpen(false);
+            else if (stageOpen) setStageOpen(false);
+            else if (pasteOpen) setPasteOpen(false);
+            else onClose?.();
+          }
+        }}
+      >
+        <div className="karaoke-track-chip">
+          {track?.coverImage ? (
+            <img src={coverArt(track.coverImage, 480)} alt="" width="44" height="44" />
+          ) : (
+            <span className="karaoke-cover-fallback" aria-hidden="true"><MicVocal size={18} /></span>
+          )}
+          <div className="karaoke-track-meta">
+            <h2 id="karaoke-stage-title">{title || 'Karaoke Stage'}</h2>
+            <p>{artist || 'Duet room'}</p>
+          </div>
+        </div>
+
+        <div className="karaoke-topbar-actions">
+          {!androidKaraoke && topbarChips}
+          <div className="karaoke-topbar-window">
+            {androidKaraoke && (
+              <button
+                type="button"
+                className="karaoke-action-chip karaoke-android-menu-btn"
+                aria-label="Karaoke controls"
+                aria-expanded={androidMenuOpen}
+                onClick={() => setAndroidMenuOpen((v) => !v)}
+              >
+                <MoreHorizontal size={18} aria-hidden="true" />
+              </button>
+            )}
+            {!androidKaraoke && (
+            <button
+              type="button"
+              className="karaoke-action-chip"
+              aria-label={viewMode === 'mini' ? 'Expand karaoke' : 'Hide karaoke to mini panel'}
+              aria-expanded={viewMode === 'expanded'}
+              title={viewMode === 'mini' ? 'Expand karaoke' : 'Mini karaoke (Esc)'}
+              onClick={toggleViewMode}
+            >
+              {viewMode === 'mini' ? <Maximize2 size={15} aria-hidden="true" /> : <Minimize2 size={15} aria-hidden="true" />}
+              <span>{viewMode === 'mini' ? 'Expand' : 'Mini'}</span>
+            </button>
+            )}
+
+            <button
+              ref={closeRef}
+              type="button"
+              className="karaoke-close-btn"
+              aria-label={shared ? 'Minimize karaoke' : 'Close Karaoke mode'}
+              onClick={onClose}
+            >
+              {shared ? <Minus size={20} aria-hidden="true" /> : <X size={20} aria-hidden="true" />}
+            </button>
+          </div>
+        </div>
+      </header>
+      {shortcutsOpen && (
+        <div className="karaoke-shortcuts-popover" role="dialog" aria-label="Karaoke keyboard shortcuts">
+          <div className="karaoke-paste-head">
+            <strong>Keyboard shortcuts</strong>
+            <button type="button" aria-label="Close shortcuts" onClick={() => setShortcutsOpen(false)}><X size={15} /></button>
+          </div>
+          <ul className="karaoke-shortcuts-list">
+            <li><kbd>Space</kbd><span>Play / Pause</span></li>
+            <li><kbd>[</kbd> <kbd>]</kbd><span>Lyric timing −0.5s / +0.5s</span></li>
+            <li><kbd>↑</kbd> <kbd>↓</kbd><span>Jump previous / next line</span></li>
+            <li><kbd>D</kbd><span>Toggle Duet / Solo split</span></li>
+            <li><kbd>M</kbd><span>Toggle Mic meter</span></li>
+            <li><kbd>L</kbd><span>Open LRC &amp; Tap-to-Sync</span></li>
+            <li><kbd>Esc</kbd><span>Close drawer or stage</span></li>
+          </ul>
+        </div>
+      )}
+      {!androidKaraoke && roomControls}
+      {androidKaraoke && shared && notice && (
+        <div role="status" className="karaoke-room-notice karaoke-android-notice">
+          {notice}
+          {onRecover && <button type="button" onClick={onRecover}>Reload player</button>}
+        </div>
+      )}
+      {/* Slim On-Stage Spotlight & Live Mic Meter strip */}
+      <div className="karaoke-stage-strip">
+        <div className="karaoke-spotlight-pill">
+          <span
+            className="karaoke-singer-dot"
+            style={{ '--singer-color': currentSinger.color }}
+            aria-hidden="true"
+          />
+          <span className="karaoke-spotlight-copy">
+            <small>On stage</small>
+            <strong>{currentSinger.name}</strong>
+          </span>
+          {micOn && (
+            <span className="karaoke-mic-bars" aria-hidden="true">
+              {[0.55, 0.92, 1.0, 0.78, 0.48].map((mult, i) => (
+                <i key={i} style={{ transform: `scaleY(${Math.max(0.18, Math.min(1, micEnergy * mult + 0.14)).toFixed(2)})` }} />
+              ))}
+            </span>
+          )}
+          <button
+            type="button"
+            className="karaoke-mini-btn"
+            aria-label="Pass the mic to next singer"
+            disabled={shared && (!host || !canControl || singerQueue.length < 2)} onClick={passMicNext}
+          >
+            <SkipForward size={13} aria-hidden="true" />
+            <span>Pass</span>
+          </button>
+        </div>
+
+        {duetMode && (
+          <div className="karaoke-duet-legend" aria-label="Duet parts legend">
+            <span className="karaoke-part-tag" data-part="host">{baseSingers[0]?.name || PART_LABEL.host}</span>
+            <span className="karaoke-part-tag" data-part="guest">{baseSingers[1]?.name || PART_LABEL.guest}</span>
+            <span className="karaoke-part-tag" data-part="both">{PART_LABEL.both}</span>
+          </div>
+        )}
+
+        {!androidKaraoke && micCluster}
       </div>
 
       {activeInst && instPlaying && (
@@ -1744,6 +1786,60 @@ export default function KaraokeStage({
         </div>
       )}
 
+      {androidKaraoke && (
+        <>
+          {androidMenuOpen && (
+            <button type="button" className="karaoke-android-sheet-backdrop" aria-label="Close karaoke controls" onClick={() => setAndroidMenuOpen(false)} />
+          )}
+          <div
+            className="karaoke-android-sheet"
+            data-open={androidMenuOpen || undefined}
+            role="dialog"
+            aria-label="Karaoke controls"
+            aria-hidden={!androidMenuOpen || undefined}
+          >
+            <div className="karaoke-android-sheet-head">
+              <div>
+                <strong>Karaoke controls</strong>
+                <small>Everything else lives here — one tap, not on screen all time.</small>
+              </div>
+              <button type="button" aria-label="Close karaoke controls" onClick={() => setAndroidMenuOpen(false)}>
+                <X size={16} aria-hidden="true" />
+              </button>
+            </div>
+            <div className="karaoke-android-sheet-scroll">
+              <div className="karaoke-android-sheet-chips">{topbarChips}</div>
+              {roomControls}
+              {micCluster}
+              <button
+                type="button"
+                className="karaoke-android-sheet-item"
+                aria-label={`Lyrics size ${Math.round(fontScale * 100)} percent. Tap to cycle.`}
+                onClick={() => setFontScale((v) => (v >= 1.28 ? 0.88 : Number((v + 0.14).toFixed(2))))}
+              >
+                <span>Aa Lyrics size</span><span>{Math.round(fontScale * 100)}%</span>
+              </button>
+              <button
+                type="button"
+                className="karaoke-android-sheet-item"
+                aria-pressed={duetMode}
+                onClick={() => setDuetMode((v) => !v)}
+              >
+                <span>{duetMode ? 'Duet split' : 'Solo mode'}</span><span>{duetMode ? 'On' : 'Off'}</span>
+              </button>
+              <button
+                type="button"
+                className="karaoke-android-sheet-item"
+                aria-pressed={pasteOpen}
+                onClick={() => { setAndroidMenuOpen(false); setPasteOpen((v) => !v); setStageOpen(false); }}
+              >
+                <span>Paste LRC lyrics</span>
+              </button>
+            </div>
+          </div>
+        </>
+      )}
+
       {/* Floating Bottom Footer: Chorus Reactions + Control Dock */}
       <footer className="karaoke-footer-stack">
         <div className="karaoke-reactions-strip" role="group" aria-label="Chorus reactions">
@@ -1861,7 +1957,7 @@ export default function KaraokeStage({
 
             {/* Right tools: Duet Split, Font size, Paste LRC */}
             <div className="karaoke-group">
-              <button
+              {!androidKaraoke && <button
                 type="button"
                 className="karaoke-ctrl-pill"
                 aria-label={duetMode ? 'Switch to Solo mode' : 'Switch to Duet split mode'}
@@ -1870,7 +1966,7 @@ export default function KaraokeStage({
               >
                 {duetMode ? <Users size={15} aria-hidden="true" /> : <AlignCenter size={15} aria-hidden="true" />}
                 <span>{duetMode ? 'Duet' : 'Solo'}</span>
-              </button>
+              </button>}
               <button
                 type="button"
                 className="karaoke-ctrl karaoke-font-btn"
@@ -1879,7 +1975,7 @@ export default function KaraokeStage({
               >
                 <span>Aa</span>
               </button>
-              <button
+              {!androidKaraoke && <button
                 type="button"
                 className="karaoke-ctrl"
                 aria-label="Paste custom LRC lyrics"
@@ -1887,7 +1983,7 @@ export default function KaraokeStage({
                 onClick={() => { setPasteOpen((v) => !v); setStageOpen(false); }}
               >
                 <ClipboardPaste size={15} aria-hidden="true" />
-              </button>
+              </button>}
             </div>
           </div>
         </div>

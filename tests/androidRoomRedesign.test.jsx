@@ -8,6 +8,7 @@ import { createRoot } from 'react-dom/client';
 
 import { RoomContext } from '../src/context/RoomContext.jsx';
 import RoomView from '../src/components/RoomView.jsx';
+import KaraokeStage from '../src/components/KaraokeStage.jsx';
 import { INITIAL_TRACKS } from '../src/data/mockTracks.js';
 import { isAndroidApp } from '../src/utils/androidApp.js';
 
@@ -169,6 +170,98 @@ describe('Android room redesign', () => {
       const play = container.querySelector('.room-android-mini-play');
       expect(play).not.toBeNull();
       expect(play.disabled).toBe(true);
+    } finally {
+      await act(async () => root.unmount());
+      container.remove();
+    }
+  });
+});
+
+describe('Android karaoke design', () => {
+  const queue = ['first', 'second'].map((id) => ({
+    queueItemId: id,
+    track: { id, title: id === 'first' ? 'P.O.P ft Sentiein Kichu' : 'Second Song', artist: 'The Gluttones', uploadId: id },
+  }));
+
+  async function renderKaraoke(android, extra = {}) {
+    isAndroidApp.mockReturnValue(android);
+    const container = document.createElement('div');
+    document.body.append(container);
+    const root = createRoot(container);
+    await act(async () => root.render(
+      <KaraokeStage shared open host canControl selectedId="first" queue={queue}
+        track={queue[0].track} duration={235}
+        playback={{ playbackState: 'playing', anchorPositionMs: 102000 }}
+        getSyncedPositionMs={(pb) => pb.anchorPositionMs}
+        participants={[{ id: 'one', name: 'sumit' }, { id: 'two', name: 'Guest' }]}
+        onEnd={vi.fn()} onChoose={vi.fn()} onStep={vi.fn()} onBrowse={vi.fn()}
+        musicVolume={0.85} onMusicVolume={vi.fn()} {...extra} />,
+    ));
+    return { container, root };
+  }
+
+  it('Android: no expand button, clean front, Paste LRC visible, controls in ••• sheet', async () => {
+    const { container, root } = await renderKaraoke(true);
+    try {
+      expect(container.querySelector('.karaoke-android')).not.toBeNull();
+      expect(container.querySelector('[aria-label="Expand karaoke"]')).toBeNull();
+      expect(container.querySelector('[aria-label="Hide karaoke to mini panel"]')).toBeNull();
+      expect(container.textContent).not.toContain('Expand');
+      // Front: minimize, ON STAGE + Pass, empty state with Paste LRC, reactions, Aa.
+      expect(container.querySelector('[aria-label="Minimize karaoke"]')).not.toBeNull();
+      expect(container.querySelector('.karaoke-spotlight-pill').textContent).toContain('sumit');
+      expect(container.querySelector('[aria-label="Pass the mic to next singer"]')).not.toBeNull();
+      expect(container.textContent).toContain('No synced lyrics yet');
+      const paste = [...container.querySelectorAll('button')].find((b) => b.textContent.includes('Paste LRC lyrics'));
+      expect(paste).toBeTruthy();
+      expect(container.querySelector('.karaoke-reactions-strip')).not.toBeNull();
+      // Secondary controls are in the sheet, not the topbar/front.
+      const sheet = container.querySelector('.karaoke-android-sheet');
+      expect(sheet).not.toBeNull();
+      expect(sheet.dataset.open).toBeUndefined();
+      expect(container.querySelector('.karaoke-topbar [aria-label="Record a take"]')).toBeNull();
+      expect(sheet.querySelector('[aria-label="Record a take"]')).not.toBeNull();
+      expect(sheet.querySelector('[aria-label="Share lyric poster card"]')).not.toBeNull();
+      expect(sheet.querySelector('[aria-label="Open Pass the Mic stage queue"]')).not.toBeNull();
+      expect(sheet.querySelector('[aria-label="Choose karaoke song"]')).not.toBeNull();
+      expect(sheet.querySelector('[aria-label="Backing music volume"]')).not.toBeNull();
+      expect([...sheet.querySelectorAll('button')].some((b) => b.textContent === 'Add song')).toBe(true);
+      expect([...sheet.querySelectorAll('button')].some((b) => b.textContent === 'End for all')).toBe(true);
+      expect(sheet.textContent).toContain('Aa Lyrics size');
+      // Open the sheet from •••.
+      await act(async () => container.querySelector('[aria-label="Karaoke controls"]').click());
+      expect(container.querySelector('.karaoke-android-sheet').dataset.open).toBe('true');
+      // Paste LRC opens the editor and closes the sheet path.
+      await act(async () => paste.click());
+      expect(container.querySelector('textarea[aria-label="LRC lyrics text"]')).not.toBeNull();
+      await act(async () => container.querySelector('[aria-label="Close LRC editor"]').click());
+      expect(container.querySelector('textarea[aria-label="LRC lyrics text"]')).toBeNull();
+    } finally {
+      await act(async () => root.unmount());
+      container.remove();
+    }
+  });
+
+  it('Android guest: End for all / Add song stay host-only in the sheet', async () => {
+    const { container, root } = await renderKaraoke(true, { host: false });
+    try {
+      const sheet = container.querySelector('.karaoke-android-sheet');
+      expect([...sheet.querySelectorAll('button')].some((b) => b.textContent === 'End for all')).toBe(false);
+      expect(sheet.textContent).toContain('Following the host');
+    } finally {
+      await act(async () => root.unmount());
+      container.remove();
+    }
+  });
+
+  it('website/Windows (gate off): expand/mini toggle and front controls unchanged', async () => {
+    const { container, root } = await renderKaraoke(false);
+    try {
+      expect(container.querySelector('.karaoke-android')).toBeNull();
+      expect(container.querySelector('.karaoke-android-sheet')).toBeNull();
+      expect(container.querySelector('[aria-label="Hide karaoke to mini panel"]')).not.toBeNull();
+      expect(container.querySelector('.karaoke-topbar [aria-label="Record a take"]')).not.toBeNull();
+      expect(container.querySelector('.karaoke-room-controls [aria-label="Choose karaoke song"]')).not.toBeNull();
     } finally {
       await act(async () => root.unmount());
       container.remove();
