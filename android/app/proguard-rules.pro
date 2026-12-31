@@ -23,3 +23,9 @@
 -keepclassmembers class in.sumitjaiswal.duet.DuetNativeBridge {
     @android.webkit.JavascriptInterface <methods>;
 }
+
+# WorkManager instantiates the worker by class name (stored in its DB);
+# keep the name + constructor stable across minified releases.
+-keep class in.sumitjaiswal.duet.DuetUpdateWorker {
+    public <init>(android.content.Context, androidx.work.WorkerParameters);
+}

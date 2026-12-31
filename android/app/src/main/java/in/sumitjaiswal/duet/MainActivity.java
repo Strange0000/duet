@@ -236,19 +236,33 @@ public class MainActivity extends BridgeActivity {
         // parseAppDeepLink. Nothing to emit here.
         // Create the _v2 chime channels (and delete legacy ids) at
         // launch so Android settings + first notification are correct.
-        DuetNotifications.ensureChannels(this);
-        // 1.0.24: background update check (WorkManager, runs when
-        // closed) + ask notification permission once on launch so
-        // the update alert can actually appear in the bar.
-        DuetUpdateWorker.schedule(this);
-        DuetUpdateWorker.checkNow(this);
-        if (Build.VERSION.SDK_INT >= 33
-                && ContextCompat.checkSelfPermission(this,
-                        android.Manifest.permission.POST_NOTIFICATIONS)
-                        != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[]{
-                    android.Manifest.permission.POST_NOTIFICATIONS}, 4204);
+        // 1.0.25 crash guard: nothing non-essential may kill startup.
+        // 1.0.24 scheduled WorkManager + requested permission inline in
+        // onCreate and only caught Exception, so an Error from the
+        // WorkManager/AndroidX-Startup init path closed the app on
+        // launch. Defer past first frame and swallow Throwable: the
+        // update check must never crash Duet.
+        try {
+            DuetNotifications.ensureChannels(this);
+        } catch (Throwable ignored) {
         }
+        getWindow().getDecorView().postDelayed(() -> {
+            try {
+                DuetUpdateWorker.schedule(this);
+            } catch (Throwable ignored) {
+            }
+            try {
+                if (!isFinishing() && !isDestroyed()
+                        && Build.VERSION.SDK_INT >= 33
+                        && ContextCompat.checkSelfPermission(this,
+                                android.Manifest.permission.POST_NOTIFICATIONS)
+                                != PackageManager.PERMISSION_GRANTED) {
+                    requestPermissions(new String[]{
+                            android.Manifest.permission.POST_NOTIFICATIONS}, 4204);
+                }
+            } catch (Throwable ignored) {
+            }
+        }, 1500);
         handleNotificationIntent(getIntent());
     }
 
