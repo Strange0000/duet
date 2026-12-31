@@ -1,7 +1,7 @@
-// Regression (H2): a missing APK used to only warn, so /downloads/Duet.apk
-// served HTML. The .exe is strict in CI/Pages; the APK is strict only under
-// DUET_DOWNLOADS_STRICT=1 (until the release-asset upload lands) and always
-// magic-byte validated; manifest.json records what actually landed.
+// Regression (H2 + Batch D D7): a missing APK used to only warn, so a
+// deploy could ship manifest android:false with a dead download. Both
+// installers are now strict in CI/Pages and always magic-byte
+// validated; manifest.json records what actually landed.
 import { createHash } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { mkdtemp, readFile, stat } from 'node:fs/promises';
@@ -25,10 +25,10 @@ describe('magic bytes + strictness', () => {
     expect(hasMagic(html, 'apk')).toBe(false);
     expect(hasMagic(Buffer.from('MZ'), 'exe')).toBe(false);
   });
-  it('exe strict in CI/Pages, apk strict only when explicitly requested', () => {
+  it('both installers strict in CI/Pages, fail-soft only locally', () => {
     expect(strictness({})).toEqual({ exe: false, apk: false });
-    expect(strictness({ CI: 'true' })).toEqual({ exe: true, apk: false });
-    expect(strictness({ CF_PAGES: '1' })).toEqual({ exe: true, apk: false });
+    expect(strictness({ CI: 'true' })).toEqual({ exe: true, apk: true });
+    expect(strictness({ CF_PAGES: '1' })).toEqual({ exe: true, apk: true });
     expect(strictness({ DUET_DOWNLOADS_STRICT: '1' })).toEqual({ exe: true, apk: true });
     expect(strictness({ CI: 'false', DUET_DOWNLOADS_STRICT: '0' })).toEqual({ exe: false, apk: false });
   });
@@ -89,12 +89,19 @@ describe('fetch-downloads end to end', () => {
     expect(await r.exists('Duet.apk')).toBe(true);
   });
 
-  it('missing APK warns but does not fail a CI/Pages build', async () => {
+  it('missing APK fails a CI/Pages build instead of shipping android:false', async () => {
     const r = await run({ files: { exe }, env: { CF_PAGES: '1' } });
+    expect(r.code).toBe(1);
+    expect(r.manifest).toEqual({ windows: true, android: false });
+    expect(r.stderr).toContain('FAILED: Android APK');
+    expect(await r.exists('Duet.apk')).toBe(false);
+  });
+
+  it('missing APK is fail-soft only for a local build', async () => {
+    const r = await run({ files: { exe } });
     expect(r.code).toBe(0);
     expect(r.manifest).toEqual({ windows: true, android: false });
     expect(r.stderr).toContain('WARNING: Android APK unavailable');
-    expect(await r.exists('Duet.apk')).toBe(false);
   });
 
   it('missing APK fails under DUET_DOWNLOADS_STRICT=1', async () => {

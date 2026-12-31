@@ -9,6 +9,7 @@ import ChatSongRequest from './ChatSongRequest';
 import PlaylistImport from './PlaylistImport';
 import SavedPlaylists from './SavedPlaylists';
 import { recordRecentRoom } from '../utils/continueListening';
+import { clearIntentKey, intentKey } from '../services/idempotency';
 import { shareWithNativeSheet } from '../services/nativePlatform';
 import './ImproveB.css';
 import RoomVoice from './RoomVoice';
@@ -546,6 +547,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
   const [isSearching, setIsSearching] = useState(false);
   const [searchError, setSearchError] = useState('');
   const [chatText, setChatText] = useState('');
+  const chatKey = useRef(null); // D3: retry of the same chat draft reuses its clientMsgId
   const [showSettings, setShowSettings] = useState(false);
   const [roomAppearance, setRoomAppearance] = useState(getRoomAppearance);
   const [followHost, setFollowHost] = useState(() => readPref('duet-follow-host-mode', true));
@@ -1852,8 +1854,8 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
     // F2: only clear the text once the message actually sent. Before this
     // the text was cleared first, so a message that failed in the refresh /
     // reconnect race was lost forever and the guest's chat stayed empty.
-    const res = await sendCommand('chat:send', { text: txt });
-    if (res?.ok) setChatText('');
+    const res = await sendCommand('chat:send', { text: txt, clientMsgId: intentKey(chatKey, txt) });
+    if (res?.ok) { clearIntentKey(chatKey); setChatText(''); }
     return Boolean(res?.ok);
   };
 
@@ -2141,7 +2143,10 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
   notificationActionRef.current = async (action) => {
     if (!action?.id || isDemo) return;
     if (action.id === 'reply-room-chat' && action.replyText?.trim()) {
-      const res = await sendCommand('chat:send', { text: action.replyText.trim() });
+      const res = await sendCommand('chat:send', {
+        text: action.replyText.trim(), clientMsgId: intentKey(chatKey, action.replyText.trim()),
+      });
+      if (res?.ok) clearIntentKey(chatKey);
       if (!res?.ok) showToast('Reply could not be sent — check your connection.');
     } else if (action.id === 'join-approve' || action.id === 'join-decline') {
       await respondToJoin(action.data?.requestId, action.id === 'join-approve');

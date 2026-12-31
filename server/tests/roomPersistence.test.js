@@ -18,7 +18,7 @@ const track = {
 
 const secondTrack = { ...track, id: 'second-track', title: 'Second track' };
 
-it('retries on the next save after a failed write and becomes ready again', async () => {
+it('retries a failed write on its own (backoff) and becomes ready again', async () => {
   const write = vi.fn().mockRejectedValueOnce(new Error('Temporary database failure')).mockResolvedValue(undefined);
   const upsert = vi.fn((query) => query);
   const prisma = {
@@ -30,16 +30,16 @@ it('retries on the next save after a failed write and becomes ready again', asyn
   };
   const log = vi.spyOn(console, 'error').mockImplementation(() => {});
   try {
-    const persistence = new RoomPersistence(prisma);
+    const persistence = new RoomPersistence(prisma, { retryBaseMs: 10, retryMaxMs: 20 });
     const store = new RoomStore({ persistence });
     const { room, participantId } = store.createRoom();
+    store.updateSettings(room.code, participantId, { requireApproval: true });
 
     await expect.poll(() => log.mock.calls.length).toBe(1);
     expect(await persistence.isReady()).toBe(false);
-    expect(write).toHaveBeenCalledTimes(1);
 
-    store.updateSettings(room.code, participantId, { requireApproval: true });
-
+    // Batch D (D5): no further save is needed — the backoff retry
+    // writes the latest snapshot and readiness recovers by itself.
     await expect.poll(() => persistence.isReady()).toBe(true);
     expect(write).toHaveBeenCalledTimes(2);
     expect(upsert.mock.lastCall[0].update.settings.requireApproval).toBe(true);

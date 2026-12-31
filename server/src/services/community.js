@@ -32,6 +32,14 @@ const songInput = trackSchema.pick({
 const caption = z.string().transform(value => value.replace(/\r\n?/g, '\n').trim()).pipe(z.string().max(500));
 const postInput = z.object({ text: caption, song: songInput.optional() });
 const commentInput = z.string().trim().min(1).max(300);
+// Batch D (D3): one client-generated key per user intent, reused on
+// retry. Optional so older clients keep working (they just get the
+// old at-least-once behaviour).
+const clientKeyInput = z.string().regex(/^[A-Za-z0-9_-]{8,80}$/).optional();
+const parseClientKey = (value) => {
+  const parsed = clientKeyInput.safeParse(value ?? undefined);
+  return parsed.success ? parsed.data : null; // null = invalid, undefined = absent
+};
 const followInput = z.enum(['follow', 'mute', 'unmute', 'unfollow']);
 
 function authorFields(viewer) {
@@ -218,7 +226,7 @@ export function createCommunity(prisma, accounts, liveRooms = () => [], isRoomMe
   }));
 
   const messageFields = { id: true, senderId: true, text: true, createdAt: true, readAt: true };
-  const messageSummary = ({ senderId, ...message }, viewerId) => ({ ...message, mine: senderId === viewerId });
+  const messageSummary = ({ senderId, recipientId, ...message }, viewerId) => ({ ...message, mine: senderId === viewerId });
   const messagePair = (first, second) => ({
     OR: [{ senderId: first, recipientId: second }, { senderId: second, recipientId: first }],
   });
@@ -282,6 +290,8 @@ export function createCommunity(prisma, accounts, liveRooms = () => [], isRoomMe
   router.post('/inbox/:handle', limit, signedIn, handle(async (req, res) => {
     const input = z.string().trim().min(1).max(1000).safeParse(req.body?.text);
     if (!input.success) return res.status(400).json({ error: 'Enter a message of 1 to 1,000 characters.' });
+    const clientKey = parseClientKey(req.body?.clientKey ?? req.get('Idempotency-Key'));
+    if (clientKey === null) return res.status(400).json({ error: 'Invalid message key. Try again.' });
     const target = await messagePeer(req.params.handle);
     const senderId = req.viewer.userId;
     if (!target || target.userId === senderId) return res.status(404).json({ error: 'This listener could not be found.' });
@@ -293,9 +303,25 @@ export function createCommunity(prisma, accounts, liveRooms = () => [], isRoomMe
       prisma.communityMessage.findFirst({ where: messagePair(senderId, recipientId), select: { id: true } }),
     ]);
     if (!following && !existing) return res.status(403).json({ error: 'Follow this listener to start a conversation.' });
-    const message = await prisma.communityMessage.create({
-      data: { senderId, recipientId, text: input.data }, select: messageFields,
-    });
+    let message;
+    try {
+      message = await prisma.communityMessage.create({
+        data: { senderId, recipientId, text: input.data, ...(clientKey && { clientKey }) },
+        select: { ...messageFields, recipientId: true },
+      });
+    } catch (error) {
+      if (!clientKey || error?.code !== 'P2002') throw error;
+      message = await prisma.communityMessage.findUnique({
+        where: { senderId_clientKey: { senderId, clientKey } },
+        select: { ...messageFields, recipientId: true },
+      });
+      if (!message) throw error;
+      if (message.recipientId !== recipientId) {
+        return res.status(409).json({ error: 'That message key was already used. Try again.' });
+      }
+      // Retry of an already-delivered DM: same message, no new push.
+      return res.status(200).json({ message: messageSummary(message, senderId), deduplicated: true });
+    }
     res.status(201).json({ message: messageSummary(message, senderId) });
     notifyInbox(recipientId);
     pushNotify(recipientId, 'message', {
@@ -569,7 +595,8 @@ export function createCommunity(prisma, accounts, liveRooms = () => [], isRoomMe
     if (req.is('multipart/form-data')) {
       try {
         const form = await new Response(req.body, { headers: { 'Content-Type': req.get('Content-Type') } }).formData();
-        fields = { text: form.get('text') ?? '', song: form.get('song') ? JSON.parse(form.get('song')) : undefined };
+        fields = { text: form.get('text') ?? '', song: form.get('song') ? JSON.parse(form.get('song')) : undefined,
+          clientKey: form.get('clientKey') ?? undefined };
         if (form.has('video')) {
           if (!await flags.enabled('video')) return res.status(403).json({ error: 'Video uploads are currently disabled.' });
           contentType = 'video/mp4';
@@ -587,10 +614,24 @@ export function createCommunity(prisma, accounts, liveRooms = () => [], isRoomMe
     if (!input.success || (!input.data.text && !input.data.song && !bytes)) {
       return res.status(400).json({ error: 'Add a photo, video, song or caption. Captions can be up to 500 characters.' });
     }
-    const post = await prisma.communityPost.create({
-      data: { ...input.data, authorId: req.viewer.userId, ...(bytes && { photo: { create: { bytes, contentType } } }) },
-      select: postFields(req.viewer),
-    });
+    const clientKey = parseClientKey(fields?.clientKey ?? req.get('Idempotency-Key'));
+    if (clientKey === null) return res.status(400).json({ error: 'Invalid post key. Try again.' });
+    let post;
+    try {
+      post = await prisma.communityPost.create({
+        data: { ...input.data, authorId: req.viewer.userId, ...(clientKey && { clientKey }),
+          ...(bytes && { photo: { create: { bytes, contentType } } }) },
+        select: postFields(req.viewer),
+      });
+    } catch (error) {
+      if (!clientKey || error?.code !== 'P2002') throw error;
+      post = await prisma.communityPost.findUnique({
+        where: { authorId_clientKey: { authorId: req.viewer.userId, clientKey } },
+        select: postFields(req.viewer),
+      });
+      if (!post) throw error;
+      return res.status(200).json({ post: showPost(post), deduplicated: true });
+    }
     res.status(201).json({ post: showPost(post) });
   }));
 
@@ -669,11 +710,30 @@ export function createCommunity(prisma, accounts, liveRooms = () => [], isRoomMe
   router.post('/posts/:id/comments', limit, signedIn, flags.guard('posting'), canPublish, handle(async (req, res) => {
     const input = commentInput.safeParse(req.body?.text);
     if (!input.success) return res.status(400).json({ error: 'Enter a comment of 1 to 300 characters.' });
-    const comment = await prisma.communityComment.create({
-      data: { postId: req.params.id, authorId: req.viewer.userId, text: input.data },
-      select: { id: true, text: true, createdAt: true, author: { select: publicFields } },
-    });
-    res.status(201).json({ comment });
+    const clientKey = parseClientKey(req.body?.clientKey ?? req.get('Idempotency-Key'));
+    if (clientKey === null) return res.status(400).json({ error: 'Invalid comment key. Try again.' });
+    const commentSelect = { id: true, postId: true, text: true, createdAt: true, author: { select: publicFields } };
+    let comment;
+    try {
+      comment = await prisma.communityComment.create({
+        data: { postId: req.params.id, authorId: req.viewer.userId, text: input.data, ...(clientKey && { clientKey }) },
+        select: commentSelect,
+      });
+    } catch (error) {
+      if (!clientKey || error?.code !== 'P2002') throw error;
+      comment = await prisma.communityComment.findUnique({
+        where: { authorId_clientKey: { authorId: req.viewer.userId, clientKey } },
+        select: commentSelect,
+      });
+      if (!comment) throw error;
+      if (comment.postId !== req.params.id) {
+        return res.status(409).json({ error: 'That comment key was already used. Try again.' });
+      }
+      const { postId, ...shown } = comment;
+      return res.status(200).json({ comment: shown, deduplicated: true });
+    }
+    const { postId: _postId, ...shownComment } = comment;
+    res.status(201).json({ comment: shownComment });
     const post = await prisma.communityPost.findUnique({
       where: { id: req.params.id }, select: { authorId: true },
     }).catch(() => null);

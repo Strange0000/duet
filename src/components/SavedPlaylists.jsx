@@ -2,6 +2,7 @@ import RoomDialogHeading from './RoomDialogHeading';
 import React, { useEffect, useRef, useState } from 'react';
 import { BookmarkPlus, ListMusic, Plus } from 'lucide-react';
 import { accountSessionToken, requestAccount } from '../services/accountClient';
+import { clearIntentKey, intentKey } from '../services/idempotency';
 import {
   PLAYLIST_ADD_BATCH, defaultPlaylistName, makeLocalPlaylist, mergePlaylists,
   readLocalPlaylists, tracksFromQueue, tracksToAdd, writeLocalPlaylists,
@@ -15,6 +16,7 @@ import './ImproveB.css';
 // import, so guest-add / DJ / host rules and server dedupe all apply.
 export default function SavedPlaylists({ queue, roomCode, canAdd, addReason, onAddTracks, onToast }) {
   const dialog = useRef(null);
+  const saveKey = useRef(null); // D3/D10 retry key for this save
   const [open, setOpen] = useState(false);
   const [name, setName] = useState('');
   const [playlists, setPlaylists] = useState(() => readLocalPlaylists());
@@ -62,7 +64,9 @@ export default function SavedPlaylists({ queue, roomCode, canAdd, addReason, onA
         try {
           const result = await requestAccount(token, 'playlists', {
             method: 'POST', body: { name: trimmed, tracks: savable },
+            clientKey: intentKey(saveKey, trimmed + '\n' + savable.map((t) => t.id).join(',')),
           });
+          clearIntentKey(saveKey);
           setAccountState('account');
           setPlaylists((current) => mergePlaylists([result.playlist, ...current.filter((p) => p.source === 'account')],
             current.filter((p) => p.source !== 'account')));

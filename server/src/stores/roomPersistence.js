@@ -11,6 +11,7 @@ function snapshot(room, positionMs, now) {
     avatar: member.avatar ?? null,
     role: member.role,
     sessionHash: member.sessionHash,
+    banKeys: Array.isArray(member.banKeys) ? member.banKeys.slice(0, 8) : [],
     source: member.source,
     joinedAt: new Date(member.joinedAtMs),
   }));
@@ -47,6 +48,9 @@ function snapshot(room, positionMs, now) {
       currentQueueItemId: room.currentQueueItemId,
       roomVersion: room.roomVersion,
       processedCommands: Array.from(room.processedCommands),
+      // D2/D11: hashed ban keys + hashed creator key (see schema).
+      bannedKeys: Array.from(room.bannedKeys ?? []).slice(0, 500),
+      creatorKey: room.creatorKey ?? null,
       chat: room.chat.map((message) => ({ ...message })),
       stats: { ...room.stats },
       lastPlayedTrackVersion: room.lastPlayedTrackVersion,
@@ -58,11 +62,17 @@ function snapshot(room, positionMs, now) {
 }
 
 export class RoomPersistence {
-  constructor(prisma) {
+  constructor(prisma, { retryBaseMs = 1000, retryMaxMs = 30000 } = {}) {
     this.prisma = prisma;
     this.pending = new Map();
     this.writing = null;
     this.writeFailed = false;
+    // D5: failed writes retry on their own with backoff instead of
+    // stalling the queue until some unrelated save happened to land.
+    this.retryBaseMs = retryBaseMs;
+    this.retryMaxMs = retryMaxMs;
+    this.retryTimer = null;
+    this.failureStreak = 0;
   }
 
   async isReady(timeoutMs = 3000) {
@@ -130,9 +140,17 @@ export class RoomPersistence {
 
   schedule() {
     if (this.writing) return;
-    void this.flush().catch(() => {
-      console.error('Duet could not save a room to Postgres. The next snapshot will retry.');
-    });
+    void this.flush();
+  }
+
+  scheduleRetry() {
+    if (this.retryTimer || !this.pending.size) return;
+    const delay = Math.min(this.retryMaxMs, this.retryBaseMs * 2 ** Math.min(this.failureStreak - 1, 10));
+    this.retryTimer = setTimeout(() => {
+      this.retryTimer = null;
+      this.schedule();
+    }, delay);
+    this.retryTimer.unref?.();
   }
 
   async flush() {
@@ -142,11 +160,24 @@ export class RoomPersistence {
       await this.writing;
     } finally {
       this.writing = null;
+      // A snapshot that arrived mid-write (or a failed one awaiting
+      // its backoff) must not sit unscheduled.
+      if (this.pending.size && !this.writeFailed) this.schedule();
     }
   }
 
   async writePending() {
-    for (const [code, state] of this.pending) {
+    let failures = 0;
+    // One attempt per pending room per pass: a failing room keeps its
+    // snapshot for the retry timer and never blocks other rooms (D5).
+    // Rooms saved while this pass runs are picked up in the same pass
+    // instead of waiting behind another room's backoff.
+    const attempted = new Set();
+    for (;;) {
+      const next = [...this.pending].find(([code]) => !attempted.has(code));
+      if (!next) break;
+      const [code, state] = next;
+      attempted.add(code);
       try {
         if (state?.playbackOnly) {
           await this.prisma.room.updateMany({
@@ -166,17 +197,24 @@ export class RoomPersistence {
           await this.prisma.room.deleteMany({ where: { code } });
         }
         if (this.pending.get(code) === state) this.pending.delete(code);
-        else {
-          // Move a newer snapshot to the end so other rooms can save first.
-          const latest = this.pending.get(code);
-          this.pending.delete(code);
-          this.pending.set(code, latest);
-        }
-      } catch (error) {
-        this.writeFailed = true;
-        throw error;
+        // else: a newer snapshot replaced it mid-write; it stays
+        // pending and flush() reschedules it after this pass.
+      } catch {
+        failures += 1;
+        // Keep the failed snapshot (unless a newer one replaced it)
+        // so the backoff retry writes the latest state, not a loss.
       }
     }
-    this.writeFailed = false;
+    if (failures) {
+      this.failureStreak += 1;
+      if (!this.writeFailed) {
+        console.error('Duet could not save a room to Postgres. Retrying with backoff.');
+      }
+      this.writeFailed = true;
+      this.scheduleRetry();
+    } else {
+      this.failureStreak = 0;
+      this.writeFailed = false;
+    }
   }
 }

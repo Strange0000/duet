@@ -17,7 +17,22 @@ function isMp3(data) {
     (c >> 4) > 0 && (c >> 4) < 15 && (c & 12) !== 12;
 }
 
-export function installRoomAudio(app, store) {
+// Batch D (D8): capacity is fair per room first, global second. The
+// old global cap of 6 files meant two rooms with 3 uploads each
+// blocked every other room on the server. Now each room keeps its
+// own 3-file allowance; the global file/byte caps are a memory
+// backstop (anti-DoS) sized so many rooms can upload at once, and
+// pending (in-flight) uploads are bounded per room and globally so
+// slow uploads cannot reserve the whole pool.
+export const ROOM_AUDIO_LIMITS = {
+  perRoomFiles: 3,
+  perRoomPending: 1,
+  globalFiles: 60,
+  globalBytes: 320 * 1024 * 1024,
+  globalPending: 12,
+};
+
+export function installRoomAudio(app, store, limits = ROOM_AUDIO_LIMITS) {
   const files = new Map();
   const pending = new Set();
   function sweep() {
@@ -65,9 +80,15 @@ export function installRoomAudio(app, store) {
     const room = req.audioRoom;
     if (req.listener.role !== 'host') return res.status(403).json({ error: 'Only the host can upload music.' });
     sweep();
-    if (pending.has(room) || pending.size + files.size >= 6 ||
-        [...files.values()].filter(f => f.room === room).length >= 3) {
-      return res.status(429).json({ error: 'Upload space is full. Remove a track and try again in a few minutes.' });
+    const roomFiles = [...files.values()].filter(f => f.room === room);
+    if (pending.has(room) || roomFiles.length >= limits.perRoomFiles) {
+      return res.status(429).json({ error: 'This room already has 3 uploaded tracks. Remove one and try again.' });
+    }
+    const totalBytes = [...files.values()].reduce((sum, f) => sum + f.bytes.length, 0);
+    if (pending.size >= limits.globalPending ||
+        pending.size + files.size >= limits.globalFiles ||
+        totalBytes + maxBytes > limits.globalBytes) {
+      return res.status(429).json({ error: 'Upload space is busy right now. Try again in a few minutes.' });
     }
     pending.add(room);
     res.once('close', () => pending.delete(room));

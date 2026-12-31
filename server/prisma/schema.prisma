@@ -17,6 +17,11 @@ model Room {
   currentQueueItemId     String?
   roomVersion            Int
   processedCommands      Json
+  // Batch D: hashed ban keys (ip:/acct:/tok: digests, never raw ids) and
+  // the hashed creator key, so bans + the per-creator room cap survive a
+  // server restart instead of resetting with the in-memory store.
+  bannedKeys             Json         @default("[]")
+  creatorKey             String?
   chat                   Json
   stats                  Json
   lastPlayedTrackVersion Int
@@ -39,6 +44,9 @@ model RoomMember {
   role        String
   source      String
   sessionHash String
+  // Hashed ban keys captured at join, so banning a restored member
+  // after a restart still bans their account/IP, not just their token.
+  banKeys     Json     @default("[]")
   joinedAt    DateTime
   room        Room     @relation(fields: [roomId], references: [code], onDelete: Cascade)
 
@@ -83,12 +91,16 @@ model AccountProfile {
 model SavedPlaylist {
   id        String   @id @default(cuid())
   userId    String
+  // Client idempotency key: a double tap / timeout retry with the same
+  // key returns the first playlist instead of creating a duplicate.
+  clientKey String?
   name      String
   tracks    Json
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   user      AccountProfile @relation(fields: [userId], references: [userId], onDelete: Cascade)
 
+  @@unique([userId, clientKey])
   @@index([userId, createdAt])
 }
 
@@ -136,6 +148,7 @@ model CommunityMessage {
   id          String         @id @default(cuid())
   senderId    String
   recipientId String
+  clientKey   String?
   text        String
   createdAt   DateTime       @default(now())
   readAt      DateTime?
@@ -144,6 +157,7 @@ model CommunityMessage {
 
   @@index([senderId, createdAt])
   @@index([recipientId, createdAt])
+  @@unique([senderId, clientKey])
   @@index([senderId, recipientId, createdAt])
 }
 
@@ -172,6 +186,7 @@ model CommunityHostedRoom {
 model CommunityPost {
   id        String             @id @default(cuid())
   authorId  String
+  clientKey String?
   author    AccountProfile     @relation(fields: [authorId], references: [userId], onDelete: Cascade)
   text      String
   song      Json?
@@ -182,6 +197,7 @@ model CommunityPost {
   likes     CommunityLike[]
   comments  CommunityComment[]
 
+  @@unique([authorId, clientKey])
   @@index([createdAt, id])
   @@index([authorId, createdAt])
 }
@@ -217,11 +233,13 @@ model CommunityComment {
   id        String        @id @default(cuid())
   postId    String
   authorId  String
+  clientKey String?
   author    AccountProfile @relation(fields: [authorId], references: [userId], onDelete: Cascade)
   text      String
   createdAt DateTime      @default(now())
   post      CommunityPost @relation(fields: [postId], references: [id], onDelete: Cascade)
 
+  @@unique([authorId, clientKey])
   @@index([postId, createdAt])
 }
 

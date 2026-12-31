@@ -4,14 +4,15 @@
 // invisibly). Cloudflare Pages serves files up to 25 MiB; the Windows
 // installer (~15 MB) and Android APK (~9 MB) fit comfortably.
 //
-// Strictness:
-// - Windows .exe: strict in CI/Pages (CF_PAGES / CI / DUET_DOWNLOADS_STRICT=1)
-//   so a missing/invalid installer fails the deploy instead of shipping a
-//   dead (or HTML-serving) download button. Fail-soft locally only.
-// - Android .apk: strict only under DUET_DOWNLOADS_STRICT=1. Until a *.apk
-//   asset is uploaded to the latest GitHub release, a missing APK must not
-//   break the website deploy — it warns loudly instead. A fetched APK is
-//   always magic-byte validated, so HTML can never be served as Duet.apk.
+// Strictness (Batch D, D7):
+// - Both installers are strict in CI/Pages (CF_PAGES / CI /
+//   DUET_DOWNLOADS_STRICT=1): a missing/invalid .exe OR .apk fails the
+//   deploy instead of shipping manifest android:false / windows:false
+//   with a dead download button. Android releases are published
+//   routinely now, so the old APK fail-soft only hid broken deploys.
+// - Fail-soft locally only (offline rebuilds keep a valid existing
+//   file). A fetched file is always magic-byte validated, so HTML can
+//   never be served as Duet.apk / Duet-Setup.exe.
 // Either way public/downloads/manifest.json records what actually landed
 // ({ windows: bool, android: bool }) so the UI can hide a missing download.
 import { createHash } from 'node:crypto';
@@ -52,8 +53,8 @@ export function parseAndroidVersion(assetName) {
 }
 
 export function strictness(env = process.env) {
-  const all = enabled(env.DUET_DOWNLOADS_STRICT);
-  return { exe: all || enabled(env.CF_PAGES) || enabled(env.CI), apk: all };
+  const strict = enabled(env.DUET_DOWNLOADS_STRICT) || enabled(env.CF_PAGES) || enabled(env.CI);
+  return { exe: strict, apk: strict };
 }
 
 async function download(url, file, kind, outDir, asset) {
@@ -131,7 +132,7 @@ export async function main(env = process.env) {
       + 'in-app update check will report the latest version as unpublished. '
       + 'Name the asset like Duet-1.0.7.apk to fix this.');
   } catch (e) {
-    manifest.android = !strict.apk && !strict.exe && await existingValid('Duet.apk', 'apk', outDir);
+    manifest.android = !strict.apk && await existingValid('Duet.apk', 'apk', outDir);
     failures.push({ label: 'Android APK', error: e, strict: strict.apk, present: manifest.android });
   }
 
@@ -156,7 +157,8 @@ export async function main(env = process.env) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   main().catch((e) => {
     // Unexpected failure (e.g. cannot write public/downloads).
-    if (strictness().exe) { console.error(`[downloads] FAILED: ${e.message}`); process.exit(1); }
+    const strict = strictness();
+    if (strict.exe || strict.apk) { console.error(`[downloads] FAILED: ${e.message}`); process.exit(1); }
     console.warn(`[downloads] Skipped (offline/local): ${e.message}`);
   });
 }

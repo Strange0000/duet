@@ -135,7 +135,7 @@ function TestEmail({ token, enabled, configured }) {
     try {
       const response = await fetch(API_URL + '/api/admin/emails/test', {
         method: 'POST', headers: { Authorization: 'Bearer ' + token },
-        signal: AbortSignal.timeout(25000),
+        signal: AbortSignal.timeout(75000), // D4: outlast a cold start; retrying could send twice
       });
       const result = await response.json().catch(() => null);
       if (response.ok && result?.accepted === true) {
