@@ -16,6 +16,31 @@ const formatDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'short', time
 const messagePath = (handle) => '/messages?to=' + encodeURIComponent(handle);
 const activityText = { dedication: 'dedicated a song to you', announcement: 'announcement', roomInvite: 'invited you to a listening room', follow: 'followed you', like: 'liked your post', comment: 'commented on your post' };
 
+// Merge a fresh page over known rows (fresh copy wins, e.g. readAt /
+// unread), keeping rows the poll's first page has shifted past. Without
+// retaining them, load-older offsets count dropped rows as loaded and
+// skip them permanently. A first page disjoint from and newer than
+// everything known means a possible gap (>= one page of new rows
+// between polls): reset to the fresh page so offsets stay contiguous
+// and load-older can walk down without skipping the gap.
+export function mergeKnownPage(known, page, { pruneWindow = false } = {}) {
+  if (!Array.isArray(page)) return known;
+  if (!known.length) return page;
+  if (!page.length) return pruneWindow ? [] : known;
+  const pageIds = new Set(page.map((item) => item.id));
+  const overlaps = known.some((item) => pageIds.has(item.id));
+  const knownNewest = Math.max(...known.map((item) => new Date(item.createdAt).getTime()));
+  const pageOldest = Math.min(...page.map((item) => new Date(item.createdAt).getTime()));
+  if (!overlaps && pageOldest > knownNewest) return page;
+  const kept = pruneWindow
+    ? known.filter((item) => pageIds.has(item.id)
+        || new Date(item.createdAt).getTime() < pageOldest)
+    : known;
+  const byId = new Map(kept.map((item) => [item.id, item]));
+  for (const item of page) byId.set(item.id, item);
+  return [...byId.values()];
+}
+
 function ServiceStatus({ resource, hasToken }) {
   return <div className="social-empty">
     {resource.error ? <>
@@ -48,12 +73,24 @@ function Thread({ handle, token, change }) {
   const list = useRef(null);
   const followBottom = useRef(true);
   const messages = resource.data?.messages;
-  // Older pages live apart from the polled latest page so a poll refresh
-  // cannot drop them; merging dedupes by id.
-  const [older, setOlder] = useState([]);
+  // Retain every seen message: merging only older+latest dropped the
+  // message a poll shifted out of the latest page, and the load-older
+  // offset then counted it as loaded and skipped it for good.
+  const [known, setKnown] = useState([]);
+  const knownRef = useRef([]);
   const [olderHasMore, setOlderHasMore] = useState(null);
+  useEffect(() => { knownRef.current = known; }, [known]);
+  useEffect(() => {
+    if (!Array.isArray(messages)) return;
+    const previous = knownRef.current;
+    const merged = mergeKnownPage(previous, messages);
+    // Disjoint newer page = possible gap; older pages must reload.
+    if (previous.length && merged === messages) setOlderHasMore(null);
+    knownRef.current = merged;
+    setKnown(merged);
+  }, [messages]);
   const allMessages = messages
-    ? mergePage(older, messages, (message) => message.id)
+    ? [...mergeKnownPage(known, messages)]
       .sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt) || a.id.localeCompare(b.id))
     : messages;
   useScreenReady('thread', path, Boolean(messages));
@@ -114,7 +151,7 @@ function Thread({ handle, token, change }) {
     </header>
     <LoadMore hasMore={olderHasMore ?? resource.data.hasMore} label="Load older messages" onLoad={async () => {
       const page = await communityRequest(path + '?offset=' + allMessages.length + '&limit=50', token);
-      setOlder((previous) => mergePage(page.messages, previous, (message) => message.id));
+      setKnown((previous) => mergeKnownPage(previous, page.messages));
       setOlderHasMore(page.hasMore);
     }} />
     {allMessages.length || sending ? <ol ref={list} className="social-thread-messages" aria-label="Messages"
@@ -263,21 +300,40 @@ function Activity({ token, entries, resource }) {
   const [busy, setBusy] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
   const [error, setError] = useState('');
-  const [extra, setExtra] = useState([]);
+  const [known, setKnown] = useState([]);
   const [extraHasMore, setExtraHasMore] = useState(null);
   const feed = useFeature('community');
   const friends = useFeature('friends');
   const invites = useFeature('invites');
   const dedications = useFeature('dedications');
+  // Retain every seen entry (unfiltered, so the load-more offset counts
+  // server rows, not feature-filtered ones): merging only first page +
+  // extra dropped the entry a poll shifted out, and the offset then
+  // skipped it permanently.
+  const firstPage = resource.data?.entries;
+  const knownRef = useRef([]);
+  useEffect(() => { knownRef.current = known; }, [known]);
+  useEffect(() => {
+    if (!Array.isArray(firstPage)) return;
+    const previous = knownRef.current;
+    const merged = mergeKnownPage(previous, firstPage, { pruneWindow: true });
+    if (previous.length && merged === firstPage) setExtraHasMore(null);
+    knownRef.current = merged;
+    setKnown(merged);
+  }, [firstPage]);
   // Same feature filtering studioActivity applies to the first page.
-  const visibleExtra = extra.filter((item) => {
+  const visible = (item) => {
     if (item.postId) return feed;
     if (item.type === 'roomInvite') return invites;
     if (item.type === 'follow') return friends;
     if (item.type === 'dedication') return friends && dedications;
     return true;
-  });
-  const allEntries = mergePage(entries, visibleExtra, (entry) => entry.id);
+  };
+  const knownEntries = Array.isArray(firstPage)
+    ? mergeKnownPage(known, firstPage, { pruneWindow: true }) : known;
+  const allEntries = knownEntries.filter(visible)
+    .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)
+      || String(b.id).localeCompare(String(a.id)));
   // /activity returns { entries } (see studioActivity/server), not a thread's
   // { peer, messages } — guarding on the latter left this stuck on Loading….
   if (!Array.isArray(resource.data?.entries)) return <ServiceStatus resource={resource} hasToken />;
@@ -290,11 +346,11 @@ function Activity({ token, entries, resource }) {
     try {
       if (clear) {
         await communityRequest('/activity', token, { method: 'DELETE', body: { through } });
-        setExtra([]); setExtraHasMore(false);
+        setKnown([]); setExtraHasMore(false);
         resource.refresh();
       } else {
         // Mark all read: activity + DM notifications, badge clears now.
-        setExtra((previous) => previous.map((entry) => ({ ...entry, unread: false })));
+        setKnown((previous) => previous.map((entry) => ({ ...entry, unread: false })));
         resource.update?.((current) => ({
           ...current,
           entries: (current.entries || []).map((entry) => ({ ...entry, unread: false })),
@@ -311,12 +367,16 @@ function Activity({ token, entries, resource }) {
 
   function markRead(entry) {
     if (!entry.unread) return;
-    const through = entry.createdAt;
+    // Only the tapped entry: the old through-watermark marked every
+    // older notification read too. Mark-all-read stays separate
+    // (changeActivity / studioActivity.markAllRead).
     const mark = (list) => list.map((item) => (
-      item.createdAt <= through ? { ...item, unread: false } : item));
+      item.id === entry.id && item.createdAt === entry.createdAt
+        ? { ...item, unread: false } : item));
     resource.update?.((current) => ({ ...current, entries: mark(current.entries || []) }));
-    setExtra((previous) => mark(previous));
-    void communityRequest('/activity/read', token, { method: 'PUT', body: { through } })
+    setKnown((previous) => mark(previous));
+    void communityRequest('/activity/read', token, { method: 'PUT',
+      body: { entryId: entry.id, createdAt: entry.createdAt } })
       .then(() => resource.refresh())
       .catch((failure) => setError(failure.message));
   }
@@ -382,9 +442,8 @@ function Activity({ token, entries, resource }) {
         </div>
       )}
       <LoadMore hasMore={extraHasMore ?? resource.data.hasMore} label="Load more notifications" onLoad={async () => {
-        const offset = (resource.data.entries?.length ?? 0) + extra.length;
-        const page = await communityRequest('/activity?offset=' + offset + '&limit=50', token);
-        setExtra((previous) => mergePage(previous, page.entries, (entry) => entry.id));
+        const page = await communityRequest('/activity?offset=' + knownEntries.length + '&limit=50', token);
+        setKnown((previous) => mergeKnownPage(previous, page.entries));
         setExtraHasMore(page.hasMore);
       }} />
       <a className="duet-notif-settings-link" href="/settings/notifications">
@@ -417,9 +476,8 @@ function Activity({ token, entries, resource }) {
       </li>)}
     </ul> : <p className="social-empty">You’re all caught up.</p>}
     <LoadMore hasMore={extraHasMore ?? resource.data.hasMore} label="Load more notifications" onLoad={async () => {
-      const offset = (resource.data.entries?.length ?? 0) + extra.length;
-      const page = await communityRequest('/activity?offset=' + offset + '&limit=50', token);
-      setExtra((previous) => mergePage(previous, page.entries, (entry) => entry.id));
+      const page = await communityRequest('/activity?offset=' + knownEntries.length + '&limit=50', token);
+      setKnown((previous) => mergeKnownPage(previous, page.entries));
       setExtraHasMore(page.hasMore);
     }} />
   </>;

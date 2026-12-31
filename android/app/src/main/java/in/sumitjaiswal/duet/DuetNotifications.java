@@ -481,7 +481,19 @@ public final class DuetNotifications {
                             android.Manifest.permission.POST_NOTIFICATIONS)
                             != PackageManager.PERMISSION_GRANTED) return;
             if (!toggleEnabled(appContext, "all")) return;
+            // notify() is silently dropped when notifications are off
+            // for the app or the updates channel, even with the runtime
+            // permission granted. Do not mark notified then either.
+            if (!NotificationManagerCompat.from(appContext).areNotificationsEnabled()) return;
             ensureChannels(appContext);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                NotificationManager manager =
+                        appContext.getSystemService(NotificationManager.class);
+                android.app.NotificationChannel channel = manager != null
+                        ? manager.getNotificationChannel("duet_updates") : null;
+                if (channel != null
+                        && channel.getImportance() == NotificationManager.IMPORTANCE_NONE) return;
+            }
             Intent intent = new Intent(Intent.ACTION_VIEW, uri);
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             PendingIntent pending = PendingIntent.getActivity(
@@ -530,6 +542,13 @@ public final class DuetNotifications {
                 if (prefs.has(key)) editor.putBoolean(key, prefs.optBoolean(key, true));
             }
             editor.apply();
+            // Master switch off also removes an update alert already in
+            // the shade; the version stays un-notified in JS/native
+            // marking only if it never showed, so turning it back on
+            // can alert again on the next check.
+            if (prefs.has("all") && !prefs.optBoolean("all", true)) {
+                NotificationManagerCompat.from(context).cancel(UPDATE_NOTIFICATION_ID);
+            }
             // Sound/vibration live on the channels; switch variant set.
             ensureChannels(context);
         } catch (Exception ignored) {
@@ -603,7 +622,8 @@ public final class DuetNotifications {
             } else if (!value(data, "entryId").isEmpty() && !value(data, "createdAt").isEmpty()) {
                 JSONObject markRead = new JSONObject();
                 markRead.put("kind", "activity");
-                markRead.put("through", value(data, "createdAt"));
+                markRead.put("entryId", value(data, "entryId"));
+                markRead.put("createdAt", value(data, "createdAt"));
                 payload.put("markRead", markRead);
             }
 

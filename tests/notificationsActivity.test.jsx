@@ -67,3 +67,36 @@ it('renders the empty state when there are no entries', async () => {
   expect(node.textContent).toContain('You’re all caught up.');
   expect(button('Clear notifications').disabled).toBe(true);
 });
+
+it('tapping one notification marks only that entry read, not older/newer ones', async () => {
+  const newer = { ...entry, id: 'follow-new', type: 'follow', roomCode: undefined,
+    createdAt: '2026-12-31T10:00:00.000Z' };
+  const older = { ...entry, id: 'follow-old', type: 'follow', roomCode: undefined,
+    createdAt: '2026-12-30T10:00:00.000Z' };
+  const readIds = new Set();
+  const fetcher = vi.fn(async (url, options = {}) => {
+    if (String(url).includes('/activity/read')) {
+      readIds.add(JSON.parse(options.body).entryId);
+      return { ok: true, status: 204 };
+    }
+    if (String(url).includes('/inbox')) return response({ threads: [] });
+    return response({ entries: [newer, older].map((item) => (
+      { ...item, unread: !readIds.has(item.id) })) });
+  });
+  vi.stubGlobal('fetch', fetcher);
+  await act(async () => root.render(
+    <StudioActivity><CommunityInbox activity /></StudioActivity>));
+  const rows = [...node.querySelectorAll('a.social-inbox-row')];
+  expect(rows).toHaveLength(2);
+  // Tap the older entry; the newer one must stay unread.
+  await act(async () => rows[1].click());
+  const readCall = fetcher.mock.calls.find(([url]) => String(url).includes('/activity/read'));
+  expect(readCall).toBeTruthy();
+  expect(JSON.parse(readCall[1].body)).toEqual({
+    entryId: 'follow-old', createdAt: '2026-12-30T10:00:00.000Z',
+  });
+  const after = [...node.querySelectorAll('a.social-inbox-row')];
+  expect(after[0].dataset.unread).toBe('true');
+  expect(after[1].dataset.unread).toBe('false');
+  expect(button('Mark all read')).toBeTruthy();
+});

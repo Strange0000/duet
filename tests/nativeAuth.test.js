@@ -9,7 +9,9 @@ vi.mock('../src/services/accountClient', () => ({ accountClient: vi.fn() }));
 
 import {
   NATIVE_AUTH_REDIRECT,
+  PASSWORD_RECOVERY_PENDING_KEY,
   handleAuthCallback,
+  markPasswordRecoveryPending,
   parseAuthCallback,
   startNativeGoogleSignIn,
 } from '../src/services/nativeAuth.js';
@@ -32,7 +34,13 @@ describe('parseAuthCallback', () => {
   });
 
   it('parses a PKCE code from the query', () => {
-    expect(parseAuthCallback(`${NATIVE_AUTH_REDIRECT}?code=abc`)).toEqual({ type: 'code', code: 'abc' });
+    expect(parseAuthCallback(`${NATIVE_AUTH_REDIRECT}?code=abc`))
+      .toEqual({ type: 'code', code: 'abc', recovery: false });
+  });
+
+  it('flags PKCE recovery codes from query or hash type', () => {
+    expect(parseAuthCallback(`${NATIVE_AUTH_REDIRECT}?code=abc&type=recovery`).recovery).toBe(true);
+    expect(parseAuthCallback(`${NATIVE_AUTH_REDIRECT}?code=abc#type=recovery`).recovery).toBe(true);
   });
 
   it('parses errors from query or hash', () => {
@@ -43,7 +51,7 @@ describe('parseAuthCallback', () => {
   });
 
   it('also accepts the duet:// desktop scheme callback', () => {
-    expect(parseAuthCallback('duet://auth-callback?code=abc')).toEqual({ type: 'code', code: 'abc' });
+    expect(parseAuthCallback('duet://auth-callback?code=abc')).toEqual({ type: 'code', code: 'abc', recovery: false });
   });
 
   it('ignores unrelated or malformed links', () => {
@@ -101,6 +109,43 @@ describe('handleAuthCallback', () => {
     const navigate = vi.fn();
     await handleAuthCallback(`${NATIVE_AUTH_REDIRECT}#access_token=a&refresh_token=r`,
       { auth, navigate, closeBrowser: vi.fn().mockRejectedValue(new Error('not open')) });
+    expect(navigate).toHaveBeenCalledWith('/studio');
+  });
+
+  it('recovery session lands on the set-new-password form, not the lobby', async () => {
+    const auth = { setSession: vi.fn().mockResolvedValue({ error: null }) };
+    const navigate = vi.fn();
+    const storage = new Map();
+    await handleAuthCallback(
+      `${NATIVE_AUTH_REDIRECT}#access_token=a&refresh_token=r&type=recovery`,
+      { auth, navigate, closeBrowser: browser.close,
+        storage: { getItem: (k) => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, v), removeItem: (k) => storage.delete(k) } },
+    );
+    expect(navigate).toHaveBeenCalledWith('/?reset=1');
+  });
+
+  it('PKCE code after a reset request on this device is a recovery', async () => {
+    const auth = { exchangeCodeForSession: vi.fn().mockResolvedValue({ error: null }) };
+    const navigate = vi.fn();
+    const storage = new Map();
+    const fakeStorage = { getItem: (k) => storage.get(k) ?? null,
+      setItem: (k, v) => storage.set(k, v), removeItem: (k) => storage.delete(k) };
+    markPasswordRecoveryPending(fakeStorage, 1_000_000);
+    await handleAuthCallback(`${NATIVE_AUTH_REDIRECT}?code=abc`,
+      { auth, navigate, closeBrowser: browser.close, storage: fakeStorage, now: 1_060_000 });
+    expect(auth.exchangeCodeForSession).toHaveBeenCalledWith('abc');
+    expect(navigate).toHaveBeenCalledWith('/?reset=1');
+    expect(storage.has(PASSWORD_RECOVERY_PENDING_KEY)).toBe(false);
+  });
+
+  it('stale reset marker does not turn a later code into a recovery', async () => {
+    const auth = { exchangeCodeForSession: vi.fn().mockResolvedValue({ error: null }) };
+    const navigate = vi.fn();
+    const storage = new Map([[PASSWORD_RECOVERY_PENDING_KEY, '1000000']]);
+    const fakeStorage = { getItem: (k) => storage.get(k) ?? null,
+      setItem: (k, v) => storage.set(k, v), removeItem: (k) => storage.delete(k) };
+    await handleAuthCallback(`${NATIVE_AUTH_REDIRECT}?code=abc`,
+      { auth, navigate, closeBrowser: browser.close, storage: fakeStorage, now: 1_000_000 + 3 * 60 * 60 * 1000 });
     expect(navigate).toHaveBeenCalledWith('/studio');
   });
 

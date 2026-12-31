@@ -8,6 +8,43 @@ import { accountClient } from './accountClient';
 // (the website) and the session never reaches the app.
 export const NATIVE_AUTH_REDIRECT = 'in.sumitjaiswal.duet://auth-callback';
 
+// A PKCE reset link returns only ?code=... — nothing in the callback says
+// "recovery", and exchanging the code then reloading loses Supabase's
+// PASSWORD_RECOVERY event. Remember that a reset was requested on this
+// device so the callback can land on the set-new-password form. The
+// marker is cleared by Google sign-in / sign-up (their codes are not
+// recovery) and expires with the reset link itself.
+export const PASSWORD_RECOVERY_PENDING_KEY = 'duet-password-recovery-pending';
+const PASSWORD_RECOVERY_PENDING_MS = 2 * 60 * 60 * 1000;
+
+function defaultStorage() {
+  try { return globalThis.localStorage ?? null; } catch { return null; }
+}
+
+export function markPasswordRecoveryPending(storage = defaultStorage(), now = Date.now()) {
+  try { storage?.setItem(PASSWORD_RECOVERY_PENDING_KEY, String(now)); } catch { /* storage unavailable */ }
+}
+
+export function clearPasswordRecoveryPending(storage = defaultStorage()) {
+  try { storage?.removeItem(PASSWORD_RECOVERY_PENDING_KEY); } catch { /* storage unavailable */ }
+}
+
+export function hasPasswordRecoveryPending(storage = defaultStorage(), now = Date.now()) {
+  try {
+    const started = Number(storage?.getItem(PASSWORD_RECOVERY_PENDING_KEY));
+    return Number.isFinite(started) && started > 0
+      && now - started >= 0 && now - started <= PASSWORD_RECOVERY_PENDING_MS;
+  } catch { return false; }
+}
+
+export function consumePasswordRecoveryPending(storage = defaultStorage(), now = Date.now()) {
+  try {
+    const pending = hasPasswordRecoveryPending(storage, now);
+    clearPasswordRecoveryPending(storage);
+    return pending;
+  } catch { return false; }
+}
+
 // Parse an incoming deep link. Returns null for anything that is not our
 // auth callback, so unrelated links are ignored.
 export function parseAuthCallback(rawUrl) {
@@ -24,13 +61,14 @@ export function parseAuthCallback(rawUrl) {
   const hash = new URLSearchParams(url.hash.replace(/^#/, ''));
   const error = query.get('error_code') || hash.get('error_code') || query.get('error') || hash.get('error');
   if (error) return { type: 'error', error };
+  const recovery = hash.get('type') === 'recovery' || query.get('type') === 'recovery';
   const accessToken = hash.get('access_token');
   const refreshToken = hash.get('refresh_token');
   if (accessToken && refreshToken) {
-    return { type: 'session', accessToken, refreshToken, recovery: hash.get('type') === 'recovery' };
+    return { type: 'session', accessToken, refreshToken, recovery };
   }
   const code = query.get('code');
-  if (code) return { type: 'code', code };
+  if (code) return { type: 'code', code, recovery };
   return { type: 'error', error: 'missing_session' };
 }
 
@@ -58,7 +96,13 @@ export async function handleAuthCallback(rawUrl, deps = {}) {
     navigate('/?error_code=session_failed');
     return true;
   }
-  navigate(parsed.recovery ? '/?reset=1' : '/studio');
+  // Recovery (explicit type, or a reset requested on this device whose
+  // PKCE code carries no type) must land on the set-new-password form:
+  // App.jsx turns /?reset=1 into the AccountProfile recovery mode.
+  const recovery = parsed.recovery
+    || consumePasswordRecoveryPending(deps.storage ?? defaultStorage(), deps.now ?? Date.now());
+  if (parsed.recovery) clearPasswordRecoveryPending(deps.storage ?? defaultStorage());
+  navigate(recovery ? '/?reset=1' : '/studio');
   return true;
 }
 
@@ -66,6 +110,9 @@ export async function handleAuthCallback(rawUrl, deps = {}) {
 // then open it in a Custom Tab. Supabase redirects to NATIVE_AUTH_REDIRECT,
 // which reopens the app and is handled by registerNativeAuthDeepLinks().
 export async function startNativeGoogleSignIn(auth) {
+  // A Google code is never a password recovery, even if a reset was
+  // requested earlier on this device.
+  clearPasswordRecoveryPending();
   const result = await auth.signInWithOAuth({
     provider: 'google',
     options: {

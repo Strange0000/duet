@@ -1,4 +1,5 @@
 import { App } from '@capacitor/app';
+import { loadNotificationPrefs } from './androidNotifications';
 
 const APP_LINK_HOST = 'duet-music-app.pages.dev';
 const UPDATE_MANIFEST_URL = `https://${APP_LINK_HOST}/downloads/manifest.json`;
@@ -457,6 +458,52 @@ export function handleNativeBackButton({ canGoBack = false } = {}, deps = {}) {
   return 'exit';
 }
 
+export const UPDATE_NOTIFIED_KEY = 'duet-update-notified-version';
+let updatePermissionRequested = false;
+
+/**
+ * Post the one-per-version update notification, marking the version
+ * notified ONLY when it can actually show. Marking first (the old code)
+ * permanently suppressed the alert when notification permission had
+ * not been granted yet, or the master "All notifications" switch was
+ * off: the native side dropped it, but the JS key already said done.
+ * Returns true when the notification was handed to native.
+ */
+export function notifyAndroidUpdate(update, deps = {}) {
+  if (!update?.latestVersion || !update?.downloadUrl) return false;
+  const storage = deps.storage ?? (() => { try { return globalThis.localStorage; } catch { return null; } })();
+  let notified = '';
+  try { notified = storage?.getItem(UPDATE_NOTIFIED_KEY) || ''; } catch { /* ignore */ }
+  if (notified === update.latestVersion) return false;
+  // Master switch off: no update notification, and do not mark — turning
+  // it back on should still alert for this version.
+  const prefs = deps.prefs ?? loadNotificationPrefs(storage ?? undefined);
+  if (prefs?.all === false) return false;
+  const bridge = deps.bridge ?? getBridge();
+  if (!bridge?.showUpdateNotification) return false;
+  let permission = 'unknown';
+  try { permission = bridge.notificationPermissionState?.() || 'unknown'; } catch { /* unknown */ }
+  if (permission !== 'granted') {
+    // Ask, but stay unmarked: MainActivity re-runs the update check
+    // when permission is granted, and the next foreground check here
+    // retries too.
+    if (permission === 'denied' && !updatePermissionRequested) {
+      // Once per session: re-asking on every foreground check would
+      // loop the system dialog right after the user denies it.
+      updatePermissionRequested = true;
+      try { bridge.requestNotificationPermission?.(); } catch { /* ignore */ }
+    }
+    return false;
+  }
+  try {
+    bridge.showUpdateNotification(update.latestVersion, update.downloadUrl);
+  } catch {
+    return false; // banner still shows; retry on a later check
+  }
+  try { storage?.setItem(UPDATE_NOTIFIED_KEY, update.latestVersion); } catch { /* ignore */ }
+  return true;
+}
+
 let platformRegistered = false;
 
 /**
@@ -525,7 +572,6 @@ export function registerNativePlatform() {
   // and every 6 hours while open. New version -> in-app banner plus
   // ONE Android notification-bar alert per version; tapping it opens
   // the APK download/install prompt (nothing installs silently).
-  const UPDATE_NOTIFIED_KEY = 'duet-update-notified-version';
   let lastUpdateCheckAt = 0;
   const runUpdateCheck = () => {
     const now = Date.now();
@@ -534,15 +580,9 @@ export function registerNativePlatform() {
     checkAndroidUpdate().then((update) => {
       if (!update || typeof window === 'undefined') return;
       window.dispatchEvent(new CustomEvent('duet:android-update', { detail: update }));
-      let notified = '';
-      try { notified = localStorage.getItem(UPDATE_NOTIFIED_KEY) || ''; } catch { /* ignore */ }
-      if (notified === update.latestVersion) return;
-      try { localStorage.setItem(UPDATE_NOTIFIED_KEY, update.latestVersion); } catch { /* ignore */ }
-      const bridge = getBridge();
-      try {
-        if (bridge?.notificationPermissionState?.() === 'denied') bridge.requestNotificationPermission?.();
-        bridge?.showUpdateNotification?.(update.latestVersion, update.downloadUrl);
-      } catch { /* banner still shows */ }
+      // Only marks the version notified when permission is granted and
+      // the master notifications switch is on (see notifyAndroidUpdate).
+      if (!notifyAndroidUpdate(update)) lastUpdateCheckAt = 0;
     }).catch(() => {});
   };
   runUpdateCheck();

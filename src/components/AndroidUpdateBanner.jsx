@@ -9,7 +9,10 @@ const DISMISSED_KEY = 'duet-update-banner-dismissed';
 /**
  * Gentle in-app update banner (improvements A). Android app only:
  * shows once per newer version, Download opens the APK link (Android
- * shows its own install prompt — nothing installs silently), Later
+ * shows its own install prompt — nothing installs silently) without
+ * dismissing: cancelling the download/install must not lose the
+ * banner. It goes away when that version is installed (the check then
+ * finds no newer version), a newer version replaces it, or Later
  * dismisses that version for good. Settings -> App updates always
  * shows the full current-vs-latest state regardless of dismissal.
  */
@@ -52,7 +55,7 @@ export default function AndroidUpdateBanner() {
           over this one — your sign-in stays.
         </small>
       </span>
-      <a className="duet-update-download" href={update.downloadUrl} onClick={dismiss}>
+      <a className="duet-update-download" href={update.downloadUrl}>
         <Download size={15} aria-hidden="true" />
         Download
       </a>

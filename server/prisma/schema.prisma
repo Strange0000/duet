@@ -62,6 +62,7 @@ model AccountProfile {
   hosted     CommunityHostedRoom[]
   activityClearedAt DateTime?
   activitySeenAt DateTime?
+  activityReadEntryKeys String[] @default([])
   emailAlerts Boolean @default(true)
   lastActiveAt DateTime?
   offlineEmails OfflineEmail[]

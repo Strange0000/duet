@@ -57,17 +57,25 @@ const RoomView = lazy(loadRoomView);
 const LAST_ROOM_KEY = 'duet_last_room';
 const SESSION_STORAGE_KEY = 'duet_active_session';
 
-function getAccountReturn() {
-  if (location.pathname !== '/' && !/^\/(profile|studio)\/?$/.test(location.pathname)) return null;
+export function getAccountReturn() {
+  if (location.pathname !== '/' && !/^\/(profile|studio|sign-in)\/?$/.test(location.pathname)) return null;
   const query = new URLSearchParams(location.search);
   const hash = new URLSearchParams(location.hash.slice(1));
   const error = query.get('error_code') || hash.get('error_code') || query.get('error') || hash.get('error');
   if (error) {
     return { error: error === 'access_denied' ? 'Sign-in was cancelled. You can try again.' : 'This sign-in link didn’t work. Try signing in again.' };
   }
+  // Android password reset: nativeAuth stores the recovery session, then
+  // lands here with ?reset=1. Without this the link opened the first
+  // screen / lobby and the password was never changed. AccountProfile
+  // shows the set-new-password form for a recovery return and rejects
+  // it if no session actually exists.
+  if (query.get('reset') === '1') {
+    return { recovery: true, incomingToken: null, hasCode: false, destination: '/studio' };
+  }
   if (query.get('code') || hash.get('access_token')) {
     return {
-      recovery: hash.get('type') === 'recovery',
+      recovery: hash.get('type') === 'recovery' || query.get('type') === 'recovery',
       incomingToken: hash.get('access_token'),
       hasCode: query.has('code'),
       destination: '/studio',

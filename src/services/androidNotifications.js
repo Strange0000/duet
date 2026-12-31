@@ -205,7 +205,7 @@ export function buildNotificationPayload(kind, data = {}, prefs = loadNotificati
         subText: 'Duet event',
         avatar: data.avatar || null,
         route: data.route || '/scheduled',
-        markRead: data.entryId ? { kind: 'activity', through: data.createdAt } : null,
+        markRead: data.entryId ? { kind: 'activity', entryId: data.entryId, createdAt: data.createdAt } : null,
         actions: [{ id: 'open', label: 'View event', data: { route: data.route || '/scheduled' } }],
       };
     default: { // follow / like / comment / dedication / roomInvite / announcement
@@ -226,7 +226,7 @@ export function buildNotificationPayload(kind, data = {}, prefs = loadNotificati
         subText: 'Duet',
         avatar: data.avatar || null,
         route,
-        markRead: data.entryId ? { kind: 'activity', through: data.createdAt } : null,
+        markRead: data.entryId ? { kind: 'activity', entryId: data.entryId, createdAt: data.createdAt } : null,
         actions: isFollow && data.handle
           ? [
               { id: 'follow-back', label: 'Follow back', data: { handle: data.handle } },

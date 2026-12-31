@@ -226,9 +226,11 @@ function ActivityOwner({ children, page }) {
           { method: 'PUT', body: { action: 'follow' } }).catch(() => {});
       }
       const markRead = data.markRead;
-      if (markRead?.kind === 'activity' && markRead.through) {
+      if (markRead?.kind === 'activity' && markRead.entryId && markRead.createdAt) {
+        // Tapping one notification marks only that entry read, never
+        // every older one (the old through-watermark did).
         void communityRequest('/activity/read', token,
-          { method: 'PUT', body: { through: markRead.through } })
+          { method: 'PUT', body: { entryId: markRead.entryId, createdAt: markRead.createdAt } })
           .then(() => refreshActivityRef.current?.()).catch(() => {});
       }
       if (markRead?.kind === 'dm' && markRead.handle && markRead.through) {

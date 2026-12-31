@@ -4,6 +4,7 @@ import { readFeed } from './feedRead.js';
 import { timed } from './readTiming.js';
 import { registerMusicFriends } from './musicFriends.js';
 import { pageResult, parsePage } from './pagination.js';
+import { activityReadKey, activityReadMap, appendActivityReadKey, isActivityEntryRead } from './activityRead.js';
 import { featureFlags } from './featureFlags.js';
 import express from 'express';
 import rateLimit from 'express-rate-limit';
@@ -362,7 +363,7 @@ export function createCommunity(prisma, accounts, liveRooms = () => [], isRoomMe
     const userId = req.viewer.userId;
     const switches = await flags.read();
     const [profile, follows, likes, comments, invites, dedications] = await Promise.all([
-      prisma.accountProfile.findUnique({ where: { userId }, select: { activitySeenAt: true, activityClearedAt: true } }),
+      prisma.accountProfile.findUnique({ where: { userId }, select: { activitySeenAt: true, activityClearedAt: true, activityReadEntryKeys: true } }),
       switches.friends === false ? [] : prisma.profileFollow.findMany({
         where: { targetId: userId }, orderBy: { createdAt: 'desc' }, take: window,
         select: { createdAt: true, follower: { select: publicFields } },
@@ -403,7 +404,10 @@ export function createCommunity(prisma, accounts, liveRooms = () => [], isRoomMe
     ].filter(entry => !profile?.activityClearedAt || entry.createdAt > profile.activityClearedAt)
       .sort((a, b) => b.createdAt - a.createdAt || String(b.id).localeCompare(String(a.id)));
     const slice = entries.slice(page.offset, page.offset + page.limit);
-    res.json({ entries: slice.map((entry) => ({ ...entry, unread: !profile?.activitySeenAt || entry.createdAt > profile.activitySeenAt })),
+    const readMap = activityReadMap(profile?.activityReadEntryKeys);
+    res.json({ entries: slice.map((entry) => ({ ...entry,
+      unread: (!profile?.activitySeenAt || entry.createdAt > profile.activitySeenAt)
+        && !isActivityEntryRead(entry, readMap) })),
       hasMore: entries.length > page.offset + page.limit, offset: page.offset, limit: page.limit });
   }));
 
@@ -413,18 +417,38 @@ export function createCommunity(prisma, accounts, liveRooms = () => [], isRoomMe
     const through = new Date(Math.min(Date.now(), Date.parse(input.data)));
     await prisma.accountProfile.updateMany({
       where: { userId: req.viewer.userId, OR: [{ activityClearedAt: null }, { activityClearedAt: { lt: through } }] },
-      data: { activityClearedAt: through },
+      data: { activityClearedAt: through, activityReadEntryKeys: [] },
     });
     res.sendStatus(204);
   }));
 
   router.put('/activity/read', signedIn, handle(async (req, res) => {
+    // Single tapped entry: { entryId, createdAt } marks only that
+    // entry read. { through } remains mark-all-read (watermark).
+    if (req.body?.entryId !== undefined || req.body?.createdAt !== undefined) {
+      const created = z.string().datetime().safeParse(req.body?.createdAt);
+      const key = created.success
+        ? activityReadKey(req.body?.entryId,
+            new Date(Math.min(Date.now(), Date.parse(created.data))))
+        : null;
+      if (!key) return res.status(400).json({ error: 'Choose a valid activity entry.' });
+      const profile = await prisma.accountProfile.findUnique({
+        where: { userId: req.viewer.userId },
+        select: { activityReadEntryKeys: true },
+      });
+      await prisma.accountProfile.updateMany({
+        where: { userId: req.viewer.userId },
+        data: { activityReadEntryKeys: appendActivityReadKey(profile?.activityReadEntryKeys, key) },
+      });
+      return res.sendStatus(204);
+    }
     const input = z.string().datetime().safeParse(req.body?.through);
     if (!input.success) return res.status(400).json({ error: 'Choose a valid activity timestamp.' });
     const through = new Date(Math.min(Date.now(), Date.parse(input.data)));
     await prisma.accountProfile.updateMany({
       where: { userId: req.viewer.userId, OR: [{ activitySeenAt: null }, { activitySeenAt: { lt: through } }] },
-      data: { activitySeenAt: through },
+      // The watermark covers every stored key, so the list resets.
+      data: { activitySeenAt: through, activityReadEntryKeys: [] },
     });
     res.sendStatus(204);
   }));

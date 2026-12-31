@@ -37,6 +37,7 @@ import java.util.List;
 public class MainActivity extends BridgeActivity {
     public static final int REQ_MEDIA_PERMISSIONS = 4202;
     public static final int REQ_SCREEN_SHARE = 4203;
+    public static final int REQ_NOTIFICATION_PERMISSION = 4204;
     private boolean pendingScreenShareDataSaver = false;
 
     private static WeakReference<MainActivity> activeInstance = new WeakReference<>(null);
@@ -191,6 +192,28 @@ public class MainActivity extends BridgeActivity {
     }
 
     @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions,
+                                           int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode != REQ_NOTIFICATION_PERMISSION
+                && requestCode != REQ_MEDIA_PERMISSIONS) return;
+        for (int i = 0; i < permissions.length; i++) {
+            if (android.Manifest.permission.POST_NOTIFICATIONS.equals(permissions[i])
+                    && i < grantResults.length
+                    && grantResults[i] == PackageManager.PERMISSION_GRANTED) {
+                // Permission just granted: re-run the update check now
+                // instead of waiting for the 6-hour worker, so an update
+                // found while permission was missing still alerts.
+                try {
+                    DuetUpdateWorker.checkNow(this);
+                } catch (Throwable ignored) {
+                }
+                return;
+            }
+        }
+    }
+
+    @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
@@ -252,13 +275,20 @@ public class MainActivity extends BridgeActivity {
             } catch (Throwable ignored) {
             }
             try {
-                if (!isFinishing() && !isDestroyed()
-                        && Build.VERSION.SDK_INT >= 33
+                if (isFinishing() || isDestroyed()) return;
+                if (Build.VERSION.SDK_INT >= 33
                         && ContextCompat.checkSelfPermission(this,
                                 android.Manifest.permission.POST_NOTIFICATIONS)
                                 != PackageManager.PERMISSION_GRANTED) {
+                    // Ask first; the update check runs from
+                    // onRequestPermissionsResult if granted, so a
+                    // not-yet-granted check can never consume the
+                    // one-per-version update notification.
                     requestPermissions(new String[]{
-                            android.Manifest.permission.POST_NOTIFICATIONS}, 4204);
+                            android.Manifest.permission.POST_NOTIFICATIONS},
+                            REQ_NOTIFICATION_PERMISSION);
+                } else {
+                    DuetUpdateWorker.checkNow(this);
                 }
             } catch (Throwable ignored) {
             }

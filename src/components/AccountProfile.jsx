@@ -35,7 +35,16 @@ export default function AccountProfile({ startMode = 'login', page = false, acco
   const [session, setSession] = useState(null);
   const [loaded, setLoaded] = useState(!accountsAvailable);
   const [profile, setProfile] = useState(null);
-  const [mode, setMode] = useState(() => accountReturn?.recovery ? 'recovery' : startMode);
+  const [mode, setMode] = useState(() => {
+    if (accountReturn?.recovery) return 'recovery';
+    // Web PKCE reset return (?code= with no type): a reset requested in
+    // this browser is the only signal it is a recovery, not a sign-in.
+    try {
+      const started = Number(localStorage.getItem('duet-password-recovery-pending'));
+      if (accountReturn?.hasCode && started > 0 && Date.now() - started <= 2 * 60 * 60 * 1000) return 'recovery';
+    } catch { /* storage unavailable */ }
+    return startMode;
+  });
   const [email, setEmail] = useState(() => page && location.pathname.endsWith('/details') ? history.state?.duetEmail || '' : '');
   const accountRoute = startMode === 'signup' ? '/sign-up' : '/sign-in';
   const [showPassword, setShowPassword] = useState(false);
@@ -69,6 +78,12 @@ export default function AccountProfile({ startMode = 'login', page = false, acco
     window.addEventListener('popstate', updateStep);
     return () => window.removeEventListener('popstate', updateStep);
   }, [page, startMode]);
+
+  useEffect(() => {
+    if (mode === 'recovery') {
+      try { localStorage.removeItem('duet-password-recovery-pending'); } catch { /* ignore */ }
+    }
+  }, [mode]);
 
   useEffect(() => {
     if (!page || !session || !account?.profile || mode === 'recovery' || redirecting.current) return;
@@ -273,12 +288,16 @@ export default function AccountProfile({ startMode = 'login', page = false, acco
     const password = String(data.get('password') ?? '');
     await run(async (auth) => {
       if (mode === 'signup') {
+        try { localStorage.removeItem('duet-password-recovery-pending'); } catch { /* ignore */ }
         const result = await auth.signUp({ email, password, options: { emailRedirectTo: await emailRedirectTo('/studio') } });
         if (!result.error && !result.data?.session) setConfirmationEmail(email);
         return result;
       }
       if (mode === 'reset') {
         const result = await auth.resetPasswordForEmail(email, { redirectTo: await emailRedirectTo('/profile') });
+        if (!result.error) {
+          try { localStorage.setItem('duet-password-recovery-pending', String(Date.now())); } catch { /* ignore */ }
+        }
         return { ...result, message: 'If an account exists for that address, check your email for a reset link.' };
       }
       if (mode === 'recovery') {

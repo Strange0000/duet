@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ClipboardPaste, Eye, EyeOff, Mail } from 'lucide-react';
 import { accountClient, accountsAvailable, mayHaveSession } from '../services/accountClient';
 import { API_URL } from '../services/apiClient';
-import { NATIVE_AUTH_REDIRECT, startNativeGoogleSignIn } from '../services/nativeAuth.js';
+import { NATIVE_AUTH_REDIRECT, clearPasswordRecoveryPending, markPasswordRecoveryPending, startNativeGoogleSignIn } from '../services/nativeAuth.js';
 import { triggerNativeHaptic } from '../services/nativePlatform';
 import './AndroidFirstScreen.css';
 
@@ -163,6 +163,7 @@ export function AndroidFirstScreen({ initialError = '', onGuest, onJoinCode, onS
     const password = String(data.get('password') ?? '');
     return run(async (auth) => {
       if (mode === 'signup') {
+        clearPasswordRecoveryPending();
         // Email confirmation must deep-link back into the app, not to the
         // WebView origin (https://localhost), which Supabase rejects.
         const result = await auth.signUp({
@@ -175,6 +176,9 @@ export function AndroidFirstScreen({ initialError = '', onGuest, onJoinCode, onS
       }
       if (mode === 'reset') {
         const result = await auth.resetPasswordForEmail(email, { redirectTo: NATIVE_AUTH_REDIRECT });
+        // PKCE reset callbacks carry only ?code=; remember the request
+        // so the deep link lands on the set-new-password form.
+        if (!result.error) markPasswordRecoveryPending();
         return { ...result, message: 'If an account exists for that address, check your email for a reset link.' };
       }
       return auth.signInWithPassword({ email, password });

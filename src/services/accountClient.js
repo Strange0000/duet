@@ -84,6 +84,18 @@ export async function saveAccountProfile(token, profile, picture) {
     profile = { ...profile, avatar };
   }
   const result = await requestAccount(token, 'profile', { method: 'PUT', body: profile });
+  // Own-profile caches must not serve the pre-save copy after the
+  // reload to /profile: drop the account-profile cache and the
+  // persistent community /me + /profiles/* copies (they refetch).
+  try {
+    if (result.accountId) localStorage.removeItem('duet-profile-cache-' + result.accountId);
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const key = localStorage.key(i);
+      if (key?.startsWith('duet-cache-') && /:(\/me|\/profiles\/)/.test(key)) {
+        localStorage.removeItem(key);
+      }
+    }
+  } catch { /* storage unavailable */ }
   if (result.accountId) {
     try { localStorage.setItem(profileChanged, JSON.stringify({ accountId: result.accountId, change: crypto.randomUUID() })); } catch { /* Same-tab notifications still work. */ }
     window.dispatchEvent(new CustomEvent(profileChanged, { detail: result.accountId }));
