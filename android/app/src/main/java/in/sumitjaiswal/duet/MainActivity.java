@@ -226,25 +226,43 @@ public class MainActivity extends BridgeActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
-        EdgeToEdge.enable(this);
         activeInstance = new WeakReference<>(this);
-
-        if (getBridge() != null && getBridge().getWebView() != null) {
-            WebView webView = getBridge().getWebView();
-            // Plum, not black, behind the WebView during PiP/fullscreen
-            // transitions (PiP-return showed a black screen in 1.0.5).
-            webView.setBackgroundColor(Color.parseColor("#17101f"));
-            webView.addJavascriptInterface(new DuetNativeBridge(this), "DuetNative");
+        // 1.0.30 startup hardening: everything below super.onCreate is
+        // non-essential decoration/wiring. Each step is Throwable-guarded
+        // so no single failure can close the app on launch (the 1.0.24+
+        // instant-close). The WebView from super.onCreate is the app.
+        try {
+            setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+        } catch (Throwable ignored) {
         }
-        getWindow().getDecorView().setBackgroundColor(Color.parseColor("#17101f"));
+        try {
+            EdgeToEdge.enable(this);
+        } catch (Throwable ignored) {
+        }
+
+        try {
+            if (getBridge() != null && getBridge().getWebView() != null) {
+                WebView webView = getBridge().getWebView();
+                webView.addJavascriptInterface(new DuetNativeBridge(this), "DuetNative");
+                // Plum, not black, behind the WebView during PiP/fullscreen
+                // transitions (PiP-return showed a black screen in 1.0.5).
+                webView.setBackgroundColor(Color.parseColor("#17101f"));
+            }
+            getWindow().getDecorView().setBackgroundColor(Color.parseColor("#17101f"));
+        } catch (Throwable ignored) {
+        }
 
         // Apply safe-area system bar insets only. Do NOT pad for the IME:
         // windowSoftInputMode=adjustResize already shrinks the WebView when
         // the keyboard opens, so adding ime.bottom again double-counted the
         // keyboard height and exposed a black band above the keyboard.
-        View content = findViewById(android.R.id.content);
+        View content = null;
+        try {
+            content = findViewById(android.R.id.content);
+        } catch (Throwable ignored) {
+        }
         if (content != null) {
+          try {
             ViewCompat.setOnApplyWindowInsetsListener(content, (view, windowInsets) -> {
                 Insets bars = windowInsets.getInsets(
                         WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout()
@@ -260,21 +278,28 @@ public class MainActivity extends BridgeActivity {
                                 Insets.NONE)
                         .build();
             });
+          } catch (Throwable ignored) {
+          }
         }
 
-        registerNoisyReceiver();
-        registerPipReceiver();
+        try {
+            registerNoisyReceiver();
+        } catch (Throwable ignored) {
+        }
+        try {
+            registerPipReceiver();
+        } catch (Throwable ignored) {
+        }
         // Cold start from a long-press shortcut: JS is not listening
         // yet, so routing happens via Capacitor getLaunchUrl +
         // parseAppDeepLink. Nothing to emit here.
         // Create the _v2 chime channels (and delete legacy ids) at
         // launch so Android settings + first notification are correct.
-        // 1.0.25 crash guard: nothing non-essential may kill startup.
-        // 1.0.24 scheduled WorkManager + requested permission inline in
-        // onCreate and only caught Exception, so an Error from the
-        // WorkManager/AndroidX-Startup init path closed the app on
-        // launch. Defer past first frame and swallow Throwable: the
-        // update check must never crash Duet.
+        // 1.0.30: work-runtime removed entirely (its AndroidX Startup
+        // auto-init ran before onCreate and closed the app instantly
+        // from 1.0.24; activity guards could never catch it). The
+        // update check is now AlarmManager + plain thread, still
+        // deferred past first frame and Throwable-guarded.
         try {
             DuetNotifications.ensureChannels(this);
         } catch (Throwable ignored) {
@@ -303,7 +328,10 @@ public class MainActivity extends BridgeActivity {
             } catch (Throwable ignored) {
             }
         }, 1500);
-        handleNotificationIntent(getIntent());
+        try {
+            handleNotificationIntent(getIntent());
+        } catch (Throwable ignored) {
+        }
     }
 
     /**

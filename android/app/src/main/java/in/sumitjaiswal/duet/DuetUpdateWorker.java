@@ -1,111 +1,121 @@
 package in.sumitjaiswal.duet;
 
+import android.app.AlarmManager;
+import android.app.PendingIntent;
 import android.content.Context;
+import android.content.Intent;
 import android.content.pm.PackageInfo;
-import androidx.annotation.NonNull;
-import androidx.work.Constraints;
-import androidx.work.ExistingPeriodicWorkPolicy;
-import androidx.work.ExistingWorkPolicy;
-import androidx.work.NetworkType;
-import androidx.work.OneTimeWorkRequest;
-import androidx.work.PeriodicWorkRequest;
-import androidx.work.WorkManager;
-import androidx.work.Worker;
-import androidx.work.WorkerParameters;
+import android.os.SystemClock;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
-import java.util.concurrent.TimeUnit;
 import org.json.JSONObject;
 
 /**
- * Background update check (1.0.24): WorkManager runs this even when
- * Duet is fully closed/killed, so a new version posts a notification-
- * bar alert by itself. The JS check only ran while the app was open,
- * which is why no notification ever arrived for 1.0.22/1.0.23.
- * FCM topic push would also work but needs a server publish step per
- * release; polling the public manifest needs no server change and
- * cannot be missed if a release forgets the push.
+ * Background update check (1.0.30 rewrite).
+ *
+ * 1.0.24 added androidx.work:work-runtime for this. From 1.0.24 the app
+ * closed instantly on launch (no splash) on Sumit's phone, and the
+ * 1.0.25 try/catch guards did not help: WorkManager auto-initializes
+ * through the AndroidX Startup InitializationProvider, which runs at
+ * process start BEFORE Application.onCreate / MainActivity.onCreate, so
+ * no activity-level guard can catch a failure there. The only native
+ * change between the last phone-proven build (1.0.21) and 1.0.24 was
+ * work-runtime + this class.
+ *
+ * So 1.0.30 removes work-runtime entirely (restoring the 1.0.21 native
+ * footprint) and does the same job with platform APIs only:
+ *  - checkNow(): plain background thread fetch of the manifest.
+ *  - schedule(): inexact repeating AlarmManager alarm (6h, no wakeup)
+ *    delivered to the existing DuetNotificationActionReceiver, which
+ *    runs checkNow() off the main thread. Alarms survive app close;
+ *    they are cleared on force-stop/reboot and re-armed on next launch.
+ * Every entry point swallows Throwable: an update check must never
+ * crash Duet, at startup or ever.
  */
-public class DuetUpdateWorker extends Worker {
+public final class DuetUpdateWorker {
     private static final String MANIFEST_URL =
             "https://duet-music-app.pages.dev/downloads/manifest.json";
-    private static final String PERIODIC_NAME = "duet-update-check";
-    private static final String ONCE_NAME = "duet-update-check-now";
+    public static final String ACTION_UPDATE_CHECK =
+            "in.sumitjaiswal.duet.UPDATE_CHECK";
+    private static final int ALARM_REQUEST_CODE = 4301;
+    private static final long INTERVAL_MS = 6L * 60L * 60L * 1000L;
 
-    public DuetUpdateWorker(@NonNull Context context, @NonNull WorkerParameters params) {
-        super(context, params);
+    private DuetUpdateWorker() {
     }
 
-    /** Schedule the 6-hourly background check (idempotent). */
+    /** Arm the 6-hourly background check (idempotent, best-effort). */
     public static void schedule(Context context) {
         try {
-            Constraints constraints = new Constraints.Builder()
-                    .setRequiredNetworkType(NetworkType.CONNECTED)
-                    .build();
-            PeriodicWorkRequest request = new PeriodicWorkRequest.Builder(
-                    DuetUpdateWorker.class, 6, TimeUnit.HOURS)
-                    .setConstraints(constraints)
-                    .setInitialDelay(15, TimeUnit.MINUTES)
-                    .build();
-            WorkManager.getInstance(context.getApplicationContext())
-                    .enqueueUniquePeriodicWork(
-                            PERIODIC_NAME, ExistingPeriodicWorkPolicy.KEEP, request);
+            Context appContext = context.getApplicationContext();
+            AlarmManager alarms =
+                    (AlarmManager) appContext.getSystemService(Context.ALARM_SERVICE);
+            if (alarms == null) return;
+            Intent intent = new Intent(appContext, DuetNotificationActionReceiver.class);
+            intent.setAction(ACTION_UPDATE_CHECK);
+            PendingIntent pending = PendingIntent.getBroadcast(
+                    appContext, ALARM_REQUEST_CODE, intent,
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            alarms.setInexactRepeating(
+                    AlarmManager.ELAPSED_REALTIME,
+                    SystemClock.elapsedRealtime() + INTERVAL_MS,
+                    INTERVAL_MS,
+                    pending);
         } catch (Throwable ignored) {
-            // WorkManager unavailable: JS open/foreground check remains.
+            // Alarm unavailable: open/foreground + Settings checks remain.
         }
     }
 
-    /** Test trigger / check right now (Settings "Check for updates"). */
+    /** Check right now on a background thread (launch / Settings). */
     public static void checkNow(Context context) {
         try {
-            OneTimeWorkRequest request = new OneTimeWorkRequest.Builder(
-                    DuetUpdateWorker.class)
-                    .setConstraints(new Constraints.Builder()
-                            .setRequiredNetworkType(NetworkType.CONNECTED).build())
-                    .build();
-            WorkManager.getInstance(context.getApplicationContext())
-                    .enqueueUniqueWork(ONCE_NAME, ExistingWorkPolicy.REPLACE, request);
+            Context appContext = context.getApplicationContext();
+            Thread thread = new Thread(() -> runCheck(appContext), "duet-update-check");
+            thread.setDaemon(true);
+            thread.start();
         } catch (Throwable ignored) {
         }
     }
 
-    @NonNull
-    @Override
-    public Result doWork() {
+    /** Synchronous check; call only off the main thread. Never throws. */
+    static void runCheck(Context context) {
         HttpURLConnection conn = null;
         try {
             conn = (HttpURLConnection) new URL(MANIFEST_URL).openConnection();
             conn.setConnectTimeout(10000);
             conn.setReadTimeout(10000);
             conn.setRequestProperty("Cache-Control", "no-cache");
-            if (conn.getResponseCode() != 200) return Result.retry();
+            if (conn.getResponseCode() != 200) return;
             StringBuilder body = new StringBuilder();
             try (BufferedReader reader = new BufferedReader(new InputStreamReader(
                     conn.getInputStream(), StandardCharsets.UTF_8))) {
                 String line;
-                while ((line = reader.readLine()) != null && body.length() < 65536) body.append(line);
+                while ((line = reader.readLine()) != null && body.length() < 65536) {
+                    body.append(line);
+                }
             }
             JSONObject manifest = new JSONObject(body.toString());
-            if (!manifest.optBoolean("android", false)) return Result.success();
+            if (!manifest.optBoolean("android", false)) return;
             String latest = manifest.optString("androidVersion", "");
             String url = manifest.optString("androidUrl", "/downloads/Duet.apk");
             if (url.startsWith("/")) url = "https://duet-music-app.pages.dev" + url;
-            Context context = getApplicationContext();
             PackageInfo info = context.getPackageManager()
                     .getPackageInfo(context.getPackageName(), 0);
             String installed = info.versionName != null ? info.versionName : "";
             if (!latest.isEmpty() && compareVersions(latest, installed) > 0) {
                 DuetNotifications.showUpdate(context, latest, url);
             }
-            return Result.success();
-        } catch (Throwable e) {
+        } catch (Throwable ignored) {
             // Never crash the process for an update check.
-            return Result.failure();
         } finally {
-            if (conn != null) conn.disconnect();
+            if (conn != null) {
+                try {
+                    conn.disconnect();
+                } catch (Throwable ignored) {
+                }
+            }
         }
     }
 

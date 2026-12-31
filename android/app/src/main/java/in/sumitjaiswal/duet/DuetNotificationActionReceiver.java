@@ -19,6 +19,18 @@ public class DuetNotificationActionReceiver extends BroadcastReceiver {
 
     @Override
     public void onReceive(Context context, Intent intent) {
+        // 1.0.30: 6-hourly update-check alarm (replaces WorkManager).
+        if (intent != null
+                && DuetUpdateWorker.ACTION_UPDATE_CHECK.equals(intent.getAction())) {
+            try {
+                DuetUpdateWorker.checkNow(context);
+                // Re-arm: inexact repeating already repeats, but re-arming
+                // also recovers after OEM alarm clearing.
+                DuetUpdateWorker.schedule(context);
+            } catch (Throwable ignored) {
+            }
+            return;
+        }
         try {
             int notificationId = intent.getIntExtra("notificationId", 0);
             String actionJson = intent.getStringExtra(DuetNotifications.EXTRA_ACTION_JSON);
