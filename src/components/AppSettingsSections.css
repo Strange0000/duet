@@ -139,13 +139,14 @@ body:has(.duet-android-room:not([data-android-tab="player"]) .room-android-mini)
   .duet-update-banner .duet-update-download { flex: 1 1 auto; justify-content: center; }
 }
 
-/* Calm Android offline bar (renders only while disconnected). */
+/* Calm Android offline bar (renders only while disconnected).
+   Sits BELOW the fixed toolbar so the menu/bell stay tappable. */
 .duet-offline-bar {
   position: fixed;
-  top: calc(env(safe-area-inset-top, 0px) + 0.6rem);
+  top: calc(env(safe-area-inset-top, 0px) + 4.5rem);
   left: 0.75rem;
   right: 0.75rem;
-  z-index: 95;
+  z-index: 39;
   display: flex;
   align-items: center;
   gap: 0.7rem;

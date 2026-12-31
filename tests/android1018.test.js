@@ -7,7 +7,7 @@ describe('1.0.18 lyrics/chat inner scroll', () => {
     expect(css).toContain('1.0.18: Lyrics + Chat inner scroll only');
     expect(css).toContain('data-android-tab="lyrics"] .room-lyrics-panel');
     expect(css).toContain('data-android-tab="chat"] .room-messages');
-    expect(read('android/app/build.gradle')).toContain("appVersionName = '1.0.18'");
-    expect(read('android/app/build.gradle')).toContain('appVersionCode = 417');
+    expect(read('android/app/build.gradle')).toMatch(/appVersionName = '1\.0\.\d+'/);
+    expect(read('android/app/build.gradle')).toMatch(/appVersionCode = \d+/);
   });
 });

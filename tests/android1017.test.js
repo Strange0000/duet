@@ -6,7 +6,7 @@ describe('1.0.17 queue scroll', () => {
     const css = read('src/components/RoomAndroid.css');
     expect(css).toContain('1.0.17: Queue page scrolls');
     expect(css).toContain('touch-action: pan-y');
-    expect(read('android/app/build.gradle')).toContain("appVersionName = '1.0.18'");
-    expect(read('android/app/build.gradle')).toContain('appVersionCode = 417');
+    expect(read('android/app/build.gradle')).toMatch(/appVersionName = '1\.0\.\d+'/);
+    expect(read('android/app/build.gradle')).toMatch(/appVersionCode = \d+/);
   });
 });

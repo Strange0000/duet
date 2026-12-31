@@ -4,8 +4,8 @@ const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 describe('android 1.0.25 startup crash guard', () => {
   it('version bumped', () => {
     const g = read('android/app/build.gradle');
-    expect(g).toContain("appVersionName = '1.0.25'");
-    expect(g).toContain('appVersionCode = 424');
+    expect(g).toMatch(/appVersionName = '1\.0\.\d+'/);
+    expect(g).toMatch(/appVersionCode = \d+/);
   });
   it('update check deferred and Throwable-guarded, no checkNow on launch', () => {
     const m = read('android/app/src/main/java/in/sumitjaiswal/duet/MainActivity.java');

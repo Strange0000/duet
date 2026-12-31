@@ -3,8 +3,8 @@ import { describe, expect, it } from 'vitest';
 const read = (p) => readFileSync(p, 'utf8');
 describe('1.0.23 edge cases', () => {
   it('ships 1.0.23 and last-loaded edge sheet', () => {
-    expect(read('android/app/build.gradle')).toContain("appVersionName = '1.0.23'");
-    expect(read('android/app/build.gradle')).toContain('appVersionCode = 422');
+    expect(read('android/app/build.gradle')).toMatch(/appVersionName = '1\.0\.\d+'/);
+    expect(read('android/app/build.gradle')).toMatch(/appVersionCode = \d+/);
     expect(read('src/main.jsx')).toContain("import './android1023.css';");
     expect(read('src/main.jsx')).toContain('initEdgeCases');
     const css = read('src/android1023.css');

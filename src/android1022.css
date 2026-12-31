@@ -1,9 +1,10 @@
-/* 1.0.22 Android layout/contrast/scroll root fix.
-   Imported LAST in main.jsx. Previous fixes appended dark-only
-   backgrounds (#17101f) in lazy-chunk CSS: in light mode the page
-   went dark while text stayed dark, and outer containers locked
-   the wrong scroller. One theme-aware sheet, fixed top/bottom,
-   content below scrolls up inside. Mobile width only. */
+/* Android layout/contrast/scroll contract (1.0.22, batch A 1.0.26).
+   Imported near-last in main.jsx; lazy-chunk CSS loads after it, so
+   Community.css/DuetProfile.css carry the same contract instead of
+   dark-only fixed-height rules. Fixed toolbar + floating purple pill
+   dock, .studio-app-content is the one scroller (chat/inbox/room keep
+   inner scrollers), theme backdrop/glass shows behind near-opaque
+   readable cards. Mobile width only. */
 @media (max-width: 767px) {
   html, body, #root {
     width: 100%; max-width: 100vw; height: 100dvh;
@@ -11,27 +12,41 @@
   }
   #root .studio-application {
     --a22-bg: #17101f; --a22-surface: #241832; --a22-surface2: #2e1d42;
-    --a22-ink: #f7f0ff; --a22-muted: #cbb8dd; --a22-line: rgb(236 205 245 / 22%);
+    --a22-ink: #f7f0ff; --a22-muted: #cbb8dd; --a22-accent: #e6c7ea; --a22-line: rgb(236 205 245 / 22%);
     display: flex !important; flex-direction: column;
     width: 100%; max-width: 100vw; height: 100dvh; min-height: 0;
-    overflow: hidden !important; background: var(--a22-bg) !important; color: var(--a22-ink);
+    overflow: hidden !important; color: var(--a22-ink);
+    background:
+      linear-gradient(color-mix(in srgb, var(--a22-bg) 76%, transparent),
+        color-mix(in srgb, var(--a22-bg) 93%, transparent)),
+      var(--studio-mesh-dark, none),
+      var(--studio-backdrop, none) center top / cover,
+      var(--a22-bg) !important;
   }
   #root .studio-application[data-theme="light"] {
     --a22-bg: #f7f1fb; --a22-surface: #ffffff; --a22-surface2: #f1e6f9;
-    --a22-ink: #241432; --a22-muted: #5f4a73; --a22-line: rgb(93 60 112 / 24%);
+    --a22-ink: #241432; --a22-muted: #5f4a73; --a22-accent: #5b3670; --a22-line: rgb(93 60 112 / 24%);
+    background:
+      linear-gradient(color-mix(in srgb, var(--a22-bg) 72%, transparent),
+        color-mix(in srgb, var(--a22-bg) 92%, transparent)),
+      var(--studio-mesh-light, none),
+      var(--studio-backdrop, none) center top / cover,
+      var(--a22-bg) !important;
   }
   #root .studio-application .studio-app-toolbar {
     flex: none; position: relative; z-index: 40; width: 100%; max-width: 100vw;
-    box-sizing: border-box; background: var(--a22-surface) !important; color: var(--a22-ink);
+    box-sizing: border-box; color: var(--a22-ink);
+    background: color-mix(in srgb, var(--a22-surface) 92%, transparent) !important;
     border-bottom: 1px solid var(--a22-line); backdrop-filter: none !important;
   }
   #root .studio-application .studio-app-content {
     flex: 1 1 auto; min-height: 0; min-width: 0; width: 100%; max-width: 100vw;
+    height: auto; max-height: none;
     box-sizing: border-box; overflow-y: auto !important; overflow-x: hidden !important;
-    overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y;
-    background: var(--a22-bg) !important; color: var(--a22-ink);
+    overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-x pan-y;
+    background: transparent !important; color: var(--a22-ink);
     padding: 1rem 1rem calc(6.5rem + env(safe-area-inset-bottom)) !important;
-    contain: layout paint;
+    contain: none;
   }
   #root .studio-application .studio-app-content > *,
   #root .studio-application .studio-app-content main {
@@ -61,7 +76,7 @@
   #root .studio-application :is(.ig-settings-card, .ig-settings-search, .social-card, .social-empty,
     .studio-library-panel, .party-card, .social-inbox-row, .studio-notification-popover,
     .studio-profile-popover, .ig-edit-photo-card, .ig-edit-fields) {
-    background: var(--a22-surface) !important; color: var(--a22-ink) !important;
+    background: color-mix(in srgb, var(--a22-surface) 95%, transparent) !important; color: var(--a22-ink) !important;
     border-color: var(--a22-line) !important; backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important; animation: none !important; transform: none !important;
   }
@@ -78,12 +93,30 @@
   #root .studio-application .ig-settings-row { color: var(--a22-ink) !important; border-color: var(--a22-line); }
   #root .studio-application .ig-settings-row-icon { background: var(--a22-surface2) !important; color: var(--a22-ink) !important; }
 
-  /* Sidebar + Appearance: light mode no dark box/dark text. */
-  #root .studio-application .studio-app-rail {
-    background: var(--a22-bg) !important; color: var(--a22-ink) !important;
-    max-width: 100vw; box-sizing: border-box; overflow-y: auto !important;
-    overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+  /* Sidebar is an overlay drawer (A5): it never pushes the page,
+     is capped to the viewport height and scrolls internally so
+     Appearance + footer are always reachable. */
+  #root .studio-application .studio-app-rail[hidden] { display: none !important; }
+  #root .studio-application .studio-rail-scrim {
+    position: fixed; inset: 0; z-index: 9440; border: 0; padding: 0;
+    background: rgb(10 5 18 / 52%); cursor: pointer;
   }
+  #root .studio-application .studio-app-rail {
+    position: fixed !important; inset: 0 auto 0 0; z-index: 9450;
+    display: flex; flex-direction: column;
+    width: min(84vw, 20rem); max-width: 84vw;
+    height: 100dvh; max-height: 100dvh; min-height: 0;
+    box-sizing: border-box; overflow-y: auto !important; overflow-x: hidden;
+    overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y;
+    padding: calc(env(safe-area-inset-top) + 1rem) .85rem calc(env(safe-area-inset-bottom) + 1rem);
+    background: color-mix(in srgb, var(--a22-bg) 97%, transparent) !important; color: var(--a22-ink) !important;
+    border-inline-end: 1px solid var(--a22-line);
+    box-shadow: 24px 0 48px -18px rgb(0 0 0 / 55%);
+    contain: none;
+  }
+  #root .studio-application .studio-app-rail > nav,
+  #root .studio-application .studio-app-rail > .studio-rail-footer { flex: none; }
+  #root .studio-application .studio-app-rail > .studio-rail-footer { margin-top: auto; }
   #root .studio-application .studio-app-rail :is(a, h2, strong) { color: var(--a22-ink); }
   #root .studio-application .studio-app-rail small { color: var(--a22-muted); }
   #root .studio-application .studio-sidebar-appearance {
@@ -97,7 +130,69 @@
   #root .studio-application .studio-sidebar-appearance-label,
   #root .studio-application .studio-sidebar-appearance-label small { color: var(--a22-ink) !important; opacity: 1; }
   #root .studio-application .studio-sidebar-appearance-label small { color: var(--a22-muted) !important; }
-  #root .studio-application .studio-rail-footer { background: var(--a22-bg) !important; }
+  #root .studio-application .studio-rail-footer { background: transparent !important; }
+
+  /* Glass on: chrome + drawer go translucent with blur so the theme
+     backdrop reads through; cards stay near-opaque for contrast. */
+  #root .studio-application[data-glass="on"] :is(.studio-app-toolbar, .studio-app-rail) {
+    background: color-mix(in srgb, var(--a22-surface) 74%, transparent) !important;
+    backdrop-filter: blur(18px) saturate(160%) !important;
+    -webkit-backdrop-filter: blur(18px) saturate(160%) !important;
+  }
+
+  /* Community/Profile/Friends/Notifications (A1/A2): page height is
+     content height, shell content scrolls, last item clears the dock
+     via the content bottom padding. Tabs stick under the toolbar. */
+  #root .studio-application .social-page {
+    height: auto; max-height: none; min-height: 0; overflow: visible;
+    background: transparent; color: var(--a22-ink);
+  }
+  #root .studio-application .social-feed { overflow: visible; background: transparent; }
+  #root .studio-application .social-tabs {
+    position: sticky; top: -1rem; z-index: 4;
+    background: color-mix(in srgb, var(--a22-bg) 94%, transparent) !important; color: var(--a22-ink);
+  }
+  #root .studio-application .social-page-header { background: transparent; }
+
+  /* Followers/Following swipe (A3) + full-screen sheets (A4): the
+     track pans horizontally, lists pan vertically, fixed viewers
+     cover the whole viewport above the dock. */
+  #root .studio-application .duet-people-track {
+    touch-action: pan-x pan-y; overscroll-behavior-x: contain;
+    overflow-x: auto; overflow-y: hidden; min-height: 0;
+  }
+  #root .studio-application .duet-people-track > section {
+    touch-action: pan-x pan-y; overscroll-behavior: contain; min-height: 0;
+  }
+  #root .studio-application :is(.duet-post-viewer, .duet-people-page) {
+    position: fixed; inset: 0; z-index: 9600; width: 100%; height: 100dvh;
+    contain: none; background: var(--a22-bg); color: var(--a22-ink);
+  }
+
+  /* Dialogs/sheets/popovers follow the theme (A8). */
+  #root .studio-application :is(.studio-notification-popover, .studio-profile-popover,
+    .social-dialog, .duet-friend-picker, .avatar-crop) {
+    background: var(--a22-surface) !important; color: var(--a22-ink) !important;
+    border-color: var(--a22-line) !important; contain: none;
+  }
+  #root .studio-application .studio-notification-popover {
+    max-height: calc(100dvh - 8rem); overflow-y: auto !important;
+    overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y;
+  }
+  #root .studio-application .studio-notification-popover > header {
+    position: sticky; top: -1rem; z-index: 2; background: var(--a22-surface); color: var(--a22-ink);
+  }
+
+  /* Edit profile (A6): one scroller (the shell), theme surfaces. */
+  #root .studio-application .ig-edit-form {
+    height: auto; max-height: none; overflow: visible;
+    background: transparent; color: var(--a22-ink);
+  }
+
+  /* Scheduled/Recap back link (A10): readable in both modes. */
+  #root .studio-application .duet-library :is(.duet-back-link, .text-green-800, .text-green-900) {
+    color: var(--a22-accent) !important; font-weight: 700;
+  }
 
   /* Messages: heading/actions/filter fixed, conversation list scrolls. */
   #root .studio-application .studio-app-content:has(.social-chat-page) {
@@ -119,7 +214,7 @@
   }
   #root .studio-application .social-inbox-filter {
     flex: none; position: static; display: flex; gap: .5rem; padding: .5rem 0;
-    background: var(--a22-bg) !important;
+    background: transparent !important;
   }
   #root .studio-application .social-inbox-search { flex: 1; min-width: 0; display: flex; align-items: center; gap: .5rem; }
   #root .studio-application .social-inbox-search input {

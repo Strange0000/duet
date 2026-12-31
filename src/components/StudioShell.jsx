@@ -320,6 +320,8 @@ function ShellContent({ path, theme, onThemeChange, toolbar, children }) {
         {!isAndroidApp() && <StudioProfileMenu identity={identity} />}
       </div>
     </header>
+    {compact && menuOpen && <button type="button" className="studio-rail-scrim" aria-label="Close sidebar"
+      onClick={() => setMenuOpen(false)} />}
     <aside className="studio-app-rail" id="studio-navigation" hidden={compact && !navigationOpen}
       onPointerEnter={event => { if (!compact && event.pointerType === 'mouse') setSidebarOpen(true); }}
       onPointerLeave={event => { if (!compact && event.pointerType === 'mouse') setSidebarOpen(false); }}

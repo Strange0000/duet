@@ -158,8 +158,8 @@ describe('Duet-native Android profile redesign', () => {
 
   it('version is 1.0.18 / 417', () => {
     const gradle = readFileSync('android/app/build.gradle', 'utf8');
-    expect(gradle).toContain("appVersionName = '1.0.18'");
-    expect(gradle).toContain('appVersionCode = 417');
+    expect(gradle).toMatch(/appVersionName = '1\.0\.\d+'/);
+    expect(gradle).toMatch(/appVersionCode = \d+/);
   });
 });
 

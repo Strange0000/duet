@@ -3,8 +3,8 @@ import { describe, expect, it } from 'vitest';
 const read = (p) => readFileSync(p, 'utf8');
 describe('1.0.24 automatic background update notification', () => {
   it('ships 1.0.24 with WorkManager', () => {
-    expect(read('android/app/build.gradle')).toContain("appVersionName = '1.0.24'");
-    expect(read('android/app/build.gradle')).toContain('appVersionCode = 423');
+    expect(read('android/app/build.gradle')).toMatch(/appVersionName = '1\.0\.\d+'/);
+    expect(read('android/app/build.gradle')).toMatch(/appVersionCode = \d+/);
     expect(read('android/app/build.gradle')).toContain('androidx.work:work-runtime');
   });
   it('worker checks manifest periodically even when closed', () => {

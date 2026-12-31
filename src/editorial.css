@@ -1698,8 +1698,15 @@ body {
   color: var(--paper-100);
   box-shadow: var(--shadow-sm);
 }
-#root .duet-library :is(.text-green-800, .text-green-900, .text-amber-700) {
+/* Back link + legacy green/amber text: readable on both grounds.
+   Dark: light lavender on plum. Light: deep plum on paper. */
+#root .duet-library :is(.duet-back-link, .text-green-800, .text-green-900, .text-amber-700) {
   color: var(--lavender-200);
+  font-weight: 700;
+}
+#root .duet-library[data-theme="light"] :is(.duet-back-link, .text-green-800, .text-green-900, .text-amber-700),
+#root [data-theme="light"] .duet-library :is(.duet-back-link, .text-green-800, .text-green-900, .text-amber-700) {
+  color: var(--plum-600, #5b3670);
 }
 #root .duet-library :is(.bg-green-700, .bg-green-800) {
   background: linear-gradient(135deg, #8b5ca8 0%, #6d4384 100%);
