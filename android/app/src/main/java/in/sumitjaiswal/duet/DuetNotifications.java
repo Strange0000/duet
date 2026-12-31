@@ -7,11 +7,13 @@ import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.media.AudioAttributes;
 import android.net.Uri;
 import android.os.Build;
 import androidx.core.app.NotificationCompat;
+import androidx.core.content.ContextCompat;
 import androidx.core.app.NotificationManagerCompat;
 import androidx.core.app.RemoteInput;
 import java.util.Map;
@@ -471,6 +473,14 @@ public final class DuetNotifications {
             Context appContext = context.getApplicationContext();
             SharedPreferences prefs = appContext.getSharedPreferences(PREFS_UPDATE, Context.MODE_PRIVATE);
             if (version.equals(prefs.getString("notifiedVersion", ""))) return;
+            // Do not mark notified if it cannot show: permission not
+            // yet granted (1.0.24 marked it anyway, losing the alert
+            // forever) or the master notifications switch is off.
+            if (Build.VERSION.SDK_INT >= 33
+                    && ContextCompat.checkSelfPermission(appContext,
+                            android.Manifest.permission.POST_NOTIFICATIONS)
+                            != PackageManager.PERMISSION_GRANTED) return;
+            if (!toggleEnabled(appContext, "all")) return;
             ensureChannels(appContext);
             Intent intent = new Intent(Intent.ACTION_VIEW, uri);
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
@@ -491,7 +501,7 @@ public final class DuetNotifications {
                     .addAction(R.drawable.ic_notification, "Download & install", pending);
             NotificationManagerCompat.from(appContext).notify(UPDATE_NOTIFICATION_ID, builder.build());
             prefs.edit().putString("notifiedVersion", version).apply();
-        } catch (Exception ignored) {
+        } catch (Throwable ignored) {
             // Permission denied / malformed: in-app banner still shows.
         }
     }

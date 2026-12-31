@@ -53,7 +53,7 @@ public class DuetUpdateWorker extends Worker {
             WorkManager.getInstance(context.getApplicationContext())
                     .enqueueUniquePeriodicWork(
                             PERIODIC_NAME, ExistingPeriodicWorkPolicy.KEEP, request);
-        } catch (Exception ignored) {
+        } catch (Throwable ignored) {
             // WorkManager unavailable: JS open/foreground check remains.
         }
     }
@@ -68,7 +68,7 @@ public class DuetUpdateWorker extends Worker {
                     .build();
             WorkManager.getInstance(context.getApplicationContext())
                     .enqueueUniqueWork(ONCE_NAME, ExistingWorkPolicy.REPLACE, request);
-        } catch (Exception ignored) {
+        } catch (Throwable ignored) {
         }
     }
 
@@ -86,7 +86,7 @@ public class DuetUpdateWorker extends Worker {
             try (BufferedReader reader = new BufferedReader(new InputStreamReader(
                     conn.getInputStream(), StandardCharsets.UTF_8))) {
                 String line;
-                while ((line = reader.readLine()) != null) body.append(line);
+                while ((line = reader.readLine()) != null && body.length() < 65536) body.append(line);
             }
             JSONObject manifest = new JSONObject(body.toString());
             if (!manifest.optBoolean("android", false)) return Result.success();
@@ -101,8 +101,9 @@ public class DuetUpdateWorker extends Worker {
                 DuetNotifications.showUpdate(context, latest, url);
             }
             return Result.success();
-        } catch (Exception e) {
-            return Result.retry();
+        } catch (Throwable e) {
+            // Never crash the process for an update check.
+            return Result.failure();
         } finally {
             if (conn != null) conn.disconnect();
         }
