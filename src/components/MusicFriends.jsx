@@ -1,4 +1,6 @@
 import { displayHandle } from './CommunityIdentity';
+import LoadingState from './LoadingState';
+import { dedupeBy } from '../utils/dedupe';
 import React, { useEffect, useState } from 'react';
 import { Bookmark, Check, Disc3, Headphones, Send, Users, X } from 'lucide-react';
 import { communityRequest, useCommunityData, useCommunitySession, useCommunitySessionLoad } from '../services/communityClient';
@@ -185,7 +187,7 @@ export default function MusicFriends({ onStart }) {
   const view = messaging && [...tabs, ...dedicationViews].some(([key]) => key === params.get('view')) ? params.get('view') : 'friends';
   const [selected, select] = useState(params.get('with'));
   const { data, error, refresh } = useCommunityData(token ? '/friends' : null, token, { pollMs: 15000 });
-  const friends = mergePage(data?.friends || [], extraFriends, (f) => f.handle).map(f => live ? f : { ...f, room: null }).sort((a,b) => Number(!!b.room) - Number(!!a.room) || a.name.localeCompare(b.name) || a.handle.localeCompare(b.handle));
+  const friends = dedupeBy(mergePage(data?.friends || [], extraFriends, (f) => f.handle), (f) => f.handle).map(f => live ? f : { ...f, room: null }).sort((a,b) => Number(!!b.room) - Number(!!a.room) || a.name.localeCompare(b.name) || a.handle.localeCompare(b.handle));
   const handle = selected || friends[0]?.handle;
   const friend = friends.find(f => f.handle === handle);
   return <main className="social-page mf-page">
@@ -199,12 +201,12 @@ export default function MusicFriends({ onStart }) {
         <nav aria-label="Dedications sections" className="mf-subtabs">{dedicationViews.map(([key,label]) => <a key={key} aria-current={view === key ? 'page' : undefined} href={'/friends?view=' + key}>{label}</a>)}</nav>
       )}
       {error && <p role="alert">{error}</p>}
-      {view === 'requests' ? <><Requests token={token} onAccept={refresh}/>{!data && !error && <p role="status">Loading friends…</p>}</>
+      {view === 'requests' ? <><Requests token={token} onAccept={refresh}/>{!data && !error && <LoadingState label="Loading friends…" onRetry={refresh} />}</>
       : view !== 'friends' ? <Mail {...{ view, token, friends, onStart }} id={params.get('id')}/> :
       <div className="mf-layout">
         <section><Requests token={token} onAccept={refresh}/><h3>Friend activity</h3>
           <p>Follow each other to connect.{live && ' In a public room, open Share invite and choose Show in Friends.'}</p>
-          {!data && !error && <p role="status">Loading friends…</p>}
+          {!data && !error && <LoadingState label="Loading friends…" onRetry={refresh} />}
           {data && !friends.length && (
             <div className="duet-empty-state">
               <span className="duet-empty-icon" aria-hidden="true"><Users size={26} /></span>

@@ -1,0 +1,326 @@
+/* Duet 1.0.34 — approved P0+P1 plan (2026-12-31) + phone-back navigation.
+ * Android-app only (html[data-android-app="true"]); web/desktop untouched.
+ * Plum Velvet & Lavender + purple pill nav preserved.
+ *
+ * R1 root cause: 1.0.33 put the bottom inset on BOTH the outer scroll
+ * container (.studio-app-content) AND inner pages, and older layers added
+ * a third. On the phone that stacked into a huge empty tail (or, where a
+ * later rule won, content under the nav). 1.0.34: ONE inset, owned by the
+ * outer container only; inner pages contribute 0. Keyboard-open overrides
+ * the inset entirely (nav hidden, composer owns the edge). */
+
+html[data-android-app="true"] {
+  --duet-nav-h: 64px;
+  --duet-sound-h: 52px;
+  --duet-lyrics-strip-h: 56px;
+  /* single inset: nav pill + its bottom offset + safe area + breathing */
+  --duet-nav-inset: calc(var(--duet-nav-h) + 12px + env(safe-area-inset-bottom, 0px));
+  --duet-bottom-inset: calc(var(--duet-nav-inset) + 16px);
+  --duet-bottom-inset-mini: calc(var(--duet-bottom-inset) + var(--ar-mini-h) + 8px);
+  --duet-bottom-inset-sound: calc(var(--duet-bottom-inset) + var(--duet-sound-h) + 8px);
+  /* D: contrast — muted/placeholder lifted to >=4.5:1 on plum surfaces */
+  --ar-muted: #c9bfd6;
+  --ar-pill-ink: rgb(243 236 250 / 92%);
+  --ink-2: var(--ar-muted);
+}
+html[data-android-app="true"] .studio-application[data-theme="light"] {
+  --ar-muted: #4c4258;
+  --ink-2: #4c4258;
+}
+
+/* ---- R1: single inset, delete the double/triple padding ---- */
+html[data-android-app="true"] #root .studio-application .studio-app-content {
+  padding-bottom: var(--duet-bottom-inset) !important;
+}
+html[data-android-app="true"]:has(.studio-room[data-docked="true"]) #root .studio-application .studio-app-content {
+  padding-bottom: var(--duet-bottom-inset-mini) !important;
+}
+/* Inner pages: no second inset (this was the double). */
+html[data-android-app="true"] #root .studio-app-content :is(
+  .social-page, .duet-library, .mf-page, .duet-notif-settings-page,
+  .home-live, .studio-lobby, .duet-settings-page, .social-inbox-pane
+) {
+  padding-bottom: 8px !important;
+}
+/* Room: activity content is the one scroller that owns the inset. */
+html[data-android-app="true"] #root .studio-room.duet-android-room .room-activity-content {
+  padding-bottom: var(--duet-bottom-inset) !important;
+}
+html[data-android-app="true"] #root .studio-room.duet-android-room:has(.room-android-mini) .room-activity-content {
+  padding-bottom: var(--duet-bottom-inset-mini) !important;
+}
+html[data-android-app="true"] #root .studio-room.duet-android-room[data-android-tab="player"] .room-main {
+  padding-bottom: var(--duet-bottom-inset-sound) !important;
+}
+html[data-android-app="true"] #root .studio-room.duet-android-room[data-android-tab="chat"] .room-activity {
+  padding-bottom: var(--duet-bottom-inset) !important;
+}
+html[data-android-app="true"] #root .studio-room.duet-android-room[data-android-tab="chat"]:has(.room-android-mini) .room-activity {
+  padding-bottom: var(--duet-bottom-inset-mini) !important;
+}
+html[data-android-app="true"] #root .studio-room.duet-android-room[data-android-tab="chat"] .room-activity-content {
+  padding-bottom: 8px !important;
+}
+html[data-android-app="true"] #root .studio-room.duet-android-room[data-android-tab="lyrics"] .room-activity-content {
+  padding-bottom: calc(var(--duet-bottom-inset) + var(--duet-lyrics-strip-h) + 8px) !important;
+}
+
+/* ---- R1 keyboard override: inset collapses, composer owns the edge ---- */
+html[data-android-app="true"].duet-keyboard-open #root .studio-application .studio-app-content,
+html[data-android-app="true"].duet-keyboard-open #root .studio-room.duet-android-room .room-activity,
+html[data-android-app="true"].duet-keyboard-open #root .studio-room.duet-android-room .room-activity-content,
+html[data-android-app="true"].duet-keyboard-open #root .studio-room.duet-android-room .room-main {
+  padding-bottom: 8px !important;
+}
+html[data-android-app="true"].duet-keyboard-open #root :is(
+  .studio-mobile-dock, .room-mobile-nav, .room-android-mini,
+  .duet-sound-bar, .duet-lyrics-strip, .studio-room[data-docked="true"]
+) { display: none !important; }
+html[data-android-app="true"].duet-keyboard-open #root :is(.room-composer, .social-message-form) {
+  position: sticky !important;
+  bottom: 0 !important;
+  z-index: 70;
+  background: var(--surface) !important;
+}
+
+/* ---- Phone back only: no in-app back buttons on Android ----
+ * Hardware back / gesture is handled in nativePlatform.js (sheets first,
+ * then room tab, room exit confirm, then history stack). Web/desktop
+ * keep their back links. "Back to current line" is not navigation and
+ * stays. Close (X) buttons stay — they dismiss sheets, not pages. */
+html[data-android-app="true"] #root :is(
+  .studio-back, .duet-back-link, .social-thread-back, .duet-notif-back,
+  .admin-back, .install-back, .duet-settings-back, .studio-library-back
+) { display: none !important; }
+html[data-android-app="true"] #root .duet-profile-saved-head a { display: none !important; }
+
+/* ---- R7 sidebar: scoped width, close button, profile rail, inline themes ---- */
+html[data-android-app="true"] #root .studio-application .studio-app-rail {
+  width: min(78vw, 300px) !important;
+  max-width: 300px !important;
+}
+html[data-android-app="true"] #root .duet-sidebar-close {
+  align-self: flex-end;
+  min-width: 44px; min-height: 44px;
+  display: grid; place-items: center;
+  border-radius: 999px;
+  border: 1px solid var(--ar-border-strong);
+  background: var(--surface-2) !important;
+  color: var(--ink) !important;
+}
+html[data-android-app="true"] #root .studio-rail-footer {
+  flex: none;
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 4px);
+}
+html[data-android-app="true"] #root .studio-rail-profile-chip {
+  display: flex !important;
+  align-items: center; gap: 10px;
+  min-height: 52px; padding: 8px 10px;
+  border-radius: 14px;
+  border: 1px solid var(--ar-border);
+  background: var(--surface) !important;
+  color: var(--ink) !important;
+  text-decoration: none;
+}
+/* Inline theme picker inside the sidebar: in flow, never a clipped popover */
+html[data-android-app="true"] #root .studio-sidebar-theme-inline { display: grid; gap: 8px; }
+html[data-android-app="true"] #root .backdrop-picker-inline .room-theme-options {
+  position: static !important;
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  max-height: none !important;
+  overflow: visible !important;
+  padding: 4px 0;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+html[data-android-app="true"] #root .backdrop-picker-inline .backdrop-option {
+  min-height: 52px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  border-radius: 12px;
+  border: 1px solid var(--ar-border);
+  background: var(--surface) !important;
+  color: var(--ink) !important;
+  font-size: 0.72rem; font-weight: 700;
+}
+html[data-android-app="true"] #root .backdrop-picker-inline .backdrop-option[aria-pressed="true"] {
+  border-color: var(--theme-accent, var(--ar-brand));
+  outline: 2px solid var(--theme-accent, var(--ar-brand));
+  outline-offset: -2px;
+}
+
+/* ---- E theme registry vars: accent follows the picked theme ---- */
+html[data-android-app="true"] #root .studio-application {
+  --accent: var(--theme-accent, var(--ar-brand));
+}
+html[data-android-app="true"] #root .studio-application .studio-mobile-dock a[aria-current="page"] {
+  border-color: var(--theme-accent, var(--ar-pill-active-border)) !important;
+}
+
+/* ---- A sound bar directly above the pill nav (Listen tab) ---- */
+html[data-android-app="true"] #root .duet-sound-bar {
+  position: fixed !important;
+  inset: auto 0.75rem calc(var(--duet-nav-inset) + 2px) 0.75rem !important;
+  height: var(--duet-sound-h);
+  z-index: 62;
+  display: flex; align-items: center; gap: 10px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--ar-border-strong);
+  background: var(--surface) !important;
+  color: var(--ink) !important;
+  box-shadow: 0 14px 34px -12px rgb(0 0 0 / 45%);
+}
+html[data-android-app="true"] #root .duet-sound-bar button {
+  min-width: 44px; min-height: 44px; flex: none;
+  display: grid; place-items: center;
+  color: var(--ink) !important;
+}
+html[data-android-app="true"] #root .duet-sound-bar input[type="range"] {
+  flex: 1; min-width: 0; height: 44px;
+  accent-color: var(--theme-accent, var(--ar-brand));
+}
+html[data-android-app="true"] #root .duet-sound-bar output {
+  min-width: 3ch; text-align: end;
+  font-variant-numeric: tabular-nums; font-weight: 700; color: var(--ink);
+}
+
+/* ---- B lyrics strip directly above the pill nav ---- */
+html[data-android-app="true"] #root .duet-lyrics-strip {
+  position: fixed !important;
+  inset: auto 0.75rem calc(var(--duet-nav-inset) + 2px) 0.75rem !important;
+  min-height: var(--duet-lyrics-strip-h);
+  z-index: 62;
+  display: flex; align-items: center; gap: 10px;
+  padding: 8px 12px;
+  border-radius: 18px;
+  border: 1px solid var(--ar-border-strong);
+  background: var(--surface) !important;
+  color: var(--ink) !important;
+  box-shadow: 0 14px 34px -12px rgb(0 0 0 / 45%);
+}
+html[data-android-app="true"] #root .duet-lyrics-strip-line {
+  flex: 1; min-width: 0;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  font-weight: 700; color: var(--ink);
+}
+html[data-android-app="true"] #root .duet-lyrics-strip button {
+  min-height: 44px; flex: none;
+  padding-inline: 12px; border-radius: 999px;
+  border: 1px solid var(--ar-border-strong);
+  background: var(--surface-2) !important;
+  color: var(--ink) !important; font-weight: 700;
+}
+
+/* ---- R4/F chat: media aspect box, composer pinned, memo-friendly rows ---- */
+html[data-android-app="true"] #root :is(.chat-media-btn, .chat-media-wrap, .chat-media-state) {
+  display: block;
+  width: min(72vw, 320px);
+  aspect-ratio: 4 / 3;
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--surface-2) !important;
+}
+html[data-android-app="true"] #root :is(.chat-media-image, .chat-media-video) {
+  width: 100%; height: 100%;
+  object-fit: cover;
+  display: block;
+}
+html[data-android-app="true"] #root .chat-media-state {
+  display: grid; place-items: center; gap: 6px;
+  color: var(--ink-2) !important; font-weight: 600;
+}
+html[data-android-app="true"] #root .duet-dm-conversation .social-message-form,
+html[data-android-app="true"] #root .room-composer {
+  position: sticky;
+  bottom: 0;
+  z-index: 65;
+  background: var(--surface) !important;
+  border-top: 1px solid var(--ar-border);
+}
+html[data-android-app="true"] #root .social-inbox-row { min-height: 64px; }
+html[data-android-app="true"] #root .duet-unread-dot {
+  background: var(--theme-accent, var(--ar-brand)) !important;
+}
+
+/* ---- R5 fullscreen fills, PiP keeps 16:9 aspect ---- */
+html[data-android-app="true"].duet-fs-pre #root .room-video { border-radius: 0 !important; }
+html[data-android-app="true"] #root .room-video[data-android-fullscreen="true"] {
+  position: fixed !important;
+  inset: 0 !important;
+  width: 100dvw !important;
+  height: 100dvh !important;
+  aspect-ratio: auto !important;
+  z-index: 9500 !important;
+  background: #000 !important;
+}
+html[data-android-app="true"] #root .room-video[data-android-fullscreen="true"] :is(iframe, video, .room-video-frame) {
+  width: 100% !important; height: 100% !important;
+}
+html[data-android-pip="true"] #root .room-video {
+  aspect-ratio: 16 / 9 !important;
+  width: 100dvw !important;
+  height: 100dvh !important;
+}
+
+/* ---- R8 overlaps + D contrast ---- */
+html[data-android-app="true"] #root :is(input, textarea)::placeholder {
+  color: var(--ink-2) !important;
+  opacity: 1;
+}
+html[data-android-app="true"] #root button:disabled {
+  color: var(--ink-2) !important;
+  opacity: 0.75;
+}
+html[data-android-app="true"] #root [role="radio"][aria-checked="true"],
+html[data-android-app="true"] #root input[type="radio"]:checked {
+  accent-color: var(--theme-accent, var(--ar-brand));
+  outline: 2px solid var(--theme-accent, var(--ar-brand));
+  outline-offset: 2px;
+}
+html[data-android-app="true"] #root .room-reactions,
+html[data-android-app="true"] #root .karaoke-reactions {
+  position: relative;
+  z-index: 5;
+  background: var(--surface) !important;
+  color: var(--ink) !important;
+  border: 1px solid var(--ar-border);
+  border-radius: 999px;
+}
+html[data-android-app="true"] #root .duet-loading-state {
+  display: grid; gap: 10px; justify-items: start;
+  padding: 16px;
+  border-radius: 16px;
+  border: 1px solid var(--ar-border);
+  background: var(--surface) !important;
+  color: var(--ink) !important;
+}
+html[data-android-app="true"] #root .duet-loading-state button {
+  min-height: 44px; padding-inline: 16px; border-radius: 999px;
+  border: 1px solid var(--ar-border-strong);
+  background: var(--surface-2) !important; color: var(--ink) !important; font-weight: 700;
+}
+
+/* R7 fix from screenshot inspection: profile rail was pinned to the
+   top of the drawer (absolute footer); keep it in flow at the bottom. */
+html[data-android-app="true"] #root .studio-application .studio-app-rail .studio-rail-footer {
+  display: grid !important;
+  position: static !important;
+  inset: auto !important;
+  margin-top: auto;
+}
+html[data-android-app="true"] #root .duet-sidebar-close {
+  width: 44px; height: 44px; flex: none;
+}
+html[data-android-app="true"] #root .studio-sidebar-theme-inline {
+  grid-template-columns: auto 1fr;
+  align-items: center;
+}
+html[data-android-app="true"] #root .studio-sidebar-theme-inline .backdrop-picker-inline {
+  grid-column: 1 / -1;
+}
+html[data-android-app="true"] #root .studio-sidebar-theme-swatch {
+  width: 36px; height: 36px; border-radius: 10px; flex: none;
+}

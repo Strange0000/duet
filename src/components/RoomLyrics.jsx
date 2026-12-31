@@ -190,9 +190,13 @@ export default function RoomLyrics({ track, duration, playback, getSyncedPositio
   if (!lines?.some((line) => line.text)) return <p className="room-lyrics-status" role="status">{unavailable}</p>;
 
   const canRomanise = lines.some((line) => hasRomanisableScript(line.text));
+  const currentText = index >= 0 ? lines[index]?.text : '';
   return (
-    <div ref={viewport} className="room-lyrics-scroll" data-started={following} aria-label="Synced lyrics" role="region" tabIndex={0}
-      onScroll={() => { if (!programmaticScrollRef.current && playing) pauseAutoScrollTemporarily(); }}>
+    <>
+    {/* B (1.0.34): lyrics strip pinned directly above the pill nav on
+        Android (CSS); current line + controls never overlap lyric text. */}
+    <div className="duet-lyrics-strip" role="group" aria-label="Current lyric line">
+      <span className="duet-lyrics-strip-line">{currentText || 'Lyrics'}</span>
       {autoScrollPaused && index >= 0 && (
         <button type="button" className="room-button room-lyrics-resume" onClick={resumeAutoScrollNow}>
           Back to current line
@@ -204,6 +208,9 @@ export default function RoomLyrics({ track, duration, playback, getSyncedPositio
           {romanise ? 'Show original lyrics' : 'Romanise lyrics (A–Z)'}
         </button>
       )}
+    </div>
+    <div ref={viewport} className="room-lyrics-scroll" data-started={following} aria-label="Synced lyrics" role="region" tabIndex={0}
+      onScroll={() => { if (!programmaticScrollRef.current && playing) pauseAutoScrollTemporarily(); }}>
       <ol className="room-lyrics-lines">
         {lines.map(({ timeMs, text }, lineIndex) => (
           <li
@@ -218,5 +225,6 @@ export default function RoomLyrics({ track, duration, playback, getSyncedPositio
         ))}
       </ol>
     </div>
+    </>
   );
 }

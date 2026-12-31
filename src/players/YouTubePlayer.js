@@ -194,7 +194,11 @@ export class YouTubePlayer extends BasePlayer {
         height: '100%',
         playerVars: {
           playsinline: 1,
-          controls: 1,
+          // R6 (1.0.34): Duet owns the controls; hide native ones
+          // (YouTube still shows branding/title — cannot be removed).
+          controls: 0,
+          disablekb: 1,
+          fs: 0,
           rel: 0,
           modestbranding: 0,
           origin: window.location.origin,

@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
     <meta name="referrer" content="strict-origin-when-cross-origin" />
     <meta name="theme-color" content="#0f0d13" />
-    <style>html,body{background:#0f0d13}</style>
+    <style>html,body{background:#1d1226;margin:0}.duet-splash-fallback{position:fixed;inset:0;display:grid;place-items:center;background:radial-gradient(ellipse 62% 58% at 16% 18%,rgba(168,85,247,.52),transparent 68%),#1d1226;color:#f6edfb;font-family:system-ui,sans-serif;text-align:center}.duet-splash-fallback strong{font-size:2.4rem;letter-spacing:.02em}.duet-splash-fallback span{display:block;margin-top:.35rem;color:#e9dcf5}</style>
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <link rel="icon" type="image/svg+xml" href="/duet-icon.svg" />
@@ -15,7 +15,7 @@
     <title>Duet — One song. Same second.</title>
   </head>
   <body class="antialiased">
-    <div id="root"></div>
+    <div id="root"><div class="duet-splash-fallback" aria-hidden="true"><div><strong>Duet</strong><span>Music hits different together.</span></div></div></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

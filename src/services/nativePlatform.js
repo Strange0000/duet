@@ -225,6 +225,28 @@ export function pipSourceRect(rect, dpr = 1, viewport = null) {
   };
 }
 
+/**
+ * R5 (1.0.34): PiP window is 16:9; a portrait/tall source rect made
+ * Android shrink it to a tiny/black box. Center-crop the measured rect
+ * to 16:9 before handing it to native (pre-class aspect).
+ */
+export function pipAspectRect(rect) {
+  if (!rect) return null;
+  const width = rect.right - rect.left;
+  const height = rect.bottom - rect.top;
+  if (width < 40 || height < 40) return null;
+  const target = 16 / 9;
+  if (Math.abs(width / height - target) < 0.02) return rect;
+  if (width / height > target) {
+    const w = Math.round(height * target);
+    const left = rect.left + Math.round((width - w) / 2);
+    return { ...rect, left, right: left + w };
+  }
+  const h = Math.round(width / target);
+  const top = rect.top + Math.round((height - h) / 2);
+  return { ...rect, top, bottom: top + h };
+}
+
 /** Measure the stage (video/artwork, else mini-player art) and send its rect to native PiP. */
 export function syncNativePipSourceRect(doc = globalThis.document, win = globalThis.window) {
   // Lazily arm scroll/rotate re-measurement on first real use too, in
@@ -240,7 +262,7 @@ export function syncNativePipSourceRect(doc = globalThis.document, win = globalT
       const el = doc?.querySelector?.(selector);
       out = pipSourceRect(el?.getBoundingClientRect?.(), win?.devicePixelRatio || 1,
         win ? { width: win.innerWidth, height: win.innerHeight } : null);
-      if (out) break;
+      if (out) { out = pipAspectRect(out); break; }
     }
     getBridge()?.setPipSourceRect?.(out?.left ?? 0, out?.top ?? 0, out?.right ?? 0, out?.bottom ?? 0);
     return out;
@@ -386,6 +408,26 @@ export function handleNativeBackButton({ canGoBack = false } = {}, deps = {}) {
     return 'closed-sheet';
   }
 
+  // 1.0.34 phone-back: any open sheet/modal/lightbox closes first.
+  // In-app back buttons are removed on Android, so this is the only
+  // way back — it must cover every overlay, not just named ones.
+  const openOverlay = doc?.querySelector?.(
+    '.chat-media-lightbox, .duet-post-viewer, .backdrop-picker .room-theme-options:not([hidden]), [role="dialog"][aria-modal="true"]',
+  );
+  if (openOverlay) {
+    const closer = openOverlay.querySelector?.(
+      'button[aria-label^="Close" i], button[aria-label^="Back" i], .chat-media-lightbox-close',
+    );
+    if (closer && typeof closer.click === 'function') {
+      closer.click();
+      return 'closed-sheet';
+    }
+    if (typeof openOverlay.click === 'function' && openOverlay.classList?.contains?.('chat-media-lightbox')) {
+      openOverlay.click();
+      return 'closed-sheet';
+    }
+  }
+
   // Batch B: fullscreen is the topmost layer (header/settings/voice
   // are hidden under it), so Back exits it before closing panels the
   // user cannot see.
@@ -445,9 +487,34 @@ export function handleNativeBackButton({ canGoBack = false } = {}, deps = {}) {
     }
   }
 
-  if (canGoBack || (win?.history?.length ?? 0) > 1) {
+  // Room Listen tab: Back asks before leaving (RoomView shows the
+  // session summary / leave confirm), never exits silently.
+  if (androidRoom && activeTab === 'player') {
+    win?.dispatchEvent?.(new CustomEvent('duet:room-exit-confirm'));
+    return 'room-exit-confirm';
+  }
+
+  const pathname = win?.location?.pathname || '';
+  const search = win?.location?.search || '';
+  const topLevel = ['/', '/studio', '/live', '/messages', '/profile'].includes(pathname)
+    && !/[?&](to|tab)=/.test(search);
+  if (!topLevel && (canGoBack || (win?.history?.length ?? 0) > 1)) {
     win?.history?.back?.();
     return 'history-back';
+  }
+  if (!topLevel && pathname) {
+    // History stack exhausted (deep link / replaceState entry): go to
+    // the parent screen instead of exiting the app from a subpage.
+    const parent = /[?&]to=/.test(search) && pathname === '/messages' ? '/messages'
+      : /[?&]tab=/.test(search) && pathname === '/profile' ? '/profile'
+      : pathname.startsWith('/settings/') ? '/settings'
+      : pathname.startsWith('/studio/') ? '/studio'
+      : pathname.startsWith('/community/') ? '/community'
+      : pathname.startsWith('/profile/') ? '/profile'
+      : pathname.startsWith('/room/') || pathname.startsWith('/party/') ? '/studio'
+      : '/studio';
+    if (typeof win?.location?.assign === 'function') win.location.assign(parent);
+    return 'parent-route';
   }
 
   const ts = now();

@@ -24,7 +24,7 @@ describe('1.0.33 bottom inset + theme tokens', () => {
     expect(css).toContain('scrollbar-width: thin');
     expect(css).toContain('.chat-reply-trigger { display: none');
     expect(css).toContain('word-break: normal');
-    expect(read('index.html')).toContain('background:#0f0d13');
+    expect(read('index.html')).toContain('background:#1d1226');
     expect(read('android/app/src/main/res/values/colors.xml')).toContain('#0f0d13');
   });
 });
@@ -68,9 +68,9 @@ describe('1.0.33 duplicates removed', () => {
     expect(karaoke).toContain('karaoke-sheet-pinned');
     expect(read('src/android1033.css')).toContain('.karaoke-android-sheet .screen-start');
   });
-  it('version 1.0.33 / 432', () => {
+  it('version 1.0.34 / 433', () => {
     const gradle = read('android/app/build.gradle');
-    expect(gradle).toContain("appVersionName = '1.0.33'");
-    expect(gradle).toContain('appVersionCode = 432');
+    expect(gradle).toContain("appVersionName = '1.0.34'");
+    expect(gradle).toContain('appVersionCode = 433');
   });
 });

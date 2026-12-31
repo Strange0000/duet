@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { memo, useEffect, useState } from 'react';
 import { Film, Image as ImageIcon, Reply, X } from 'lucide-react';
 
 export const CHAT_MEDIA_ACCEPT = 'image/jpeg,image/png,image/webp,video/mp4,video/webm';
@@ -87,7 +87,28 @@ export function MediaDraftBar({ draft, onClear, ephemeral = false }) {
   );
 }
 
-export default function ChatMediaAttachment({ url, token, kind = 'image', localUrl, expiredText = 'Media expired when the room ended.' }) {
+// R4/F (1.0.34): session media cache. The old code fetched a blob per
+// mount and revoked its object URL on unmount; list re-renders/remounts
+// then showed the striped broken bar. Cache url -> blob URL for the
+// session and never revoke while the app lives.
+const mediaCache = new Map();
+export function cachedChatMedia(url, token, fetcher = fetch) {
+  if (!mediaCache.has(url)) {
+    const pending = fetcher(url, {
+      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+    }).then((res) => {
+      if (res.status === 404) return null;
+      if (!res.ok) throw new Error('Failed to load media');
+      return res.blob();
+    }).then((blob) => (blob ? URL.createObjectURL(blob) : null));
+    pending.catch(() => mediaCache.delete(url));
+    mediaCache.set(url, pending);
+  }
+  return mediaCache.get(url);
+}
+export function clearChatMediaCache() { mediaCache.clear(); }
+
+function ChatMediaAttachment({ url, token, kind = 'image', localUrl, expiredText = 'Media expired when the room ended.' }) {
   const [blobUrl, setBlobUrl] = useState(localUrl || '');
   const [status, setStatus] = useState(localUrl ? 'ready' : 'loading');
   const [expanded, setExpanded] = useState(false);
@@ -102,34 +123,17 @@ export default function ChatMediaAttachment({ url, token, kind = 'image', localU
       setStatus('expired');
       return undefined;
     }
-    const controller = new AbortController();
-    let created = '';
+    let alive = true;
     setStatus('loading');
-    fetch(url, {
-      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-      signal: controller.signal,
-    })
-      .then((res) => {
-        if (res.status === 404) {
-          setStatus('expired');
-          return null;
-        }
-        if (!res.ok) throw new Error('Failed to load media');
-        return res.blob();
-      })
-      .then((blob) => {
-        if (!blob || controller.signal.aborted) return;
-        created = URL.createObjectURL(blob);
-        setBlobUrl(created);
+    cachedChatMedia(url, token)
+      .then((objectUrl) => {
+        if (!alive) return;
+        if (!objectUrl) { setStatus('expired'); return; }
+        setBlobUrl(objectUrl);
         setStatus('ready');
       })
-      .catch(() => {
-        if (!controller.signal.aborted) setStatus('error');
-      });
-    return () => {
-      controller.abort();
-      if (created) URL.revokeObjectURL(created);
-    };
+      .catch(() => { if (alive) setStatus('error'); });
+    return () => { alive = false; };
   }, [url, token, localUrl]);
 
   if (status === 'loading') {
@@ -173,3 +177,5 @@ export default function ChatMediaAttachment({ url, token, kind = 'image', localU
     </>
   );
 }
+
+export default memo(ChatMediaAttachment);

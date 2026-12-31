@@ -154,8 +154,17 @@ export const THEME_CONFIG = {
   },
 };
 
+// E (1.0.34): single theme registry. Picker, sidebar, room and the
+// server enum (ROOM_THEMES) must list exactly these ids.
+export const THEME_IDS = Object.keys(THEME_CONFIG);
+export const DEFAULT_THEME = 'velvet';
+
+export function themeConfig(theme) {
+  return THEME_CONFIG[theme] || THEME_CONFIG[DEFAULT_THEME];
+}
+
 function ThemeBackground({ theme = 'velvet' }) {
-  const current = THEME_CONFIG[theme] || THEME_CONFIG.midnight;
+  const current = themeConfig(theme);
 
   return (
     <div

@@ -124,8 +124,8 @@ describe('nativePlatform helpers', () => {
           : null),
       };
       expect(syncNativePipSourceRect(doc, win))
-        .toEqual({ left: 16, top: 700, right: 64, bottom: 748 });
-      expect(setPipSourceRect).toHaveBeenCalledWith(16, 700, 64, 748);
+        .toEqual({ left: 16, top: 711, right: 64, bottom: 738 }); // 1.0.34: 16:9 PiP crop
+      expect(setPipSourceRect).toHaveBeenCalledWith(16, 711, 64, 738);
 
       // A usable stage rect still wins over the mini-player.
       rects['.room-video'] = { left: 0, top: 100, right: 390, bottom: 320 };

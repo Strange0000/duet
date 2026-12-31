@@ -650,9 +650,15 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
     // the stage full-screen, the bridge rotates + hides system bars.
     if (androidRoom) {
       const next = !androidFullscreen;
+      // R5 sequence: pre-class first (stage drops radius/aspect lock),
+      // then state, then native rotate/immersive after layout settles —
+      // rotating first produced the diagonal glitch / tiny letterbox.
+      document.documentElement.classList.toggle('duet-fs-pre', next);
       setAndroidFullscreen(next);
       setVideoFullscreen(next);
-      try { window.DuetNative?.setImmersiveFullscreen?.(next); } catch { /* older APK bridge */ }
+      requestAnimationFrame(() => {
+        try { window.DuetNative?.setImmersiveFullscreen?.(next); } catch { /* older APK bridge */ }
+      });
       return;
     }
     try {
@@ -1215,6 +1221,14 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
   const handleLeaveClick = async () => {
     setShowSessionSummary(true);
   };
+
+  // 1.0.34 phone back on Listen: confirm leaving, same as the leave
+  // button (session summary), never a silent exit.
+  useEffect(() => {
+    const onExitConfirm = () => { if (!docked) setShowSessionSummary(true); };
+    window.addEventListener('duet:room-exit-confirm', onExitConfirm);
+    return () => window.removeEventListener('duet:room-exit-confirm', onExitConfirm);
+  }, [docked]);
 
   const confirmLeave = async () => {
     // Idempotent: the session-summary button and the tray duet-end-room
@@ -1974,6 +1988,8 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
   const handleSendChat = async (e) => {
     e.preventDefault();
     await sendChatText(chatText);
+    // F: keep keyboard/focus in the composer after sending.
+    e.currentTarget.querySelector('input[type="text"]')?.focus();
   };
 
   // Bug 19: Clear All is destructive — first tap arms it and says how
@@ -4364,6 +4380,20 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
               : isPlaying ? <Pause size={20} aria-hidden="true" /> : <Play size={20} aria-hidden="true" />}
           </button>
           <span className="room-android-mini-progress" aria-hidden="true"><i style={{ transform: `scaleX(${Math.min(100, Math.max(0, progressPct)) / 100})` }} /></span>
+        </div>
+      )}
+
+      {androidRoom && !docked && !activityInView && currentTrack && (
+        <div className="duet-sound-bar" role="group" aria-label="Sound">
+          <button type="button" onClick={applyToggleMute} aria-pressed={muted}
+            aria-label={muted ? 'Unmute song' : 'Mute song'}>
+            {muted ? <VolumeX size={19} aria-hidden="true" /> : <Volume2 size={19} aria-hidden="true" />}
+          </button>
+          <input type="range" min={0} max={100}
+            value={Math.round((muted ? 0 : volume) * 100)}
+            onChange={(e) => applyVolume(Number(e.target.value) / 100)}
+            aria-label="Volume" />
+          <output aria-label="Volume percent">{Math.round((muted ? 0 : volume) * 100)}%</output>
         </div>
       )}
 
