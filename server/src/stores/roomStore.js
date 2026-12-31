@@ -836,10 +836,6 @@ export class RoomStore {
       return { error: 'This listening party has not started yet.', code: 'PARTY_NOT_STARTED' };
     }
 
-    if (this._isBanned(room, banKeys)) {
-      return { error: 'You were removed from this room.', code: 'BANNED' };
-    }
-
     // M4: idempotent rejoin — a sessionToken that already belongs to a
     // participant in this room reuses that slot (e.g. a guest refreshing the
     // page) instead of creating a new participant or hitting ROOM_FULL.
@@ -865,6 +861,13 @@ export class RoomStore {
           rejoined: true,
         };
       }
+    }
+
+    // Batch B: ban check after the returning-participant path — a
+    // member reconnecting with their session token is never locked
+    // out by a ban aimed at someone on their shared IP.
+    if (this._isBanned(room, banKeys)) {
+      return { error: 'You were removed from this room.', code: 'BANNED' };
     }
 
     if (room.participants.size >= this.maxParticipants) {
@@ -979,6 +982,71 @@ export class RoomStore {
     return room;
   }
 
+  // Host-gone grace: promote a connected guest, or end pending joins
+  // and pause. Used on host disconnect AND when a leaving host promotes
+  // a disconnected listener (Batch B dead-room: that promotion had no
+  // timer, so the room deadlocked with an absent host forever).
+  _scheduleHostGrace(room, participantId, restored = false) {
+    if (room.hostGraceTimer) return;
+    room.hostGraceTimer = setTimeout(() => {
+      const current = this.getRoom(room.code);
+      if (!current) return;
+      current.hostGraceTimer = null;
+      const host = current.participants.get(participantId);
+      if (host && !host.connected) {
+        // E-01/I-02: auto-promote the remaining guest to host when the host
+        // has been gone past the grace period. This prevents the guest from
+        // being stuck in a dead room with no way to take over.
+        const guest = Array.from(current.participants.values()).find(
+          (pp) => pp.role === 'guest' && pp.connected
+        );
+        if (guest) {
+          guest.role = 'host';
+          host.role = 'guest';
+        }
+        if (this.persistence && (restored || !guest)) {
+          this.tokenIndex.delete(host.sessionHash);
+          current.participants.delete(host.id);
+          this._removeParticipantState(current, host.id);
+        } else if (guest) {
+          // M1: the demoted ex-host is now a disconnected guest — give
+          // them the normal guest grace timer instead of a ghost slot
+          // that blocks joins forever. Reconnecting in time cancels it.
+          this._scheduleGuestRemoval(current, host);
+        }
+
+        // Nobody left to approve waiting joiners: end their requests
+        // with a notification instead of a silent wait until TTL.
+        if (!guest) this._endPendingJoins(current);
+
+        // Keep playback going when a connected DJ still has control.
+        const djConnected = !current.karaoke && current.participants.get(current.currentDjId)?.connected;
+        const version = current.playback.trackVersion;
+        const duration = current.playback.durationMs || 0;
+        const listenerEnded = current.playback.playbackState === 'playing' &&
+          duration > 0 && this._computeCurrentPositionMs(current) >= duration - 2500 &&
+          Array.from(current.participants.values()).some((member) =>
+            member.connected && member.endedPlayback?.version === version &&
+            member.endedPlayback.anchor === current.playback.anchorServerTimeMs);
+        if (listenerEnded && !djConnected) {
+          const atBoundary = current.queue.at(-1)?.queueItemId === current.currentQueueItemId;
+          this._finishHistoryPlay(current, true);
+          if (atBoundary) current.playback.endedQueueTrackVersion = version;
+          this._advanceTrackInternal(current, 1, { stopAtEnd: true });
+        } else if (current.playback.playbackState === 'playing' && !djConnected) {
+          const now = this._now();
+          current.playback.anchorPositionMs = this._computeCurrentPositionMs(current, now);
+          current.playback.anchorServerTimeMs = now;
+          current.playback.effectiveAtServerMs = now;
+          current.playback.playbackState = 'paused';
+        }
+        this._bumpVersion(current);
+        current.onHostGraceExpired?.(current);
+      }
+    }, restored ? this.guestGraceMs : this.hostGraceMs);
+    room.hostGraceTimer.unref?.();
+  }
+
   markDisconnected(roomCode, participantId, onHostGraceExpired, onGuestRemoved, { restored = false, checkVotes = true, socketId } = {}) {
     const room = this.getRoom(roomCode);
     if (!room) return null;
@@ -1017,69 +1085,14 @@ export class RoomStore {
         if (room.queue.at(-1)?.queueItemId === room.currentQueueItemId) {
           room.playback.endedQueueTrackVersion = version;
         }
-        djAutoAdvanced = this._advanceTrackInternal(room, 1).changed;
+        // Batch B: stop at the queue boundary like every other
+        // song-end path — this one wrapped to the first song.
+        djAutoAdvanced = this._advanceTrackInternal(room, 1, { stopAtEnd: true }).changed;
       }
     }
 
-    if (p.role === 'host' && !room.hostGraceTimer) {
-      room.hostGraceTimer = setTimeout(() => {
-        const current = this.getRoom(room.code);
-        if (!current) return;
-        current.hostGraceTimer = null;
-        const host = current.participants.get(participantId);
-        if (host && !host.connected) {
-          // E-01/I-02: auto-promote the remaining guest to host when the host
-          // has been gone past the grace period. This prevents the guest from
-          // being stuck in a dead room with no way to take over.
-          const guest = Array.from(current.participants.values()).find(
-            (pp) => pp.role === 'guest' && pp.connected
-          );
-          if (guest) {
-            guest.role = 'host';
-            host.role = 'guest';
-          }
-          if (this.persistence && (restored || !guest)) {
-            this.tokenIndex.delete(host.sessionHash);
-            current.participants.delete(host.id);
-            this._removeParticipantState(current, host.id);
-          } else if (guest) {
-            // M1: the demoted ex-host is now a disconnected guest — give
-            // them the normal guest grace timer instead of a ghost slot
-            // that blocks joins forever. Reconnecting in time cancels it.
-            this._scheduleGuestRemoval(current, host);
-          }
-
-          // Nobody left to approve waiting joiners: end their requests
-          // with a notification instead of a silent wait until TTL.
-          if (!guest) this._endPendingJoins(current);
-
-          // Keep playback going when a connected DJ still has control.
-          const djConnected = !current.karaoke && current.participants.get(current.currentDjId)?.connected;
-          const version = current.playback.trackVersion;
-          const duration = current.playback.durationMs || 0;
-          const listenerEnded = current.playback.playbackState === 'playing' &&
-            duration > 0 && this._computeCurrentPositionMs(current) >= duration - 2500 &&
-            Array.from(current.participants.values()).some((member) =>
-              member.connected && member.endedPlayback?.version === version &&
-              member.endedPlayback.anchor === current.playback.anchorServerTimeMs);
-          if (listenerEnded && !djConnected) {
-            const atBoundary = current.queue.at(-1)?.queueItemId === current.currentQueueItemId;
-            this._finishHistoryPlay(current, true);
-            if (atBoundary) current.playback.endedQueueTrackVersion = version;
-            this._advanceTrackInternal(current, 1, { stopAtEnd: true });
-          } else if (current.playback.playbackState === 'playing' && !djConnected) {
-            const now = this._now();
-            current.playback.anchorPositionMs = this._computeCurrentPositionMs(current, now);
-            current.playback.anchorServerTimeMs = now;
-            current.playback.effectiveAtServerMs = now;
-            current.playback.playbackState = 'paused';
-          }
-          this._bumpVersion(current);
-          if (onHostGraceExpired) onHostGraceExpired(current);
-        }
-      }, restored ? this.guestGraceMs : this.hostGraceMs);
-      room.hostGraceTimer.unref?.();
-    }
+    if (onHostGraceExpired) room.onHostGraceExpired = onHostGraceExpired;
+    if (p.role === 'host') this._scheduleHostGrace(room, participantId, restored);
 
     // N-15: guests get a grace timer too (60s). If they have not reconnected
     // when it fires, remove them and free their tokenIndex entry so the 2nd
@@ -1120,6 +1133,13 @@ export class RoomStore {
         return { roomClosed: true, room };
       }
       promoted.role = 'host';
+      if (!promoted.connected) {
+        if (promoted.guestGraceTimer) {
+          clearTimeout(promoted.guestGraceTimer);
+          promoted.guestGraceTimer = null;
+        }
+        this._scheduleHostGrace(room, promoted.id);
+      }
       const skipped = this._advanceIfVotePassed(room);
       if (!skipped) this._bumpVersion(room);
       return { roomClosed: false, room, skipped, promotedId: promoted.id };
@@ -1154,8 +1174,12 @@ export class RoomStore {
     }
     if (ban) {
       room.bannedKeys ??= new Set();
+      // Batch B: never ban the host's own IP — a guest on the host's
+      // Wi-Fi shares it, and banning it locked the host (and everyone
+      // in the house) out of their own room on reconnect.
+      const hostIpKeys = new Set([...(host.banKeys || []), room.creatorKey].filter((k) => k?.startsWith('ip:')));
       for (const key of target.banKeys || []) {
-        if (key) room.bannedKeys.add(key);
+        if (key && !hostIpKeys.has(key)) room.bannedKeys.add(key);
       }
       if (target.sessionHash) room.bannedKeys.add(`tok:${target.sessionHash}`);
     }
@@ -1403,7 +1427,7 @@ export class RoomStore {
     return { room, participant: p, autoAdvanced, changed };
   }
 
-  play(roomCode, participantId, { positionMs, exactPosition = false, scheduleLeadMs = 0, commandId, expectedRoomVersion } = {}) {
+  play(roomCode, participantId, { positionMs, exactPosition = false, scheduleLeadMs = 0, commandId, expectedRoomVersion, expectedTrackVersion } = {}) {
     const room = this.getRoom(roomCode);
     if (!room) return { error: 'Room not found', code: 'ROOM_NOT_FOUND' };
     const p = room.participants.get(participantId);
@@ -1411,6 +1435,11 @@ export class RoomStore {
 
     const check = this._isDuplicateOrStale(room, commandId, expectedRoomVersion);
     if (check.skip) return { room, skipped: check.reason };
+    // Batch B: a play/pause/seek issued for a previous track must not
+    // land on the song that replaced it (same guard as stepTrack).
+    if (expectedTrackVersion !== undefined && expectedTrackVersion !== room.playback.trackVersion) {
+      return { room, skipped: 'stale_track' };
+    }
 
     const now = this._now();
     p.sleepYield = false;
@@ -1427,7 +1456,7 @@ export class RoomStore {
     return { room, scheduled: scheduleLeadMs > 0 };
   }
 
-  pause(roomCode, participantId, { positionMs, exactPosition = false, commandId, expectedRoomVersion } = {}) {
+  pause(roomCode, participantId, { positionMs, exactPosition = false, commandId, expectedRoomVersion, expectedTrackVersion } = {}) {
     const room = this.getRoom(roomCode);
     if (!room) return { error: 'Room not found', code: 'ROOM_NOT_FOUND' };
     const p = room.participants.get(participantId);
@@ -1435,6 +1464,9 @@ export class RoomStore {
 
     const check = this._isDuplicateOrStale(room, commandId, expectedRoomVersion);
     if (check.skip) return { room, skipped: check.reason };
+    if (expectedTrackVersion !== undefined && expectedTrackVersion !== room.playback.trackVersion) {
+      return { room, skipped: 'stale_track' };
+    }
 
     const now = this._now();
     const anchorPos = this._trustedAnchorMs(room, positionMs, exactPosition, now);
@@ -1449,7 +1481,7 @@ export class RoomStore {
     return { room };
   }
 
-  seek(roomCode, participantId, { positionMs, commandId, expectedRoomVersion }) {
+  seek(roomCode, participantId, { positionMs, commandId, expectedRoomVersion, expectedTrackVersion }) {
     const room = this.getRoom(roomCode);
     if (!room) return { error: 'Room not found', code: 'ROOM_NOT_FOUND' };
     const p = room.participants.get(participantId);
@@ -1457,6 +1489,9 @@ export class RoomStore {
 
     const check = this._isDuplicateOrStale(room, commandId, expectedRoomVersion);
     if (check.skip) return { room, skipped: check.reason };
+    if (expectedTrackVersion !== undefined && expectedTrackVersion !== room.playback.trackVersion) {
+      return { room, skipped: 'stale_track' };
+    }
 
     const now = this._now();
     const clamped = this._clampPositionMs(room, positionMs);

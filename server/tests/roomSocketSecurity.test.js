@@ -179,9 +179,11 @@ describe('room socket security (v0.3.6)', () => {
     expect(kickRes.ok).toBe(true);
     await wait(100);
     expect(kickedEvents).toHaveLength(1);
+    // Batch B: host and guest share one IP here (same Wi-Fi/localhost),
+    // so the kick must not IP-ban the host's own address — rejoin from
+    // that shared IP is allowed; account/token bans still apply.
     const rejoin = await emitAck(guest, 'room:join', { roomCode: created.roomCode, name: 'GuestAgain', source: 'local' });
-    expect(rejoin.ok).toBe(false);
-    expect(rejoin.code).toBe('BANNED');
+    expect(rejoin.ok).toBe(true);
 
     const extra1 = await connect();
     const extra2 = await connect();

@@ -39,6 +39,10 @@ public class MainActivity extends BridgeActivity {
     public static final int REQ_SCREEN_SHARE = 4203;
     public static final int REQ_NOTIFICATION_PERMISSION = 4204;
     private boolean pendingScreenShareDataSaver = false;
+    // Batch B: JS cancelled (room leave/unmount) while the system
+    // consent dialog was open — a late Allow must not start capture
+    // nobody owns (orphaned MediaProjection + notification).
+    private volatile boolean screenShareCancelled = false;
 
     private static WeakReference<MainActivity> activeInstance = new WeakReference<>(null);
     private boolean noisyReceiverRegistered = false;
@@ -133,6 +137,7 @@ public class MainActivity extends BridgeActivity {
     public void requestScreenShare(boolean dataSaver) {
         runOnUiThread(() -> {
             try {
+                screenShareCancelled = false;
                 pendingScreenShareDataSaver = dataSaver;
                 MediaProjectionManager manager =
                         (MediaProjectionManager) getSystemService(Context.MEDIA_PROJECTION_SERVICE);
@@ -154,6 +159,7 @@ public class MainActivity extends BridgeActivity {
     }
 
     public void stopScreenShare() {
+        screenShareCancelled = true;
         screenShareActive = false;
         refreshPipParams();
         Intent intent = new Intent(this, DuetScreenShareService.class);
@@ -171,6 +177,10 @@ public class MainActivity extends BridgeActivity {
         if (requestCode != REQ_SCREEN_SHARE) return;
         if (resultCode != RESULT_OK || data == null) {
             dispatchScreenShareEvent("denied", "");
+            return;
+        }
+        if (screenShareCancelled) {
+            dispatchScreenShareEvent("stopped", "\"reason\":\"cancelled\"");
             return;
         }
         Intent intent = new Intent(this, DuetScreenShareService.class);
@@ -530,14 +540,10 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
-    @Override
-    public void onPause() {
-        super.onPause();
-        if (pipEligible && pipPlaying && !screenShareActive && isPipSupported()
-                && !isInPictureInPictureMode() && !isFinishing()) {
-            enterPipMode();
-        }
-    }
+    // Batch B: no PiP from onPause/onTopResumedActivityChanged — those
+    // fire for permission/consent dialogs and multi-window focus loss,
+    // shrinking the app mid-dialog. Auto-PiP stays on onUserLeaveHint
+    // (Home/recents) + setAutoEnterEnabled (Android 12+).
 
     @Override
     public void onResume() {
@@ -545,15 +551,6 @@ public class MainActivity extends BridgeActivity {
         refreshPipParams();
     }
 
-    @Override
-    public void onTopResumedActivityChanged(boolean isTopResumedActivity) {
-        super.onTopResumedActivityChanged(isTopResumedActivity);
-        if (!isTopResumedActivity && pipEligible && pipPlaying && !screenShareActive
-                && !isFinishing() && !isChangingConfigurations()
-                && !isInPictureInPictureMode() && isPipSupported()) {
-            enterPipMode();
-        }
-    }
 
     @Override
     protected void onUserLeaveHint() {

@@ -532,9 +532,18 @@ export function createApp({ store: customStore, persistence, getLyrics, history,
     startup.restoring = true;
     try {
     const broadcast = (room) => {
-      const state = store.serializeRoom(room);
-      io.to(room.code).emit('room:state', state);
-      io.to(room.code).emit('playback:state', state.playback);
+      // Batch B: per-viewer state so restored rooms do not leak
+      // pre-join chat to late joiners.
+      const roomSockets = io.sockets.adapter.rooms.get(room.code);
+      if (roomSockets) {
+        for (const sockId of roomSockets) {
+          const memberSocket = io.sockets.sockets.get(sockId);
+          if (!memberSocket) continue;
+          const state = store.serializeRoom(room, memberSocket.data?.participantId || null);
+          memberSocket.emit('room:state', state);
+          memberSocket.emit('playback:state', state.playback);
+        }
+      }
     };
     store.restoreRooms(await persistence.load(), (room) => {
       broadcast(room);

@@ -319,12 +319,24 @@ export function evaluateNativeStateMismatch({
   playerState,
   positionAdvanced = false,
   consecutiveCount = 0,
+  // Batch B: the two polls must be the SAME mismatch. The caller used to
+  // carry only the count, so a native-pause poll followed by a room pause
+  // landing + a native-play poll confirmed the second mismatch after one
+  // poll and acted without the intentional-command grace window.
+  previousMismatch = null,
   // Bug 9: the host/DJ IS the playback leader — their native YouTube
   // pause is an intentional transport command, not a desync to undo.
   // After the same two-poll confirmation it becomes a room pause
   // ('room-pause'; the caller sends player:pause) instead of the old
   // auto-resume ~2s later. Non-leaders keep the correction below.
+  // Batch B: symmetry — a leader's native PLAY while the room is paused
+  // is likewise intentional and becomes a room play ('room-play')
+  // instead of being auto-paused ~2s later.
   isLeader = false,
+  // A leader native-pause only counts once this tab was observed playing
+  // the track (a Play still loading must not flip back to paused); a
+  // leader native-play needs no such guard (cued track, press play).
+  canLeaderPause = isLeader,
 }) {
   const mismatch =
     (roomPlaybackState === 'playing' && playerState === 'paused' && !positionAdvanced)
@@ -333,14 +345,14 @@ export function evaluateNativeStateMismatch({
         ? 'native-play'
         : null;
   if (!mismatch) return { action: 'none', mismatch: null, nextConsecutiveCount: 0 };
-  const nextConsecutiveCount = consecutiveCount + 1;
+  const nextConsecutiveCount = (previousMismatch && previousMismatch !== mismatch ? 0 : consecutiveCount) + 1;
   const confirmed = nextConsecutiveCount >= 2;
   return {
     action: !confirmed
       ? 'wait'
       : mismatch === 'native-pause'
-        ? (isLeader ? 'room-pause' : 'resume')
-        : 'pause',
+        ? (canLeaderPause ? 'room-pause' : 'resume')
+        : (isLeader ? 'room-play' : 'pause'),
     mismatch,
     nextConsecutiveCount,
   };
