@@ -825,7 +825,7 @@ describe('RoomStore unit tests', () => {
 
   it('C4: host kick removes guest and ban blocks rejoin with same banKey', () => {
     const host = store.createRoom({ name: 'Host', initialTracks: [sampleTrack] });
-    const guest = store.joinRoom({ roomCode: host.room.code, name: 'Spammer', banKeys: ['ip:abc123'] });
+    const guest = store.joinRoom({ roomCode: host.room.code, name: 'Spammer', banKeys: ['acct:abc123'] });
     expect(guest.error).toBeUndefined();
 
     expect(store.kickParticipant(host.room.code, guest.participantId, host.participantId).code).toBe('UNAUTHORIZED');
@@ -835,10 +835,10 @@ describe('RoomStore unit tests', () => {
     expect(res.kicked.id).toBe(guest.participantId);
     expect(store.serializeRoom(host.room).participants).toHaveLength(1);
 
-    const rejoined = store.joinRoom({ roomCode: host.room.code, name: 'NewAlias', banKeys: ['ip:abc123'] });
+    const rejoined = store.joinRoom({ roomCode: host.room.code, name: 'NewAlias', banKeys: ['acct:abc123'] });
     expect(rejoined.code).toBe('BANNED');
 
-    const req = store.requestJoin({ roomCode: host.room.code, name: 'NewAlias', socketId: 's9', banKeys: ['ip:abc123'] });
+    const req = store.requestJoin({ roomCode: host.room.code, name: 'NewAlias', socketId: 's9', banKeys: ['acct:abc123'] });
     expect(req.code).toBe('BANNED');
   });
 

@@ -119,6 +119,10 @@ export class RoomAudioPlayer extends BasePlayer {
   }
   async initialize() { this.callbacks.onReady?.(); }
   async loadTrack(track, position = 0, play = false) {
+    // Batch B: remember the track so play() can retry after an error
+    // (resolve/network failure used to dead-end: play() returned on
+    // state==='error' and only a full player reload recovered).
+    this.track = track;
     this.request?.abort();
     this.request = new AbortController();
     const { signal } = this.request;
@@ -145,7 +149,11 @@ export class RoomAudioPlayer extends BasePlayer {
   }
   async play() {
     this.wanted = true;
-    if (!this.id || this.state === 'error') return;
+    if (this.state === 'error' && this.track) {
+      await this.loadTrack(this.track, this.position || 0, true);
+      return;
+    }
+    if (!this.id) return;
     const request = this.request;
     try { await this.audio.play(); }
     catch (error) {
@@ -169,6 +177,7 @@ export class RoomAudioPlayer extends BasePlayer {
     this._unsubOutput = null;
     this.request?.abort();
     this.id = null;
+    this.track = null;
     this.audio.onended = this.audio.onplaying = this.audio.onwaiting = this.audio.onerror = null;
     this.audio.pause();
     if (this.objectUrl) URL.revokeObjectURL(this.objectUrl);

@@ -2,10 +2,10 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 const read = (p) => readFileSync(p, 'utf8');
 describe('1.0.16 onPause + Listen rearrange + Lobby scroll + Queue row', () => {
-  it('MainActivity.onPause is public (BridgeActivity override)', () => {
+  it('PiP enters on user-leave only, not any onPause (Batch B)', () => {
     const java = read('android/app/src/main/java/in/sumitjaiswal/duet/MainActivity.java');
-    expect(java).toContain('public void onPause()');
-    expect(java).not.toContain('protected void onPause()');
+    expect(java).not.toContain('public void onPause()');
+    expect(java).toContain('onUserLeaveHint');
   });
   it('transport is symbol icons only, no Previous/Play/Next words', () => {
     const view = read('src/components/RoomView.jsx');

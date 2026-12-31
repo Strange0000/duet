@@ -817,8 +817,10 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
     : roomState?.currentQueueItemId;
 
   const currentQueueIndex = queue.findIndex((item) => item.queueItemId === currentQueueItemId);
-  const nextUp = !isDemo && queue.length > 1 && currentQueueIndex !== -1
-    ? queue[(currentQueueIndex + 1) % queue.length].queueItemId
+  // Batch B: no wrap — at the last song playback stops at the queue
+  // boundary (stopAtEnd), so the first song is not "next up".
+  const nextUp = !isDemo && currentQueueIndex !== -1 && currentQueueIndex < queue.length - 1
+    ? queue[currentQueueIndex + 1].queueItemId
     : null;
   const canArrangeQueue = canControlQueue;
 
@@ -1404,12 +1406,21 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
     // E-25: immediately snap progress display to 00:00 when clicking Next/Prev
     setScrubSec(0);
     scrubSecRef.current = 0;
-    await sendCommand(dir > 0 ? 'player:next' : 'player:previous', {});
+    const res = await sendCommand(dir > 0 ? 'player:next' : 'player:previous', {});
+    // Batch B: clear the optimistic 0 when no new track takes over —
+    // a failed step, or Next on the last song (stopAtEnd keeps the same
+    // trackVersion, so the track-change effect never fires) left the
+    // progress stuck at 0:00 even after pressing Play again.
+    if (!res?.ok || res.skipped ||
+        res.state?.playback?.trackVersion === roomState?.playback?.trackVersion) {
+      setScrubSec(null);
+      scrubSecRef.current = null;
+    }
   };
 
   // Media keys + desktop mini-player bridge + last-room memory.
   const transportRef = useRef({});
-  transportRef.current = { handlePlayPause, handleStep, isPlaying, hasTrack: Boolean(currentTrack), muted, toggleMute: toggleMuteRaw };
+  transportRef.current = { handlePlayPause, handleStep, isPlaying, serverPlaying: isDemo ? isPlaying : serverPlaying, hasTrack: Boolean(currentTrack), muted, toggleMute: toggleMuteRaw };
   // PiP bridge: heartbeat while a track is loaded, playing OR paused, so
   // pause / next-while-paused update the mini player instead of leaving a
   // stale title/icon (the old effect removed the entry on pause and the
@@ -1527,8 +1538,12 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
     const onNativeMediaAction = (event) => {
       if (!transportRef.current.hasTrack) return;
       const action = event?.detail?.action;
-      if (action === 'play' && !transportRef.current.isPlaying) void transportRef.current.handlePlayPause();
-      if (action === 'pause' && transportRef.current.isPlaying) void transportRef.current.handlePlayPause();
+      // Batch B: gate on the ROOM state, not the local player. PiP /
+      // notification show Pause while the room plays even when this
+      // tab's player is paused/buffering; gating on isPlaying made
+      // that Pause a silent no-op (and Play likewise in reverse).
+      if (action === 'play' && !transportRef.current.serverPlaying) void transportRef.current.handlePlayPause();
+      if (action === 'pause' && transportRef.current.serverPlaying) void transportRef.current.handlePlayPause();
       if (action === 'next') void transportRef.current.handleStep(1);
       if (action === 'previous') void transportRef.current.handleStep(-1);
     };
@@ -1661,7 +1676,11 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
     const skipKey = `${currentTrack.id}:${trackVersion ?? 0}`;
     const unplayable = Boolean(playerError.isEmbedBlocked)
       || [2, 5, 100, 101, 150].includes(Number(playerError.code))
-      || /verified embeddable|no playable|unavailable|removed|private|embedding/i.test(String(playerError.message || ''));
+      // Batch B: dead JioSaavn/Audius/upload audio (SAAVN_AUDIO etc.)
+      // never matched, so the room sat on a silent track until a manual
+      // skip — same treatment as an unplayable YouTube video.
+      || /_AUDIO$/.test(String(playerError.code || ''))
+      || /verified embeddable|no playable|unavailable|removed|private|embedding|could not play|unable to play/i.test(String(playerError.message || ''));
     if (!unplayable || autoSkippedRef.current === skipKey) return;
     if ((queue?.length || 0) <= 1) return;
     showToast('Track unavailable — skipping to next song…');
@@ -1963,13 +1982,24 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
   const dockMovedRef = useRef(0);
   const [dockVoice,setDockVoice] = useState(null);
 
-  const clampDockPos = (x, y, el = dockRef.current) => {
-    const w = el?.offsetWidth || dockWidth || 320;
-    const h = el?.offsetHeight || 240;
+  const clampDockPos = (x, y, el = dockRef.current, size = null) => {
+    // Batch B: resize/pinch pass the NEW size — clamping with the old
+    // element size let the popup grow off the right/bottom edge.
+    const w = size?.width || el?.offsetWidth || dockWidth || 320;
+    const h = size?.height || el?.offsetHeight || 240;
     const maxX = Math.max(8, (window.innerWidth || 390) - w - 8);
     const maxY = Math.max(8, (window.innerHeight || 844) - h - 8);
     return { x: Math.min(maxX, Math.max(8, x)), y: Math.min(maxY, Math.max(8, y)) };
   };
+
+  useEffect(() => {
+    if (!docked || !dockPos) return undefined;
+    const onResize = () => setDockPos((pos) => pos ? clampDockPos(pos.x, pos.y) : pos);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+    // clampDockPos reads live refs/DOM; dockPos presence is the gate.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [docked, Boolean(dockPos)]);
 
   const handleDockBarPointerDown = (e) => {
     if (!docked || e.target.closest('button')) return;
@@ -2005,13 +2035,15 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
     if (dockPointersRef.current.size === 2) {
       const [a, b] = [...dockPointersRef.current.values()];
       dockDragRef.current = null;
-      dockPinchRef.current = { dist: Math.max(20, Math.hypot(b.x - a.x, b.y - a.y)), width: rect.width };
-    } else if (!e.target.closest('.dock-end,.dock-mic,.dock-badge')) {
+      dockPinchRef.current = { dist: Math.max(20, Math.hypot(b.x - a.x, b.y - a.y)), width: rect.width, height: rect.height, left: rect.left, top: rect.top };
+    } else if (!e.target.closest('.dock-end,.dock-mic,.dock-badge,button:not(.dock-restore)')) {
       // Drag from anywhere incl. the wide restore/title area (it used
       // to block one-finger moves); click is suppressed after a drag.
+      // Batch B: play/mute/fullscreen buttons are excluded — dragging
+      // from one used to fire its click on release (pause/mute/open).
       const edgeEl = e.target.closest('[data-dock-edge]');
       const resizing = Boolean(edgeEl);
-      dockDragRef.current = { id: e.pointerId, offsetX: e.clientX - rect.left, offsetY: e.clientY - rect.top, startX: e.clientX, startY: e.clientY, left: rect.left, top: rect.top, width: rect.width, resizing, edge: edgeEl?.dataset.dockEdge || 'se' };
+      dockDragRef.current = { id: e.pointerId, offsetX: e.clientX - rect.left, offsetY: e.clientY - rect.top, startX: e.clientX, startY: e.clientY, left: rect.left, top: rect.top, width: rect.width, height: rect.height, resizing, edge: edgeEl?.dataset.dockEdge || 'se' };
       e.currentTarget.setPointerCapture?.(e.pointerId);
     }
   };
@@ -2022,7 +2054,11 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
       const [a, b] = [...dockPointersRef.current.values()];
       const scale = Math.hypot(b.x - a.x, b.y - a.y) / dockPinchRef.current.dist;
       const maxW = Math.max(180, (window.innerWidth || 390) - 16);
-      setDockWidth(Math.round(Math.min(maxW, Math.max(180, dockPinchRef.current.width * scale))));
+      const width = Math.round(Math.min(maxW, Math.max(180, dockPinchRef.current.width * scale)));
+      setDockWidth(width);
+      const grown = width - dockPinchRef.current.width;
+      setDockPos(clampDockPos(dockPinchRef.current.left, dockPinchRef.current.top, dockRef.current,
+        { width, height: (dockPinchRef.current.height || 240) + grown * 9 / 16 }));
       return;
     }
     const drag = dockDragRef.current;
@@ -2038,10 +2074,15 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
       if ((edge.includes('e') || edge.includes('w')) && (edge.includes('n') || edge.includes('s'))) delta = Math.abs(dx) >= Math.abs(dy) ? delta : (edge.includes('s') ? dy * 16 / 9 : -dy * 16 / 9);
       const width = Math.round(Math.min(maxW, Math.max(140, drag.width + delta)));
       setDockWidth(width);
-      if (edge.includes('w') || edge.includes('n')) {
-        const grown = width - drag.width;
-        setDockPos(clampDockPos(drag.left - (edge.includes('w') ? grown : 0), drag.top - (edge.includes('n') ? grown * 9 / 16 : 0)));
-      }
+      // Every edge: keep the grown popup fully on screen (east/south
+      // growth used to overflow with no position clamp at all).
+      const grown = width - drag.width;
+      setDockPos(clampDockPos(
+        drag.left - (edge.includes('w') ? grown : 0),
+        drag.top - (edge.includes('n') ? grown * 9 / 16 : 0),
+        dockRef.current,
+        { width, height: (drag.height || 240) + grown * 9 / 16 },
+      ));
     } else {
       setDockPos(clampDockPos(e.clientX - drag.offsetX, e.clientY - drag.offsetY));
     }

@@ -1520,18 +1520,36 @@ export function RoomProvider({ children }) {
         playerState: observedPlayerState,
         positionAdvanced,
         consecutiveCount: nativeMismatchRef.current.count,
-        isLeader: leaderNativePause,
+        previousMismatch: nativeMismatchRef.current.mismatch,
+        isLeader: isPlaybackLeader,
+        canLeaderPause: leaderNativePause,
       });
       nativeMismatchRef.current.count = mismatchEval.nextConsecutiveCount;
-      if (leaderNativePause && mismatchEval.mismatch === 'native-pause') {
+      nativeMismatchRef.current.mismatch = mismatchEval.mismatch;
+      // Batch B: leader native play/pause are both transport commands.
+      // Until the room state lands (or the cooldown retries a failed
+      // command) the drift loop must not fight the leader's player.
+      if ((leaderNativePause && mismatchEval.mismatch === 'native-pause') ||
+          (isPlaybackLeader && mismatchEval.mismatch === 'native-play')) {
         const nowMs = Date.now();
-        if (mismatchEval.action === 'room-pause' &&
+        if ((mismatchEval.action === 'room-pause' || mismatchEval.action === 'room-play') &&
             nowMs - nativeMismatchRef.current.lastActionAtMs >= 5000) {
           nativeMismatchRef.current.lastActionAtMs = nowMs;
           nativeMismatchRef.current.count = 0;
-          await sendCommandRef.current?.('player:pause', {
-            positionMs: Math.round(actualMs),
-          })?.catch(() => {});
+          nativeMismatchRef.current.mismatch = null;
+          if (mismatchEval.action === 'room-pause') {
+            await sendCommandRef.current?.('player:pause', {
+              positionMs: Math.round(actualMs),
+            })?.catch(() => {});
+          } else {
+            // Resume the room where the leader actually is, not rewound
+            // to the paused anchor they already played past.
+            await sendCommandRef.current?.('player:play', {
+              positionMs: Math.round(actualMs),
+              exactPosition: true,
+              scheduleLeadMs: getPlaybackLeadMs(),
+            })?.catch(() => {});
+          }
         }
         setSyncMetrics((prev) => ({
           ...prev,
@@ -1547,6 +1565,7 @@ export function RoomProvider({ children }) {
         if (nowMs - nativeMismatchRef.current.lastActionAtMs >= 5000) {
           nativeMismatchRef.current.lastActionAtMs = nowMs;
           nativeMismatchRef.current.count = 0;
+          nativeMismatchRef.current.mismatch = null;
           if (mismatchEval.action === 'resume') await player.play(Math.round(expectedMs));
           else {
             await player.pause();
@@ -2037,9 +2056,18 @@ export function RoomProvider({ children }) {
     // membership error must not send the stale version from the first
     // attempt (the store rejects stale versions), and the commandId is
     // fresh too (the store dedupes by commandId).
+    const startTrackVersion = roomStateRef.current?.playback?.trackVersion;
+    // Batch B: play/pause/seek are bound to the track they were issued
+    // for, like next/previous (bug 2). Retrying one after a concurrent
+    // track change paused/seeked the NEW song at the old song's position.
+    // The server enforces expectedTrackVersion too, closing the race
+    // where this tab has not seen the track change yet.
+    const trackBound = ['player:next', 'player:previous', 'player:play', 'player:pause', 'player:seek'].includes(event);
     const attempt = async () => {
       const res = await emitAck(event, {
         ...payload,
+        ...(trackBound && Number.isInteger(startTrackVersion) && payload.expectedTrackVersion === undefined
+          ? { expectedTrackVersion: startTrackVersion } : {}),
         commandId: generateCommandId(),
         expectedRoomVersion: roomStateRef.current?.roomVersion,
       }).catch((err) => ({
@@ -2049,7 +2077,9 @@ export function RoomProvider({ children }) {
       }));
       return res;
     };
-    const startTrackVersion = roomStateRef.current?.playback?.trackVersion;
+    const trackChangedSinceStart = (res) => trackBound &&
+      (res?.state?.playback?.trackVersion ?? res?.playback?.trackVersion ??
+        roomStateRef.current?.playback?.trackVersion) !== startTrackVersion;
     let res = await attempt();
     // F2: a membership error means the command landed before the server
     // adopted this socket (refresh / reconnect race) — or the adoption is
@@ -2057,7 +2087,11 @@ export function RoomProvider({ children }) {
     // attempt was never processed, so it cannot double-apply.
     if (!res?.ok && isMembershipError(res)) {
       await new Promise((resolve) => setTimeout(resolve, 1200));
-      res = await attempt();
+      if (trackChangedSinceStart(res)) {
+        res = { ok: false, code: 'STALE_VERSION', error: 'The song changed at the same moment — please try again.' };
+      } else {
+        res = await attempt();
+      }
     }
     // M4: a stale expectedRoomVersion means a concurrent change (e.g. an
     // upvote) landed first and this command was NOT applied — the server
@@ -2066,17 +2100,16 @@ export function RoomProvider({ children }) {
     // index-based queue:reorder is excluded because its indices may have
     // shifted under the concurrent change. A second stale result becomes
     // an honest failure below instead of a false success toast.
-    // Bug 2: never retry player:next/previous if the track already changed.
-    const isStep = event === 'player:next' || event === 'player:previous';
-    const trackChanged = isStep &&
-      (res.state?.playback?.trackVersion ?? roomStateRef.current?.playback?.trackVersion) !== startTrackVersion;
+    // Bug 2 + batch B: never retry a track-bound command if the track
+    // already changed.
+    const trackChanged = trackChangedSinceStart(res);
     if (res?.ok && res.skipped === 'stale_version' && event !== 'queue:reorder' && !trackChanged) {
       if (res.state?.roomVersion && res.state.roomVersion >= (roomStateRef.current?.roomVersion ?? 0)) {
         roomStateRef.current = res.state;
       } else {
         await new Promise((resolve) => setTimeout(resolve, 200));
       }
-      if (!isStep || roomStateRef.current?.playback?.trackVersion === startTrackVersion) {
+      if (!trackBound || roomStateRef.current?.playback?.trackVersion === startTrackVersion) {
         res = await attempt();
       }
     }

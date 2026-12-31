@@ -322,6 +322,9 @@ export default function RoomVoice({ session, participants, onDucking, onMicState
   const roomRef = useRef(null);
   const stageMic = useRef(null);
   const micDirtyRef = useRef(false);
+  // Batch B: latest user mic intent. A restartTrack finishing after the
+  // user muted must not silently re-unmute (privacy).
+  const micIntentRef = useRef(false);
   const userPickedMicRef = useRef(Boolean(getAudioPrefs().micId));
   const [changing, setChanging] = useState(false);
   const [audioBlocked, setAudioBlocked] = useState(false);
@@ -461,7 +464,11 @@ export default function RoomVoice({ session, participants, onDucking, onMicState
       }
     }
     syncRoomCaptureDefaults(current, options);
-    if (pub.isMuted && pub.unmute) await pub.unmute();
+    if (micIntentRef.current) {
+      if (pub.isMuted && pub.unmute) await pub.unmute();
+    } else if (!pub.isMuted && pub.mute) {
+      await pub.mute();
+    }
     return true;
   }
 
@@ -537,6 +544,7 @@ export default function RoomVoice({ session, participants, onDucking, onMicState
   }
 
   async function setMicrophone(current, enabled, fromStage = false) {
+    micIntentRef.current = enabled;
     if (fromStage && enabled) stageMic.current = current;
     if (!enabled) stageMic.current = null;
     setChanging(true);

@@ -386,6 +386,15 @@ export function handleNativeBackButton({ canGoBack = false } = {}, deps = {}) {
     return 'closed-sheet';
   }
 
+  // Batch B: fullscreen is the topmost layer (header/settings/voice
+  // are hidden under it), so Back exits it before closing panels the
+  // user cannot see.
+  const openFullscreen = doc?.querySelector?.('.room-video[data-android-fullscreen="true"] .room-video-fullscreen');
+  if (openFullscreen && typeof openFullscreen.click === 'function') {
+    openFullscreen.click();
+    return 'closed-fullscreen';
+  }
+
   const openKaraoke = doc?.querySelector?.('.karaoke-stage');
   if (openKaraoke) {
     const EventCtor = win?.KeyboardEvent ?? globalThis.KeyboardEvent;
@@ -418,12 +427,6 @@ export function handleNativeBackButton({ canGoBack = false } = {}, deps = {}) {
       notifClose.click();
       return 'closed-notifications';
     }
-  }
-
-  const openFullscreen = doc?.querySelector?.('.room-video[data-android-fullscreen="true"] .room-video-fullscreen');
-  if (openFullscreen && typeof openFullscreen.click === 'function') {
-    openFullscreen.click();
-    return 'closed-fullscreen';
   }
 
   const openSidebar = doc?.querySelector?.('.studio-application[data-sidebar-open="true"] .studio-app-menu');

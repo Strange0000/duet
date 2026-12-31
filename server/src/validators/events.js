@@ -110,17 +110,20 @@ export const playerStatusSchema = z.object({
 });
 
 export const playerPlaySchema = commandBaseSchema.extend({
+  expectedTrackVersion: z.number().int().nonnegative().optional(),
   positionMs: z.number().finite().min(0).max(43200000).optional(),
   exactPosition: z.boolean().optional(),
   scheduleLeadMs: z.number().int().min(0).max(3000).optional(),
 });
 
 export const playerPauseSchema = commandBaseSchema.extend({
+  expectedTrackVersion: z.number().int().nonnegative().optional(),
   positionMs: z.number().finite().min(0).max(43200000).optional(),
   exactPosition: z.boolean().optional(),
 });
 
 export const playerSeekSchema = commandBaseSchema.extend({
+  expectedTrackVersion: z.number().int().nonnegative().optional(),
   positionMs: z.number().finite().min(0).max(43200000),
 });
 

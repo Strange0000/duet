@@ -96,9 +96,19 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
   };
   // A pending request expiring on its timer also refreshes the room so the
   // host's waiting list does not keep showing a ghost request.
-  store.onPendingExpired = (room) => {
-    io.to(room.code).emit('room:state', store.serializeRoom(room));
+  // Batch B: every room:state must be serialised for its viewer —
+  // a viewer-less state carries the FULL chat, leaking messages sent
+  // before a late joiner arrived (chatVisibleFromMs bypass).
+  const broadcastStateForViewers = (room) => {
+    const roomSockets = io.sockets.adapter.rooms.get(room.code);
+    if (!roomSockets) return;
+    for (const sockId of roomSockets) {
+      const memberSocket = io.sockets.sockets.get(sockId);
+      if (!memberSocket) continue;
+      memberSocket.emit('room:state', store.serializeRoom(room, memberSocket.data?.participantId || null));
+    }
   };
+  store.onPendingExpired = (room) => broadcastStateForViewers(room);
 
   async function applyAccountProfile(data, creating = false) {
     const { accountToken } = data;
@@ -473,7 +483,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
       attachCurrent(created.room.code, created.participantId, socket.id);
       bindSocketToRoom(socket, created.room.code, created.participantId);
 
-      const serialized = store.serializeRoom(created.room);
+      const serialized = store.serializeRoom(created.room, created.participantId);
       const result = {
         ok: true,
         roomCode: created.room.code,
@@ -653,7 +663,8 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
           bindSocketToRoom(guestSocket, res.room.code, res.joined.participantId);
           guestSocket.data.approvedJoinRequestId = v.data.requestId;
         }
-        const serialized = store.serializeRoom(res.room);
+        // Guest sees chat from approval time; host ack keeps full chat.
+        const serialized = store.serializeRoom(res.room, res.joined.participantId);
         const result = {
           ok: true,
           roomCode: res.room.code,
@@ -669,7 +680,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
           participant: serialized.participants.find((p) => p.id === res.joined.participantId),
         });
         emitRoomState(res.room);
-        return reply(ack, { ok: true, approved: true, state: serialized });
+        return reply(ack, { ok: true, approved: true, state: store.serializeRoom(res.room, ctx.participant.id) });
       }
 
       if (guestSocket) {
@@ -680,7 +691,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
         });
       }
       emitRoomState(res.room);
-      reply(ack, { ok: true, approved: false, state: store.serializeRoom(res.room) });
+      reply(ack, { ok: true, approved: false, state: store.serializeRoom(res.room, ctx.participant.id) });
     });
 
     on('room:reconnect', (raw, ack) => {
@@ -697,7 +708,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
       clearDisconnectTimer(rec.room.code, rec.participantId);
       bindSocketToRoom(socket, rec.room.code, rec.participantId);
 
-      const serialized = store.serializeRoom(rec.room);
+      const serialized = store.serializeRoom(rec.room, rec.participantId);
       const result = {
         ok: true,
         roomCode: rec.room.code,
@@ -769,7 +780,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
       );
       if (res.error) return reply(ack, { ok: false, code: res.code, error: res.error });
       if (!res.skipped) emitRoomState(res.room);
-      reply(ack, { ok: true, state: store.serializeRoom(res.room), skipped: res.skipped });
+      reply(ack, { ok: true, state: store.serializeRoom(res.room, ctx.participant.id), skipped: res.skipped });
     });
 
     on('room:kick', (raw, ack) => {
@@ -817,7 +828,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
       const res = store.updateSettings(ctx.room.code, ctx.participant.id, v.data);
       if (res.error) return reply(ack, { ok: false, code: res.code, error: res.error });
       if (!res.skipped) emitRoomState(res.room);
-      reply(ack, { ok: true, state: store.serializeRoom(res.room), skipped: res.skipped });
+      reply(ack, { ok: true, state: store.serializeRoom(res.room, ctx.participant.id), skipped: res.skipped });
     });
 
     // ——— Participant Updates ———
@@ -854,7 +865,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
       const res = store.updateParticipant(ctx.room.code, ctx.participant.id, changes);
       if (res.error) return reply(ack, { ok: false, code: res.code, error: res.error });
 
-      const serialized = store.serializeRoom(res.room);
+      const serialized = store.serializeRoom(res.room, ctx.participant.id);
       io.to(ctx.room.code).emit('participant:updated', {
         participant: serialized.participants.find((p) => p.id === ctx.participant.id),
       });
@@ -901,7 +912,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
       if (res.error) return reply(ack, { ok: false, code: res.code, error: res.error });
 
       if (res.autoAdvanced) {
-        const serialized = store.serializeRoom(res.room);
+        const serialized = store.serializeRoom(res.room, ctx.participant.id);
         io.to(ctx.room.code).emit('playback:state', serialized.playback);
         io.to(ctx.room.code).emit('queue:updated', {
           queue: serialized.queue,
@@ -933,7 +944,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
       const res = store.correctTrackDuration(ctx.room.code, ctx.participant.id, v.data);
       if (res.error) return reply(ack, { ok: false, code: res.code, error: res.error });
 
-      const serialized = store.serializeRoom(res.room);
+      const serialized = store.serializeRoom(res.room, ctx.participant.id);
       if (res.changed) {
         io.to(ctx.room.code).emit('playback:state', serialized.playback);
         emitRoomState(res.room);
@@ -949,7 +960,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
       const result = store.transferDj(ctx.room.code, ctx.participant.id, v.data);
       if (result.error) return reply(ack, { ok: false, code: result.code, error: result.error });
       emitRoomState(result.room);
-      reply(ack, { ok: true, state: store.serializeRoom(result.room) });
+      reply(ack, { ok: true, state: store.serializeRoom(result.room, ctx.participant.id) });
     });
 
     on('room:vote-skip', (raw, ack) => {
@@ -959,7 +970,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
       if (!v.ok) return reply(ack, { ok: false, error: v.error });
       const result = store.voteSkip(ctx.room.code, ctx.participant.id, v.data.trackVersion);
       if (result.error) return reply(ack, { ok: false, code: result.code, error: result.error });
-      const state = store.serializeRoom(result.room);
+      const state = store.serializeRoom(result.room, ctx.participant.id);
       if (result.skipped) io.to(ctx.room.code).emit('playback:state', state.playback);
       emitRoomState(result.room);
       reply(ack, { ok: true, state, skipped: result.skipped });
@@ -977,13 +988,13 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
       if (result.error) return reply(ack, { ok: false, error: result.error });
       if (!result.skipped) {
         if (previousTrack !== ctx.room.playback.trackVersion) {
-          const state = store.serializeRoom(ctx.room);
+          const state = store.serializeRoom(ctx.room, ctx.participant.id);
           io.to(ctx.room.code).emit('playback:state', state.playback);
           io.to(ctx.room.code).emit('queue:updated', { queue: state.queue, currentQueueItemId: state.currentQueueItemId });
         }
         emitRoomState(ctx.room);
       }
-      reply(ack, { ok: true, state: store.serializeRoom(ctx.room) });
+      reply(ack, { ok: true, state: store.serializeRoom(ctx.room, ctx.participant.id) });
     });
 
     on('player:play', (raw, ack) => {
@@ -995,7 +1006,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
       const res = store.play(ctx.room.code, ctx.participant.id, v.data);
       if (res.error) return reply(ack, { ok: false, code: res.code, error: res.error });
 
-      const serialized = store.serializeRoom(res.room);
+      const serialized = store.serializeRoom(res.room, ctx.participant.id);
       if (!res.skipped) {
         if (res.scheduled) {
           io.to(ctx.room.code).emit('playback:scheduled', serialized.playback);
@@ -1016,7 +1027,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
       const res = store.pause(ctx.room.code, ctx.participant.id, v.data);
       if (res.error) return reply(ack, { ok: false, code: res.code, error: res.error });
 
-      const serialized = store.serializeRoom(res.room);
+      const serialized = store.serializeRoom(res.room, ctx.participant.id);
       if (!res.skipped) {
         io.to(ctx.room.code).emit('playback:state', serialized.playback);
         emitRoomState(res.room);
@@ -1039,7 +1050,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
       const res = store.seek(ctx.room.code, ctx.participant.id, v.data);
       if (res.error) return reply(ack, { ok: false, code: res.code, error: res.error });
 
-      const serialized = store.serializeRoom(res.room);
+      const serialized = store.serializeRoom(res.room, ctx.participant.id);
       if (!res.skipped) {
         io.to(ctx.room.code).emit('playback:state', serialized.playback);
         emitRoomState(res.room);
@@ -1055,7 +1066,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
       const res = store.stepTrack(ctx.room.code, ctx.participant.id, 1, v.data);
       if (res.error) return reply(ack, { ok: false, code: res.code, error: res.error });
 
-      const serialized = store.serializeRoom(res.room);
+      const serialized = store.serializeRoom(res.room, ctx.participant.id);
       if (!res.skipped) {
         io.to(ctx.room.code).emit('playback:state', serialized.playback);
         io.to(ctx.room.code).emit('queue:updated', {
@@ -1075,7 +1086,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
       const res = store.stepTrack(ctx.room.code, ctx.participant.id, -1, v.data);
       if (res.error) return reply(ack, { ok: false, code: res.code, error: res.error });
 
-      const serialized = store.serializeRoom(res.room);
+      const serialized = store.serializeRoom(res.room, ctx.participant.id);
       if (!res.skipped) {
         io.to(ctx.room.code).emit('playback:state', serialized.playback);
         io.to(ctx.room.code).emit('queue:updated', {
@@ -1097,7 +1108,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
       const res = store.addToQueue(ctx.room.code, ctx.participant.id, v.data);
       if (res.error) return reply(ack, { ok: false, code: res.code, error: res.error });
 
-      const serialized = store.serializeRoom(res.room);
+      const serialized = store.serializeRoom(res.room, ctx.participant.id);
       if (res.addedItem) {
         io.to(ctx.room.code).emit('queue:updated', {
           queue: serialized.queue,
@@ -1152,7 +1163,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
       if (result.error) return reply(ack, { ok: false, code: result.code, error: result.error });
 
       if (!result.skipped) emitRoomState(result.room);
-      reply(ack, { ok: true, state: store.serializeRoom(result.room), skipped: result.skipped });
+      reply(ack, { ok: true, state: store.serializeRoom(result.room, ctx.participant.id), skipped: result.skipped });
     });
 
     on('queue:remove', (raw, ack) => {
@@ -1164,7 +1175,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
       const res = store.removeFromQueue(ctx.room.code, ctx.participant.id, v.data);
       if (res.error) return reply(ack, { ok: false, code: res.code, error: res.error });
 
-      const serialized = store.serializeRoom(res.room);
+      const serialized = store.serializeRoom(res.room, ctx.participant.id);
       if (!res.skipped) {
         io.to(ctx.room.code).emit('queue:updated', {
           queue: serialized.queue,
@@ -1185,7 +1196,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
       const res = store.reorderQueue(ctx.room.code, ctx.participant.id, v.data);
       if (res.error) return reply(ack, { ok: false, code: res.code, error: res.error });
 
-      const serialized = store.serializeRoom(res.room);
+      const serialized = store.serializeRoom(res.room, ctx.participant.id);
       if (!res.skipped) {
         io.to(ctx.room.code).emit('queue:updated', {
           queue: serialized.queue,
@@ -1205,7 +1216,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
       const res = store.selectQueueItem(ctx.room.code, ctx.participant.id, v.data);
       if (res.error) return reply(ack, { ok: false, code: res.code, error: res.error });
 
-      const serialized = store.serializeRoom(res.room);
+      const serialized = store.serializeRoom(res.room, ctx.participant.id);
       if (!res.skipped) {
         io.to(ctx.room.code).emit('playback:state', serialized.playback);
         io.to(ctx.room.code).emit('queue:updated', {
@@ -1244,7 +1255,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
       const res = store.clearQueue(ctx.room.code, ctx.participant.id, v.data);
       if (res.error) return reply(ack, { ok: false, code: res.code, error: res.error });
 
-      const serialized = store.serializeRoom(res.room);
+      const serialized = store.serializeRoom(res.room, ctx.participant.id);
       if (!res.skipped) {
         io.to(ctx.room.code).emit('queue:updated', {
           queue: serialized.queue,

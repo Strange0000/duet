@@ -79,6 +79,15 @@ export function createScreenCanvasTrack({
     img.onload = () => {
       decoding = false;
       if (!stopped) {
+        // Batch B: rotation (fullscreen landscape <-> portrait) changes
+        // the captured aspect; resize the canvas to the frame instead
+        // of stretching it into the starting orientation.
+        const w = img.naturalWidth || img.width;
+        const h = img.naturalHeight || img.height;
+        if (w >= 2 && h >= 2 && (Math.abs(w - canvas.width) > 2 || Math.abs(h - canvas.height) > 2)) {
+          canvas.width = w;
+          canvas.height = h;
+        }
         ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
         requestFrame();
       }
