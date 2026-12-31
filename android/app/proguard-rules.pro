@@ -24,8 +24,4 @@
     @android.webkit.JavascriptInterface <methods>;
 }
 
-# WorkManager instantiates the worker by class name (stored in its DB);
-# keep the name + constructor stable across minified releases.
--keep class in.sumitjaiswal.duet.DuetUpdateWorker {
-    public <init>(android.content.Context, androidx.work.WorkerParameters);
-}
+# 1.0.30: no WorkManager; DuetUpdateWorker is a plain class, no keep rule.

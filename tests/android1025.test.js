@@ -16,9 +16,9 @@ describe('android 1.0.25 startup crash guard', () => {
   it('worker never crashes process', () => {
     const w = read('android/app/src/main/java/in/sumitjaiswal/duet/DuetUpdateWorker.java');
     expect(w).toContain('catch (Throwable');
-    expect(w).toContain('Result.failure()');
+    expect(w).not.toContain('import androidx.work');
   });
-  it('worker class kept in proguard', () => {
-    expect(read('android/app/proguard-rules.pro')).toContain('DuetUpdateWorker');
+  it('no WorkManager keep rule needed (plain class since 1.0.30)', () => {
+    expect(read('android/app/proguard-rules.pro')).not.toContain('androidx.work.WorkerParameters');
   });
 });

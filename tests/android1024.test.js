@@ -2,15 +2,15 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 const read = (p) => readFileSync(p, 'utf8');
 describe('1.0.24 automatic background update notification', () => {
-  it('ships 1.0.24 with WorkManager', () => {
+  it('ships versioned APK (WorkManager removed in 1.0.30)', () => {
     expect(read('android/app/build.gradle')).toMatch(/appVersionName = '1\.0\.\d+'/);
     expect(read('android/app/build.gradle')).toMatch(/appVersionCode = \d+/);
-    expect(read('android/app/build.gradle')).toContain('androidx.work:work-runtime');
+    expect(read('android/app/build.gradle')).not.toContain("implementation 'androidx.work:work-runtime");
   });
   it('worker checks manifest periodically even when closed', () => {
     const worker = read('android/app/src/main/java/in/sumitjaiswal/duet/DuetUpdateWorker.java');
-    expect(worker).toContain('PeriodicWorkRequest');
-    expect(worker).toContain('NetworkType.CONNECTED');
+    expect(worker).toContain('setInexactRepeating');
+    expect(worker).toContain('AlarmManager');
     expect(worker).toContain('manifest.json');
     expect(worker).toContain('DuetNotifications.showUpdate');
     expect(worker).toContain('compareVersions');
