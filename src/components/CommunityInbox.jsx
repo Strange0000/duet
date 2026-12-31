@@ -350,7 +350,11 @@ function InboxList({ token, activeHandle, change }) {
   const [extra, setExtra] = useState([]);
   const [extraHasMore, setExtraHasMore] = useState(null);
   if (!resource.data) return resource.error ? <ServiceStatus resource={resource} hasToken /> : <InboxPlaceholder />;
-  const threads = mergePage(resource.data.threads, extra, (thread) => thread.peer.handle);
+  // 1.0.33 list stability: stable sort (last activity + handle tiebreak)
+  // so polls never reorder/flicker rows whose data did not change.
+  const threads = mergePage(resource.data.threads, extra, (thread) => thread.peer.handle)
+    .sort((a, b) => new Date(b.last?.createdAt || 0) - new Date(a.last?.createdAt || 0)
+      || a.peer.handle.localeCompare(b.peer.handle));
   const term = filter.trim().toLowerCase();
   const visible = term
     ? threads.filter(({ peer, last }) => peer.name.toLowerCase().includes(term) || (last.text || '').toLowerCase().includes(term))
@@ -384,7 +388,8 @@ function InboxList({ token, activeHandle, change }) {
         >
           <CommunityAvatar profile={peer} />
           <span><strong>{peer.name}</strong><span>{last.mine && 'You: '}{last.text}</span></span>
-          {unread && <small>Unread</small>}
+          {last.createdAt && <time dateTime={last.createdAt}>{relativeNotificationTime(last.createdAt)}</time>}
+          {unread && <span className="duet-unread-dot" aria-label="Unread" />}
         </a>
       </li>)}
     </ul> : <div className="social-empty">
@@ -623,7 +628,7 @@ export default function CommunityInbox({ activity }) {
       <div className="social-profile-actions">
         {!activity && messages && friends && session?.access_token &&
           <FriendPicker key={session.user.id} token={session.access_token} />}
-        {!activity && friends && dedications && <a className="studio-app-button" href="/friends?view=received">Dedications</a>}
+        {/* 1.0.33: Dedications live in Friends, not Inbox. */}
         {activity && messages && <a className="studio-app-button" href="/messages"><MessageCircle size={17} aria-hidden="true" /> Messages</a>}
       </div>
     </header>}

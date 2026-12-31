@@ -271,7 +271,13 @@ export function useCommunityData(path, token, { pollMs, change } = {}) {
         if (controller.signal.aborted || version !== changes.version) return;
         remember(cache, path, data);
         writeCommunityCache(path, token, data);
-        setResult({ path, token, revision, data });
+        // Poll equality gate: identical payloads keep the previous object,
+        // so lists never flicker/reorder on a no-change poll.
+        setResult((previous) => {
+          if (previous?.path === path && previous?.token === token
+            && JSON.stringify(previous.data) === JSON.stringify(data)) return previous;
+          return { path, token, revision, data };
+        });
       }).catch((error) => {
         if (controller.signal.aborted || version !== changes.version) return;
         const denied = [401, 403, 404].includes(error.status);

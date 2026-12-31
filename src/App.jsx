@@ -30,7 +30,6 @@ const ANDROID_GUEST_KEY = 'duet-android-guest';
 const InstallPage = lazy(() => import('./components/InstallPage'));
 const AdminPage = lazy(() => import('./components/AdminPage'));
 const AccountPage = lazy(() => import('./components/AccountPage'));
-const AndroidNotificationSettings = lazy(() => import('./components/AndroidNotificationSettings'));
 const AndroidUpdateBanner = lazy(() => import('./components/AndroidUpdateBanner'));
 const AndroidOfflineBar = lazy(() => import('./components/AndroidOfflineBar'));
 const KaraokeEntry = lazy(() => import('./components/KaraokeEntry'));
@@ -898,23 +897,26 @@ function DuetAppShell() {
       );
     }
     if (page === '/settings/notifications') {
-      // Separate Notification Settings screen (not inside the bell).
+      // 1.0.33: notifications live in Settings -> Notifications tabs.
+      window.history.replaceState(null, '', '/settings?group=notifications&tab=general');
       return (
-        <StudioShell path="/settings">
-          <Suspense fallback={<LoadingFallback />}>
-            <AndroidNotificationSettings />
-          </Suspense>
-        </StudioShell>
+        <StudioShell path="/settings">{(theme, shell) => <Suspense fallback={<LoadingFallback appearance={theme} />}>
+          <ListeningHistory appearance={theme} glass={shell.glass} onGlassChange={shell.chooseGlass}
+            onToggleTheme={shell.toggleTheme} backdrop={shell.backdrop} chooseBackdrop={shell.chooseBackdrop}
+            view="settings" onBack={() => window.location.assign('/studio')} onReplay={async () => {}} />
+        </Suspense>}</StudioShell>
       );
     }
     if (page === '/history' || page === '/settings') {
       return (
-        <StudioShell path={page}>{(theme, { glass, chooseGlass, toggleTheme }) => <Suspense fallback={<LoadingFallback appearance={theme} />}>
+        <StudioShell path={page}>{(theme, { glass, chooseGlass, toggleTheme, backdrop, chooseBackdrop }) => <Suspense fallback={<LoadingFallback appearance={theme} />}>
           <ListeningHistory
             appearance={theme}
             glass={glass}
             onGlassChange={chooseGlass}
             onToggleTheme={toggleTheme}
+            backdrop={backdrop}
+            chooseBackdrop={chooseBackdrop}
             view={page.slice(1)}
             onBack={() => roomState ? move('/studio',true) : window.location.assign('/studio')}
             onReplay={async (tracks, replaySessionId) => {

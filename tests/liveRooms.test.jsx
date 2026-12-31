@@ -20,7 +20,7 @@ it('refreshes live rooms and sends open rooms through the normal join action', a
   ]);
   try {
     await act(async () => root.render(<LiveRooms onJoin={onJoin} />));
-    expect(element.textContent).toContain('No rooms are live right now.');
+    expect(element.textContent).toContain('No rooms live yet');
     await act(async () => vi.advanceTimersByTimeAsync(15_000));
     expect(element.textContent).toContain('Tonight · Studio');
     expect(element.textContent).toContain('2 listening');
@@ -52,7 +52,7 @@ it('preserves a slow first load, stops background polling and refreshes on retur
     expect(getLiveRooms).toHaveBeenCalledTimes(1);
     expect(getLiveRooms.mock.calls[0][0].aborted).toBe(false);
     await act(async () => resolve([]));
-    expect(node.textContent).toContain('No rooms are live');
+    expect(node.textContent).toContain('No rooms live yet');
     hidden = true;
     document.dispatchEvent(new Event('visibilitychange'));
     await act(async () => vi.advanceTimersByTimeAsync(60000));

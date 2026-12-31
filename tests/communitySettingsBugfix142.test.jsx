@@ -58,6 +58,7 @@ beforeEach(() => {
   root = createRoot(node);
 });
 afterEach(() => {
+  window.history.replaceState({}, '', '/');
   act(() => root.unmount());
   node.remove();
   vi.restoreAllMocks();
@@ -108,27 +109,34 @@ describe('bug 15: auth intent is preserved and validated', () => {
   });
 });
 
-describe('bugs 4/17/30: settings logout, search, notifications row', () => {
-  it('one guest Log out, confirmed guest delete, email search, notifications link', async () => {
+describe('settings 1.0.33: home groups -> group pages -> tabs, logout last', () => {
+  it('groups only, one Log out last, delete + email + privacy in their tabs', async () => {
     localStorage.setItem('duet_listener_profile', JSON.stringify({ name: 'Guest', color: 'purple' }));
     localStorage.setItem('duet-android-guest', '1');
     await act(async () => root.render(
       <ListeningHistory view="settings" onBack={() => {}} onReplay={async () => {}} />));
-    const notifications = [...node.querySelectorAll('a')].find((a) => a.textContent.includes('Notification settings'));
-    expect(notifications.getAttribute('href')).toBe('/settings/notifications');
+    for (const group of ['Account', 'Appearance', 'Notifications', 'Playback',
+      'Privacy & Storage', 'App', 'Help']) {
+      expect(buttons(group).length).toBeGreaterThan(0);
+    }
     expect(buttons('Log out')).toHaveLength(1);
-    // Delete is separate and needs confirmation; profile survives first tap.
+    // Account -> Security: delete needs confirmation; profile survives first tap.
+    await act(async () => buttons('Account')[0].click());
+    await act(async () => buttons('Security')[0].click());
+    expect(node.textContent).toContain('Email notifications toggle');
+    expect(node.textContent).toContain('Account block');
     await act(async () => buttons('Delete guest profile on this device')[0].click());
     expect(localStorage.getItem('duet_listener_profile')).toBeTruthy();
     expect(node.textContent).toContain('cannot be undone');
     await act(async () => buttons('Cancel')[0].click());
-    // Searching "email" keeps the account/email block visible.
+    // Back home; search "email" keeps Account visible.
+    await act(async () => buttons('Settings')[0].click());
     const search = node.querySelector('input[type="search"]');
     await act(async () => setValue(search, 'email'));
-    expect(node.textContent).toContain('Email notifications toggle');
-    expect(node.textContent).toContain('Account block');
-    // Privacy row expands real info.
+    expect(buttons('Account').length).toBeGreaterThan(0);
     await act(async () => setValue(search, ''));
+    // Privacy & Storage -> Privacy expands real info.
+    await act(async () => buttons('Privacy & Storage')[0].click());
     await act(async () => buttons('View')[0].click());
     expect(node.textContent).toContain('On this device: guest profile');
   });

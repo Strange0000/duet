@@ -1,0 +1,501 @@
+/* Duet 1.0.33 — approved fix + arrangement plan (2026-12-31).
+ * Android-app only. One bottom-inset token, semantic theme tokens,
+ * sidebar above nav, fixed return mini-player, Settings/Karaoke tabs,
+ * thin scrollbar, no ghost transitions, no mid-word breaks.
+ * Plum Velvet & Lavender + purple pill nav are preserved. */
+
+html[data-android-app="true"] {
+  --surface: var(--ar-surface);
+  --surface-2: var(--ar-surface-raised);
+  --ink: var(--ar-ink);
+  --ink-2: var(--ar-muted);
+  --accent: var(--ar-brand);
+  /* nav pill (52px + padding) + gap + safe area + breathing room */
+  --duet-nav-inset: calc(76px + env(safe-area-inset-bottom, 0px));
+  --duet-bottom-inset: calc(var(--duet-nav-inset) + 16px);
+  --duet-bottom-inset-mini: calc(var(--duet-nav-inset) + var(--ar-mini-h) + 24px);
+  background-color: var(--ar-bg);
+}
+
+/* ---- Bottom inset on every scroll page (P0-1) ---- */
+html[data-android-app="true"] #root .studio-application .studio-app-content {
+  padding-bottom: var(--duet-bottom-inset) !important;
+}
+html[data-android-app="true"]:has(.studio-room[data-docked="true"]) #root .studio-application .studio-app-content {
+  padding-bottom: var(--duet-bottom-inset-mini) !important;
+}
+html[data-android-app="true"] #root :is(
+  .social-page, .duet-library, .mf-page, .duet-notif-settings-page,
+  .profile-editor-page, .home-live, .studio-lobby
+) {
+  padding-bottom: var(--duet-bottom-inset);
+}
+html[data-android-app="true"] #root .studio-room.duet-android-room .room-activity-content {
+  padding-bottom: var(--duet-bottom-inset) !important;
+}
+html[data-android-app="true"] #root .studio-room.duet-android-room:has(.room-android-mini) .room-activity-content {
+  padding-bottom: var(--duet-bottom-inset-mini) !important;
+}
+html[data-android-app="true"].duet-keyboard-open #root .studio-room.duet-android-room .room-activity-content,
+html[data-android-app="true"] #root .studio-room.duet-android-room[data-android-tab="chat"]:has(.room-composer:focus-within) .room-activity-content {
+  padding-bottom: 8px !important;
+}
+
+/* ---- Thin auto-hide scrollbar (P2) ---- */
+html[data-android-app="true"] * {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(139 92 168 / 35%) transparent;
+}
+html[data-android-app="true"] ::-webkit-scrollbar { width: 3px; height: 3px; }
+html[data-android-app="true"] ::-webkit-scrollbar-track { background: transparent; }
+html[data-android-app="true"] ::-webkit-scrollbar-thumb {
+  background: rgb(139 92 168 / 35%);
+  border-radius: 999px;
+}
+
+/* ---- No ghost transitions (P2): short fade only, no slide-overlap ---- */
+@media (prefers-reduced-motion: no-preference) {
+  html[data-android-app="true"]:not(.duet-reduce-motion) #root .room-activity-content,
+  html[data-android-app="true"]:not(.duet-reduce-motion) #root .duet-settings-tab-body {
+    animation: duet-fade-in 180ms ease-out;
+  }
+}
+@keyframes duet-fade-in { from { opacity: 0; } to { opacity: 1; } }
+html[data-android-app="true"] #root :is(.studio-lobby-discover a, .continue-room, .live-room-card) strong {
+  overflow-wrap: normal;
+  word-break: normal;
+  hyphens: none;
+}
+
+/* ---- Sidebar: full-height drawer above nav, page dimmed not shifted (P0-3) ---- */
+html[data-android-app="true"] #root .studio-application .studio-rail-scrim {
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 9440 !important;
+}
+html[data-android-app="true"] #root .studio-application .studio-app-rail {
+  position: fixed !important;
+  inset: 0 auto 0 0 !important;
+  width: min(84vw, 320px) !important;
+  height: 100dvh !important;
+  max-height: 100dvh !important;
+  overflow-y: auto !important;
+  overscroll-behavior: contain;
+  z-index: 9450 !important;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 16px) !important;
+  transform: none !important;
+}
+html[data-android-app="true"] #root .studio-application .studio-app-rail[hidden] { display: none !important; }
+html[data-android-app="true"] #root .duet-sidebar-menu { display: grid; gap: 2px; }
+html[data-android-app="true"] #root .duet-sidebar-menu a {
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-inline: 12px;
+  border-radius: 12px;
+  color: var(--ink) !important;
+}
+html[data-android-app="true"] #root .studio-sidebar-appearance { flex: none; }
+html[data-android-app="true"] #root .studio-rail-footer { margin-top: auto; display: grid; gap: 8px; }
+html[data-android-app="true"] #root .duet-sidebar-logout {
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-inline: 12px;
+  border-radius: 12px;
+  border: 1px solid var(--ar-border);
+  background: var(--surface);
+  color: var(--ar-error) !important;
+  font-weight: 700;
+  text-align: start;
+}
+
+/* ---- Edit profile: Save bar pinned above nav, fields never covered (P0-2) ---- */
+html[data-android-app="true"] #root .profile-editor-page {
+  padding-bottom: calc(var(--duet-bottom-inset) + 72px) !important;
+}
+html[data-android-app="true"] #root .profile-editor-page .ig-edit-actions {
+  position: fixed !important;
+  inset: auto 12px calc(var(--duet-nav-inset) + 8px) 12px !important;
+  z-index: 9300;
+  display: flex;
+  gap: 10px;
+  padding: 10px;
+  border-radius: 16px;
+  border: 1px solid var(--ar-border-strong);
+  background: var(--surface) !important;
+  color: var(--ink);
+  box-shadow: 0 14px 34px -12px rgb(0 0 0 / 45%);
+}
+html[data-android-app="true"] #root .profile-editor-page .ig-edit-actions button {
+  flex: 1;
+  min-height: 48px;
+}
+
+/* ---- Return-to-room: one fixed mini size, never video/YT controls (P0-5) ---- */
+html[data-android-app="true"]:not([data-android-pip="true"]) #root .studio-room[data-docked="true"] {
+  position: fixed !important;
+  inset: auto 12px calc(var(--duet-nav-inset) + 8px) 12px !important;
+  width: auto !important;
+  height: 64px !important;
+  max-height: 64px !important;
+  overflow: hidden !important;
+  border-radius: 16px !important;
+  z-index: 9200 !important;
+}
+html[data-android-app="true"] #root .studio-room[data-docked="true"] > :not(.room-dock-bar) {
+  display: none !important;
+}
+html[data-android-app="true"] #root .studio-room[data-docked="true"] .room-dock-bar {
+  display: flex !important;
+  align-items: center;
+  gap: 8px;
+  height: 64px;
+  min-height: 64px;
+  padding: 8px 10px !important;
+  background: var(--surface) !important;
+  color: var(--ink) !important;
+}
+html[data-android-app="true"] #root .dock-cover {
+  width: 44px; height: 44px; flex: none;
+  border-radius: 10px; object-fit: cover;
+  display: grid; place-items: center;
+  background: var(--surface-2); color: var(--ink-2);
+}
+html[data-android-app="true"] #root .studio-room[data-docked="true"] .dock-restore {
+  flex: 1; min-width: 0; min-height: 44px;
+  display: flex; flex-direction: column; justify-content: center;
+  overflow: hidden; text-align: start;
+}
+html[data-android-app="true"] #root .studio-room[data-docked="true"] .dock-restore :is(strong, span) {
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+html[data-android-app="true"] #root .studio-room[data-docked="true"] .room-dock-bar button {
+  min-width: 44px; min-height: 44px; flex: none;
+}
+html[data-android-app="true"] #root .dock-grip { display: none !important; }
+
+/* ---- Lobby chip + shortened lobby (P1-1) ---- */
+html[data-android-app="true"] #root .duet-listening-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  margin-top: 10px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--ar-border-strong);
+  background: var(--surface-2) !important;
+  color: var(--ink) !important;
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+html[data-android-app="true"] #root .continue-listening header {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
+}
+html[data-android-app="true"] #root .continue-see-all {
+  min-height: 44px; display: inline-flex; align-items: center;
+  color: var(--accent); font-weight: 700; white-space: nowrap;
+}
+html[data-android-app="true"] #root .lobby-dispatch ul { display: grid; gap: 8px; }
+
+/* ---- Theme tokens: no dark cards in light mode (P1-3) ---- */
+html[data-android-app="true"] #root :is(
+  .studio-room-actions, .room-setup, .mf-detail, .mf-compose, .mf-mail article,
+  .live-room-card, .studio-live-empty, .continue-room, .continue-song,
+  .ig-settings-card, .duet-notif-settings, .social-card
+) {
+  background: var(--surface) !important;
+  color: var(--ink) !important;
+  border-color: var(--ar-border) !important;
+}
+html[data-android-app="true"] #root .room-setup :is(label, legend, strong) { color: var(--ink) !important; }
+html[data-android-app="true"] #root .room-setup small { color: var(--ink-2) !important; }
+html[data-android-app="true"] #root .room-setup input[type="text"],
+html[data-android-app="true"] #root .room-setup > input {
+  background: var(--surface-2) !important;
+  color: var(--ink) !important;
+  border: 1px solid var(--ar-border-strong) !important;
+  min-height: 48px;
+}
+html[data-android-app="true"] #root .room-setup fieldset label {
+  min-height: 56px;
+  background: var(--surface-2) !important;
+  border: 1px solid var(--ar-border) !important;
+  border-radius: 14px;
+}
+html[data-android-app="true"] #root .mf-page :is(h1, h2, h3, strong) { color: var(--ink) !important; }
+html[data-android-app="true"] #root .mf-page :is(p, small) { color: var(--ink-2) !important; }
+html[data-android-app="true"] #root .mf-subtabs { display: flex; gap: 6px; margin: 8px 0; }
+html[data-android-app="true"] #root .mf-subtabs a {
+  min-height: 44px; display: inline-flex; align-items: center; padding-inline: 14px;
+  border-radius: 999px; border: 1px solid var(--ar-border);
+  background: var(--surface); color: var(--ink-2); font-weight: 700;
+}
+html[data-android-app="true"] #root .mf-subtabs a[aria-current="page"] {
+  background: var(--accent); color: #fff; border-color: transparent;
+}
+
+/* ---- Live: compact empty state (P1-6) ---- */
+html[data-android-app="true"] #root .studio-live-empty {
+  padding: 20px 16px !important;
+  text-align: center;
+}
+html[data-android-app="true"] #root .live-rooms-head { align-items: center; }
+
+/* ---- Inbox rows: time + unread dot (P1-4) ---- */
+html[data-android-app="true"] #root .social-inbox-row time {
+  margin-inline-start: auto; flex: none;
+  color: var(--ink-2); font-size: 0.75rem; white-space: nowrap;
+}
+html[data-android-app="true"] #root .duet-unread-dot {
+  width: 10px; height: 10px; flex: none; border-radius: 999px;
+  background: var(--accent);
+}
+
+/* ---- Profile: 3-column grid only, real thumbnails (P1-5) ---- */
+html[data-android-app="true"] #root .duet-android-profile .social-profile-grid {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  gap: 3px !important;
+}
+html[data-android-app="true"] #root .duet-android-profile .social-profile-grid li,
+html[data-android-app="true"] #root .duet-android-profile .social-profile-grid a {
+  aspect-ratio: 1; min-width: 0; overflow: hidden; border-radius: 8px;
+  background: var(--surface-2);
+}
+html[data-android-app="true"] #root .duet-android-profile .social-profile-grid :is(img, video) {
+  width: 100%; height: 100%; object-fit: cover; display: block;
+}
+html[data-android-app="true"] #root .duet-profile-saved-head {
+  display: flex; align-items: center; gap: 14px; min-height: 48px;
+  color: var(--ink);
+}
+html[data-android-app="true"] #root .duet-profile-saved-head a { color: var(--accent); font-weight: 700; }
+
+/* ---- Settings home -> group -> tabs (P1-7) ---- */
+html[data-android-app="true"] #root .duet-settings-group-row,
+html[data-android-app="true"] #root .duet-settings-logout {
+  width: 100%; min-height: 56px; text-align: start; background: transparent; border: 0;
+  color: var(--ink);
+}
+html[data-android-app="true"] #root .duet-settings-logout strong { color: var(--ar-error) !important; }
+html[data-android-app="true"] #root .duet-settings-page-title {
+  font-size: 1.5rem; margin: 4px 0 10px; color: var(--ink);
+}
+html[data-android-app="true"] #root .duet-settings-back { min-height: 44px; }
+html[data-android-app="true"] #root .duet-settings-tabs {
+  position: sticky;
+  top: calc(var(--ar-topbar-h) + env(safe-area-inset-top, 0px));
+  z-index: 20;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 4px;
+  padding: 5px;
+  margin-bottom: 14px;
+  border-radius: 999px;
+  border: 1px solid var(--ar-pill-border);
+  background: var(--ar-pill-bg);
+  backdrop-filter: var(--ar-pill-blur);
+  -webkit-backdrop-filter: var(--ar-pill-blur);
+  box-shadow: var(--ar-pill-shadow);
+}
+html[data-android-app="true"] #root .duet-settings-tabs button {
+  min-height: 44px; min-width: 0; padding-inline: 6px;
+  border-radius: 999px; border: 1px solid transparent;
+  background: transparent; color: var(--ar-pill-ink);
+  font-weight: 700; font-size: 0.8125rem; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis;
+}
+html[data-android-app="true"] #root .duet-settings-tabs button[data-active="true"] {
+  background: var(--ar-pill-active-bg);
+  border-color: var(--ar-pill-active-border);
+  color: var(--ar-pill-active-ink);
+}
+html[data-android-app="true"] #root .duet-settings-tab-body {
+  padding-bottom: var(--duet-bottom-inset);
+}
+html[data-android-app="true"] #root .duet-settings-options {
+  display: flex; flex-wrap: wrap; gap: 8px; padding: 4px 14px 14px;
+}
+html[data-android-app="true"] #root .duet-settings-options button {
+  min-height: 44px; padding-inline: 14px; border-radius: 999px;
+  border: 1px solid var(--ar-border-strong);
+  background: var(--surface-2); color: var(--ink); font-weight: 700;
+}
+html[data-android-app="true"] #root .duet-settings-options button[data-selected="true"] {
+  background: var(--accent); color: #fff; border-color: transparent;
+}
+html[data-android-app="true"] #root .duet-settings-value { color: var(--ink-2); font-weight: 700; white-space: nowrap; }
+html[data-android-app="true"] #root .duet-settings-report { display: block; padding: 0 14px 12px; }
+html[data-android-app="true"] #root .duet-settings-report textarea {
+  width: 100%; border-radius: 12px; padding: 12px;
+  background: var(--surface-2); color: var(--ink);
+  border: 1px solid var(--ar-border-strong);
+}
+html[data-android-app="true"] #root .ig-settings-row { min-height: 56px; }
+html[data-android-app="true"] #root .duet-notif-settings-page { padding: 0 !important; }
+html[data-android-app="true"] #root .duet-notif-toggle-row { min-height: 56px; }
+html[data-android-app="true"] #root .duet-notif-toggle-row[data-disabled="true"] { opacity: 0.45; }
+
+/* ---- Karaoke sheet tabs: contained smooth scroll, pinned bars (P1-8) ---- */
+html[data-android-app="true"] #root .karaoke-android-sheet {
+  height: min(72dvh, 640px) !important;
+  max-height: min(72dvh, 640px) !important;
+  display: flex !important;
+  flex-direction: column;
+  background: var(--surface) !important;
+  color: var(--ink) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  overscroll-behavior: contain;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+html[data-android-app="true"] #root .karaoke-sheet-tabs {
+  flex: none;
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px;
+  padding: 5px; margin: 0 14px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--ar-pill-border);
+  background: var(--ar-pill-bg);
+}
+html[data-android-app="true"] #root .karaoke-sheet-tabs button {
+  min-height: 44px; border-radius: 999px; border: 1px solid transparent;
+  background: transparent; color: var(--ar-pill-ink); font-weight: 700;
+}
+html[data-android-app="true"] #root .karaoke-sheet-tabs button[data-active="true"] {
+  background: var(--ar-pill-active-bg);
+  border-color: var(--ar-pill-active-border);
+  color: var(--ar-pill-active-ink);
+}
+html[data-android-app="true"] #root .karaoke-android-sheet-scroll {
+  flex: 1 1 auto; min-height: 0;
+  overflow-y: auto !important;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding-bottom: 12px;
+}
+html[data-android-app="true"] #root .karaoke-sheet-pinned {
+  flex: none;
+  display: flex; gap: 10px;
+  padding: 12px 14px calc(12px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--ar-border);
+  background: var(--surface);
+}
+html[data-android-app="true"] #root .karaoke-sheet-pinned button {
+  flex: 1; min-height: 48px; border-radius: 999px; font-weight: 800;
+  border: 1px solid var(--ar-border-strong);
+  background: var(--surface-2); color: var(--ink);
+}
+html[data-android-app="true"] #root .karaoke-sheet-pinned .karaoke-sheet-end {
+  background: color-mix(in srgb, var(--ar-error) 16%, transparent);
+  color: var(--ar-error); border-color: transparent;
+}
+/* Duplicates removed from sheet: screen share + song/Add/End copies */
+html[data-android-app="true"] #root .karaoke-android-sheet .screen-start,
+html[data-android-app="true"] #root .karaoke-android-sheet .stage-bar-song,
+html[data-android-app="true"] #root .karaoke-android-sheet .stage-bar-actions {
+  display: none !important;
+}
+html[data-android-app="true"] #root .karaoke-android-sheet .karaoke-sheet-song {
+  display: flex !important; align-items: center; gap: 8px; margin-top: 12px;
+}
+html[data-android-app="true"] #root .karaoke-sheet-key {
+  display: flex; align-items: center; gap: 12px; min-height: 56px; padding-inline: 14px;
+  color: var(--ink); font-weight: 700;
+}
+html[data-android-app="true"] #root .karaoke-sheet-key button {
+  width: 44px; height: 44px; border-radius: 999px;
+  border: 1px solid var(--ar-border-strong);
+  background: var(--surface-2); color: var(--ink); font-size: 1.1rem;
+}
+html[data-android-app="true"] #root .karaoke-sheet-people { padding: 4px 14px; color: var(--ink); }
+html[data-android-app="true"] #root .karaoke-sheet-people h3 { margin: 12px 0 6px; font-size: 0.9rem; }
+html[data-android-app="true"] #root .karaoke-sheet-people li {
+  display: flex; align-items: center; gap: 10px; min-height: 44px; list-style: none;
+}
+html[data-android-app="true"] #root .karaoke-sheet-people ul { padding: 0; margin: 0; }
+html[data-android-app="true"] #root .karaoke-sheet-people li span {
+  width: 12px; height: 12px; border-radius: 999px; flex: none;
+}
+html[data-android-app="true"] #root .karaoke-sheet-note { color: var(--ink-2); padding: 10px 14px; }
+html[data-android-app="true"] #root .karaoke-android-sheet-item { min-height: 52px; color: var(--ink) !important; }
+
+/* ---- Reply: long-press only on Android, no permanent label (P2) ---- */
+html[data-android-app="true"] #root .chat-reply-trigger { display: none !important; }
+html[data-android-app="true"] #root .room-message,
+html[data-android-app="true"] #root .social-thread-messages li {
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+
+/* ---- Lyrics: note below lines, resume pill above text (P1 room) ---- */
+html[data-android-app="true"] #root .room-lyrics-panel { display: flex; flex-direction: column; }
+html[data-android-app="true"] #root .room-lyrics-scroll { position: relative; }
+html[data-android-app="true"] #root .room-lyrics-resume {
+  position: sticky; top: 8px; z-index: 3;
+  margin: 8px auto; display: block; min-height: 44px;
+}
+html[data-android-app="true"] #root .room-lyrics-lines li {
+  text-align: center; overflow-wrap: break-word; word-break: normal;
+}
+
+/* ---- Room Lobby: invite first, visible without scroll ---- */
+html[data-android-app="true"] #root .room-lobby-invite-section { order: -1; }
+html[data-android-app="true"] #root .room-lobby { display: flex; flex-direction: column; }
+
+/* ---- Splash background = app background, no black gap (P2) ---- */
+html[data-android-app="true"] body { background: var(--ar-bg) !important; }
+
+/* Sidebar order: profile row first, Log out last (plan) */
+html[data-android-app="true"] #root .studio-app-rail .studio-rail-footer { display: contents; }
+html[data-android-app="true"] #root .studio-app-rail .studio-rail-profile-chip { order: -1; }
+html[data-android-app="true"] #root .studio-app-rail .duet-sidebar-logout { order: 99; margin-top: auto; }
+
+html[data-android-app="true"] #root .duet-settings-back {
+  display: inline-flex; align-items: center; gap: 6px;
+  min-height: 44px; padding: 0 4px;
+  background: transparent !important; border: 0 !important;
+  color: var(--ink-2); font-weight: 700; font-size: 1rem;
+}
+html[data-android-app="true"] #root .room-setup input[type="radio"] { accent-color: var(--accent); width: 20px; height: 20px; }
+
+/* Stream D: atlantic --raised/--deep are dark-only; give light real tokens */
+html[data-android-app="true"] #root :is([data-theme="light"], [data-appearance="light"]) {
+  --deep: #ffffff;
+  --raised: #efedf3;
+  --paper: #19161d;
+  --mist: #564e62;
+  --hairline: rgb(25 22 29 / 12%);
+  --canvas: #f7f6f9;
+}
+html[data-android-app="true"] #root [data-theme="light"] :is(
+  .studio-room-actions, .studio-lobby-welcome, .studio-lobby-discover a,
+  .social-card, .party-card, .room-dialog-surface, .room-notifications
+) {
+  --studio-ink: var(--ink);
+  --studio-muted: var(--ink-2);
+  color: var(--ink) !important;
+  color-scheme: light;
+}
+/* Inner scrollers clear the pill nav too */
+html[data-android-app="true"] #root :is(
+  .room-queue, .room-chat-messages, .social-thread-messages,
+  .mf-list, .duet-profile-notes, .karaoke-android-sheet-scroll
+) {
+  padding-bottom: 16px;
+  overscroll-behavior: contain;
+}
+
+/* Karaoke sheet: no blur repaint while open; screen viewer stays out */
+html[data-android-app="true"] #root .karaoke-android-sheet,
+html[data-android-app="true"] #root .karaoke-android-scrim {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+html[data-android-app="true"] #root .karaoke-android-sheet [hidden] { display: none !important; }

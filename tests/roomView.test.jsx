@@ -443,9 +443,9 @@ describe('RoomView', () => {
       expect(container.querySelector('dialog[open][aria-label="Add Note"]')).toBeNull();
       expect(transport.querySelector('.room-transport-support').nextElementSibling).toBe(tools);
       const trackControls = transport.querySelector('[aria-label="Track controls"]');
-      expect([...trackControls.querySelectorAll('button')].map((button) => button.textContent.trim()))
-        .toEqual(['Previous', 'Play', 'Next']);
-      expect(transport.querySelector('.room-transport-support button').textContent.trim()).toBe('Resync');
+      expect([...trackControls.querySelectorAll('button')].map((button) => button.getAttribute('aria-label')))
+        .toEqual(['Previous', 'Play', 'Next']); // symbols only, labelled
+      expect(transport.querySelector('.room-transport-support button').getAttribute('aria-label')).toBe('Resync');
       expect(layout.querySelector('[aria-label="Playback controls"]').contains(transport)).toBe(true);
       expect(layout.querySelector('.room-video-details').compareDocumentPosition(layout.querySelector('.room-video')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
       expect(transport.compareDocumentPosition(layout.querySelector('.room-playback-options')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

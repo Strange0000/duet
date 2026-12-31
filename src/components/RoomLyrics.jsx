@@ -38,6 +38,26 @@ export function dedupeRepeatedStanzas(lines) {
 
 const unavailable = 'Lyrics not available for this song';
 
+// 1.0.33 root-cause fix (empty lyrics while playing): exact duration was
+// part of the lyrics identity. Track duration (253s) is later replaced by
+// server/YouTube duration (257s), which discarded good lines and forced a
+// refetch; a null/failed refetch (or a tab round-trip remount, since the
+// room activity pane is keyed by tab) then rendered empty. Identity is now
+// title+artist only, good lines are cached for the session and are never
+// replaced by an empty/failed refetch. Duration is only a fetch hint.
+const lyricsCache = new Map();
+export function lyricsCacheKey(title, artist) {
+  return JSON.stringify([String(title || '').trim().toLowerCase(), String(artist || '').trim().toLowerCase()]);
+}
+export function cachedLyrics(title, artist) {
+  return lyricsCache.get(lyricsCacheKey(title, artist)) || null;
+}
+export function clearLyricsCache() { lyricsCache.clear(); }
+export function rememberLyrics(title, artist, lines) {
+  if (lines?.some((line) => line.text)) lyricsCache.set(lyricsCacheKey(title, artist), lines);
+  return lines;
+}
+
 export function parseLrc(lrc) {
   const offset = Number(lrc.match(/^\s*\[offset:([+-]?\d+)\]/im)?.[1] ?? 0);
   const timestamp = /\[(\d{1,3}):([0-5]\d)(?:\.(\d{1,3}))?\]/g;
@@ -69,10 +89,13 @@ export default function RoomLyrics({ track, duration, playback, getSyncedPositio
   const title = track?.title;
   const artist = track?.artist;
   const seconds = Math.round(duration);
-  const signature = !track?.uploadId && !track?.localFixtureId && title && artist && seconds >= 1 && seconds <= 3600
-    ? JSON.stringify([title, artist, seconds])
+  const signature = !track?.uploadId && !track?.localFixtureId && title && artist
+    ? lyricsCacheKey(title, artist)
     : null;
-  const [result, setResult] = useState(null);
+  const [result, setResult] = useState(() => {
+    const cached = signature ? cachedLyrics(title, artist) : null;
+    return cached ? { signature, lines: cached } : null;
+  });
   const [romanise, setRomanise] = useState(() => readPref(ROMANISE_KEY, false));
   const [playingLine, setPlayingLine] = useState(null);
   const viewport = useRef(null);
@@ -95,18 +118,27 @@ export default function RoomLyrics({ track, duration, playback, getSyncedPositio
 
   useEffect(() => {
     if (!signature) return;
+    const cached = cachedLyrics(title, artist);
+    if (cached) { setResult({ signature, lines: cached }); return; }
+    if (seconds < 1 || seconds > 3600) return;
     const controller = new AbortController();
     getSyncedLyrics({ title, artist, duration: seconds }, controller.signal)
       .then((lrc) => {
-        if (!controller.signal.aborted) setResult({ signature, lines: lrc ? parseLrc(lrc) : [] });
+        if (controller.signal.aborted) return;
+        const lines = lrc ? parseLrc(lrc) : [];
+        // Never let an empty refetch erase lines we already have.
+        const keep = lines.some((line) => line.text) ? rememberLyrics(title, artist, lines) : cachedLyrics(title, artist);
+        setResult({ signature, lines: keep || [] });
       })
       .catch(() => {
-        if (!controller.signal.aborted) setResult({ signature, lines: [] });
+        if (!controller.signal.aborted) {
+          setResult({ signature, lines: cachedLyrics(title, artist) || [] });
+        }
       });
     return () => controller.abort();
   }, [signature, title, artist, seconds]);
 
-  const lines = result?.signature === signature ? result.lines : null;
+  const lines = result?.signature === signature ? result.lines : cachedLyrics(title, artist);
   const playing = playback?.playbackState === 'playing';
   useLayoutEffect(() => {
     if (!playing || !lines?.length || !getSyncedPositionMs) return;
@@ -154,7 +186,7 @@ export default function RoomLyrics({ track, duration, playback, getSyncedPositio
     requestAnimationFrame(() => { programmaticScrollRef.current = false; });
   }, [following, index, result, signature, playback, autoScrollPaused]);
 
-  if (signature && result?.signature !== signature) return <p className="room-lyrics-status" role="status">Loading lyrics…</p>;
+  if (signature && result?.signature !== signature && !cachedLyrics(title, artist)) return <p className="room-lyrics-status" role="status">Loading lyrics…</p>;
   if (!lines?.some((line) => line.text)) return <p className="room-lyrics-status" role="status">{unavailable}</p>;
 
   const canRomanise = lines.some((line) => hasRomanisableScript(line.text));

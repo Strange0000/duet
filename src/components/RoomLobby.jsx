@@ -47,6 +47,24 @@ export default function RoomLobby({
   const [confirmRemove, setConfirmRemove] = useState(null);
   return (
     <div className="room-lobby">
+
+      {invite && (
+        <section className="room-lobby-invite-section" aria-labelledby="room-lobby-invite">
+          <div className="room-lobby-heading">
+            <h3 id="room-lobby-invite">Invite listeners</h3>
+          </div>
+          <div className="room-lobby-share">
+            <button className="room-button" type="button" onClick={invite.onCopyCode}>
+              <Copy size={16} aria-hidden="true" />
+              <span>{invite.copiedCode ? 'Code copied' : invite.code}</span>
+            </button>
+            <button className="room-button" type="button" onClick={invite.onShareLink}>
+              <Share2 size={16} aria-hidden="true" />
+              <span>Share invite</span>
+            </button>
+          </div>
+        </section>
+      )}
       {invite && (
         <section className="room-lobby-waiting-section" aria-labelledby="room-lobby-waiting">
           <div className="room-lobby-heading">
@@ -198,23 +216,6 @@ export default function RoomLobby({
         </div>
       )}
 
-      {invite && (
-        <section className="room-lobby-invite-section" aria-labelledby="room-lobby-invite">
-          <div className="room-lobby-heading">
-            <h3 id="room-lobby-invite">Invite listeners</h3>
-          </div>
-          <div className="room-lobby-share">
-            <button className="room-button" type="button" onClick={invite.onCopyCode}>
-              <Copy size={16} aria-hidden="true" />
-              <span>{invite.copiedCode ? 'Code copied' : invite.code}</span>
-            </button>
-            <button className="room-button" type="button" onClick={invite.onShareLink}>
-              <Share2 size={16} aria-hidden="true" />
-              <span>Share invite</span>
-            </button>
-          </div>
-        </section>
-      )}
     </div>
   );
 }

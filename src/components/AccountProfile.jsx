@@ -31,7 +31,7 @@ function initialProfile(user) {
 const PROFILE_CACHE_TTL_MS = 10 * 60 * 1000;
 const LOAD_TIMEOUT_MS = 12000;
 
-export default function AccountProfile({ startMode = 'login', page = false, accountReturn = null, settings = false }) {
+export default function AccountProfile({ startMode = 'login', page = false, accountReturn = null, settings = false, hideLogout = false }) {
   const [session, setSession] = useState(null);
   const [loaded, setLoaded] = useState(!accountsAvailable);
   const [profile, setProfile] = useState(null);
@@ -378,7 +378,7 @@ export default function AccountProfile({ startMode = 'login', page = false, acco
       {page && !accountsAvailable && localPreview && (
         <InstagramLocalAuth startMode={startMode} destination={accountReturn?.destination ?? '/studio'} />
       )}
-      {session && (settings || account?.profile) && mode !== 'recovery' && <div className="duet-account-logout">
+      {session && !hideLogout && (settings || account?.profile) && mode !== 'recovery' && <div className="duet-account-logout">
         <button type="button" data-tone="danger" disabled={busy} aria-busy={busy}
           onClick={() => run(async (auth) => {
             // Stop this account's FCM pushes on this phone first, while

@@ -124,7 +124,7 @@ describe('Android room redesign', () => {
       const mini = container.querySelector('.room-android-mini');
       expect(mini).not.toBeNull();
       expect(mini.textContent).toContain(INITIAL_TRACKS[0].title);
-      expect(container.querySelector('.room-android-add-song')).not.toBeNull();
+      expect(container.querySelector('.room-android-add-song')).toBeNull(); // 1.0.33: Add tab is the one place
 
       // Bell opens the notifications panel.
       await act(async () => bell.click());
@@ -184,6 +184,7 @@ describe('Android karaoke design', () => {
   }));
 
   async function renderKaraoke(android, extra = {}) {
+    sessionStorage.clear();
     isAndroidApp.mockReturnValue(android);
     const container = document.createElement('div');
     document.body.append(container);
@@ -223,11 +224,20 @@ describe('Android karaoke design', () => {
       expect(sheet.querySelector('[aria-label="Record a take"]')).not.toBeNull();
       expect(sheet.querySelector('[aria-label="Share lyric poster card"]')).not.toBeNull();
       expect(sheet.querySelector('[aria-label="Open Pass the Mic stage queue"]')).not.toBeNull();
+      // 1.0.33: Sing | Sound | Room tabs; pinned Add/End.
+      expect([...sheet.querySelectorAll('.karaoke-sheet-tabs button')].map((b) => b.textContent))
+        .toEqual(['Sing', 'Sound', 'Room']);
+      expect([...sheet.querySelectorAll('button')].some((b) => b.textContent === '+ Add song')).toBe(true);
+      expect([...sheet.querySelectorAll('button')].some((b) => b.textContent === 'End karaoke')).toBe(true);
+      await act(async () => [...sheet.querySelectorAll('.karaoke-sheet-tabs button')]
+        .find((b) => b.textContent === 'Room').click());
       expect(sheet.querySelector('[aria-label="Choose karaoke song"]')).not.toBeNull();
+      await act(async () => [...sheet.querySelectorAll('.karaoke-sheet-tabs button')]
+        .find((b) => b.textContent === 'Sound').click());
       expect(sheet.querySelector('[aria-label="Backing music volume"]')).not.toBeNull();
-      expect([...sheet.querySelectorAll('button')].some((b) => b.textContent === 'Add song')).toBe(true);
-      expect([...sheet.querySelectorAll('button')].some((b) => b.textContent === 'End for all')).toBe(true);
-      expect(sheet.textContent).toContain('Aa Lyrics size');
+      await act(async () => [...sheet.querySelectorAll('.karaoke-sheet-tabs button')]
+        .find((b) => b.textContent === 'Sing').click());
+      expect(sheet.textContent).not.toContain('Aa Lyrics size'); // Aa lives in the dock only
       // Open the sheet from •••.
       await act(async () => container.querySelector('[aria-label="Karaoke controls"]').click());
       expect(container.querySelector('.karaoke-android-sheet').dataset.open).toBe('true');
@@ -246,7 +256,8 @@ describe('Android karaoke design', () => {
     const { container, root } = await renderKaraoke(true, { host: false });
     try {
       const sheet = container.querySelector('.karaoke-android-sheet');
-      expect([...sheet.querySelectorAll('button')].some((b) => b.textContent === 'End for all')).toBe(false);
+      await act(async () => [...sheet.querySelectorAll('.karaoke-sheet-tabs button')]
+        .find((b) => b.textContent === 'Room').click());
       expect(sheet.textContent).toContain('Following the host');
     } finally {
       await act(async () => root.unmount());

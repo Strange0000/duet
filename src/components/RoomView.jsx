@@ -552,6 +552,16 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
   const [searchError, setSearchError] = useState('');
   const [chatText, setChatText] = useState('');
   const [chatReplyTo, setChatReplyTo] = useState(null);
+  const sleepDefaultAppliedRef = useRef(false);
+  useEffect(() => {
+    if (sleepDefaultAppliedRef.current || isDemo || !changeSleepTimer || sleepTimer) return;
+    sleepDefaultAppliedRef.current = true;
+    try {
+      const saved = localStorage.getItem('duet-sleep-timer-default');
+      if (saved && saved !== 'off') changeSleepTimer(saved === 'end' ? 'end' : Number(saved));
+    } catch { /* no default */ }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [changeSleepTimer]);
   const [chatMediaDraft, setChatMediaDraft] = useState(null);
   const [chatMediaBusy, setChatMediaBusy] = useState(false);
   const [chatMediaError, setChatMediaError] = useState('');
@@ -2533,8 +2543,11 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
         onPointerUp={handleDockBarPointerUp}
         onPointerCancel={handleDockBarPointerUp}
       >
-        <span className="dock-grip" aria-hidden="true">⠿</span><button className="dock-restore" type="button" onClick={() => { if (Date.now() - dockMovedRef.current > 250) onRestoreRoom?.(); }}>
-          <strong>{roomConnected ? 'Return to room' : 'Reconnecting…'}</strong>
+        {currentTrack?.coverImage
+          ? <img className="dock-cover" src={coverArt(currentTrack.coverImage, 96)} alt="" width="44" height="44" />
+          : <span className="dock-cover dock-cover-fallback" aria-hidden="true"><Disc3 size={20} /></span>}
+        <button className="dock-restore" type="button" onClick={() => { if (Date.now() - dockMovedRef.current > 250) onRestoreRoom?.(); }}>
+          <strong>{roomConnected ? 'Return' : 'Reconnecting…'}</strong>
           <span>{currentTrack?.title || 'Waiting for a song'}</span>
         </button>
         {(pendingJoins.length > 0 || unreadChatCount > 0) && (
@@ -3509,9 +3522,9 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
               {!currentTrack && (
                 <div className="room-player-empty relative">
                   <Disc3 size={32} aria-hidden="true" />
-                  <h2>No song playing</h2>
+                  <h2>Add the first song</h2>
                   {reactionFloats}
-                  <button type="button" className="room-button" disabled={!canAddTracks} onClick={() => navigateRoom('search')}>Add a song</button>
+                  <button type="button" className="room-button" disabled={!canAddTracks} onClick={() => navigateRoom('search')}>Add</button>
                 </div>
               )}
 
@@ -3603,10 +3616,10 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                     </button>
                   </div>
                   <div className="room-icon-toolbar" role="group" aria-label="Player tools">
-                    <RoomReactionBar disabled={!roomConnected} onReaction={(r) => { haptic(); (isDemo ? sendDemoReaction : sendReaction)(r); }}
+                    {currentTrack && <RoomReactionBar disabled={!roomConnected} onReaction={(r) => { haptic(); (isDemo ? sendDemoReaction : sendReaction)(r); }}
                       lastReceivedReaction={lastReceivedReaction} senderName={lastReactionSender ?? lastReceivedReaction?.senderName}
                       senderColor={roomState?.participants?.find(({ id }) => id === lastReceivedReaction?.senderId)?.color}
-                      detailsTarget={toolDetails} />
+                      detailsTarget={toolDetails} />}
                     {!isDemo && changeSleepTimer && <SleepTimer timer={sleepTimer} sleeping={locallySleeping} detailsTarget={toolDetails}
                       onChange={changeSleepTimer} onResume={resumeLocalPlayback} />}
                     <button type="button" className="room-button room-people-status" data-speaking={Boolean(speakingLabel)}
@@ -3768,7 +3781,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                 </div>}
               </div>
 
-              <div key={activeTab} className="room-activity-content">
+              <div className="room-activity-content">
               {isMobileLayout && activeTab === 'lyrics' && (
                 <div className="room-lyrics-panel">
                   <div className="room-mobile-karaoke-bar">{karaokeButton}</div>
@@ -3970,10 +3983,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                 </div>
               )}
 
-              {activeTab === 'queue' && androidRoom && (
-                <button type="button" className="room-android-add-song" disabled={!canAddTracks}
-                  onClick={() => navigateRoom('search')}>+ Add a song</button>
-              )}
+              {/* 1.0.33: no "+ Add a song" in Queue — the Add tab is its one place. */}
               {activeTab === 'queue' && (
                 <div className="room-queue mt-4 space-y-2 overflow-y-auto pr-1">
                   {queue.length === 0 && (
@@ -4207,6 +4217,22 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                             className={`room-message max-w-[85%] rounded-2xl px-3.5 py-2 text-xs leading-relaxed ${
                               mine ? 'bg-violet-600 text-white' : 'bg-white/10 text-zinc-100'
                             }`}
+                            onContextMenu={(event) => {
+                              if (!androidRoom) return;
+                              event.preventDefault();
+                              setChatReplyTo({ id: msg.id, senderName: senderLabel, text: msg.text || '', mediaKind: msg.media?.kind || null });
+                            }}
+                            onPointerDown={(event) => {
+                              if (!androidRoom || event.pointerType !== 'touch') return;
+                              const timer = setTimeout(() => {
+                                haptic();
+                                setChatReplyTo({ id: msg.id, senderName: senderLabel, text: msg.text || '', mediaKind: msg.media?.kind || null });
+                              }, 450);
+                              const cancel = () => clearTimeout(timer);
+                              event.currentTarget.addEventListener('pointerup', cancel, { once: true });
+                              event.currentTarget.addEventListener('pointercancel', cancel, { once: true });
+                              event.currentTarget.addEventListener('pointermove', cancel, { once: true });
+                            }}
                           >
                             {msg.replyTo && <ReplyQuote reply={msg.replyTo} onJump={jumpToRoomMessage} />}
                             {msg.media && (
@@ -4380,6 +4406,8 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
         onBacking={playBacking}
         onStep={direction => updateStage(direction > 0 ? 'next' : 'previous')}
         onBrowse={() => { setHiddenStage(stageKey); navigateRoom('search'); }}
+        onShareInvite={isDemo ? undefined : handleShareInvite}
+        pendingJoins={pendingJoins}
         notice={!roomConnected ? 'Reconnecting to the room...' : playerError?.message || roomError}
         onRecover={playerError ? ctxReloadPlayer : null}
         queue={queue}

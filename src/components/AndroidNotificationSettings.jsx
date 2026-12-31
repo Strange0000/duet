@@ -46,19 +46,27 @@ function Row({ label, detail, checked, disabled, onToggle, children }) {
  * in-app/socket notifications in JS and killed-app FCM pushes via
  * the native SharedPreferences mirror.
  */
-export default function AndroidNotificationSettings() {
+const TAB_KEYS = {
+  social: ['messages', 'followers', 'likes', 'comments'],
+  rooms: ['chat', 'join', 'karaoke', 'invites', 'events'],
+};
+
+export default function AndroidNotificationSettings({ tab, embedded = false } = {}) {
   const [prefs, setPrefs] = useState(loadNotificationPrefs);
   const permission = notificationPermissionState();
   const toggle = (key) => {
     setPrefs((current) => saveNotificationPrefs({ ...current, [key]: !current[key] }));
   };
   const masterOff = prefs.all === false;
-  const sections = [...new Set(NOTIFICATION_TOGGLES.map(({ section }) => section))];
+  const visibleToggles = tab && TAB_KEYS[tab]
+    ? NOTIFICATION_TOGGLES.filter(({ key }) => TAB_KEYS[tab].includes(key))
+    : NOTIFICATION_TOGGLES;
+  const sections = [...new Set(visibleToggles.map(({ section }) => section))];
 
   return (
     <main className="duet-notif-settings-page" aria-label="Notification settings">
-      <a className="duet-notif-back" href="/settings">← Settings</a>
-      <h1>Notification settings</h1>
+      {!embedded && <a className="duet-notif-back" href="/settings">← Settings</a>}
+      {!embedded && <h1>Notification settings</h1>}
       <p className="duet-notif-settings-sub">
         Choose what Duet can notify you about. Changes apply straight away,
         including when the app is closed.
@@ -71,7 +79,7 @@ export default function AndroidNotificationSettings() {
         </div>
       )}
 
-      <section className="duet-notif-settings" aria-label="General">
+      {(!tab || tab === 'general') && <section className="duet-notif-settings" aria-label="General">
         <Row
           label="All notifications"
           detail="Master switch for every Duet notification"
@@ -100,12 +108,26 @@ export default function AndroidNotificationSettings() {
           disabled={masterOff}
           onToggle={() => toggle('vibration')}
         />
-      </section>
+        <Row
+          label="Update available"
+          detail="Tell me when a new Duet version is ready"
+          checked={prefs.updates !== false}
+          disabled={masterOff}
+          onToggle={() => toggle('updates')}
+        />
+      </section>}
 
+      {tab === 'social' && (
+        <section className="duet-notif-settings" aria-label="Coming soon">
+          <div className="duet-notif-toggle-row" data-disabled="true">
+            <span><strong>Mentions</strong><small>Coming soon — @mentions are not sent yet</small></span>
+          </div>
+        </section>
+      )}
       {sections.map((section) => (
         <section key={section} className="duet-notif-settings" aria-label={section}>
           <h2 className="duet-notif-section-title">{section}</h2>
-          {NOTIFICATION_TOGGLES.filter((item) => item.section === section)
+          {visibleToggles.filter((item) => item.section === section)
             .map(({ key, label, detail }) => (
               <Row
                 key={key}
@@ -119,7 +141,7 @@ export default function AndroidNotificationSettings() {
         </section>
       ))}
 
-      <section className="duet-notif-settings" aria-label="Android system">
+      {(!tab || tab === 'general') && <section className="duet-notif-settings" aria-label="Android system">
         <h2 className="duet-notif-section-title">Android system</h2>
         <div className="duet-notif-toggle-row">
           <span className="duet-notif-row-copy">
@@ -134,7 +156,7 @@ export default function AndroidNotificationSettings() {
             Android settings
           </button>
         </div>
-      </section>
+      </section>}
     </main>
   );
 }

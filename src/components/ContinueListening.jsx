@@ -7,6 +7,7 @@ import {
   relativeTime, roomsFromHistory, songsFromHistory,
 } from '../utils/continueListening';
 import './ImproveB.css';
+import { isAndroidApp } from '../utils/androidApp';
 
 function Cover({ src, icon }) {
   const [failed, setFailed] = useState(false);
@@ -40,8 +41,8 @@ export default function ContinueListening({ lastRoomCode, busy, historyEnabled =
     local: localRooms,
     history: roomsFromHistory(sessions ?? []),
     lastRoomCode,
-  }).slice(0, 3);
-  const songs = mergeRecentSongs(localSongs, songsFromHistory(sessions ?? []), 6);
+  }).slice(0, isAndroidApp() ? 2 : 3);
+  const songs = isAndroidApp() ? [] : mergeRecentSongs(localSongs, songsFromHistory(sessions ?? []), 6);
   const empty = !loading && rooms.length === 0 && songs.length === 0;
 
   return (
@@ -51,6 +52,7 @@ export default function ContinueListening({ lastRoomCode, busy, historyEnabled =
           <h2 id="continue-listening-title">Continue listening</h2>
           <p>Jump back into a recent room, or start again from a song you played.</p>
         </div>
+        {isAndroidApp() && rooms.length > 0 && <a className="continue-see-all" href="/history">See all</a>}
       </header>
 
       {loading && rooms.length === 0 && songs.length === 0 && (

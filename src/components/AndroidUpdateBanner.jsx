@@ -24,6 +24,13 @@ export default function AndroidUpdateBanner() {
     let active = true;
     const consider = (candidate) => {
       if (!active || !candidate?.latestVersion || !candidate?.downloadUrl) return;
+      // Settings -> Notifications -> Update available / App -> Wi-Fi only.
+      try {
+        const prefs = JSON.parse(localStorage.getItem('duet-notification-prefs') || '{}');
+        if (prefs.all === false || prefs.updates === false) return;
+        if (localStorage.getItem('duet-download-wifi-only') === '1'
+          && navigator.connection?.type && navigator.connection.type !== 'wifi') return;
+      } catch { /* show the banner */ }
       let dismissed = '';
       try { dismissed = localStorage.getItem(DISMISSED_KEY) || ''; } catch { /* ignore */ }
       if (dismissed !== candidate.latestVersion) setUpdate(candidate);
