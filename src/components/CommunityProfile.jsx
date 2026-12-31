@@ -463,7 +463,7 @@ function GuestProfile({ unavailable }) {
 
   if (android) {
     const displayName = guest?.name || 'Guest listener';
-    const guestHandle = guest?.username ? `@${guest.username.replace(/^@/, '')}` : null;
+    const guestHandle = displayHandle(guest);
     return (
       <main className="social-page duet-profile duet-android-profile guest-profile-page" data-profile-kind="guest">
         <header className="duet-profile-bar">

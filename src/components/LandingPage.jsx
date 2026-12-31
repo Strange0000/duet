@@ -18,6 +18,7 @@ import LiveRooms from './LiveRooms';
 import ContinueListening from './ContinueListening';
 import GuestAccountReminder from './GuestAccountReminder';
 import StudioShell, { useStudioAppearance } from './StudioShell';
+import { isAndroidApp } from '../utils/androidApp';
 import { LandingOpenIntro, ScrollProgressBar, VinylSyncCanvas } from './DuetMotion';
 import { previousMonth, requestHistory, requestRecap } from '../services/historyClient';
 import { communityPhoto, useCommunityData, useCommunitySession } from '../services/communityClient';
@@ -524,19 +525,26 @@ function LobbyWelcome({ children }) {
     return () => controller.abort();
   }, [historyEnabled]);
 
-  const name = data?.profile?.name || session?.user?.user_metadata?.display_name || guest?.name || 'listener';
+  const android = isAndroidApp();
+  const rawName = data?.profile?.name || session?.user?.user_metadata?.display_name || guest?.name || '';
+  const name = rawName || 'listener';
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+  const heading = android && !rawName ? 'Listen together' : `${greeting}, ${name}`;
+  const subtitle = android
+    ? 'Start a room or join with a code.'
+    : 'Open a room and choose the first track, or use a friend’s code to listen along.';
+  const statLabel = android ? 'Listening time' : 'Total hours listened';
   return <header className="studio-lobby-welcome">
     <TapeDeckArt />
     <div className="studio-lobby-welcome-copy">
-      <h1 id="studio-lobby-title">{greeting}, {name}</h1>
-      <p>Open a room and choose the first track, or use a friend’s code to listen along.</p>
+      <h1 id="studio-lobby-title">{heading}</h1>
+      <p>{subtitle}</p>
       {children}
     </div>
     {historyEnabled && <section className="studio-lobby-stat" aria-label="Listening statistics">
       <span className="studio-stat-ring"><strong>{hours === null || hours === false ? '—' : new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 }).format(hours)}<small>{typeof hours === 'number' ? 'h' : ''}</small></strong></span>
-      <div><h2>Total hours listened</h2><p>{hours === false ? 'Start a room to track hours' : hours === null ? 'Loading history…' : 'On this device'}</p></div>
+      <div><h2>{statLabel}</h2><p>{hours === false ? 'Start a room to track hours' : hours === null ? 'Loading…' : 'On this device'}</p></div>
     </section>}
   </header>;
 }

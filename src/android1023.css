@@ -13,15 +13,22 @@
     overflow-wrap: anywhere; word-break: break-word; min-width: 0;
   }
 
-  /* Keyboard open: composers and sheets sit above the keyboard,
-     bottom nav yields instead of covering the typing box. */
-  html.duet-keyboard-open .room-chat-composer,
-  html.duet-keyboard-open .social-thread-composer,
+  /* Keyboard open: keep active composers visible above the keyboard,
+     hide fixed bottom nav/mini-player so inputs are never covered.
+     Note: MainActivity uses adjustResize + interactive-widget=resizes-content,
+     so we shrink bottom chrome instead of double-adding --duet-kb-height. */
+  html.duet-keyboard-open .room-composer,
+  html.duet-keyboard-open .social-message-form,
   html.duet-keyboard-open .room-activity-surface:has(.room-chat) {
-    margin-bottom: var(--duet-kb-height, 0px);
+    scroll-margin-bottom: max(1rem, min(var(--duet-kb-height, 0px), 24px));
+  }
+  html.duet-keyboard-open .studio-app-content {
+    padding-bottom: 1rem !important;
   }
   html.duet-keyboard-open .studio-mobile-dock,
-  html.duet-keyboard-open .duet-bottom-nav { display: none !important; }
+  html.duet-keyboard-open .room-android-mini,
+  html.duet-keyboard-open .room-mobile-nav,
+  html.duet-keyboard-open .studio-room[data-docked="true"] { display: none !important; }
 
   /* Offline: keep layout, dim only live-only actions via class hook. */
   html.duet-offline .duet-offline-bar { display: flex; }

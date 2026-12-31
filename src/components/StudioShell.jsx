@@ -337,7 +337,7 @@ function ShellContent({ path, theme, onThemeChange, toolbar, children }) {
       }}>
       {destinations.map(([heading, links]) => [
         heading === 'Community' && !communityEnabled ? 'Social' : heading,
-        // Android: Lobby/Live/Messages live in the bottom nav (Feed lives in sidebar).
+        // Android: Lobby/Live/Inbox/Profile live in the 4-tab floating pill; Feed lives in drawer.
         links.filter(([href]) => enabled(href)
           && (!isAndroidApp() || !['/studio', '/live', '/messages'].includes(href))),
       ]).filter(([, links]) => links.length).map(([heading, items]) => <nav key={heading} aria-label={heading}>
@@ -400,7 +400,7 @@ function ShellContent({ path, theme, onThemeChange, toolbar, children }) {
     <div className="studio-app-content">{typeof children === 'function' ? children(appearance, { glass, chooseGlass, toggleTheme: onThemeChange || toggleUncontrolledTheme }) : children}</div>
     <nav className="studio-mobile-dock" aria-label="Quick navigation">
       {[[House, 'Lobby', '/studio'], [Radio, 'Live', '/live'], [MessageCircle, 'Inbox', '/messages']].filter(([, , href]) => enabled(href)).map(([Icon, label, href]) =>
-        <a key={href} href={href} aria-current={path === href ? 'page' : undefined} onClick={() => { if (isAndroidApp()) triggerNativeHaptic(); }}><Icon size={19} aria-hidden="true" />{label}</a>)}
+        <a key={href} href={href} aria-current={path === href ? 'page' : undefined} onClick={() => { if (isAndroidApp()) triggerNativeHaptic(); }}><Icon size={20} strokeWidth={path === href ? 2.25 : 1.75} aria-hidden="true" />{label}</a>)}
       {isAndroidApp() && <a href="/profile" aria-current={path === '/profile' ? 'page' : undefined} onClick={triggerNativeHaptic}>
         <span className="studio-dock-avatar" aria-hidden="true">
           {profile?.avatar ? <ListenerAvatar avatar={profile.avatar} />

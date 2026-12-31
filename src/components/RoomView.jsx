@@ -6,6 +6,8 @@ import ListenerProfile, { ListenerAvatar, ListenerDot } from './ListenerProfile'
 import { listenerColours } from '../utils/listenerProfile';
 import { SongNoteComposer, SongNoteList, SongNotePopups, useSongNotes } from './SongNotes';
 import ChatSongRequest from './ChatSongRequest';
+import ChatMediaAttachment, { CHAT_MEDIA_ACCEPT, MediaDraftBar, ReplyDraftBar, ReplyQuote, validateChatMediaFile } from './ChatMediaAttachment';
+import { API_URL } from '../services/apiClient';
 import PlaylistImport from './PlaylistImport';
 import SavedPlaylists from './SavedPlaylists';
 import { recordRecentRoom } from '../utils/continueListening';
@@ -35,6 +37,7 @@ import {
   GripVertical,
   Heart,
   History,
+  ImagePlus,
   ListMusic,
   MicVocal,
   MoreHorizontal,
@@ -48,6 +51,7 @@ import {
   Plus,
   Radio,
   RefreshCw,
+  Reply,
   Search,
   Send,
   Settings,
@@ -547,6 +551,12 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
   const [isSearching, setIsSearching] = useState(false);
   const [searchError, setSearchError] = useState('');
   const [chatText, setChatText] = useState('');
+  const [chatReplyTo, setChatReplyTo] = useState(null);
+  const [chatMediaDraft, setChatMediaDraft] = useState(null);
+  const [chatMediaBusy, setChatMediaBusy] = useState(false);
+  const [chatMediaError, setChatMediaError] = useState('');
+  const [chatHighlightId, setChatHighlightId] = useState(null);
+  const chatFileRef = useRef(null);
   const chatKey = useRef(null); // D3: retry of the same chat draft reuses its clientMsgId
   const [showSettings, setShowSettings] = useState(false);
   const [roomAppearance, setRoomAppearance] = useState(getRoomAppearance);
@@ -1850,13 +1860,40 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
     }
   };
 
+  const handlePickChatMedia = (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    const checked = validateChatMediaFile(file);
+    if (!checked.ok) {
+      setChatMediaError(checked.error);
+      return;
+    }
+    setChatMediaError('');
+    setChatMediaDraft((prev) => {
+      if (prev?.previewUrl) URL.revokeObjectURL(prev.previewUrl);
+      return { file, kind: checked.kind, contentType: checked.contentType, previewUrl: URL.createObjectURL(file) };
+    });
+  };
+
+  const jumpToRoomMessage = (id) => {
+    const el = chatMessagesRef.current?.querySelector(`[data-msg-id="${CSS.escape(id)}"]`);
+    if (!el) return;
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setChatHighlightId(id);
+    setTimeout(() => setChatHighlightId((curr) => (curr === id ? null : curr)), 1400);
+  };
+
   const sendChatText = async (rawText) => {
     const txt = String(rawText || '').trim();
-    if (!txt || !roomConnected) return false;
+    const attached = chatMediaDraft;
+    const replying = chatReplyTo;
+    if ((!txt && !attached) || !roomConnected || chatMediaBusy) return false;
     haptic();
     followChatRef.current = true;
+    setChatMediaError('');
     if (isDemo) {
-      // M9: demo chat is local-only, like a real room's chat.
+      // M9: demo chat is local-only, like a real room's ephemeral chat.
       setDemoChat((prev) => [
         ...prev,
         {
@@ -1864,17 +1901,63 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
           senderId: 'demo-self',
           senderName: isHost ? 'Host' : 'Guest',
           text: txt,
+          ...(replying && { replyTo: replying }),
+          ...(attached && {
+            media: { id: `demo-media-${Date.now()}`, kind: attached.kind, contentType: attached.contentType, localUrl: attached.previewUrl },
+          }),
           createdAtMs: Date.now(),
         },
       ]);
       setChatText('');
+      setChatReplyTo(null);
+      setChatMediaDraft(null);
       return true;
     }
-    // F2: only clear the text once the message actually sent. Before this
-    // the text was cleared first, so a message that failed in the refresh /
-    // reconnect race was lost forever and the guest's chat stayed empty.
-    const res = await sendCommand('chat:send', { text: txt, clientMsgId: intentKey(chatKey, txt) });
-    if (res?.ok) { clearIntentKey(chatKey); setChatText(''); }
+
+    let mediaId;
+    if (attached) {
+      setChatMediaBusy(true);
+      try {
+        const res = await fetch(`${API_URL}/api/rooms/${encodeURIComponent(roomCode)}/media`, {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${session?.sessionToken}`,
+            'Content-Type': attached.contentType || attached.file.type || 'application/octet-stream',
+          },
+          body: attached.file,
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data?.id) {
+          setChatMediaError(data?.error || 'Could not upload attachment.');
+          setChatMediaBusy(false);
+          return false;
+        }
+        mediaId = data.id;
+      } catch {
+        setChatMediaError('Could not upload attachment. Check your connection.');
+        setChatMediaBusy(false);
+        return false;
+      }
+      setChatMediaBusy(false);
+    }
+
+    // F2: only clear drafts once the message actually sent.
+    const keySeed = txt + (replying ? `\n${replying.id}` : '') + (mediaId ? `\n${mediaId}` : '');
+    const res = await sendCommand('chat:send', {
+      text: txt,
+      clientMsgId: intentKey(chatKey, keySeed),
+      ...(replying?.id && { replyToId: replying.id }),
+      ...(mediaId && { mediaId }),
+    });
+    if (res?.ok) {
+      clearIntentKey(chatKey);
+      setChatText('');
+      setChatReplyTo(null);
+      if (attached?.previewUrl) URL.revokeObjectURL(attached.previewUrl);
+      setChatMediaDraft(null);
+    } else if (res?.error) {
+      setChatMediaError(res.error);
+    }
     return Boolean(res?.ok);
   };
 
@@ -2931,7 +3014,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
             <div className="room-settings-inner">
               {androidRoom && (
                 <section className="room-settings-section" aria-labelledby="room-android-menu">
-                  <h2 id="room-android-menu">Room menu</h2>
+                  <h2 id="room-android-menu">Playback</h2>
                   <div className="room-settings-group">
                     {/* No Share / Screen share here: Lobby "Share
                         invite" and the top-bar screen icon are the
@@ -4109,12 +4192,13 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                         : msg.senderId === session?.participantId;
                       const msgTime = msg.createdAtMs || msg.timestamp || msg.createdAt;
                       const sender = roomState?.participants?.find(({ id }) => id === msg.senderId);
+                      const senderLabel = msg.senderName ?? sender?.name ?? 'Listener';
                       return (
-                        <div key={msg.id} className={`flex flex-col ${mine ? 'items-end' : 'items-start'}`}>
+                        <div key={msg.id} data-msg-id={msg.id} data-highlight={chatHighlightId === msg.id || undefined} className={`flex flex-col ${mine ? 'items-end' : 'items-start'}`}>
                           <span className="room-message-byline mb-1 text-[10px] font-semibold text-zinc-500">
                             <ListenerAvatar avatar={sender?.avatar ?? msg.senderAvatar} />
                             <span><ListenerDot color={sender?.color ?? msg.senderColor} />
-                            {msg.senderName ?? sender?.name}
+                            {senderLabel}
                             {msgTime ? ` • ${new Date(msgTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : ''}
                             </span>
                           </span>
@@ -4124,7 +4208,33 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                               mine ? 'bg-violet-600 text-white' : 'bg-white/10 text-zinc-100'
                             }`}
                           >
-                            {msg.text}
+                            {msg.replyTo && <ReplyQuote reply={msg.replyTo} onJump={jumpToRoomMessage} />}
+                            {msg.media && (
+                              <ChatMediaAttachment
+                                url={msg.media.localUrl ? '' : `${API_URL}/api/rooms/${encodeURIComponent(roomCode)}/media/${encodeURIComponent(msg.media.id)}`}
+                                localUrl={msg.media.localUrl}
+                                token={session?.sessionToken}
+                                kind={msg.media.kind}
+                                expiredText="Cleared when the room ended."
+                              />
+                            )}
+                            {msg.text && <span>{msg.text}</span>}
+                            <div className="chat-msg-footer">
+                              <span />
+                              <button
+                                type="button"
+                                className="chat-reply-trigger"
+                                aria-label={`Reply to ${senderLabel}`}
+                                onClick={() => setChatReplyTo({
+                                  id: msg.id,
+                                  senderName: senderLabel,
+                                  text: msg.text || '',
+                                  mediaKind: msg.media?.kind || null,
+                                })}
+                              >
+                                <Reply size={13} aria-hidden="true" /> Reply
+                              </button>
+                            </div>
                           </div>
                           <ChatSongRequest request={roomState?.songRequests?.[msg.id]}
                             guestControls={Boolean(roomState?.settings?.allowGuestControl)}
@@ -4140,7 +4250,31 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                   {!isDemo && roomState?.settings?.allowSongRequests !== false && (
                     <p className="mt-2 text-xs">Type /request followed by a song name.</p>
                   )}
+                  <ReplyDraftBar replyTo={chatReplyTo} onClear={() => setChatReplyTo(null)} />
+                  <MediaDraftBar draft={chatMediaDraft} ephemeral onClear={() => setChatMediaDraft((prev) => {
+                    if (prev?.previewUrl) URL.revokeObjectURL(prev.previewUrl);
+                    return null;
+                  })} />
+                  {chatMediaError && <p role="alert" className="mt-1.5 text-xs text-rose-400">{chatMediaError}</p>}
                   <form onSubmit={handleSendChat} className="room-composer mt-3 flex items-center gap-2">
+                    <input
+                      ref={chatFileRef}
+                      type="file"
+                      accept={CHAT_MEDIA_ACCEPT}
+                      hidden
+                      onChange={handlePickChatMedia}
+                      aria-label="Attach image or video"
+                    />
+                    <button
+                      type="button"
+                      className="chat-attach-btn text-zinc-300 hover:text-white"
+                      disabled={!roomConnected || chatMediaBusy}
+                      onClick={() => chatFileRef.current?.click()}
+                      aria-label="Attach image or video"
+                      title="Attach temporary image or video"
+                    >
+                      <ImagePlus className="h-4 w-4" aria-hidden="true" />
+                    </button>
                     <input
                       type="text"
                       maxLength={500}
@@ -4153,11 +4287,12 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                     <button
                       type="submit"
                       className="flex h-9 w-9 items-center justify-center rounded-full bg-white text-zinc-950 hover:bg-zinc-200 cursor-pointer"
-                      aria-label="Send message"
+                      aria-label={chatMediaBusy ? 'Uploading attachment' : 'Send message'}
+                      aria-busy={chatMediaBusy || undefined}
                       data-tone="primary"
-                      disabled={!roomConnected || !chatText.trim()}
+                      disabled={!roomConnected || chatMediaBusy || (!chatText.trim() && !chatMediaDraft)}
                     >
-                      <Send className="h-3.5 w-3.5" />
+                      {chatMediaBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
                     </button>
                   </form>
                 </div>

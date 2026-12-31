@@ -145,20 +145,35 @@ model RoomInvite {
 }
 
 model CommunityMessage {
-  id          String         @id @default(cuid())
+  id          String                 @id @default(cuid())
   senderId    String
   recipientId String
   clientKey   String?
   text        String
-  createdAt   DateTime       @default(now())
+  replyToId   String?
+  replyTo     CommunityMessage?      @relation("MessageReply", fields: [replyToId], references: [id], onDelete: SetNull)
+  replies     CommunityMessage[]     @relation("MessageReply")
+  media       CommunityMessageMedia?
+  createdAt   DateTime               @default(now())
   readAt      DateTime?
-  sender      AccountProfile @relation("MessageSender", fields: [senderId], references: [userId], onDelete: Cascade)
-  recipient   AccountProfile @relation("MessageRecipient", fields: [recipientId], references: [userId], onDelete: Cascade)
+  sender      AccountProfile         @relation("MessageSender", fields: [senderId], references: [userId], onDelete: Cascade)
+  recipient   AccountProfile         @relation("MessageRecipient", fields: [recipientId], references: [userId], onDelete: Cascade)
 
   @@index([senderId, createdAt])
   @@index([recipientId, createdAt])
+  @@index([replyToId])
   @@unique([senderId, clientKey])
   @@index([senderId, recipientId, createdAt])
+}
+
+model CommunityMessageMedia {
+  id          String           @id @default(cuid())
+  messageId   String           @unique
+  kind        String
+  contentType String
+  bytes       Bytes
+  createdAt   DateTime         @default(now())
+  message     CommunityMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
 }
 
 model ProfileFollow {

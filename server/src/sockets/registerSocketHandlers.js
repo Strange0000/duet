@@ -1277,7 +1277,10 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
       const v = validate(chatSendSchema, raw);
       if (!v.ok) return reply(ack, { ok: false, error: v.error });
 
-      const res = store.addChatMessage(ctx.room.code, ctx.participant.id, v.data.text, v.data.clientMsgId);
+      const res = store.addChatMessage(ctx.room.code, ctx.participant.id, v.data.text, v.data.clientMsgId, {
+        replyToId: v.data.replyToId,
+        mediaId: v.data.mediaId,
+      });
       if (res.error) return reply(ack, { ok: false, code: res.code, error: res.error });
 
       // D3: a retry with the same clientMsgId returns the first

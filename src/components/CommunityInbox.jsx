@@ -3,11 +3,13 @@ import { useScreenReady } from '../services/useScreenReady';
 import { useStudioActivity } from '../services/studioActivity';
 import { useFeature } from '../services/features';
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Bell, CalendarDays, Disc3, Headphones, Heart, MessageCircle, Radio, RefreshCw, Search, Send, UserPlus, X } from 'lucide-react';
+import { ArrowLeft, Bell, CalendarDays, Disc3, Headphones, Heart, ImagePlus, MessageCircle, Radio, RefreshCw, Reply, Search, Send, UserPlus, X } from 'lucide-react';
 import { communityRequest, useCommunityData, useCommunitySession, useCommunitySessionLoad } from '../services/communityClient';
+import { API_URL } from '../services/apiClient';
 import { clearIntentKey, intentKey } from '../services/idempotency';
 import { LoadMore, mergePage } from './LoadMore';
 import { CommunityAvatar, displayHandle, postLink, profilePath } from './CommunityIdentity';
+import ChatMediaAttachment, { CHAT_MEDIA_ACCEPT, MediaDraftBar, ReplyDraftBar, ReplyQuote, validateChatMediaFile } from './ChatMediaAttachment';
 import './Community.css';
 import './AndroidNotifications.css';
 import { isAndroidApp } from '../utils/androidApp';
@@ -69,11 +71,18 @@ function Thread({ handle, token, change }) {
   }
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [replyTo, setReplyTo] = useState(null);
+  const [mediaDraft, setMediaDraft] = useState(null);
+  const [highlightedId, setHighlightedId] = useState(null);
+  const fileRef = useRef(null);
   const seen = useRef(null);
   const [sending, setSending] = useState(null);
   const list = useRef(null);
   const sendKey = useRef(null); // D3: same key on retry of this draft
   const followBottom = useRef(true);
+  useEffect(() => () => {
+    if (mediaDraft?.previewUrl) URL.revokeObjectURL(mediaDraft.previewUrl);
+  }, [mediaDraft?.previewUrl]);
   const messages = resource.data?.messages;
   // Retain every seen message: merging only older+latest dropped the
   // message a poll shifted out of the latest page, and the load-older
@@ -118,24 +127,66 @@ function Thread({ handle, token, change }) {
   if (!resource.data?.peer || !Array.isArray(resource.data.messages)) return <ServiceStatus resource={resource} hasToken />;
   const { peer, canSend } = resource.data;
 
+  function handlePickMedia(event) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    const checked = validateChatMediaFile(file);
+    if (!checked.ok) {
+      setError(checked.error);
+      return;
+    }
+    setError('');
+    setMediaDraft((prev) => {
+      if (prev?.previewUrl) URL.revokeObjectURL(prev.previewUrl);
+      return { file, kind: checked.kind, previewUrl: URL.createObjectURL(file) };
+    });
+  }
+
+  function jumpToMessage(id) {
+    const el = list.current?.querySelector(`[data-msg-id="${CSS.escape(id)}"]`);
+    if (!el) return;
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setHighlightedId(id);
+    setTimeout(() => setHighlightedId((curr) => (curr === id ? null : curr)), 1400);
+  }
+
   async function send(event) {
     event.preventDefault();
     const draft = text.trim();
-    if (!draft || busy) return;
+    const attached = mediaDraft;
+    const replying = replyTo;
+    if ((!draft && !attached) || busy) return;
     followBottom.current = true;
     setBusy(true);
-    setSending({ text: draft, previous: messages.at(-1)?.id });
+    setSending({ text: draft, replyTo: replying, mediaKind: attached?.kind, previous: messages.at(-1)?.id });
     edit('');
+    setReplyTo(null);
+    setMediaDraft(null);
     setError('');
     try {
+      let body;
+      const keyInput = path + '\n' + draft + (replying ? '\n' + replying.id : '') + (attached ? '\n' + attached.file.name + ':' + attached.file.size : '');
+      if (attached) {
+        const form = new FormData();
+        form.append('text', draft);
+        if (replying?.id) form.append('replyToId', replying.id);
+        form.append('media', attached.file);
+        body = form;
+      } else {
+        body = { text: draft, ...(replying?.id && { replyToId: replying.id }) };
+      }
       const { message } = await communityRequest(path, token, {
-        method: 'POST', body: { text: draft }, clientKey: intentKey(sendKey, path + '\n' + draft),
+        method: 'POST', body, clientKey: intentKey(sendKey, keyInput),
       });
       clearIntentKey(sendKey);
+      if (attached?.previewUrl) URL.revokeObjectURL(attached.previewUrl);
       resource.update(current => current.messages.some(item => item.id === message.id)
         ? current : { ...current, messages: [...current.messages, message] });
     } catch (failure) {
       if (!drafts?.has(path)) edit(draft);
+      if (replying) setReplyTo(replying);
+      if (attached) setMediaDraft(attached);
       setError(failure.message);
     } finally {
       setSending(null);
@@ -164,21 +215,66 @@ function Thread({ handle, token, change }) {
         const el = event.currentTarget;
         followBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 64;
       }}>
-      {allMessages.map((message) => <li key={message.id} data-mine={message.mine}>
-        <p>{message.text}</p><time dateTime={message.createdAt}>{formatDate.format(new Date(message.createdAt))}</time>
-      </li>)}
+      {allMessages.map((message) => (
+        <li key={message.id} data-msg-id={message.id} data-mine={message.mine} data-highlight={highlightedId === message.id || undefined}>
+          {message.replyTo && <ReplyQuote reply={message.replyTo} onJump={jumpToMessage} />}
+          {message.media && (
+            <ChatMediaAttachment
+              url={`${API_URL}/api/community/inbox/media/${encodeURIComponent(message.media.id)}`}
+              token={token}
+              kind={message.media.kind}
+              expiredText="Attachment unavailable."
+            />
+          )}
+          {message.text && <p>{message.text}</p>}
+          <div className="chat-msg-footer">
+            <time dateTime={message.createdAt}>{formatDate.format(new Date(message.createdAt))}</time>
+            {messagingEnabled && canSend && (
+              <button
+                type="button"
+                className="chat-reply-trigger"
+                aria-label={`Reply to ${message.mine ? 'your message' : peer.name}`}
+                onClick={() => setReplyTo({
+                  id: message.id,
+                  senderName: message.mine ? 'You' : peer.name,
+                  text: message.text,
+                  mediaKind: message.media?.kind || null,
+                })}
+              >
+                <Reply size={13} aria-hidden="true" /> Reply
+              </button>
+            )}
+          </div>
+        </li>
+      ))}
       {sending && !allMessages.slice(allMessages.findIndex(m => m.id === sending.previous) + 1)
         .some(m => m.mine && m.text === sending.text) && (
-        <li data-mine="true" aria-busy="true"><p>{sending.text}</p><small role="status">Sending…</small></li>
+        <li data-mine="true" aria-busy="true">
+          {sending.replyTo && <ReplyQuote reply={sending.replyTo} />}
+          {sending.text && <p>{sending.text}</p>}
+          {sending.mediaKind && <small>Uploading {sending.mediaKind}…</small>}
+          <small role="status">Sending…</small>
+        </li>
       )}
     </ol> : <div className="social-thread-empty">
       <p>No messages yet. Say hello or drop a song to listen together.</p>
     </div>}
-    {!messagingEnabled ? <p className="social-thread-empty">Sending messages is currently disabled.</p> : canSend ? <form className="social-message-form" onSubmit={send}>
-      <label><span className="sr-only">Message</span><textarea required maxLength={1000} rows={1} value={text} disabled={busy}
-        placeholder="Write a message…" onChange={(event) => edit(event.target.value)} /></label>
-      <button type="submit" data-tone="primary" disabled={busy || !text.trim()} aria-label="Send message"><Send size={17} aria-hidden="true" /></button>
-    </form> : <p className="social-thread-empty"><a href={profilePath(peer.handle)}>Follow {peer.name}</a> to start a conversation.</p>}
+    {!messagingEnabled ? <p className="social-thread-empty">Sending messages is currently disabled.</p> : canSend ? <>
+      <ReplyDraftBar replyTo={replyTo} onClear={() => setReplyTo(null)} />
+      <MediaDraftBar draft={mediaDraft} onClear={() => setMediaDraft((prev) => {
+        if (prev?.previewUrl) URL.revokeObjectURL(prev.previewUrl);
+        return null;
+      })} />
+      <form className="social-message-form" onSubmit={send}>
+        <input ref={fileRef} type="file" accept={CHAT_MEDIA_ACCEPT} hidden onChange={handlePickMedia} aria-label="Attach image or video" />
+        <button type="button" className="chat-attach-btn" disabled={busy} onClick={() => fileRef.current?.click()} aria-label="Attach image or video" title="Attach image or video">
+          <ImagePlus size={18} aria-hidden="true" />
+        </button>
+        <label><span className="sr-only">Message</span><textarea maxLength={1000} rows={1} value={text} disabled={busy}
+          placeholder="Write a message…" onChange={(event) => edit(event.target.value)} /></label>
+        <button type="submit" data-tone="primary" disabled={busy || (!text.trim() && !mediaDraft)} aria-label="Send message"><Send size={17} aria-hidden="true" /></button>
+      </form>
+    </> : <p className="social-thread-empty"><a href={profilePath(peer.handle)}>Follow {peer.name}</a> to start a conversation.</p>}
     {error && <p role="alert" className="social-thread-empty">{error}</p>}
   </section>;
 }
