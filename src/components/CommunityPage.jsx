@@ -16,6 +16,8 @@ export { MOOD_FILTERS, matchesMood };
 import { CommunityAvatar, profilePath, postLink } from './CommunityIdentity';
 export { CommunityAvatar, profilePath, postLink };
 import './Community.css';
+import LoadingState from './LoadingState';
+import { dedupeById } from '../utils/dedupe';
 
 const postPath = (id) => '/posts/' + encodeURIComponent(id);
 const date = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
@@ -390,10 +392,10 @@ export function MorePosts({ resource, path, token }) {
 
 export function Posts({ resource, token, viewer, onListen, empty, onFollow, showFollow = true, savedOnly = false }) {
   if (resource.error) return <div className="social-empty"><p role="alert">{resource.error}</p><button type="button" onClick={resource.refresh}>Try again</button></div>;
-  if (!resource.data) return <p role="status" className="social-empty">Loading posts…</p>;
+  if (!resource.data) return <LoadingState label="Loading posts…" onRetry={resource.refresh} />;
   if (!resource.data.posts.length) return empty;
   return <div className="social-feed">
-    {resource.data.posts.map((post) => <div key={post.id} data-post-id={post.id}><CommunityPost post={post} viewer={viewer} token={token} onListen={onListen} showFollow={showFollow}
+    {dedupeById(resource.data.posts).map((post) => <div key={post.id} data-post-id={post.id}><CommunityPost post={post} viewer={viewer} token={token} onListen={onListen} showFollow={showFollow}
       onFollow={(handle, state) => {
         onFollow?.(handle, state);
         resource.update((current) => ({ ...current, posts: current.posts.map((entry) => entry.author.handle === handle

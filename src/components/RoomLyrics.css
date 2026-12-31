@@ -124,3 +124,7 @@
   border-radius: 999px;
   font-weight: 700;
 }
+
+/* 1.0.34 lyrics strip (Android pins it above nav in android1034.css) */
+.duet-lyrics-strip { display:flex; align-items:center; gap:.6rem; padding:.5rem .75rem; margin-bottom:.5rem; border-radius:.75rem; background:var(--room-field,#f3f7f4); color:inherit; }
+.duet-lyrics-strip-line { flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-weight:700; }

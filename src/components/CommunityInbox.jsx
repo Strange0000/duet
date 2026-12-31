@@ -75,6 +75,7 @@ function Thread({ handle, token, change }) {
   const [mediaDraft, setMediaDraft] = useState(null);
   const [highlightedId, setHighlightedId] = useState(null);
   const fileRef = useRef(null);
+  const composerRef = useRef(null);
   const seen = useRef(null);
   const [sending, setSending] = useState(null);
   const list = useRef(null);
@@ -194,6 +195,8 @@ function Thread({ handle, token, change }) {
     } finally {
       setSending(null);
       setBusy(false);
+      // F: keep keyboard/focus in the composer after sending.
+      composerRef.current?.focus();
     }
   }
 
@@ -273,7 +276,7 @@ function Thread({ handle, token, change }) {
         <button type="button" className="chat-attach-btn" disabled={busy} onClick={() => fileRef.current?.click()} aria-label="Attach image or video" title="Attach image or video">
           <ImagePlus size={18} aria-hidden="true" />
         </button>
-        <label><span className="sr-only">Message</span><textarea maxLength={1000} rows={1} value={text} disabled={busy}
+        <label><span className="sr-only">Message</span><textarea ref={composerRef} maxLength={1000} rows={1} value={text}
           placeholder="Write a message…" onChange={(event) => edit(event.target.value)} /></label>
         <button type="submit" data-tone="primary" disabled={busy || (!text.trim() && !mediaDraft)} aria-label="Send message"><Send size={17} aria-hidden="true" /></button>
       </form>

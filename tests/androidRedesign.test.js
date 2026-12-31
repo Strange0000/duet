@@ -62,10 +62,10 @@ describe('Android-only redesign & P0 bug fixes', () => {
     expect(read('src/glass-themes.css')).toContain('color: var(--room-ink) !important;');
   });
 
-  it('bumps Android version to 1.0.33 / 432', () => {
+  it('bumps Android version to 1.0.34 / 433', () => {
     const gradle = read('android/app/build.gradle');
-    expect(gradle).toContain("appVersionName = '1.0.33'");
-    expect(gradle).toContain('appVersionCode = 432');
+    expect(gradle).toContain("appVersionName = '1.0.34'");
+    expect(gradle).toContain('appVersionCode = 433');
   });
 
   it('hides docked bar & resize chrome during Android PiP', () => {

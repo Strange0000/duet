@@ -1,4 +1,6 @@
 import { useFeature } from '../services/features';
+import LoadingState from './LoadingState';
+import { dedupeById } from '../utils/dedupe';
 import React, { useEffect, useRef, useState } from 'react';
 import { Bookmark, CalendarDays, Clock, Disc3, Headphones, LayoutGrid, MessageCircle, Plus, Radio, Rows3, Settings, Share2, Sparkles, Trash2, UsersRound, X } from 'lucide-react';
 import { isAndroidApp } from '../utils/androidApp';
@@ -114,7 +116,7 @@ function ProfileContent({ handle, viewer, token, onListen }) {
   const hosted = useCommunityData(!androidProfile && tab === 'rooms' ? path + '/rooms' : null, token);
   const profile = ownSummary ?? resource.data?.profile;
   if (resource.error) return <main className="social-page"><h1>Profile</h1><p role="alert">{resource.error} <button type="button" onClick={resource.refresh}>Try again</button></p></main>;
-  if (!profile) return <main className="social-page"><p role="status">Loading profile…</p></main>;
+  if (!profile) return <main className="social-page"><LoadingState label="Loading profile…" onRetry={resource.refresh} /></main>;
 
   const handleDisplay = displayHandle(profile);
   const profileActions = own ? <><a className="studio-app-button" data-variant="primary" href="/settings/profile">Edit profile</a><ShareControl path={profilePath(handle)} label="Share profile" /></>
@@ -260,7 +262,7 @@ function ProfileContent({ handle, viewer, token, onListen }) {
           <section className="duet-profile-section" aria-label="Moments">
             {posts.data?.posts.length ? (
               <ul className="social-profile-grid" aria-label="Moments">
-                {posts.data.posts.map(({ id, text, song, hasPhoto, hasVideo }) => (
+                {dedupeById(posts.data.posts).map(({ id, text, song, hasPhoto, hasVideo }) => (
                   <li key={id}>
                     <a href={postLink(id)} aria-label={text || song?.title || (hasVideo ? 'Video post' : 'Photo post')}
                       onClick={(e) => { e.preventDefault(); triggerNativeHaptic(); setOpenPostId(id); }}>

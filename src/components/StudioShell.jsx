@@ -246,9 +246,10 @@ function ShellContent({ path, theme, onThemeChange, toolbar, children }) {
   const [backdrop, setBackdrop] = useState(() => {
     try {
       const saved = localStorage.getItem(LOBBY_THEME_KEY);
-      if (Object.hasOwn(THEME_CONFIG, saved)) return saved;
+      if (saved === 'studio' || Object.hasOwn(THEME_CONFIG, saved)) return saved;
     } catch { /* Use the Studio backdrop when storage is unavailable. */ }
-    return 'studio';
+    // E: Android default is Plum Velvet; web keeps Studio backdrop.
+    return isAndroidApp() ? 'velvet' : 'studio';
   });
   const [glass, setGlass] = useState(getGlassAppearance);
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -290,6 +291,13 @@ function ShellContent({ path, theme, onThemeChange, toolbar, children }) {
     '--studio-backdrop': backdropConfig.image ? `url(${backdropConfig.image})` : 'none',
     '--studio-mesh-dark': backdropConfig.mesh,
     '--studio-mesh-light': backdropConfig.lightMesh,
+    // E (1.0.34): theme registry vars — components read these instead
+    // of hard-coded colours, so picking a theme changes accent
+    // everywhere (nav, sound bar, lyrics strip, sidebar) instantly.
+    '--theme-accent': appearance === 'light' ? (backdropConfig.lightAccent || backdropConfig.accent) : backdropConfig.accent,
+    '--theme-secondary': backdropConfig.secondary,
+    '--theme-canvas': backdropConfig.canvas,
+    '--theme-paper': backdropConfig.paper,
   } : undefined;
   // Android profile is the flat Instagram page: no logo/bell/gear
   // toolbar (profile carries its own handle/create/menu bar) and a
@@ -335,6 +343,12 @@ function ShellContent({ path, theme, onThemeChange, toolbar, children }) {
           setMenuOpen(false);
         }
       }}>
+      {compact && (
+        <button type="button" className="duet-sidebar-close" aria-label="Close sidebar"
+          onClick={() => setMenuOpen(false)}>
+          <X size={20} aria-hidden="true" />
+        </button>
+      )}
       {isAndroidApp() ? (
         <nav aria-label="Duet menu" className="duet-sidebar-menu">
           {[
@@ -378,27 +392,13 @@ function ShellContent({ path, theme, onThemeChange, toolbar, children }) {
             </span>
             <span className="studio-switch" data-on={appearance === 'dark'} aria-hidden="true"><span /></span>
           </button>
-          <div className="studio-sidebar-appearance-row studio-sidebar-theme-row" role="button" tabIndex={0}
-            aria-label={`Theme, current ${backdropConfig.name}. Tap to change`}
-            onClick={event => {
-              if (!event.target.closest('.backdrop-picker')) {
-                event.currentTarget.querySelector('.backdrop-picker > button')?.click();
-              }
-            }}
-            onKeyDown={event => {
-              if (event.target.closest('.backdrop-picker')) return;
-              if (event.key === 'Enter' || event.key === ' ') {
-                event.preventDefault();
-                event.currentTarget.querySelector('.backdrop-picker > button')?.click();
-              }
-            }}>
+          <div className="studio-sidebar-theme-inline">
             <span className="studio-sidebar-theme-swatch" aria-hidden="true"
               style={{ background: backdropConfig.swatch }} />
             <span className="studio-sidebar-appearance-label">Theme
               <small>{backdropConfig.name}</small>
             </span>
-            <BackdropPicker lobby theme={backdrop} onChange={chooseBackdrop} glass={glass} onGlassChange={chooseGlass} />
-            <ChevronRight size={18} aria-hidden="true" />
+            <BackdropPicker lobby inline theme={backdrop} onChange={chooseBackdrop} glass={glass} onGlassChange={chooseGlass} />
           </div>
         </nav>
       )}

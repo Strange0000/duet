@@ -70,8 +70,17 @@ export function shouldReportRealDuration({
  * moment after every switch. When the server duration is unknown (0), fall
  * back to the track's stored duration.
  */
+export const DURATION_THRESHOLD_SEC = 5;
 export function resolveNowPlayingDurationSec({ trackDurationSec, playbackDurationMs }) {
   const playbackSec = Math.round((playbackDurationMs || 0) / 1000);
+  const trackSec = Math.round(trackDurationSec || 0);
+  // R6 (1.0.34): one duration on screen. YouTube/server duration and
+  // the track's stored duration differed by a few seconds (04:17 vs
+  // 04:13) and the UI flipped between them. Within the threshold the
+  // track duration wins (stable); a large gap means a different cut,
+  // so the server playback duration wins.
+  if (playbackSec > 0 && trackSec > 0
+    && Math.abs(playbackSec - trackSec) <= DURATION_THRESHOLD_SEC) return trackSec;
   if (playbackSec > 0) return playbackSec;
   return trackDurationSec || 1;
 }

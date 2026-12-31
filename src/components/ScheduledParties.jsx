@@ -7,6 +7,8 @@ import { getPublicOrigin } from '../desktop/desktop.js';
 import { publicOrigin } from '../desktop/desktop.js';
 import { isAndroidApp } from '../utils/androidApp';
 import { postAndroidNotification } from '../services/androidNotifications';
+import LoadingState from './LoadingState';
+import { dedupeById } from '../utils/dedupe';
 
 const button = 'inline-flex min-h-12 items-center rounded-xl border border-green-200 px-4 font-bold text-green-900 disabled:opacity-50';
 const input = 'block min-h-12 w-full rounded-xl border border-green-200 px-3';
@@ -257,13 +259,13 @@ function PartyPlanner() {
     <section className="party-card space-y-3" aria-labelledby="parties-list">
       <h2 id="parties-list" className="text-xl font-bold">Your schedule</h2>
       {error && <PartyError error={error} retry={retry} />}
-      {data?.parties.length ? <PartyList parties={data.parties} schedulingEnabled={schedulingEnabled} onPlanAgain={(name) => {
+      {data?.parties.length ? <PartyList parties={dedupeById(data.parties)} schedulingEnabled={schedulingEnabled} onPlanAgain={(name) => {
         setCreated(null);
         setFeedback('');
         setTitle(name);
         titleInput.current?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
         titleInput.current?.focus();
-      }} /> : <p role="status">{data ? 'No scheduled rooms yet.' : error ? '' : 'Loading your schedule…'}</p>}
+      }} /> : data ? <p role="status">No scheduled rooms yet.</p> : error ? null : <LoadingState label="Loading your schedule…" onRetry={retry} />}
     </section>
     </div>
   </>;
