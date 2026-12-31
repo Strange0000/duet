@@ -743,7 +743,7 @@
 }
 }
 
-/* Batch A (1.0.25) Edit profile + sidebar Appearance. Lazy chunk, so
+/* Batch A (1.0.26) Edit profile + sidebar Appearance. Lazy chunk, so
    no dark-only fills and no fixed-height second scroller: the shell
    content is the one scroller, surfaces follow the theme vars. */
 @media (max-width:767px){

@@ -1,4 +1,4 @@
-/* Android layout/contrast/scroll contract (1.0.22, batch A 1.0.25).
+/* Android layout/contrast/scroll contract (1.0.22, batch A 1.0.26).
    Imported near-last in main.jsx; lazy-chunk CSS loads after it, so
    Community.css/DuetProfile.css carry the same contract instead of
    dark-only fixed-height rules. Fixed toolbar + floating purple pill

@@ -220,7 +220,7 @@
   border-color: rgba(168, 85, 247, .4);
 }
 
-/* Batch A (1.0.25) mobile layout contract. This file is a lazy chunk:
+/* Batch A (1.0.26) mobile layout contract. This file is a lazy chunk:
    it loads AFTER android1022.css, so it must never re-impose the old
    fixed-height/dark-only rules. Contract: toolbar + pill dock fixed,
    .studio-app-content is the one scroller (chat/inbox keep their inner
