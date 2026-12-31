@@ -1,5 +1,5 @@
 import { registerVocalCoach } from './vocalCoach.js';
-import { CHAT_MEDIA_LIMITS, validateChatMedia } from './chatMediaValidation.js';
+import { CHAT_MEDIA_LIMITS, formatMediaMB, readDmMediaLimits, validateChatMedia } from './chatMediaValidation.js';
 import { readInbox } from './inboxRead.js';
 import { readFeed } from './feedRead.js';
 import { timed } from './readTiming.js';
@@ -262,6 +262,41 @@ export function createCommunity(prisma, accounts, liveRooms = () => [], isRoomMe
   });
   const messagePeer = (handle) => byHandle(handle, { userId: true, ...publicFields });
 
+  const dmMediaLimits = readDmMediaLimits();
+  const readDmMediaUsage = async (userId) => {
+    if (typeof prisma.$queryRaw !== 'function') {
+      return { userUsedBytes: 0, globalUsedBytes: 0 };
+    }
+    const [userRows, globalRows] = await Promise.all([
+      prisma.$queryRaw`
+        SELECT COALESCE(SUM(octet_length(mm."bytes")), 0)::bigint AS total
+        FROM "CommunityMessageMedia" mm
+        JOIN "CommunityMessage" m ON m."id" = mm."messageId"
+        WHERE m."senderId" = ${userId}
+      `,
+      prisma.$queryRaw`
+        SELECT COALESCE(SUM(octet_length("bytes")), 0)::bigint AS total
+        FROM "CommunityMessageMedia"
+      `,
+    ]);
+    return {
+      userUsedBytes: Number(userRows?.[0]?.total ?? 0),
+      globalUsedBytes: Number(globalRows?.[0]?.total ?? 0),
+    };
+  };
+
+  router.get('/inbox/media-quota', signedIn, handle(async (req, res) => {
+    const { userUsedBytes, globalUsedBytes } = await readDmMediaUsage(req.viewer.userId);
+    res.json({
+      usedBytes: userUsedBytes,
+      userQuotaBytes: dmMediaLimits.userQuotaBytes,
+      remainingBytes: Math.max(0, dmMediaLimits.userQuotaBytes - userUsedBytes),
+      imageMaxBytes: dmMediaLimits.imageMaxBytes,
+      videoMaxBytes: dmMediaLimits.videoMaxBytes,
+      globalFull: globalUsedBytes >= dmMediaLimits.globalQuotaBytes,
+    });
+  }));
+
   router.get('/inbox/media/:id', signedIn, handle(async (req, res) => {
     const viewerId = req.viewer.userId;
     const item = await prisma.communityMessageMedia.findUnique({
@@ -360,7 +395,7 @@ export function createCommunity(prisma, accounts, liveRooms = () => [], isRoomMe
       ? readUpload(req, res, (error) => {
           if (error) {
             return res.status(error.status === 413 ? 413 : 400).json({
-              error: 'Choose an image up to 5 MB or a video up to 15 MB.',
+              error: `Choose an image up to ${formatMediaMB(dmMediaLimits.imageMaxBytes)} or a video up to ${formatMediaMB(dmMediaLimits.videoMaxBytes)}.`,
             });
           }
           next();
@@ -381,8 +416,13 @@ export function createCommunity(prisma, accounts, liveRooms = () => [], isRoomMe
         const file = form.get('media');
         if (file && typeof file.arrayBuffer === 'function') {
           const buf = Buffer.from(await file.arrayBuffer());
-          const checked = validateChatMedia(buf);
-          if (!checked.ok) return res.status(400).json({ error: checked.error });
+          const checked = validateChatMedia(buf, dmMediaLimits);
+          if (!checked.ok) {
+            return res.status(checked.code === 'MEDIA_TOO_LARGE' ? 413 : 400).json({
+              error: checked.error,
+              ...(checked.code && { code: checked.code }),
+            });
+          }
           mediaRecord = { kind: checked.kind, contentType: checked.contentType, bytes: buf };
         }
       } catch {
@@ -407,6 +447,26 @@ export function createCommunity(prisma, accounts, liveRooms = () => [], isRoomMe
       prisma.communityMessage.findFirst({ where: messagePair(senderId, recipientId), select: { id: true } }),
     ]);
     if (!following && !existing) return res.status(403).json({ error: 'Follow this listener to start a conversation.' });
+
+    if (mediaRecord) {
+      const { userUsedBytes, globalUsedBytes } = await readDmMediaUsage(senderId);
+      if (userUsedBytes + mediaRecord.bytes.length > dmMediaLimits.userQuotaBytes) {
+        const remainingBytes = Math.max(0, dmMediaLimits.userQuotaBytes - userUsedBytes);
+        return res.status(413).json({
+          code: 'DM_MEDIA_USER_QUOTA',
+          error: `DM media quota reached: ${formatMediaMB(userUsedBytes)} of ${formatMediaMB(dmMediaLimits.userQuotaBytes)} used (${formatMediaMB(remainingBytes)} left). Send a text message instead.`,
+          usedBytes: userUsedBytes,
+          quotaBytes: dmMediaLimits.userQuotaBytes,
+          remainingBytes,
+        });
+      }
+      if (globalUsedBytes + mediaRecord.bytes.length > dmMediaLimits.globalQuotaBytes) {
+        return res.status(507).json({
+          code: 'DM_MEDIA_STORAGE_FULL',
+          error: 'DM media storage is temporarily full to protect database space. Please send a text message or try again later.',
+        });
+      }
+    }
 
     let validReplyToId = null;
     if (typeof rawReplyToId === 'string' && rawReplyToId.trim()) {

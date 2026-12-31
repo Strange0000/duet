@@ -4,8 +4,11 @@ import { Film, Image as ImageIcon, Reply, X } from 'lucide-react';
 export const CHAT_MEDIA_ACCEPT = 'image/jpeg,image/png,image/webp,video/mp4,video/webm';
 export const IMAGE_MAX_BYTES = 5 * 1024 * 1024;
 export const VIDEO_MAX_BYTES = 15 * 1024 * 1024;
+export const DM_IMAGE_MAX_BYTES = 5 * 1024 * 1024;
+export const DM_VIDEO_MAX_BYTES = 10 * 1024 * 1024;
+export const DM_USER_QUOTA_MB = 25;
 
-export function validateChatMediaFile(file) {
+export function validateChatMediaFile(file, limits = {}) {
   if (!file) return { ok: false, error: 'Choose an image or video.' };
   const type = String(file.type || '').toLowerCase();
   const isImage = ['image/jpeg', 'image/png', 'image/webp'].includes(type);
@@ -13,9 +16,12 @@ export function validateChatMediaFile(file) {
   if (!isImage && !isVideo) {
     return { ok: false, error: 'Only JPG, PNG, WebP images and MP4/WebM videos are supported.' };
   }
-  const limit = isVideo ? VIDEO_MAX_BYTES : IMAGE_MAX_BYTES;
+  const imageMax = limits.imageMaxBytes ?? IMAGE_MAX_BYTES;
+  const videoMax = limits.videoMaxBytes ?? VIDEO_MAX_BYTES;
+  const limit = isVideo ? videoMax : imageMax;
   if (file.size > limit) {
-    return { ok: false, error: isVideo ? 'Videos must be 15 MB or smaller.' : 'Images must be 5 MB or smaller.' };
+    const label = `${Math.round(limit / (1024 * 1024))} MB`;
+    return { ok: false, error: isVideo ? `Videos must be ${label} or smaller.` : `Images must be ${label} or smaller.` };
   }
   return { ok: true, kind: isVideo ? 'video' : 'image', contentType: type };
 }
@@ -68,7 +74,11 @@ export function MediaDraftBar({ draft, onClear, ephemeral = false }) {
       )}
       <div className="chat-draft-copy">
         <strong>{draft.kind === 'video' ? 'Video ready' : 'Image ready'}</strong>
-        <span>{ephemeral ? 'Clears when the room ends' : draft.file?.name || 'Saved in conversation'}</span>
+        <span>
+          {ephemeral
+            ? 'Clears when the room ends'
+            : `${draft.file?.name || 'Saved in conversation'} · max 5 MB img / 10 MB vid (${DM_USER_QUOTA_MB} MB/account)`}
+        </span>
       </div>
       <button type="button" className="chat-draft-close" onClick={onClear} aria-label="Remove attachment">
         <X size={16} aria-hidden="true" />

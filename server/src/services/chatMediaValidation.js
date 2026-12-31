@@ -1,9 +1,37 @@
+const MB = 1024 * 1024;
+
+function parsePositiveBytes(value, fallback) {
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : fallback;
+}
+
 export const CHAT_MEDIA_LIMITS = {
-  imageMaxBytes: 5 * 1024 * 1024,
-  videoMaxBytes: 15 * 1024 * 1024,
+  imageMaxBytes: 5 * MB,
+  videoMaxBytes: 15 * MB,
   allowedImages: ['image/jpeg', 'image/png', 'image/webp'],
   allowedVideos: ['video/mp4', 'video/webm'],
 };
+
+/**
+ * Persistent DM media limits sized for Neon Postgres 1 GB free tier.
+ * Keeps ~500 MB reserved for relational tables, WAL, and indexes.
+ * Never deletes existing user media automatically.
+ */
+export function readDmMediaLimits(env = process.env) {
+  return {
+    imageMaxBytes: parsePositiveBytes(env.DM_MEDIA_IMAGE_MAX_BYTES, 5 * MB),
+    videoMaxBytes: parsePositiveBytes(env.DM_MEDIA_VIDEO_MAX_BYTES, 10 * MB),
+    userQuotaBytes: parsePositiveBytes(env.DM_MEDIA_USER_QUOTA_BYTES, 25 * MB),
+    globalQuotaBytes: parsePositiveBytes(env.DM_MEDIA_GLOBAL_QUOTA_BYTES, 500 * MB),
+  };
+}
+
+export const DM_MEDIA_LIMITS = readDmMediaLimits({});
+
+export function formatMediaMB(bytes) {
+  const value = Math.max(0, Number(bytes) || 0) / MB;
+  return `${value % 1 === 0 ? value.toFixed(0) : value.toFixed(1)} MB`;
+}
 
 /**
  * Sniff image/video container magic bytes so spoofed Content-Type headers
@@ -38,20 +66,21 @@ export function sniffChatMediaType(bytes) {
   return null;
 }
 
-export function validateChatMedia(bytes) {
+export function validateChatMedia(bytes, limits = CHAT_MEDIA_LIMITS) {
   const detected = sniffChatMediaType(bytes);
   if (!detected) {
     return { ok: false, error: 'Choose a valid JPG, PNG, WebP image or MP4/WebM video.' };
   }
-  const limit = detected.kind === 'video'
-    ? CHAT_MEDIA_LIMITS.videoMaxBytes
-    : CHAT_MEDIA_LIMITS.imageMaxBytes;
+  const imageMax = limits?.imageMaxBytes ?? CHAT_MEDIA_LIMITS.imageMaxBytes;
+  const videoMax = limits?.videoMaxBytes ?? CHAT_MEDIA_LIMITS.videoMaxBytes;
+  const limit = detected.kind === 'video' ? videoMax : imageMax;
   if (bytes.length > limit) {
     return {
       ok: false,
+      code: 'MEDIA_TOO_LARGE',
       error: detected.kind === 'video'
-        ? 'Videos must be 15 MB or smaller.'
-        : 'Images must be 5 MB or smaller.',
+        ? `Videos must be ${formatMediaMB(videoMax)} or smaller.`
+        : `Images must be ${formatMediaMB(imageMax)} or smaller.`,
     };
   }
   return { ok: true, ...detected };

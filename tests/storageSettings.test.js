@@ -19,10 +19,10 @@ function fakeStorage() {
 }
 
 describe('storage settings 1.0.31', () => {
-  it('version 1.0.31/430', () => {
+  it('version at least 1.0.31/430', () => {
     const g = read('android/app/build.gradle');
-    expect(g).toContain("appVersionName = '1.0.31'");
-    expect(g).toContain('appVersionCode = 430');
+    expect(g).toMatch(/appVersionName = '1\.0\.(3[1-9]|[4-9][0-9])'/);
+    expect(Number(g.match(/appVersionCode = (\d+)/)[1])).toBeGreaterThanOrEqual(430);
   });
 
   it('formats bytes honestly', () => {

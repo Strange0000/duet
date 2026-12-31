@@ -106,12 +106,12 @@ html[data-android-app="true"][data-theme="light"] {
   --ar-error: #be123c;
   --ar-scrim: rgb(25 22 29 / 46%);
 
-  --ar-msg-in-bg: #efedf3;
+  --ar-msg-in-bg: #e9e3f0;
   --ar-msg-in-ink: #19161d;
-  --ar-msg-in-meta: #564e62;
+  --ar-msg-in-meta: #52495e;
   --ar-msg-out-bg: #6d4384;
   --ar-msg-out-ink: #ffffff;
-  --ar-msg-out-meta: rgb(255 255 255 / 86%);
+  --ar-msg-out-meta: rgb(255 255 255 / 88%);
 
   --ar-pill-bg: linear-gradient(180deg, rgb(255 255 255 / 86%), rgb(243 238 249 / 92%));
   --ar-pill-border: rgb(109 67 132 / 18%);
@@ -334,13 +334,152 @@ html[data-android-app="true"]:not([data-android-pip="true"]) #root .studio-room.
   color: #1f1230 !important;
 }
 
-/* Reserve clean space so UP NEXT / Queue / Continue never collide behind the pill */
-html[data-android-app="true"] #root .studio-room.duet-android-room[data-android-tab="player"] .room-main {
-  padding-bottom: calc(5.75rem + env(safe-area-inset-bottom, 0px)) !important;
+/* Position room mini-player cleanly above the 6-tab pill */
+html[data-android-app="true"]:not([data-android-pip="true"]) #root .studio-room.duet-android-room .room-android-mini {
+  position: fixed !important;
+  inset: auto 0.75rem calc(var(--ar-nav-h) + 1.15rem + env(safe-area-inset-bottom, 0px)) 0.75rem !important;
+  inset-inline: 0.75rem !important;
+  width: auto !important;
+  max-width: calc(100vw - 1.5rem) !important;
+  z-index: 60 !important;
 }
 
-html[data-android-app="true"] #root .studio-room.duet-android-room:not([data-android-tab="player"]) .room-activity-content {
-  padding-bottom: calc(5.75rem + var(--android-mini, 76px) + env(safe-area-inset-bottom, 0px)) !important;
+/* Reserve clean space so UP NEXT / Queue / Chat composer never collide behind the pill or mini-player */
+html[data-android-app="true"] #root .studio-room.duet-android-room[data-android-tab="player"] .room-main {
+  padding-bottom: calc(var(--ar-nav-h) + 2rem + env(safe-area-inset-bottom, 0px)) !important;
+}
+
+html[data-android-app="true"] #root .studio-room.duet-android-room:not([data-android-tab="player"]):not([data-android-tab="chat"]) .room-activity-content {
+  padding-bottom: calc(var(--ar-nav-h) + 2rem + env(safe-area-inset-bottom, 0px)) !important;
+}
+
+html[data-android-app="true"] #root .studio-room.duet-android-room:not([data-android-tab="player"]):not([data-android-tab="chat"]):has(.room-android-mini) .room-activity-content {
+  padding-bottom: calc(var(--ar-nav-h) + var(--ar-mini-h) + 2.5rem + env(safe-area-inset-bottom, 0px)) !important;
+}
+
+/* Chat tab: reserve bottom clearance OUTSIDE the bordered card so composer anchors cleanly above mini-player/pill */
+html[data-android-app="true"] #root .studio-room.duet-android-room[data-android-tab="chat"] .room-activity {
+  padding-bottom: calc(var(--ar-nav-h) + 1.5rem + env(safe-area-inset-bottom, 0px)) !important;
+}
+
+html[data-android-app="true"] #root .studio-room.duet-android-room[data-android-tab="chat"]:has(.room-android-mini) .room-activity {
+  padding-bottom: calc(var(--ar-nav-h) + var(--ar-mini-h) + 2rem + env(safe-area-inset-bottom, 0px)) !important;
+}
+
+html[data-android-app="true"] #root .studio-room.duet-android-room[data-android-tab="chat"] .room-activity-content {
+  padding-bottom: 0.75rem !important;
+}
+
+/* Keyboard open in room chat: collapse bottom nav padding so composer owns the edge above the keyboard */
+html[data-android-app="true"].duet-keyboard-open #root .studio-room.duet-android-room[data-android-tab="chat"] .room-activity,
+html[data-android-app="true"] #root .studio-room.duet-android-room[data-android-tab="chat"]:has(.room-composer:focus-within) .room-activity,
+html[data-android-app="true"].duet-keyboard-open #root .studio-room.duet-android-room:not([data-android-tab="player"]) .room-activity-content,
+html[data-android-app="true"] #root .studio-room.duet-android-room[data-android-tab="chat"]:has(.room-composer:focus-within) .room-activity-content {
+  padding-bottom: 0.5rem !important;
+}
+
+/* High-contrast Room Chat bubbles, full-height layout & clean composer */
+html[data-android-app="true"] #root .studio-room.duet-android-room[data-android-tab="chat"] .room-activity-surface {
+  display: flex !important;
+  flex-direction: column !important;
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  height: 100% !important;
+}
+
+html[data-android-app="true"] #root .studio-room.duet-android-room[data-android-tab="chat"] .room-chat {
+  display: flex !important;
+  flex-direction: column !important;
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  height: auto !important;
+  max-height: none !important;
+  color: var(--ar-ink) !important;
+  padding-bottom: 0 !important;
+}
+
+html[data-android-app="true"] #root .studio-room.duet-android-room[data-android-tab="chat"] .room-messages {
+  flex: 1 1 0% !important;
+  min-height: 0 !important;
+  height: auto !important;
+  max-height: none !important;
+  overflow-y: auto !important;
+  padding-bottom: var(--ar-space-2) !important;
+}
+
+html[data-android-app="true"] #root .studio-room.duet-android-room .room-message {
+  background: var(--ar-msg-in-bg) !important;
+  color: var(--ar-msg-in-ink) !important;
+  border: 1px solid var(--ar-border) !important;
+  border-radius: var(--ar-radius-lg) var(--ar-radius-lg) var(--ar-radius-lg) 4px !important;
+}
+
+html[data-android-app="true"] #root .studio-room.duet-android-room .room-message :is(span, p, time, small, button, svg) {
+  color: var(--ar-msg-in-ink) !important;
+}
+
+html[data-android-app="true"] #root .studio-room.duet-android-room .room-message[data-mine="true"] {
+  background: var(--ar-msg-out-bg) !important;
+  color: var(--ar-msg-out-ink) !important;
+  border-color: transparent !important;
+  border-radius: var(--ar-radius-lg) var(--ar-radius-lg) 4px var(--ar-radius-lg) !important;
+}
+
+html[data-android-app="true"] #root .studio-room.duet-android-room .room-message[data-mine="true"] :is(span, p, time, small, button, svg) {
+  color: var(--ar-msg-out-ink) !important;
+}
+
+html[data-android-app="true"] #root .studio-room.duet-android-room .room-message-byline,
+html[data-android-app="true"] #root .studio-room.duet-android-room .room-typing-status,
+html[data-android-app="true"] #root .studio-room.duet-android-room .room-chat > p {
+  color: var(--ar-muted) !important;
+}
+
+html[data-android-app="true"] #root .studio-room.duet-android-room .room-chat .room-composer {
+  position: relative !important;
+  flex: none !important;
+  z-index: 2 !important;
+  margin-top: var(--ar-space-2) !important;
+  padding: var(--ar-space-1) var(--ar-space-2) !important;
+  border-radius: var(--ar-radius-full) !important;
+  background: var(--ar-surface-raised) !important;
+  border: 1px solid var(--ar-border-strong) !important;
+  color: var(--ar-ink) !important;
+}
+
+html[data-android-app="true"] #root .studio-room.duet-android-room .room-chat .room-composer .chat-attach-btn {
+  border: 0 !important;
+  box-shadow: none !important;
+  background: transparent !important;
+  color: var(--ar-ink) !important;
+}
+
+html[data-android-app="true"] #root .studio-room.duet-android-room .room-chat .room-composer input[type="text"] {
+  min-height: 40px !important;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  color: var(--ar-ink) !important;
+  padding-inline: var(--ar-space-2) !important;
+}
+
+html[data-android-app="true"] #root .studio-room.duet-android-room .room-chat .room-composer input[type="text"]::placeholder {
+  color: var(--ar-muted) !important;
+}
+
+html[data-android-app="true"] #root .studio-room.duet-android-room .room-chat .room-composer button[type="submit"] {
+  min-width: 40px !important;
+  min-height: 40px !important;
+  border-radius: var(--ar-radius-full) !important;
+  background: var(--ar-brand) !important;
+  color: var(--ar-brand-ink) !important;
+  border: 0 !important;
+}
+
+/* Also ensure room-android-mini hides cleanly when keyboard opens on Android */
+html[data-android-app="true"].duet-keyboard-open #root .studio-room.duet-android-room :is(.room-mobile-nav, .room-android-mini),
+html[data-android-app="true"] #root .studio-room.duet-android-room:has(.room-composer:focus-within) :is(.room-mobile-nav, .room-android-mini) {
+  display: none !important;
 }
 
 html[data-android-app="true"] #root .studio-application .studio-dock-avatar {
@@ -531,6 +670,40 @@ html[data-android-app="true"] #root .studio-application .home-create-room {
   border: 0 !important;
 }
 
+/* Theme-aware Lobby room-code input (overrides dark smoked-glass rule from glass-themes.css) */
+html[data-android-app="true"] #root .studio-application .lobby-room-launcher .home-join > label {
+  color: var(--ar-ink) !important;
+  font-size: 0.8125rem !important;
+  font-weight: 600 !important;
+  margin-bottom: var(--ar-space-1) !important;
+}
+
+html[data-android-app="true"] #root .studio-application .lobby-room-launcher .home-join > div,
+html[data-android-app="true"] #root .studio-application[data-theme="dark"] .lobby-room-launcher .home-join > div,
+html[data-android-app="true"] #root .studio-application[data-theme="light"] .lobby-room-launcher .home-join > div {
+  background: var(--ar-surface-raised) !important;
+  border: 1px solid var(--ar-border-strong) !important;
+  border-radius: var(--ar-radius-md) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  box-shadow: none !important;
+}
+
+html[data-android-app="true"] #root .studio-application .lobby-room-launcher .home-join input,
+html[data-android-app="true"] #root .studio-application[data-theme="dark"] .lobby-room-launcher .home-join input,
+html[data-android-app="true"] #root .studio-application[data-theme="light"] .lobby-room-launcher .home-join input {
+  background: transparent !important;
+  color: var(--ar-ink) !important;
+  border: 0 !important;
+}
+
+html[data-android-app="true"] #root .studio-application .lobby-room-launcher .home-join input::placeholder,
+html[data-android-app="true"] #root .studio-application[data-theme="dark"] .lobby-room-launcher .home-join input::placeholder,
+html[data-android-app="true"] #root .studio-application[data-theme="light"] .lobby-room-launcher .home-join input::placeholder {
+  color: var(--ar-muted) !important;
+  opacity: 1 !important;
+}
+
 html[data-android-app="true"] #root .studio-application .studio-lobby-stat {
   display: flex !important;
   align-items: center !important;
@@ -636,11 +809,40 @@ html[data-android-app="true"] #root .studio-application .social-chat-page .socia
   display: none;
 }
 
+html[data-android-app="true"] #root .studio-application .duet-dm-conversation {
+  display: flex !important;
+  flex-direction: column !important;
+  min-height: 0 !important;
+  padding-bottom: 0 !important;
+}
+
 html[data-android-app="true"] #root .studio-application .duet-dm-conversation .social-thread {
   border-radius: var(--ar-radius-lg) !important;
   border: 1px solid var(--ar-border) !important;
   background: var(--ar-surface) !important;
   background-image: none !important;
+  height: auto !important;
+  min-height: 0 !important;
+  flex: 1 1 auto !important;
+  max-height: calc(100dvh - var(--ar-topbar-h) - var(--ar-nav-h) - 3.75rem - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)) !important;
+}
+
+html[data-android-app="true"]:has(.studio-room[data-docked="true"]) #root .studio-application .duet-dm-conversation .social-thread {
+  max-height: calc(100dvh - var(--ar-topbar-h) - var(--ar-nav-h) - var(--ar-mini-h) - 4.5rem - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)) !important;
+}
+
+html[data-android-app="true"].duet-keyboard-open #root .studio-application .duet-dm-conversation .social-thread,
+html[data-android-app="true"] #root .studio-application .duet-dm-conversation:has(.social-message-form:focus-within) .social-thread {
+  max-height: calc(100dvh - var(--ar-topbar-h) - 1.5rem - env(safe-area-inset-top, 0px)) !important;
+}
+
+html[data-android-app="true"].duet-keyboard-open #root .studio-application :is(.studio-mobile-dock),
+html[data-android-app="true"] #root .studio-application:has(.social-message-form:focus-within) .studio-mobile-dock {
+  display: none !important;
+}
+
+html[data-android-app="true"] #root .studio-application:has(.social-message-form:focus-within) .studio-app-content {
+  padding-bottom: 0.75rem !important;
 }
 
 html[data-android-app="true"] #root .studio-application .duet-dm-conversation .social-inbox-header {
@@ -672,6 +874,10 @@ html[data-android-app="true"] #root .studio-application .social-thread-messages 
   padding: var(--ar-space-3) var(--ar-space-4) !important;
 }
 
+html[data-android-app="true"] #root .studio-application .social-thread-messages li :is(span, p, button, svg) {
+  color: var(--ar-msg-in-ink) !important;
+}
+
 html[data-android-app="true"] #root .studio-application .social-thread-messages li time,
 html[data-android-app="true"] #root .studio-application .social-thread-messages li small {
   color: var(--ar-msg-in-meta) !important;
@@ -684,6 +890,10 @@ html[data-android-app="true"] #root .studio-application .social-thread-messages 
   color: var(--ar-msg-out-ink) !important;
   border-color: transparent !important;
   border-radius: var(--ar-radius-lg) var(--ar-radius-lg) 4px var(--ar-radius-lg) !important;
+}
+
+html[data-android-app="true"] #root .studio-application .social-thread-messages li[data-mine="true"] :is(span, p, button, svg) {
+  color: var(--ar-msg-out-ink) !important;
 }
 
 html[data-android-app="true"] #root .studio-application .social-thread-messages li[data-mine="true"] time,
@@ -867,16 +1077,17 @@ html[data-android-app="true"] #root .studio-room.duet-android-room .backdrop-pic
 /* ============================================================
  * 8. Chat Reply-To & Image/Video Attachments (Room + DM)
  * ============================================================ */
-.chat-reply-quote {
+#root .chat-reply-quote {
   display: grid;
   gap: 2px;
   width: 100%;
   margin-bottom: 6px;
   padding: 6px 10px;
-  border: 0;
-  border-inline-start: 3px solid currentColor;
+  border: 0 !important;
+  border-inline-start: 3px solid currentColor !important;
   border-radius: 8px;
-  background: rgb(255 255 255 / 12%);
+  background: color-mix(in srgb, currentColor 12%, transparent) !important;
+  box-shadow: none !important;
   color: inherit;
   text-align: start;
   cursor: pointer;
@@ -884,11 +1095,11 @@ html[data-android-app="true"] #root .studio-room.duet-android-room .backdrop-pic
 .chat-reply-quote-author {
   font-size: 0.72rem;
   font-weight: 700;
-  opacity: 0.92;
+  opacity: 0.94;
 }
 .chat-reply-quote-text {
   font-size: 0.75rem;
-  opacity: 0.8;
+  opacity: 0.88;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -900,23 +1111,24 @@ html[data-android-app="true"] #root .studio-room.duet-android-room .backdrop-pic
   gap: 10px;
   margin-top: 4px;
 }
-.chat-reply-trigger {
+#root .chat-reply-trigger {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 2px 6px;
-  min-height: 28px;
-  border: 0;
+  padding: 2px 6px !important;
+  min-height: 28px !important;
+  border: 0 !important;
+  box-shadow: none !important;
   border-radius: 999px;
-  background: transparent;
+  background: transparent !important;
   color: inherit;
-  opacity: 0.78;
+  opacity: 0.86;
   font-size: 0.72rem;
   font-weight: 600;
   cursor: pointer;
 }
-.chat-reply-trigger:hover,
-.chat-reply-trigger:focus-visible { opacity: 1; background: rgb(255 255 255 / 12%); }
+#root .chat-reply-trigger:hover,
+#root .chat-reply-trigger:focus-visible { opacity: 1; background: color-mix(in srgb, currentColor 14%, transparent) !important; }
 [data-highlight="true"] {
   outline: 2px solid var(--ar-brand, #8b5ca8) !important;
   outline-offset: 2px;
@@ -955,17 +1167,19 @@ html[data-android-app="true"] #root .studio-room.duet-android-room .backdrop-pic
   background: var(--ar-brand-soft, rgb(139 92 168 / 22%));
   color: var(--ar-ink, #f4f2f7);
 }
-.chat-draft-close,
-.chat-attach-btn {
+#root .chat-draft-close,
+#root .chat-attach-btn {
   display: grid;
   place-items: center;
   width: 38px;
   height: 38px;
-  min-width: 38px;
-  min-height: 38px;
+  min-width: 38px !important;
+  min-height: 38px !important;
+  padding: 0 !important;
   border-radius: 999px;
-  border: 0;
-  background: transparent;
+  border: 0 !important;
+  box-shadow: none !important;
+  background: transparent !important;
   color: inherit;
   cursor: pointer;
   flex: none;
@@ -997,7 +1211,7 @@ html[data-android-app="true"] #root .studio-room.duet-android-room .backdrop-pic
   padding: 8px 10px;
   margin-bottom: 4px;
   border-radius: 10px;
-  background: rgb(0 0 0 / 20%);
+  background: color-mix(in srgb, currentColor 9%, transparent);
   font-size: 0.75rem;
 }
 .chat-media-lightbox {

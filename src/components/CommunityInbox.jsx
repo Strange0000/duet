@@ -9,7 +9,7 @@ import { API_URL } from '../services/apiClient';
 import { clearIntentKey, intentKey } from '../services/idempotency';
 import { LoadMore, mergePage } from './LoadMore';
 import { CommunityAvatar, displayHandle, postLink, profilePath } from './CommunityIdentity';
-import ChatMediaAttachment, { CHAT_MEDIA_ACCEPT, MediaDraftBar, ReplyDraftBar, ReplyQuote, validateChatMediaFile } from './ChatMediaAttachment';
+import ChatMediaAttachment, { CHAT_MEDIA_ACCEPT, DM_IMAGE_MAX_BYTES, DM_VIDEO_MAX_BYTES, MediaDraftBar, ReplyDraftBar, ReplyQuote, validateChatMediaFile } from './ChatMediaAttachment';
 import './Community.css';
 import './AndroidNotifications.css';
 import { isAndroidApp } from '../utils/androidApp';
@@ -131,7 +131,10 @@ function Thread({ handle, token, change }) {
     const file = event.target.files?.[0];
     event.target.value = '';
     if (!file) return;
-    const checked = validateChatMediaFile(file);
+    const checked = validateChatMediaFile(file, {
+      imageMaxBytes: DM_IMAGE_MAX_BYTES,
+      videoMaxBytes: DM_VIDEO_MAX_BYTES,
+    });
     if (!checked.ok) {
       setError(checked.error);
       return;

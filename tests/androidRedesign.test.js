@@ -46,8 +46,26 @@ describe('Android-only redesign & P0 bug fixes', () => {
     expect(contrastRatio('#19161d', '#f7f6f9')).toBeGreaterThanOrEqual(4.5);
     expect(contrastRatio('#19161d', '#ffffff')).toBeGreaterThanOrEqual(4.5);
     expect(contrastRatio('#564e62', '#ffffff')).toBeGreaterThanOrEqual(4.5);
-    expect(contrastRatio('#19161d', '#efedf3')).toBeGreaterThanOrEqual(4.5); // DM incoming light
-    expect(contrastRatio('#ffffff', '#6d4384')).toBeGreaterThanOrEqual(4.5); // DM outgoing light
+    expect(contrastRatio('#19161d', '#e9e3f0')).toBeGreaterThanOrEqual(4.5); // DM/Room incoming light
+    expect(contrastRatio('#52495e', '#e9e3f0')).toBeGreaterThanOrEqual(4.5); // DM/Room meta light
+    expect(contrastRatio('#ffffff', '#6d4384')).toBeGreaterThanOrEqual(4.5); // DM/Room outgoing light
+  });
+
+  it('keeps Lobby room-code input theme-aware and room/DM composers above the pill nav', () => {
+    const css = read('src/android-redesign.css');
+    expect(css).toContain('.lobby-room-launcher .home-join > div');
+    expect(css).toContain('.studio-room.duet-android-room .room-message');
+    expect(css).toContain('color: var(--ar-msg-in-ink) !important;');
+    expect(css).toContain(':has(.room-android-mini) .room-activity-content');
+    expect(css).toContain('html[data-android-app="true"].duet-keyboard-open');
+    expect(css).toContain('color-mix(in srgb, currentColor 12%, transparent)');
+    expect(read('src/glass-themes.css')).toContain('color: var(--room-ink) !important;');
+  });
+
+  it('bumps Android version to 1.0.32 / 431', () => {
+    const gradle = read('android/app/build.gradle');
+    expect(gradle).toContain("appVersionName = '1.0.32'");
+    expect(gradle).toContain('appVersionCode = 431');
   });
 
   it('hides docked bar & resize chrome during Android PiP', () => {

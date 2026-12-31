@@ -81,7 +81,7 @@ async function existingValid(file, kind, outDir) {
   catch { return false; }
 }
 
-async function fetchJson(url, headers) {
+async function fetchJson(url, headers = {}) {
   const res = await fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(15000), headers });
   if (!res.ok) throw new Error(`${url} -> HTTP ${res.status}`);
   return res.json();
@@ -93,8 +93,14 @@ export async function main(env = process.env) {
   await mkdir(outDir, { recursive: true });
   const manifest = { windows: false, android: false };
   const failures = [];
+  const ghToken = env.GITHUB_TOKEN || env.GH_TOKEN || '';
+  const ghHeaders = {
+    accept: 'application/vnd.github+json',
+    'user-agent': 'duet-build',
+    ...(ghToken && { authorization: `Bearer ${ghToken}` }),
+  };
 
-  const release = await fetchJson(RELEASES_API, { accept: 'application/vnd.github+json' }).catch(() => null);
+  const release = await fetchJson(RELEASES_API, ghHeaders).catch(() => null);
   // Windows installer: URL from the updater manifest (always the latest).
   try {
     const latest = await fetchJson(LATEST_JSON);
@@ -113,14 +119,18 @@ export async function main(env = process.env) {
   // Android APK: newest android-v* release (published --latest=false so
   // Windows stays the latest release), fallback latest release asset.
   try {
-    const releases = await fetchJson(RELEASES_LIST_API, { accept: 'application/vnd.github+json' }).catch(() => []);
+    let listError = null;
+    const releases = await fetchJson(RELEASES_LIST_API, ghHeaders).catch((err) => { listError = err; return []; });
     const androidRel = (Array.isArray(releases) ? releases : [])
       .filter((r) => !r.draft && /^android-v\d+\.\d+\.\d+$/.test(r.tag_name || ''))
       .sort((a, b) => String(b.tag_name).localeCompare(String(a.tag_name), undefined, { numeric: true }))[0];
     const rel = androidRel || release || {};
     const apk = (rel.assets || []).find((a) => a.name?.toLowerCase().endsWith('.apk'));
-    if (!apk) throw new Error('no *.apk asset on an android-v* GitHub release — publish one '
-      + '(see DESKTOP.md "Website downloads")');
+    if (!apk) {
+      const hint = listError ? ` (GitHub API error: ${listError.message})` : '';
+      throw new Error(`no *.apk asset on an android-v* GitHub release${hint} — publish one `
+        + '(see DESKTOP.md "Website downloads")');
+    }
     await download(apk.browser_download_url, 'Duet.apk', 'apk', outDir, apk);
     manifest.android = true;
     // In-app update check fields: where the APK lives on this site and
