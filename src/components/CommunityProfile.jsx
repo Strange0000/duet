@@ -555,7 +555,7 @@ function GuestProfile({ unavailable }) {
                           {isSaved ? 'Saved' : 'Save'}
                         </button>
                       )}
-                      {activeTab !== 'saved' && confirmDeleteId === item.id ? (
+                      {confirmDeleteId === item.id ? (
                         <>
                           <button type="button" onClick={() => setConfirmDeleteId(null)}>Cancel</button>
                           <button type="button" data-tone="danger" onClick={() => { removeItem(activeTab, item.id); setConfirmDeleteId(null); }}>
@@ -563,10 +563,7 @@ function GuestProfile({ unavailable }) {
                           </button>
                         </>
                       ) : (
-                        <button type="button" aria-label="Delete item" onClick={() => {
-                          if (activeTab === 'saved') removeItem(activeTab, item.id);
-                          else setConfirmDeleteId(item.id);
-                        }}>
+                        <button type="button" aria-label="Delete item" onClick={() => setConfirmDeleteId(item.id)}>
                           <Trash2 size={13} aria-hidden="true" />
                         </button>
                       )}

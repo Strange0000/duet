@@ -20,6 +20,8 @@ vi.mock('../src/services/accountClient', () => ({
 vi.mock('../src/services/nativeAuth.js', () => ({
   NATIVE_AUTH_REDIRECT: 'in.sumitjaiswal.duet://auth-callback',
   startNativeGoogleSignIn,
+  markPasswordRecoveryPending: vi.fn(),
+  clearPasswordRecoveryPending: vi.fn(),
 }));
 vi.mock('../src/services/apiClient', () => ({ API_URL: 'https://api.example.test' }));
 
