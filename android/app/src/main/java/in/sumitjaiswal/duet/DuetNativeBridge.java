@@ -359,6 +359,122 @@ public class DuetNativeBridge {
         activity.runOnUiThread(activity::enterPipMode);
     }
 
+    // ---- Storage (1.0.31): cache + app data + temp, no downloads/uploads ----
+
+    private static long dirSize(java.io.File dir, java.util.Set<String> skipNames) {
+        if (dir == null || !dir.exists()) return 0;
+        if (dir.isFile()) return dir.length();
+        long total = 0;
+        java.io.File[] children = dir.listFiles();
+        if (children == null) return 0;
+        for (java.io.File child : children) {
+            if (skipNames != null && skipNames.contains(child.getName())) continue;
+            total += dirSize(child, null);
+        }
+        return total;
+    }
+
+    private java.io.File[] tempDirs() {
+        return new java.io.File[]{
+                new java.io.File(activity.getCacheDir(), "shared_qr"),
+                new java.io.File(activity.getFilesDir(), "temp"),
+        };
+    }
+
+    /** Real storage bytes for Settings → Storage. Never deletes anything. */
+    @JavascriptInterface
+    public String getStorageInfo() {
+        try {
+            java.util.Set<String> tempNames = new java.util.HashSet<>();
+            tempNames.add("shared_qr");
+            long cache = dirSize(activity.getCacheDir(), tempNames)
+                    + dirSize(activity.getExternalCacheDir(), null);
+            long temp = 0;
+            for (java.io.File dir : tempDirs()) temp += dirSize(dir, null);
+            java.util.Set<String> filesSkip = new java.util.HashSet<>();
+            filesSkip.add("temp");
+            long appData = dirSize(activity.getFilesDir(), filesSkip)
+                    + dirSize(new java.io.File(activity.getFilesDir().getParentFile(), "shared_prefs"), null)
+                    + dirSize(new java.io.File(activity.getFilesDir().getParentFile(), "databases"), null)
+                    + dirSize(new java.io.File(activity.getFilesDir().getParentFile(), "app_webview"), null)
+                    + dirSize(activity.getNoBackupFilesDir(), null);
+            android.os.StatFs stat = new android.os.StatFs(activity.getFilesDir().getAbsolutePath());
+            JSONObject obj = new JSONObject();
+            obj.put("cacheBytes", cache);
+            obj.put("appDataBytes", appData);
+            obj.put("tempBytes", temp);
+            obj.put("phoneFreeBytes", stat.getAvailableBytes());
+            obj.put("phoneTotalBytes", stat.getTotalBytes());
+            return obj.toString();
+        } catch (Throwable e) {
+            return "{}";
+        }
+    }
+
+    private static long deleteContents(java.io.File dir, java.util.Set<String> keepNames) {
+        if (dir == null || !dir.exists() || !dir.isDirectory()) return 0;
+        long freed = 0;
+        java.io.File[] children = dir.listFiles();
+        if (children == null) return 0;
+        for (java.io.File child : children) {
+            if (keepNames != null && keepNames.contains(child.getName())) continue;
+            freed += deleteRecursive(child);
+        }
+        return freed;
+    }
+
+    private static long deleteRecursive(java.io.File file) {
+        if (file == null || !file.exists()) return 0;
+        if (file.isDirectory()) {
+            long freed = 0;
+            java.io.File[] children = file.listFiles();
+            if (children != null) {
+                for (java.io.File child : children) freed += deleteRecursive(child);
+            }
+            file.delete();
+            return freed;
+        }
+        long size = file.length();
+        return file.delete() ? size : 0;
+    }
+
+    /** User-tapped Clear cache: cache dirs only, login/app data untouched. */
+    @JavascriptInterface
+    public String clearAppCache() {
+        try {
+            java.util.Set<String> keep = new java.util.HashSet<>();
+            keep.add("shared_qr"); // temp has its own Clear button
+            long freed = deleteContents(activity.getCacheDir(), keep)
+                    + deleteContents(activity.getExternalCacheDir(), null);
+            activity.runOnUiThread(() -> {
+                try {
+                    android.webkit.WebView webView = activity.getBridge() != null
+                            ? activity.getBridge().getWebView() : null;
+                    if (webView != null) webView.clearCache(true);
+                } catch (Throwable ignored) {}
+            });
+            JSONObject obj = new JSONObject();
+            obj.put("freedBytes", freed);
+            return obj.toString();
+        } catch (Throwable e) {
+            return "{}";
+        }
+    }
+
+    /** User-tapped Clear temp: only the known temp dirs. */
+    @JavascriptInterface
+    public String clearTempFiles() {
+        try {
+            long freed = 0;
+            for (java.io.File dir : tempDirs()) freed += deleteContents(dir, null);
+            JSONObject obj = new JSONObject();
+            obj.put("freedBytes", freed);
+            return obj.toString();
+        } catch (Throwable e) {
+            return "{}";
+        }
+    }
+
     @JavascriptInterface
     public String getAppInfo() {
         try {

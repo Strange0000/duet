@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Accessibility, Download, RefreshCw, Type } from 'lucide-react';
+import { Accessibility, Database, Download, HardDrive, RefreshCw, Trash2, Type } from 'lucide-react';
 import RoomSwitch from './RoomSwitch';
 import {
   applyAccessibilityPrefs,
@@ -12,6 +12,17 @@ import {
   checkAndroidUpdateStatus,
   getNativeAppInfo,
 } from '../services/nativePlatform';
+import {
+  CACHE_LIMIT_OPTIONS_MB,
+  cacheOverLimit,
+  clearCache,
+  clearTempFiles,
+  formatBytes,
+  loadStoragePrefs,
+  measureStorage,
+  saveStoragePrefs,
+  totalUsedBytes,
+} from '../services/storageInfo';
 import './AppSettingsSections.css';
 
 /**
@@ -195,6 +206,162 @@ export function AppUpdateSettingsSection({ checkStatus = checkAndroidUpdateStatu
               </button>
             </span>
           </span>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/**
+ * Settings → Storage (1.0.31). Cache + app data + temp only —
+ * no Downloads, no My Uploads (planned later, sidebar only).
+ * Numbers are real on Android (native bridge) and estimated on web;
+ * unavailable values say so. Clearing happens only on user tap.
+ */
+export function StorageSettingsSection() {
+  const [info, setInfo] = useState(null);
+  const [prefs, setPrefs] = useState(loadStoragePrefs);
+  const [busy, setBusy] = useState('');
+  const [message, setMessage] = useState('');
+
+  const refresh = useCallback(async () => {
+    setInfo(await measureStorage());
+  }, []);
+
+  useEffect(() => { void refresh(); }, [refresh]);
+
+  const updatePrefs = (next) => setPrefs(saveStoragePrefs(next));
+
+  const runClear = async (kind) => {
+    setBusy(kind);
+    setMessage('');
+    const freed = kind === 'cache' ? await clearCache() : await clearTempFiles();
+    await refresh();
+    setBusy('');
+    setMessage(freed === null
+      ? 'Could not clear here. Nothing was removed.'
+      : `Freed ${formatBytes(freed)}. Your login and settings stay.`);
+  };
+
+  const total = totalUsedBytes(info);
+  const overLimit = cacheOverLimit(info, prefs);
+  const segments = info ? [
+    { key: 'cache', label: 'Cache', bytes: info.cacheBytes, className: 'duet-storage-seg-cache' },
+    { key: 'app', label: 'App data', bytes: info.appDataBytes, className: 'duet-storage-seg-app' },
+    { key: 'temp', label: 'Temp files', bytes: info.tempBytes, className: 'duet-storage-seg-temp' },
+  ] : [];
+
+  return (
+    <section className="ig-settings-group" aria-labelledby="studio-settings-storage">
+      <h2 id="studio-settings-storage">Storage</h2>
+      <div className="ig-settings-card">
+        <div className="ig-settings-row duet-storage-total-row">
+          <span className="ig-settings-row-icon" aria-hidden="true">
+            <HardDrive size={18} />
+          </span>
+          <span className="ig-settings-row-text">
+            <strong>{info ? `Duet uses ${formatBytes(total)}` : 'Measuring storage…'}</strong>
+            <small role="status">
+              {info?.phoneFreeBytes != null
+                ? `${formatBytes(info.phoneFreeBytes)} free on this phone`
+                : info
+                  ? 'Phone free space is unavailable here'
+                  : 'Reading cache, app data and temp files'}
+            </small>
+            {info && total > 0 && (
+              <span className="duet-storage-bar" aria-hidden="true">
+                {segments.filter((s) => typeof s.bytes === 'number' && s.bytes > 0).map((s) => (
+                  <span
+                    key={s.key}
+                    className={s.className}
+                    style={{ width: `${Math.max(2, (s.bytes / total) * 100)}%` }}
+                  />
+                ))}
+              </span>
+            )}
+          </span>
+        </div>
+
+        <div className="ig-settings-row">
+          <span className="ig-settings-row-icon" aria-hidden="true"><Trash2 size={18} /></span>
+          <span className="ig-settings-row-text">
+            <strong>Cache</strong>
+            <small>
+              Song covers, lyrics and photos for speed · {info ? formatBytes(info.cacheBytes) : '…'}
+              {overLimit ? ` · over your ${prefs.cacheLimitMB} MB limit` : ''}
+            </small>
+          </span>
+          <button
+            type="button"
+            className="duet-storage-clear"
+            disabled={busy !== '' || !info}
+            onClick={() => void runClear('cache')}
+          >
+            {busy === 'cache' ? 'Clearing…' : 'Clear'}
+          </button>
+        </div>
+
+        <div className="ig-settings-row">
+          <span className="ig-settings-row-icon" aria-hidden="true"><Database size={18} /></span>
+          <span className="ig-settings-row-text">
+            <strong>App data</strong>
+            <small>Login, settings and theme · {info ? formatBytes(info.appDataBytes) : '…'}</small>
+          </span>
+        </div>
+
+        <div className="ig-settings-row">
+          <span className="ig-settings-row-icon" aria-hidden="true"><Trash2 size={18} /></span>
+          <span className="ig-settings-row-text">
+            <strong>Temp files</strong>
+            <small>
+              {info?.tempBytes == null
+                ? 'Unavailable here'
+                : `Share images and working files · ${formatBytes(info.tempBytes)}`}
+            </small>
+          </span>
+          <button
+            type="button"
+            className="duet-storage-clear"
+            disabled={busy !== '' || info?.tempBytes == null}
+            onClick={() => void runClear('temp')}
+          >
+            {busy === 'temp' ? 'Clearing…' : 'Clear'}
+          </button>
+        </div>
+
+        <div className="ig-settings-row ig-settings-row-toggle">
+          <span className="ig-settings-row-icon" aria-hidden="true"><HardDrive size={18} /></span>
+          <span className="ig-settings-row-text">
+            <strong>Auto-clear cache</strong>
+            <small>
+              {prefs.autoClearCache
+                ? `Warn here when cache passes ${prefs.cacheLimitMB} MB — clearing still needs your tap`
+                : 'Off — cache is only cleared when you tap Clear'}
+            </small>
+            <span className="duet-storage-limits" role="radiogroup" aria-label="Cache limit">
+              {CACHE_LIMIT_OPTIONS_MB.map((mb) => (
+                <button
+                  key={mb}
+                  type="button"
+                  role="radio"
+                  aria-checked={prefs.cacheLimitMB === mb}
+                  data-cache-limit={mb}
+                  data-selected={prefs.cacheLimitMB === mb || undefined}
+                  onClick={() => updatePrefs({ ...prefs, cacheLimitMB: mb })}
+                >
+                  {mb >= 1000 ? `${mb / 1000} GB` : `${mb} MB`}
+                </button>
+              ))}
+            </span>
+            {message && <small role="status" className="duet-storage-message">{message}</small>}
+          </span>
+          <RoomSwitch
+            className="ig-settings-switch"
+            checked={prefs.autoClearCache}
+            onChange={() => updatePrefs({ ...prefs, autoClearCache: !prefs.autoClearCache })}
+          >
+            <span className="sr-only">Auto-clear cache</span>
+          </RoomSwitch>
         </div>
       </div>
     </section>

@@ -261,3 +261,56 @@ body:has(.duet-android-room:not([data-android-tab="player"]) .room-android-mini)
   border: 1px solid color-mix(in srgb, currentColor 16%, transparent);
   color: inherit;
 }
+
+/* Settings → Storage (1.0.31): cache/app data/temp, plum/lavender. */
+.duet-storage-bar {
+  display: flex;
+  gap: 2px;
+  height: 8px;
+  margin-top: 0.55rem;
+  border-radius: 999px;
+  overflow: hidden;
+  background: color-mix(in srgb, currentColor 8%, transparent);
+}
+.duet-storage-bar > span { min-width: 2px; border-radius: 999px; }
+.duet-storage-seg-cache { background: linear-gradient(90deg, #9333ea, #db2777); }
+.duet-storage-seg-app { background: #a78bfa; }
+.duet-storage-seg-temp { background: #f472b6; }
+#root .duet-storage-clear {
+  flex: none;
+  min-height: 40px;
+  padding: 0.45rem 1rem;
+  border: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, currentColor 6%, transparent);
+  color: inherit;
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+}
+#root .duet-storage-clear:disabled { opacity: 0.5; cursor: default; }
+#root .duet-storage-clear:active:not(:disabled) { transform: scale(0.96); }
+.duet-storage-limits {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin-top: 0.5rem;
+}
+#root .duet-storage-limits button {
+  min-height: 36px;
+  padding: 0.3rem 0.7rem;
+  border: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+#root .duet-storage-limits button[data-selected="true"] {
+  background: linear-gradient(135deg, #9333ea, #db2777);
+  border-color: transparent;
+  color: #fff;
+}
+.duet-storage-message { display: block; margin-top: 0.45rem; font-weight: 700; }

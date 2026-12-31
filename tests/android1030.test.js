@@ -2,10 +2,10 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 describe('android 1.0.30 startup crash: no WorkManager auto-init', () => {
-  it('version 1.0.30/429', () => {
+  it('version at least 1.0.30/429', () => {
     const g = read('android/app/build.gradle');
-    expect(g).toContain("appVersionName = '1.0.30'");
-    expect(g).toContain('appVersionCode = 429');
+    expect(g).toMatch(/appVersionName = '1\.0\.(3[0-9]|[4-9][0-9])'/);
+    expect(Number(g.match(/appVersionCode = (\d+)/)[1])).toBeGreaterThanOrEqual(429);
   });
   it('work-runtime dependency removed (auto-init ran before onCreate)', () => {
     const g = read('android/app/build.gradle');
