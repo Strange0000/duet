@@ -1,5 +1,6 @@
 import { readTiming, timed } from './services/readTiming.js';
 import { installRoomAudio } from './services/roomAudio.js';
+import { installRoomMedia } from './services/roomMedia.js';
 import http from 'node:http';
 import { pathToFileURL } from 'node:url';
 import { PrismaClient } from '@prisma/client';
@@ -124,7 +125,7 @@ export function createApp({ store: customStore, persistence, getLyrics, history,
   const uploadLimiter = strictLimiter(60 * 60 * 1000, 20, 'Too many uploads. Try again later.');
   app.put('/api/account/avatar', uploadLimiter);
   app.use('/api/rooms', (req, res, next) => (
-    req.method === 'POST' && /^\/[^/]+\/audio\/?$/.test(req.path)
+    req.method === 'POST' && /^\/[^/]+\/(audio|media)\/?$/.test(req.path)
       ? uploadLimiter(req, res, next)
       : next()
   ));
@@ -134,6 +135,7 @@ export function createApp({ store: customStore, persistence, getLyrics, history,
   app.use('/api/rooms', restoringGate);
   app.post('/api/parties', restoringGate);
   const sweepAudio = installRoomAudio(app, store);
+  const sweepMedia = installRoomMedia(app, store);
   const flags = featureFlags(communityDb);
   app.get('/api/features', async (_req, res) => {
     res.set('Cache-Control', 'no-store');
@@ -512,6 +514,7 @@ export function createApp({ store: customStore, persistence, getLyrics, history,
   const cleanupInterval = setInterval(() => {
     store.cleanupExpired();
     sweepAudio();
+    sweepMedia();
   }, 60 * 1000);
   cleanupInterval.unref?.();
 

@@ -248,7 +248,13 @@ public class MainActivity extends BridgeActivity {
                 // transitions (PiP-return showed a black screen in 1.0.5).
                 webView.setBackgroundColor(Color.parseColor("#17101f"));
             }
-            getWindow().getDecorView().setBackgroundColor(Color.parseColor("#17101f"));
+            getWindow().getDecorView().setBackgroundColor(Color.parseColor("#0f0d13"));
+            WindowInsetsControllerCompat barController = new WindowInsetsControllerCompat(
+                    getWindow(),
+                    getWindow().getDecorView()
+            );
+            barController.setAppearanceLightStatusBars(false);
+            barController.setAppearanceLightNavigationBars(false);
         } catch (Throwable ignored) {
         }
 

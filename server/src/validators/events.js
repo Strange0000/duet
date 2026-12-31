@@ -217,8 +217,12 @@ export const syncPingSchema = z.object({
 });
 
 export const chatSendSchema = z.object({
-  text: z.string().trim().min(1).max(500),
+  text: z.string().trim().max(500).default(''),
   clientMsgId: z.string().regex(/^[A-Za-z0-9_-]{8,80}$/).optional(),
+  replyToId: z.string().min(1).max(80).optional(),
+  mediaId: z.string().uuid().optional(),
+}).refine((value) => value.text.length > 0 || Boolean(value.mediaId), {
+  message: 'Enter a message or attach an image or video.',
 });
 
 export const reactionSendSchema = z.object({

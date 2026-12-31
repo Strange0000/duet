@@ -1975,6 +1975,12 @@ body:has(.room-video[data-android-fullscreen="true"]) :is(.room-header, .room-re
    native now forces landscape, stage uses % of real viewport.
    Chat: outer room/main scrolled; lock outer, inner messages only. */
 html[data-android-pip="true"], html[data-android-pip="true"] body { overflow:hidden !important; background:#000 !important; }
+html[data-android-pip="true"] #root .studio-room[data-docked="true"],
+html[data-android-pip="true"] #root .studio-room {
+  position:fixed !important; inset:0 !important; width:100vw !important; height:100vh !important;
+  max-width:none !important; max-height:none !important; margin:0 !important; padding:0 !important;
+  border:0 !important; border-radius:0 !important; box-shadow:none !important; background:#000 !important;
+}
 html[data-android-pip="true"] #root .studio-room .room-video {
   position:fixed !important; inset:0 !important; z-index:99999 !important;
   width:100% !important; height:100% !important; max-width:none !important; max-height:none !important;
@@ -1982,7 +1988,7 @@ html[data-android-pip="true"] #root .studio-room .room-video {
 }
 html[data-android-pip="true"] #root .studio-room .room-video-frame { position:absolute !important; inset:0 !important; width:100% !important; height:100% !important; aspect-ratio:auto !important; }
 html[data-android-pip="true"] #root .studio-room .room-video-frame iframe { position:absolute !important; inset:0 !important; width:100% !important; height:100% !important; }
-html[data-android-pip="true"] #root :is(.room-header,.room-mobile-nav,.room-android-mini,.room-android-people,.room-activity,.room-toast,.room-video-fullscreen,.room-video-tap-catcher,.studio-video-poster,.studio-mobile-dock,.studio-app-toolbar,.studio-app-rail) { display:none !important; visibility:hidden !important; }
+html[data-android-pip="true"] #root :is(.room-header,.room-mobile-nav,.room-android-mini,.room-android-people,.room-activity,.room-toast,.room-video-fullscreen,.room-video-tap-catcher,.studio-video-poster,.studio-mobile-dock,.studio-app-toolbar,.studio-app-rail,.room-dock-bar,.dock-catcher,.dock-edge,.dock-resize,.room-reconnect-banner,.room-incoming-has-join) { display:none !important; visibility:hidden !important; }
 #root .studio-room.duet-android-room .room-video[data-android-fullscreen="true"] { width:100% !important; height:100% !important; }
 #root .studio-room.duet-android-room .room-video[data-android-fullscreen="true"] .room-video-frame {
   width:min(100%, calc(100vh * 16 / 9)) !important; max-width:100% !important; max-height:100% !important;

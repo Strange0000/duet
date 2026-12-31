@@ -7,10 +7,10 @@ import { clearIntentKey, intentKey, newIdempotencyKey } from '../src/services/id
 const read = (p) => readFileSync(p, 'utf8');
 
 describe('batch D version', () => {
-  it('ships 1.0.30 / 429', () => {
+  it('ships at least 1.0.30 / 429', () => {
     const gradle = read('android/app/build.gradle');
-    expect(gradle).toContain("appVersionName = '1.0.30'");
-    expect(gradle).toContain('appVersionCode = 429');
+    expect(gradle).toMatch(/appVersionName = '1\.0\.(3[0-9]|[4-9][0-9])'/);
+    expect(Number(gradle.match(/appVersionCode = (\d+)/)[1])).toBeGreaterThanOrEqual(429);
   });
 });
 

@@ -550,8 +550,12 @@ export function registerNativePlatform() {
   // 4. Sync Android status & navigation bar icons when Light/Dark mode toggles
   if (typeof document !== 'undefined' && typeof MutationObserver !== 'undefined') {
     const applyAppearance = () => {
-      const el = document.querySelector('.studio-room[data-appearance], [data-theme]');
-      const mode = el?.getAttribute('data-appearance') || el?.getAttribute('data-theme') || 'dark';
+      const activeRoom = document.querySelector('.studio-room:not([data-docked="true"])[data-appearance]');
+      const studioApp = document.querySelector('.studio-application[data-theme]');
+      const mode = activeRoom?.getAttribute('data-appearance')
+        || studioApp?.getAttribute('data-theme')
+        || document.documentElement.getAttribute('data-theme')
+        || 'dark';
       syncSystemBarAppearance(mode === 'light');
     };
     applyAppearance();
@@ -559,7 +563,7 @@ export function registerNativePlatform() {
     observer.observe(document.documentElement, {
       subtree: true,
       attributes: true,
-      attributeFilter: ['data-appearance', 'data-theme'],
+      attributeFilter: ['data-appearance', 'data-theme', 'data-docked'],
     });
   }
 

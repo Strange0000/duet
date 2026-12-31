@@ -26,10 +26,16 @@ import './glass-themes.css';
 import './desktop/desktop.css';
 import './android1022.css';
 import './android1023.css';
+import './android-redesign.css';
 import { initDesktopExperience, isDesktopApp } from './desktop/desktop.js';
 import { initQuickWins } from './quickWins.js';
 import { initAccessibilityPrefs } from './services/accessibility.js';
 import { initEdgeCases } from './services/edgeCases.js';
+import { isAndroidApp } from './utils/androidApp.js';
+
+if (typeof document !== 'undefined' && isAndroidApp()) {
+  document.documentElement.dataset.androidApp = 'true';
+}
 
 // Reduce-motion + font-size prefs (Settings -> Accessibility), applied
 // before first paint on Android and web alike.

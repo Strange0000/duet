@@ -1,4 +1,5 @@
 import { registerVocalCoach } from './vocalCoach.js';
+import { CHAT_MEDIA_LIMITS, formatMediaMB, readDmMediaLimits, validateChatMedia } from './chatMediaValidation.js';
 import { readInbox } from './inboxRead.js';
 import { readFeed } from './feedRead.js';
 import { timed } from './readTiming.js';
@@ -225,12 +226,114 @@ export function createCommunity(prisma, accounts, liveRooms = () => [], isRoomMe
     res.json({ following: Boolean(saved), muted: Boolean(saved?.muted) });
   }));
 
-  const messageFields = { id: true, senderId: true, text: true, createdAt: true, readAt: true };
-  const messageSummary = ({ senderId, recipientId, ...message }, viewerId) => ({ ...message, mine: senderId === viewerId });
+  const messageFields = {
+    id: true,
+    senderId: true,
+    text: true,
+    createdAt: true,
+    readAt: true,
+    replyToId: true,
+    replyTo: {
+      select: {
+        id: true,
+        senderId: true,
+        text: true,
+        sender: { select: { name: true, handle: true } },
+        media: { select: { kind: true } },
+      },
+    },
+    media: { select: { id: true, kind: true, contentType: true } },
+  };
+  const messageSummary = ({ senderId, recipientId, replyTo, ...message }, viewerId) => ({
+    ...message,
+    mine: senderId === viewerId,
+    ...(replyTo && {
+      replyTo: {
+        id: replyTo.id,
+        senderName: replyTo.sender?.name || 'Listener',
+        text: (replyTo.text || '').slice(0, 140),
+        mediaKind: replyTo.media?.kind || null,
+        mine: replyTo.senderId === viewerId,
+      },
+    }),
+  });
   const messagePair = (first, second) => ({
     OR: [{ senderId: first, recipientId: second }, { senderId: second, recipientId: first }],
   });
   const messagePeer = (handle) => byHandle(handle, { userId: true, ...publicFields });
+
+  const dmMediaLimits = readDmMediaLimits();
+  const readDmMediaUsage = async (userId) => {
+    if (typeof prisma.$queryRaw !== 'function') {
+      return { userUsedBytes: 0, globalUsedBytes: 0 };
+    }
+    const [userRows, globalRows] = await Promise.all([
+      prisma.$queryRaw`
+        SELECT COALESCE(SUM(octet_length(mm."bytes")), 0)::bigint AS total
+        FROM "CommunityMessageMedia" mm
+        JOIN "CommunityMessage" m ON m."id" = mm."messageId"
+        WHERE m."senderId" = ${userId}
+      `,
+      prisma.$queryRaw`
+        SELECT COALESCE(SUM(octet_length("bytes")), 0)::bigint AS total
+        FROM "CommunityMessageMedia"
+      `,
+    ]);
+    return {
+      userUsedBytes: Number(userRows?.[0]?.total ?? 0),
+      globalUsedBytes: Number(globalRows?.[0]?.total ?? 0),
+    };
+  };
+
+  router.get('/inbox/media-quota', signedIn, handle(async (req, res) => {
+    const { userUsedBytes, globalUsedBytes } = await readDmMediaUsage(req.viewer.userId);
+    res.json({
+      usedBytes: userUsedBytes,
+      userQuotaBytes: dmMediaLimits.userQuotaBytes,
+      remainingBytes: Math.max(0, dmMediaLimits.userQuotaBytes - userUsedBytes),
+      imageMaxBytes: dmMediaLimits.imageMaxBytes,
+      videoMaxBytes: dmMediaLimits.videoMaxBytes,
+      globalFull: globalUsedBytes >= dmMediaLimits.globalQuotaBytes,
+    });
+  }));
+
+  router.get('/inbox/media/:id', signedIn, handle(async (req, res) => {
+    const viewerId = req.viewer.userId;
+    const item = await prisma.communityMessageMedia.findUnique({
+      where: { id: req.params.id },
+      select: {
+        contentType: true,
+        bytes: true,
+        message: { select: { senderId: true, recipientId: true } },
+      },
+    });
+    if (!item || (item.message.senderId !== viewerId && item.message.recipientId !== viewerId)) {
+      return res.sendStatus(404);
+    }
+    const buf = Buffer.isBuffer(item.bytes) ? item.bytes : Buffer.from(item.bytes);
+    const total = buf.length;
+    res.set({
+      'Cache-Control': 'private, max-age=3600',
+      'X-Content-Type-Options': 'nosniff',
+      'Accept-Ranges': 'bytes',
+    }).type(item.contentType);
+    const range = req.get('Range');
+    if (range) {
+      const match = /^bytes=(\d*)-(\d*)$/.exec(range);
+      if (!match) return res.status(416).set('Content-Range', `bytes */${total}`).end();
+      const suffix = !match[1];
+      const start = suffix ? Math.max(0, total - Number(match[2])) : Number(match[1]);
+      const end = !suffix && match[2] ? Math.min(total - 1, Number(match[2])) : total - 1;
+      if (!Number.isInteger(start) || !Number.isInteger(end) || start > end || start >= total) {
+        return res.status(416).set('Content-Range', `bytes */${total}`).end();
+      }
+      return res.status(206).set({
+        'Content-Range': `bytes ${start}-${end}/${total}`,
+        'Content-Length': String(end - start + 1),
+      }).send(buf.subarray(start, end + 1));
+    }
+    return res.set('Content-Length', String(total)).send(buf);
+  }));
 
   router.get('/inbox', signedIn, handle(async (req, res) => {
     const page = parsePage(req.query, 50);
@@ -287,10 +390,51 @@ export function createCommunity(prisma, accounts, liveRooms = () => [], isRoomMe
       canSend: Boolean(following), hasMore, offset: page.offset, limit: page.limit });
   }));
 
-  router.post('/inbox/:handle', limit, signedIn, handle(async (req, res) => {
-    const input = z.string().trim().min(1).max(1000).safeParse(req.body?.text);
-    if (!input.success) return res.status(400).json({ error: 'Enter a message of 1 to 1,000 characters.' });
-    const clientKey = parseClientKey(req.body?.clientKey ?? req.get('Idempotency-Key'));
+  router.post('/inbox/:handle', limit, signedIn, (req, res, next) => (
+    req.is('multipart/form-data')
+      ? readUpload(req, res, (error) => {
+          if (error) {
+            return res.status(error.status === 413 ? 413 : 400).json({
+              error: `Choose an image up to ${formatMediaMB(dmMediaLimits.imageMaxBytes)} or a video up to ${formatMediaMB(dmMediaLimits.videoMaxBytes)}.`,
+            });
+          }
+          next();
+        })
+      : next()
+  ), handle(async (req, res) => {
+    let rawText = req.body?.text ?? '';
+    let rawReplyToId = req.body?.replyToId;
+    let rawClientKey = req.body?.clientKey ?? req.get('Idempotency-Key');
+    let mediaRecord = null;
+
+    if (req.is('multipart/form-data')) {
+      try {
+        const form = await new Response(req.body, { headers: { 'Content-Type': req.get('Content-Type') } }).formData();
+        rawText = String(form.get('text') ?? '');
+        rawReplyToId = form.get('replyToId') ? String(form.get('replyToId')) : undefined;
+        rawClientKey = form.get('clientKey') ? String(form.get('clientKey')) : rawClientKey;
+        const file = form.get('media');
+        if (file && typeof file.arrayBuffer === 'function') {
+          const buf = Buffer.from(await file.arrayBuffer());
+          const checked = validateChatMedia(buf, dmMediaLimits);
+          if (!checked.ok) {
+            return res.status(checked.code === 'MEDIA_TOO_LARGE' ? 413 : 400).json({
+              error: checked.error,
+              ...(checked.code && { code: checked.code }),
+            });
+          }
+          mediaRecord = { kind: checked.kind, contentType: checked.contentType, bytes: buf };
+        }
+      } catch {
+        return res.status(400).json({ error: 'Could not read attachment. Choose the image or video again.' });
+      }
+    }
+
+    const input = z.string().trim().max(1000).safeParse(rawText);
+    if (!input.success || (!input.data && !mediaRecord)) {
+      return res.status(400).json({ error: 'Enter a message (up to 1,000 characters) or attach an image or video.' });
+    }
+    const clientKey = parseClientKey(rawClientKey);
     if (clientKey === null) return res.status(400).json({ error: 'Invalid message key. Try again.' });
     const target = await messagePeer(req.params.handle);
     const senderId = req.viewer.userId;
@@ -303,10 +447,48 @@ export function createCommunity(prisma, accounts, liveRooms = () => [], isRoomMe
       prisma.communityMessage.findFirst({ where: messagePair(senderId, recipientId), select: { id: true } }),
     ]);
     if (!following && !existing) return res.status(403).json({ error: 'Follow this listener to start a conversation.' });
+
+    if (mediaRecord) {
+      const { userUsedBytes, globalUsedBytes } = await readDmMediaUsage(senderId);
+      if (userUsedBytes + mediaRecord.bytes.length > dmMediaLimits.userQuotaBytes) {
+        const remainingBytes = Math.max(0, dmMediaLimits.userQuotaBytes - userUsedBytes);
+        return res.status(413).json({
+          code: 'DM_MEDIA_USER_QUOTA',
+          error: `DM media quota reached: ${formatMediaMB(userUsedBytes)} of ${formatMediaMB(dmMediaLimits.userQuotaBytes)} used (${formatMediaMB(remainingBytes)} left). Send a text message instead.`,
+          usedBytes: userUsedBytes,
+          quotaBytes: dmMediaLimits.userQuotaBytes,
+          remainingBytes,
+        });
+      }
+      if (globalUsedBytes + mediaRecord.bytes.length > dmMediaLimits.globalQuotaBytes) {
+        return res.status(507).json({
+          code: 'DM_MEDIA_STORAGE_FULL',
+          error: 'DM media storage is temporarily full to protect database space. Please send a text message or try again later.',
+        });
+      }
+    }
+
+    let validReplyToId = null;
+    if (typeof rawReplyToId === 'string' && rawReplyToId.trim()) {
+      const targetReply = await prisma.communityMessage.findFirst({
+        where: { id: rawReplyToId.trim(), ...messagePair(senderId, recipientId) },
+        select: { id: true },
+      });
+      if (!targetReply) return res.status(400).json({ error: 'Original message could not be found in this conversation.' });
+      validReplyToId = targetReply.id;
+    }
+
     let message;
     try {
       message = await prisma.communityMessage.create({
-        data: { senderId, recipientId, text: input.data, ...(clientKey && { clientKey }) },
+        data: {
+          senderId,
+          recipientId,
+          text: input.data,
+          ...(validReplyToId && { replyToId: validReplyToId }),
+          ...(clientKey && { clientKey }),
+          ...(mediaRecord && { media: { create: mediaRecord } }),
+        },
         select: { ...messageFields, recipientId: true },
       });
     } catch (error) {
@@ -324,9 +506,10 @@ export function createCommunity(prisma, accounts, liveRooms = () => [], isRoomMe
     }
     res.status(201).json({ message: messageSummary(message, senderId) });
     notifyInbox(recipientId);
+    const pushPreview = input.data || (mediaRecord?.kind === 'video' ? 'Sent a video' : 'Sent an image');
     pushNotify(recipientId, 'message', {
       name: req.viewer.name, handle: req.viewer.handle, avatar: req.viewer.avatar,
-      text: input.data, messageId: message.id, createdAt: message.createdAt,
+      text: pushPreview, messageId: message.id, createdAt: message.createdAt,
     });
   }));
 

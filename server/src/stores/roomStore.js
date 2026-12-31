@@ -1210,6 +1210,7 @@ export class RoomStore {
       }
       this.tokenIndex.delete(p.sessionHash);
     }
+    this.clearRoomMedia?.(room);
     this.rooms.delete(code);
     if (!discard) this.persistence?.remove(code);
     return room;
@@ -1914,7 +1915,7 @@ export class RoomStore {
     return { room };
   }
 
-  addChatMessage(roomCode, participantId, text, clientMsgId) {
+  addChatMessage(roomCode, participantId, text, clientMsgId, options = {}) {
     const room = this.getRoom(roomCode);
     if (!room) return { error: 'Room not found', code: 'ROOM_NOT_FOUND' };
     const p = room.participants.get(participantId);
@@ -1928,6 +1929,27 @@ export class RoomStore {
       const existing = room.chat.find((msg) => msg.senderId === p.id && msg.clientMsgId === clientMsgId);
       if (existing) return { room, message: existing, deduplicated: true };
     }
+
+    let media = null;
+    if (options?.mediaId) {
+      const foundMedia = this.getRoomMedia?.(room, options.mediaId);
+      if (!foundMedia) return { error: 'Attachment expired or not found in this room.', code: 'MEDIA_NOT_FOUND' };
+      media = foundMedia;
+    }
+
+    let replyTo = null;
+    if (options?.replyToId) {
+      const original = room.chat.find((entry) => entry.id === options.replyToId);
+      if (original) {
+        replyTo = {
+          id: original.id,
+          senderName: original.senderName,
+          text: (original.text || '').slice(0, 140),
+          mediaKind: original.media?.kind || null,
+        };
+      }
+    }
+
     const msg = {
       ...(clientMsgId && { clientMsgId }),
       id: generateId('msg'),
@@ -1936,7 +1958,9 @@ export class RoomStore {
       senderAvatar: p.avatar ?? null,
       senderColor: p.color,
       senderRole: p.role,
-      text,
+      text: text || '',
+      ...(replyTo && { replyTo }),
+      ...(media && { media }),
       sentAtMs: this._now(),
     };
     room.chat.push(msg);

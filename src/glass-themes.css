@@ -3881,9 +3881,15 @@ html[data-theme-switching="true"] *::after {
 #root .studio-room .room-message {
   border-radius: 10px !important;
   border: 1px solid var(--duet-ed-border, var(--room-glass-edge)) !important;
-  background: var(--duet-ed-surface, color-mix(in srgb, var(--room-ink) 4%, transparent)) !important;
+  background: var(--duet-ed-surface, color-mix(in srgb, var(--room-ink) 6%, transparent)) !important;
+  color: var(--room-ink) !important;
   padding: 0.65rem 0.85rem !important;
   box-shadow: none !important;
+}
+#root .studio-room .room-message[data-mine="true"] {
+  background: var(--duet-ed-accent, #6d4384) !important;
+  border-color: transparent !important;
+  color: #fff !important;
 }
 #root .studio-room .room-composer input,
 #root .studio-room .room-activity input[type="text"],
