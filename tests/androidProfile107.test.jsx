@@ -65,7 +65,7 @@ async function render(element) {
 }
 
 describe('Duet-native Android profile redesign', () => {
-  it('own signed-in profile: music-first hero, labelled Posts/Saved tabs, zero IG or shortcut clutter', async () => {
+  it('own signed-in profile: music-first hero, grid only (no Posts/Saved buttons, no gear), zero IG clutter', async () => {
     authState.session = { user: { id: 'u1' }, access_token: 'token' };
     await render(<CommunityProfile />);
     const main = node.querySelector('main');
@@ -80,8 +80,8 @@ describe('Duet-native Android profile redesign', () => {
     expect(node.querySelector('.ig-profile-topbar')).toBeNull();
     expect(node.querySelector('.ig-person-add')).toBeNull();
 
-    // Clean top bar with direct Settings link
-    expect(node.querySelector('header.duet-profile-bar a[href="/settings"]')).toBeTruthy();
+    // 1.0.33: no gear on Profile — Settings lives in the sidebar
+    expect(node.querySelector('header.duet-profile-bar a[href="/settings"]')).toBeNull();
 
     // Editorial listener hero
     expect(node.querySelector('.duet-profile-name').textContent).toBe('YamSum Gaming');
@@ -100,10 +100,8 @@ describe('Duet-native Android profile redesign', () => {
     // History/Recap/Scheduled moved to Settings
     expect(node.querySelector('.duet-profile-shortcuts')).toBeNull();
 
-    // Labelled tabs: only Posts and Saved (no Rooms / Moments tabs)
-    const tabButtons = [...node.querySelectorAll('nav.duet-profile-tabs button')];
-    expect(tabButtons.map((b) => b.textContent)).toEqual(['Posts', 'Saved']);
-    expect(tabButtons[0].getAttribute('aria-pressed')).toBe('true');
+    // 1.0.33: grid only — no Posts/Saved tab buttons
+    expect(node.querySelector('nav.duet-profile-tabs')).toBeNull();
   });
 
   it('other listener profile: clean header with Share + Compare, Follow + Message, no extra tabs', async () => {
@@ -124,7 +122,7 @@ describe('Duet-native Android profile redesign', () => {
     expect(node.querySelector('nav.duet-profile-tabs')).toBeNull();
   });
 
-  it('guest profile: minimal hero with Create account/Log in up front, Song notes & Saved tabs, no Drafts or duplicate footer card', async () => {
+  it('guest profile: minimal hero with Create account/Log in up front, grid only, no Drafts or duplicate footer card', async () => {
     localStorage.setItem('duet_listener_profile', JSON.stringify({ name: 'Guest', username: 'guest1', color: 'purple' }));
     await render(<CommunityProfile />);
     const main = node.querySelector('main');
@@ -140,8 +138,7 @@ describe('Duet-native Android profile redesign', () => {
     expect(node.querySelector('.duet-profile-actions a[href="/sign-in"]')).toBeTruthy();
     expect(node.querySelector('a[href="/settings/profile"]').textContent).toContain('Edit guest profile');
 
-    const tabButtons = [...node.querySelectorAll('nav.duet-profile-tabs button')];
-    expect(tabButtons.map((b) => b.textContent)).toEqual(['Song notes', 'Saved']);
+    expect(node.querySelector('nav.duet-profile-tabs')).toBeNull();
     expect(node.querySelector('.duet-profile-empty').textContent).toContain('No song notes yet');
   });
 

@@ -2,7 +2,7 @@
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import RoomLyrics, { dedupeRepeatedStanzas, parseLrc } from '../src/components/RoomLyrics';
+import RoomLyrics, { clearLyricsCache, dedupeRepeatedStanzas, parseLrc } from '../src/components/RoomLyrics';
 import { getSyncedLyrics } from '../src/services/apiClient';
 
 vi.mock('../src/services/apiClient', () => ({ getSyncedLyrics: vi.fn() }));
@@ -11,6 +11,7 @@ let container;
 let root;
 
 beforeEach(() => {
+  clearLyricsCache();
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
   container = document.createElement('div');
   document.body.append(container);
@@ -171,4 +172,27 @@ it('stops lyric polling while hidden and catches up immediately on return', asyn
     visibility.mockRestore();
     vi.useRealTimers();
   }
+});
+
+it('keeps lyrics when the reported duration changes and the refetch finds nothing (1.0.33)', async () => {
+  // Video bug: lines shown, then empty while playing. Root cause: exact
+  // duration is part of the lyrics identity, so server duration (257s)
+  // replacing track duration (253s) discards good lines and refetches;
+  // a null/failed refetch then renders empty.
+  getSyncedLyrics.mockResolvedValueOnce('[00:01.00] Keep this line');
+  getSyncedLyrics.mockResolvedValue(null);
+  await render(<RoomLyrics track={track} duration={253} />);
+  expect(line('Keep this line')).toBeTruthy();
+  await render(<RoomLyrics track={track} duration={257} />);
+  expect(line('Keep this line')).toBeTruthy();
+});
+
+it('keeps lyrics across a tab round-trip remount when the refetch fails (1.0.33)', async () => {
+  getSyncedLyrics.mockResolvedValueOnce('[00:01.00] Round trip line');
+  await render(<RoomLyrics track={{ title: 'Round Trip', artist: 'Test Artist' }} duration={200} />);
+  expect(line('Round trip line')).toBeTruthy();
+  act(() => root.render(null));
+  getSyncedLyrics.mockRejectedValue(new Error('offline'));
+  await render(<RoomLyrics track={{ title: 'Round Trip', artist: 'Test Artist' }} duration={200} />);
+  expect(line('Round trip line')).toBeTruthy();
 });

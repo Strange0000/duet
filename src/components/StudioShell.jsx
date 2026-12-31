@@ -2,7 +2,7 @@ import { afterForeground } from '../services/startup';
 import { StudioActivity, useStudioActivity } from '../services/studioActivity';
 import { useDestinationEnabled } from '../services/features';
 import React, { lazy, Suspense, useEffect, useId, useRef, useState } from 'react';
-import { ArrowUpRight, Bell, CalendarDays, ChartNoAxesCombined, ChevronRight, Headphones, HeartHandshake, History, House, Menu, MessageCircle, Moon, Plus, Radio, Settings, Sun, Ticket, UserRound, UsersRound, X } from 'lucide-react';
+import { ArrowUpRight, Bell, Bookmark, CalendarDays, ChartNoAxesCombined, ChevronRight, Headphones, HeartHandshake, History, House, LogOut, Menu, MessageCircle, Moon, Plus, Radio, Settings, Sun, Ticket, UserRound, UsersRound, X } from 'lucide-react';
 import { onAccountProfileSaved, requestAccount } from '../services/accountClient';
 import { getGlassAppearance, getHomeTheme, LANDING_THEME_KEY, saveGlassAppearance } from '../utils/appearance';
 import { loadListenerProfile } from '../utils/listenerProfile';
@@ -335,7 +335,26 @@ function ShellContent({ path, theme, onThemeChange, toolbar, children }) {
           setMenuOpen(false);
         }
       }}>
-      {destinations.map(([heading, links]) => [
+      {isAndroidApp() ? (
+        <nav aria-label="Duet menu" className="duet-sidebar-menu">
+          {[
+            ['/friends', 'Friends', HeartHandshake],
+            ['/messages', 'Messages', MessageCircle],
+            ['/notifications', 'Notifications', Bell],
+            ['/history', 'History', History],
+            ['/scheduled', 'Scheduled', CalendarDays],
+            ['/community', 'Community', UsersRound],
+            ['/profile?tab=saved', 'Saved posts', Bookmark],
+            ['/tracks', 'Trending tracks', Headphones],
+            ['/recap', 'Monthly recap', ChartNoAxesCombined],
+            ['/settings', 'Settings', Settings],
+          ].filter(([href]) => enabled(href.split('?')[0])).map(([href, label, Icon]) => (
+            <a key={href} href={href} aria-label={label} aria-current={path === href ? 'page' : undefined}>
+              <Icon size={20} aria-hidden="true" /><span>{label}</span>
+            </a>
+          ))}
+        </nav>
+      ) : destinations.map(([heading, links]) => [
         heading === 'Community' && !communityEnabled ? 'Social' : heading,
         // Android: Lobby/Live/Inbox/Profile live in the 4-tab floating pill; Feed lives in drawer.
         links.filter(([href]) => enabled(href)
@@ -395,9 +414,29 @@ function ShellContent({ path, theme, onThemeChange, toolbar, children }) {
           </span>
         </a>
         {!isAndroidApp() && <a className="studio-app-site-link" href="/" aria-label="Visit Duet website"><span>Visit Duet website</span><ArrowUpRight size={15} aria-hidden="true" /></a>}
+        {isAndroidApp() && (
+          <button type="button" className="duet-sidebar-logout" onClick={async () => {
+            if (!window.confirm('Log out of Duet on this device?')) return;
+            try {
+              const { accountClient } = await import('../services/accountClient');
+              const { auth } = await accountClient();
+              const { data } = await auth.getSession();
+              if (data?.session?.access_token) {
+                const { unregisterPushDevice } = await import('../services/pushRegistration');
+                await unregisterPushDevice(data.session.access_token).catch(() => false);
+              }
+              await auth.signOut({ scope: 'local' });
+            } catch { /* guest logout below still applies */ }
+            try {
+              localStorage.removeItem('duet-android-guest');
+              localStorage.removeItem('duet_local_auth_token');
+            } catch { /* storage unavailable */ }
+            window.location.replace('/');
+          }}><LogOut size={19} aria-hidden="true" /><span>Log out</span></button>
+        )}
       </div>
     </aside>
-    <div className="studio-app-content">{typeof children === 'function' ? children(appearance, { glass, chooseGlass, toggleTheme: onThemeChange || toggleUncontrolledTheme }) : children}</div>
+    <div className="studio-app-content">{typeof children === 'function' ? children(appearance, { glass, chooseGlass, toggleTheme: onThemeChange || toggleUncontrolledTheme, backdrop, chooseBackdrop }) : children}</div>
     <nav className="studio-mobile-dock" aria-label="Quick navigation">
       {[[House, 'Lobby', '/studio'], [Radio, 'Live', '/live'], [MessageCircle, 'Inbox', '/messages']].filter(([, , href]) => enabled(href)).map(([Icon, label, href]) =>
         <a key={href} href={href} aria-current={path === href ? 'page' : undefined} onClick={() => { if (isAndroidApp()) triggerNativeHaptic(); }}><Icon size={20} strokeWidth={path === href ? 2.25 : 1.75} aria-hidden="true" />{label}</a>)}

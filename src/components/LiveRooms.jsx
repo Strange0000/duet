@@ -41,7 +41,7 @@ export default function LiveRooms({ onJoin, roomLoading }) {
           <h2 id="live-rooms-title">Live now</h2>
         </div>
         <a className="studio-app-button" data-variant="primary" href="/studio/create">
-          <Plus size={16} aria-hidden="true" /> Start a room
+          <Plus size={16} aria-hidden="true" /> Create a room
         </a>
       </header>
       {unavailable && rooms?.length ? (
@@ -72,9 +72,8 @@ export default function LiveRooms({ onJoin, roomLoading }) {
       ) : rooms ? (
         <div className="studio-live-empty">
           <span className="live-empty-icon" aria-hidden="true"><Radio size={26} /></span>
-          <h3>No rooms are live right now.</h3>
-          <p role="status">Be the first to open a listening session and invite friends to join in sync.</p>
-          <a className="studio-app-button" data-variant="primary" href="/studio/create">Create a room</a>
+          <h3>No rooms live yet</h3>
+          <p role="status">No rooms live yet — start one with Create a room above.</p>
         </div>
       ) : <p role="status">Looking for live rooms…</p>}
     </section>

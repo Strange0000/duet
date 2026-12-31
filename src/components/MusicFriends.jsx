@@ -1,5 +1,5 @@
 import { displayHandle } from './CommunityIdentity';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Bookmark, Check, Disc3, Headphones, Send, Users, X } from 'lucide-react';
 import { communityRequest, useCommunityData, useCommunitySession, useCommunitySessionLoad } from '../services/communityClient';
 import { LoadMore, mergePage } from './LoadMore';
@@ -7,7 +7,10 @@ import { useFeature } from '../services/features';
 import { CommunityAvatar, profilePath, SongPicker } from './CommunityPage';
 import './MusicFriends.css';
 
-const tabs = [['friends', 'Listening'], ['received', 'Received'], ['sent', 'Sent'], ['saved', 'Memories']];
+// 1.0.33: Friends | Requests | Dedications (Received/Sent/Memories live
+// inside Dedications; old ?view=received|sent|saved links still work).
+const tabs = [['friends', 'Friends'], ['requests', 'Requests'], ['received', 'Dedications']];
+const dedicationViews = [['received', 'Received'], ['sent', 'Sent'], ['saved', 'Memories']];
 const clock = seconds => Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
 
 function Play({ onStart, tracks, seconds = 0, friend, token }) {
@@ -63,7 +66,17 @@ function Comparison({ handle, friend, token, onStart, messaging }) {
   const feed = useFeature('community');
   const [compose, setCompose] = useState(false);
   const { data, error } = useCommunityData('/taste/' + encodeURIComponent(handle) + (feed ? '' : '?genresOnly=1'), token);
-  if (!data) return <p role="status">{error || 'Comparing music…'}</p>;
+  const [compareTimedOut, setCompareTimedOut] = useState(false);
+  useEffect(() => {
+    if (data || error) return undefined;
+    const timer = setTimeout(() => setCompareTimedOut(true), 8000);
+    return () => clearTimeout(timer);
+  }, [data, error]);
+  if (!data) {
+    if (error) return <p role="status">{error}</p>;
+    if (compareTimedOut) return null; // never stuck on "Comparing music…"
+    return <p role="status">Comparing music…</p>;
+  }
   const { peer, genres, artists, score, mix, tracks } = data;
   if (compose) return <Compose friend={peer} token={token} close={() => setCompose(false)}/>;
   return <section className="mf-detail">
@@ -94,7 +107,7 @@ function Mail({ view, token, friends, onStart, id }) {
       refresh();
     } catch (e) { setFailure(e.message); }
   }
-  if (!data) return <p role="status">{error || 'Loading songs…'}</p>;
+  if (!data) return <p role="status">{error || 'Loading dedications…'}</p>;
   const items = mergePage(data.items, extra, (item) => item.id);
   return <div className="mf-mail">
     {id && <a href="/friends?view=received">All received songs</a>}
@@ -169,10 +182,10 @@ export default function MusicFriends({ onStart }) {
   const live = useFeature('live');
   const feed = useFeature('community');
   const params = new URLSearchParams(location.search);
-  const view = messaging && tabs.some(([key]) => key === params.get('view')) ? params.get('view') : 'friends';
+  const view = messaging && [...tabs, ...dedicationViews].some(([key]) => key === params.get('view')) ? params.get('view') : 'friends';
   const [selected, select] = useState(params.get('with'));
   const { data, error, refresh } = useCommunityData(token ? '/friends' : null, token, { pollMs: 15000 });
-  const friends = mergePage(data?.friends || [], extraFriends, (f) => f.handle).map(f => live ? f : { ...f, room: null }).sort((a,b) => Number(!!b.room) - Number(!!a.room));
+  const friends = mergePage(data?.friends || [], extraFriends, (f) => f.handle).map(f => live ? f : { ...f, room: null }).sort((a,b) => Number(!!b.room) - Number(!!a.room) || a.name.localeCompare(b.name) || a.handle.localeCompare(b.handle));
   const handle = selected || friends[0]?.handle;
   const friend = friends.find(f => f.handle === handle);
   return <main className="social-page mf-page">
@@ -181,9 +194,13 @@ export default function MusicFriends({ onStart }) {
         : sessionLoad.error ? <div role="alert"><p>{sessionLoad.error}</p>
             <button type="button" onClick={() => sessionLoad.retry?.()}>Retry loading account</button></div>
         : <p><a href="/sign-in">Sign in</a> to listen with your friends.</p> : <>
-      {messaging && <nav aria-label="Friends sections">{tabs.map(([key,label]) => <a key={key} aria-current={view === key ? 'page' : undefined} href={'/friends?view=' + key}>{label}</a>)}</nav>}
+      {messaging && <nav aria-label="Friends sections">{tabs.map(([key,label]) => <a key={key} aria-current={(view === key || (key === 'received' && dedicationViews.some(([v]) => v === view))) ? 'page' : undefined} href={'/friends?view=' + key}>{label}</a>)}</nav>}
+      {messaging && dedicationViews.some(([v]) => v === view) && (
+        <nav aria-label="Dedications sections" className="mf-subtabs">{dedicationViews.map(([key,label]) => <a key={key} aria-current={view === key ? 'page' : undefined} href={'/friends?view=' + key}>{label}</a>)}</nav>
+      )}
       {error && <p role="alert">{error}</p>}
-      {view !== 'friends' ? <Mail {...{ view, token, friends, onStart }} id={params.get('id')}/> :
+      {view === 'requests' ? <><Requests token={token} onAccept={refresh}/>{!data && !error && <p role="status">Loading friends…</p>}</>
+      : view !== 'friends' ? <Mail {...{ view, token, friends, onStart }} id={params.get('id')}/> :
       <div className="mf-layout">
         <section><Requests token={token} onAccept={refresh}/><h3>Friend activity</h3>
           <p>Follow each other to connect.{live && ' In a public room, open Share invite and choose Show in Friends.'}</p>

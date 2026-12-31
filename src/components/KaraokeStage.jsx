@@ -49,7 +49,7 @@ import {
 } from '../utils/audioDevices';
 import { StageLight, sharePoster } from '../karaoke/StageLight';
 import { timedWords } from '../karaoke/pitch';
-import { parseLrc } from './RoomLyrics';
+import { cachedLyrics, lyricsCacheKey, parseLrc, rememberLyrics } from './RoomLyrics';
 import { isAndroidApp } from '../utils/androidApp';
 import './KaraokeStage.css';
 
@@ -146,7 +146,7 @@ export default function KaraokeStage({
   open,
   voiceSlot, musicVolume = .8, onMusicVolume,
   shared = false, host = false, onEnd, onSinger, onChoose, onBacking, onStep,
-  queue = [], selectedId, enableAudio, saavnAvailable, onBrowse, notice, onRecover,
+  queue = [], selectedId, enableAudio, saavnAvailable, onBrowse, notice, onRecover, onShareInvite, pendingJoins = [],
   onClose,
   track,
   duration = 0,
@@ -212,6 +212,14 @@ export default function KaraokeStage({
   const androidKaraoke = isAndroidApp();
   const effectiveViewMode = androidKaraoke ? 'expanded' : viewMode;
   const [androidMenuOpen, setAndroidMenuOpen] = useState(false);
+  const [confirmEnd, setConfirmEnd] = useState(false);
+  const [sheetTab, setSheetTab] = useState(() => {
+    try { const saved = sessionStorage.getItem('duet-karaoke-sheet-tab'); return ['sing', 'sound', 'room'].includes(saved) ? saved : 'sing'; } catch { return 'sing'; }
+  });
+  const chooseSheetTab = (tab) => {
+    setSheetTab(tab);
+    try { sessionStorage.setItem('duet-karaoke-sheet-tab', tab); } catch { /* session only */ }
+  };
   const [tapSyncActive, setTapSyncActive] = useState(false);
   const [tapSyncIdx, setTapSyncIdx] = useState(0);
 
@@ -268,7 +276,7 @@ export default function KaraokeStage({
   const seconds = Math.round(duration || 0);
   const privateTrack = Boolean(track?.uploadId || track?.localFixtureId);
   const trackKey = JSON.stringify([selectedId, track?.id, title, artist, playback?.trackVersion]);
-  const signature = !privateTrack && title && artist ? JSON.stringify([title, artist, seconds]) : null;
+  const signature = !privateTrack && title && artist ? lyricsCacheKey(title, artist) : null;
   const playing = playback?.playbackState === 'playing';
 
   useEffect(() => {
@@ -718,10 +726,17 @@ export default function KaraokeStage({
 
   // Use the same cached lyric source for every listener.
   useEffect(() => {
-    if (!open || !signature || seconds < 1 || seconds > 3600) return;
+    if (!open || !signature) return;
+    const cached = cachedLyrics(title, artist);
+    if (cached) {
+      setLyricsState({ sig: signature, lines: cached, source: 'live' });
+      return;
+    }
+    if (seconds < 1 || seconds > 3600) return;
     let cancelled = false;
     const controller = new AbortController();
-    setLyricsState({ sig: signature, lines: [], source: 'loading' });
+    setLyricsState((current) => current.sig === signature && current.lines.length
+      ? current : { sig: signature, lines: [], source: 'loading' });
     setOffsetMs(0);
 
     async function load() {
@@ -734,13 +749,18 @@ export default function KaraokeStage({
 
       try {
         const winner = await backendPromise;
-        if (!cancelled) setLyricsState({ sig: signature, ...winner });
+        if (!cancelled) {
+          rememberLyrics(title, artist, winner.lines);
+          setLyricsState({ sig: signature, ...winner });
+        }
       } catch {
         if (!cancelled) {
+          const keep = cachedLyrics(title, artist);
           setLyricsState({
             sig: signature,
-            lines: isDemo ? buildFallbackDemoLines(seconds) : [],
-            source: isDemo ? 'guide' : 'empty',
+            lines: keep ? keep
+              : isDemo ? buildFallbackDemoLines(seconds) : [],
+            source: keep ? 'live' : isDemo ? 'guide' : 'empty',
           });
         }
       }
@@ -831,7 +851,7 @@ export default function KaraokeStage({
     };
 
     setFramePos(readPos());
-    if (!playing) return;
+    if (!playing || androidMenuOpen) return; // sheet open: freeze stage visuals
 
     const tick = (now) => {
       // Android: 10fps position updates (was ~30) — each update re-renders
@@ -848,7 +868,7 @@ export default function KaraokeStage({
     };
     raf = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(raf);
-  }, [open, playing, playback, getSyncedPositionMs]);
+  }, [open, playing, playback, getSyncedPositionMs, androidMenuOpen]);
 
   const parsedCustom = useMemo(() => {
     if (!customLrc.trim()) return null;
@@ -1248,7 +1268,7 @@ export default function KaraokeStage({
       data-view={effectiveViewMode}
       data-playing={playing}
       data-mic={micOn}
-      style={{ '--mic-energy': micOn ? micEnergy.toFixed(3) : '0' }}
+      style={{ '--mic-energy': micOn && !androidMenuOpen ? micEnergy.toFixed(3) : '0' }}
     >
       {recordOpen && <React.Suspense fallback={<aside className="take-desk">Opening recorder…</aside>}>
         <Recorder key={trackKey} impulse={createReverbImpulse} roomPlaying={playing || instPlaying}
@@ -1258,8 +1278,8 @@ export default function KaraokeStage({
         title={title}
         art={track?.coverImage ? coverArt(track.coverImage, 480) : null}
         position={usingInstControls ? instCurrentSec * 1000 : framePos}
-        playing={controlPlaying}
-        micEnergy={micOn ? micEnergy : 0}
+        playing={controlPlaying && !androidMenuOpen}
+        micEnergy={micOn && !androidMenuOpen ? micEnergy : 0}
       />
       {/* Living blurred album art backdrop */}
       {track?.coverImage && (
@@ -1830,40 +1850,100 @@ export default function KaraokeStage({
             <div className="karaoke-android-sheet-head">
               <div>
                 <strong>Karaoke controls</strong>
-                <small>Everything else lives here — one tap, not on screen all time.</small>
+                <small>Sing, sound and room — one tab at a time.</small>
               </div>
               <button type="button" aria-label="Close karaoke controls" onClick={() => setAndroidMenuOpen(false)}>
                 <X size={16} aria-hidden="true" />
               </button>
             </div>
-            <div className="karaoke-android-sheet-scroll">
-              <div className="karaoke-android-sheet-chips">{topbarChips}</div>
-              {roomControls}
-              {micCluster}
-              <button
-                type="button"
-                className="karaoke-android-sheet-item"
-                aria-label={`Lyrics size ${Math.round(fontScale * 100)} percent. Tap to cycle.`}
-                onClick={() => setFontScale((v) => (v >= 1.28 ? 0.88 : Number((v + 0.14).toFixed(2))))}
-              >
-                <span>Aa Lyrics size</span><span>{Math.round(fontScale * 100)}%</span>
-              </button>
-              <button
-                type="button"
-                className="karaoke-android-sheet-item"
-                aria-pressed={duetMode}
-                onClick={() => setDuetMode((v) => !v)}
-              >
-                <span>{duetMode ? 'Duet split' : 'Solo mode'}</span><span>{duetMode ? 'On' : 'Off'}</span>
-              </button>
-              <button
-                type="button"
-                className="karaoke-android-sheet-item"
-                aria-pressed={pasteOpen}
-                onClick={() => { setAndroidMenuOpen(false); setPasteOpen((v) => !v); setStageOpen(false); }}
-              >
-                <span>Paste LRC lyrics</span>
-              </button>
+            <div className="karaoke-sheet-tabs" role="tablist" aria-label="Karaoke control groups"
+              onTouchStart={(event) => { swipeStartYRef.current = event.touches?.[0]?.clientX ?? null; }}
+              onTouchEnd={(event) => {
+                const startX = swipeStartYRef.current;
+                const endX = event.changedTouches?.[0]?.clientX;
+                swipeStartYRef.current = null;
+                if (startX == null || endX == null || Math.abs(endX - startX) < 48) return;
+                const order = ['sing', 'sound', 'room'];
+                const next = order[Math.min(2, Math.max(0, order.indexOf(sheetTab) + (endX < startX ? 1 : -1)))];
+                chooseSheetTab(next);
+              }}>
+              {[['sing', 'Sing'], ['sound', 'Sound'], ['room', 'Room']].map(([value, label]) => (
+                <button key={value} type="button" role="tab" aria-selected={sheetTab === value}
+                  data-active={sheetTab === value || undefined}
+                  onClick={() => chooseSheetTab(value)}>{label}</button>
+              ))}
+            </div>
+            <div className="karaoke-android-sheet-scroll" data-sheet-tab={sheetTab}>
+              {sheetTab === 'sing' && (<>
+                <div className="karaoke-android-sheet-chips">{topbarChips}</div>
+                <div className="karaoke-sheet-key" role="group" aria-label="Lyric timing key">
+                  <span>Key</span>
+                  <button type="button" aria-label="Delay lyrics by 0.5 seconds" onClick={() => setOffsetMs((v) => Math.max(-10000, v - 500))}>−</button>
+                  <strong>{offsetMs === 0 ? '0' : `${offsetMs > 0 ? '+' : ''}${(offsetMs / 1000).toFixed(1)}s`}</strong>
+                  <button type="button" aria-label="Advance lyrics by 0.5 seconds" onClick={() => setOffsetMs((v) => Math.min(10000, v + 500))}>+</button>
+                </div>
+                <button
+                  type="button"
+                  className="karaoke-android-sheet-item"
+                  aria-pressed={duetMode}
+                  onClick={() => setDuetMode((v) => !v)}
+                >
+                  <span>{duetMode ? 'Duet split' : 'Solo mode'}</span><span>{duetMode ? 'On' : 'Off'}</span>
+                </button>
+                <button
+                  type="button"
+                  className="karaoke-android-sheet-item"
+                  aria-pressed={pasteOpen}
+                  onClick={() => { setAndroidMenuOpen(false); setPasteOpen((v) => !v); setStageOpen(false); }}
+                >
+                  <span>Paste LRC lyrics</span>
+                </button>
+              </>)}
+              {/* Sound stays mounted (voice/screen portal target must not
+                  unmount on tab switch); hidden unless active. */}
+              <div hidden={sheetTab !== 'sound'}>
+                {roomControls}
+                {micCluster}
+                {!shared && <p className="karaoke-sheet-note">Speaker &amp; Mic, headphones and echo live here. Mic and screen share stay in the room top bar.</p>}
+              </div>
+              {sheetTab === 'room' && (<>
+                {onShareInvite && (
+                  <button type="button" className="karaoke-android-sheet-item"
+                    onClick={() => { setAndroidMenuOpen(false); onShareInvite(); }}>
+                    <span>Share invite</span>
+                  </button>
+                )}
+                <div className="karaoke-sheet-people">
+                  {!host && <p className="karaoke-sheet-note">Following the host — song choices stay with them.</p>}
+                  <h3>Waiting to join</h3>
+                  {pendingJoins.length
+                    ? <ul>{pendingJoins.map((request) => <li key={request.id}>{request.name}</li>)}</ul>
+                    : <p>No one is waiting.</p>}
+                  <h3>People</h3>
+                  <ul>{baseSingers.map((singer) => (
+                    <li key={singer.id}><span aria-hidden="true" style={{ background: singer.color }} />{singer.name}</li>
+                  ))}</ul>
+                </div>
+                {shared && host && (
+                  <div className="stage-bar-group stage-bar-song karaoke-sheet-song">
+                    <button type="button" className="stage-step-btn" disabled={!canControl || queue.length < 2} onClick={() => onStep(-1)} aria-label="Previous song">&lsaquo;</button>
+                    <select aria-label="Choose karaoke song" disabled={!canControl || !queue.length}
+                      value={selectedId ?? ''} onChange={e => onChoose(e.target.value)}>
+                      {!selectedId && <option value="">Add songs in the room</option>}
+                      {queue.map(q => <option key={q.queueItemId} value={q.queueItemId}>{q.track.title} / {q.track.artist}</option>)}
+                    </select>
+                    <button type="button" className="stage-step-btn" disabled={!canControl || queue.length < 2} onClick={() => onStep(1)} aria-label="Next song">&rsaquo;</button>
+                  </div>
+                )}
+              </>)}
+            </div>
+            <div className="karaoke-sheet-pinned">
+              {onBrowse && <button type="button" className="karaoke-sheet-add" onClick={() => { setAndroidMenuOpen(false); onBrowse(); }} disabled={shared && !canControl}>+ Add song</button>}
+              {shared && host
+                ? <button type="button" className="karaoke-sheet-end" disabled={!canControl}
+                    onClick={() => { if (confirmEnd) { setConfirmEnd(false); onEnd(); } else setConfirmEnd(true); }}>
+                    {confirmEnd ? 'Tap again to end for all' : 'End karaoke'}</button>
+                : <button type="button" className="karaoke-sheet-end" onClick={() => { setAndroidMenuOpen(false); onClose?.(); }}>End karaoke</button>}
             </div>
           </div>
         </>

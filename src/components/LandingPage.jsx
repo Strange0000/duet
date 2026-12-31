@@ -49,9 +49,9 @@ function CreateRoomForm({ onCreate, loading }) {
     <input id="create-room-name" value={name} onChange={event => setName(event.target.value)} required pattern=".*\S.*" maxLength={60} />
     <fieldset disabled={loading}><legend>Who can join?</legend>
       {[
-        ['invite', Ticket, 'Invite only', 'Only people with your link or code can find this room.'],
-        ['open', LockKeyholeOpen, 'Open room', 'Listed in Live Rooms. Anyone can join.'],
-        ['approval', LockKeyhole, 'Host approval', 'Listed in Live Rooms. You decide who gets in.'],
+        ['open', LockKeyholeOpen, 'Public', 'Listed in Live. Anyone can join.'],
+        ['invite', Ticket, 'Invite only', 'Only people with your link or code can join.'],
+        ['approval', LockKeyhole, 'Host approval', 'Listed in Live. You approve who gets in.'],
       ].map(([value, Icon, title, hint]) => <label key={value}>
         <Icon size={19} aria-hidden="true" /><span><strong>{title}</strong><small>{hint}</small></span>
         <input type="radio" name="room-access" value={value} checked={value === access} onChange={() => setAccess(value)} />
@@ -512,7 +512,9 @@ function LobbyWelcome({ children }) {
   const { data } = useCommunityData(token ? '/me' : null, token);
   const [guest] = useState(loadListenerProfile);
   const historyEnabled = useDestinationEnabled()('/history');
-  const [hours, setHours] = useState(null);
+  const [hours, setHours] = useState(() => {
+    try { const cached = Number(localStorage.getItem('duet-listening-hours')); return Number.isFinite(cached) && cached > 0 ? cached : null; } catch { return null; }
+  });
 
   useEffect(() => {
     if (!historyEnabled) return;
@@ -521,7 +523,8 @@ function LobbyWelcome({ children }) {
       if (controller.signal.aborted) return;
       const seconds = sessions.flatMap(({ plays }) => plays).reduce((sum, play) => sum + play.secondsListened, 0);
       setHours(seconds / 3600);
-    }).catch(() => { if (!controller.signal.aborted) setHours(false); });
+      try { localStorage.setItem('duet-listening-hours', String(seconds / 3600)); } catch { /* cache is best-effort */ }
+    }).catch(() => { /* keep cached hours; never blank the chip */ });
     return () => controller.abort();
   }, [historyEnabled]);
 
@@ -540,9 +543,14 @@ function LobbyWelcome({ children }) {
     <div className="studio-lobby-welcome-copy">
       <h1 id="studio-lobby-title">{heading}</h1>
       <p>{subtitle}</p>
+      {historyEnabled && android && typeof hours === 'number' && hours > 0 && (
+        <p className="duet-listening-chip" aria-label="Listening time">
+          {new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 }).format(hours)} h on this device
+        </p>
+      )}
       {children}
     </div>
-    {historyEnabled && <section className="studio-lobby-stat" aria-label="Listening statistics">
+    {historyEnabled && !android && <section className="studio-lobby-stat" aria-label="Listening statistics">
       <span className="studio-stat-ring"><strong>{hours === null || hours === false ? '—' : new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 }).format(hours)}<small>{typeof hours === 'number' ? 'h' : ''}</small></strong></span>
       <div><h2>{statLabel}</h2><p>{hours === false ? 'Start a room to track hours' : hours === null ? 'Loading…' : 'On this device'}</p></div>
     </section>}
@@ -552,7 +560,7 @@ function LobbyWelcome({ children }) {
 function LobbyCommunity() {
   const session = useCommunitySession();
   const feed = useCommunityData(session === undefined ? null : '/posts?feed=for-you&preview=lobby', session?.access_token);
-  const posts = feed.data?.posts?.slice(0, 3) || [];
+  const posts = feed.data?.posts?.slice(0, isAndroidApp() ? 2 : 3) || [];
   return <section className="lobby-dispatch" aria-labelledby="dispatch-title">
     <header><h2 id="dispatch-title">From the community</h2><a href="/community">Open feed <ArrowRight size={16} aria-hidden="true" /></a></header>
     {feed.error ? <p role="status">Community feed is offline right now. <button type="button" onClick={feed.refresh}>Retry</button></p>
@@ -800,7 +808,7 @@ export default function LandingPage({
             onPlaySong={(track) => createWithSource(track)} />
           {enabled('/tracks') && <LobbyTrendingBento disabled={busy} onPlayTrack={(track) => createWithSource(track)} />}
           {communityEnabled && <LobbyCommunity />}
-          <div className="studio-lobby-links">
+          {!isAndroidApp() && <div className="studio-lobby-links">
             <h2 id="studio-discover-title">Discover</h2>
             <nav className="studio-lobby-discover" aria-labelledby="studio-discover-title">
               {enabled('/live') && <a href="/live"><Radio size={20} aria-hidden="true" /><span><strong>Live rooms</strong>See who’s listening now</span><ArrowRight size={17} aria-hidden="true" /></a>}
@@ -818,7 +826,7 @@ export default function LandingPage({
               </section>)}
             </div>
             {enabled('/recap') && <RecapBanner />}
-          </div>
+          </div>}
         </section>}
 
         {roomAction && <>
@@ -837,7 +845,7 @@ export default function LandingPage({
             </>}
             {(joinErr || roomError) && <p className="home-form-error" role="alert">{joinErr || friendlyRoomError(roomError)}</p>}
           </div>
-          <img src={page === 'create' ? '/home/twilight/feature-desk.webp' : '/home/twilight/lobby-friends.webp'} alt="" />
+          {!isAndroidApp() && <img src={page === 'create' ? '/home/twilight/feature-desk.webp' : '/home/twilight/lobby-friends.webp'} alt="" />}
           </section>
         </>}
 

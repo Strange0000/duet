@@ -158,11 +158,7 @@ function ProfileContent({ handle, viewer, token, onListen }) {
                 <Share2 size={18} aria-hidden="true" />
               </button>
             )}
-            {own && (
-              <a className="duet-profile-icon-btn" href="/settings" aria-label="Settings" onClick={triggerNativeHaptic}>
-                <Settings size={18} aria-hidden="true" />
-              </a>
-            )}
+            {/* 1.0.33: no gear on Profile — Settings lives in the sidebar. */}
           </span>
         </header>
 
@@ -218,15 +214,9 @@ function ProfileContent({ handle, viewer, token, onListen }) {
           )}
         </section>
 
-        {androidTabs.length > 1 && <nav className="duet-profile-tabs" aria-label="Profile sections">
-          {androidTabs.map(([value, label, Icon]) => (
-            <button type="button" key={value} aria-pressed={tab === value}
-              onClick={() => { triggerNativeHaptic(); setTab(value); }}>
-              <Icon size={16} aria-hidden="true" />
-              <span>{label}</span>
-            </button>
-          ))}
-        </nav>}
+        {/* 1.0.33: grid only — no Posts/Saved buttons. Saved opens from
+            the sidebar (/profile?tab=saved) and shows its own grid. */}
+        {tab === 'saved' && own && <p className="duet-profile-saved-head"><a href="/profile">← Profile</a><strong>Saved posts</strong></p>}
 
         {tab === 'rooms' && (
           <section className="duet-profile-section" aria-label="Rooms hosted">
@@ -468,11 +458,7 @@ function GuestProfile({ unavailable }) {
       <main className="social-page duet-profile duet-android-profile guest-profile-page" data-profile-kind="guest">
         <header className="duet-profile-bar">
           <p className="duet-profile-bar-label">Profile</p>
-          <span className="duet-profile-bar-actions">
-            <a className="duet-profile-icon-btn" href="/settings" aria-label="Settings" onClick={triggerNativeHaptic}>
-              <Settings size={18} aria-hidden="true" />
-            </a>
-          </span>
+          <span className="duet-profile-bar-actions" />
         </header>
 
         <section className="duet-profile-hero" aria-labelledby="guest-profile-name">
@@ -498,15 +484,7 @@ function GuestProfile({ unavailable }) {
           <a className="duet-profile-text-link" href="/settings/profile" onClick={triggerNativeHaptic}>Edit guest profile</a>
         </section>
 
-        <nav className="duet-profile-tabs" aria-label="Profile content">
-          {[['posts', 'Song notes', Disc3], ['saved', 'Saved', Bookmark]].map(([value, label, Icon]) => (
-            <button type="button" key={value} aria-pressed={activeTab === value}
-              onClick={() => { triggerNativeHaptic(); setActiveTab(value); }}>
-              <Icon size={16} aria-hidden="true" />
-              <span>{label}</span>
-            </button>
-          ))}
-        </nav>
+        {activeTab === 'saved' && <p className="duet-profile-saved-head"><a href="/profile">← Profile</a><strong>Saved</strong></p>}
 
         <section className="duet-profile-section" aria-label={activeTab === 'posts' ? 'Song notes' : 'Saved'}>
           {composerOpen && activeTab === 'posts' && (

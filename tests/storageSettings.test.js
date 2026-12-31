@@ -73,8 +73,8 @@ describe('storage settings 1.0.31', () => {
   });
 
   it('settings list renders storage section', () => {
-    const history = read('src/components/ListeningHistory.jsx');
+    const history = read('src/components/SettingsPages.jsx');
     expect(history).toContain('<StorageSettingsSection />');
-    expect(history).toContain('showStorage');
+    expect(history).toContain("tab === 'storage'"); // storage only in Privacy & Storage
   });
 });

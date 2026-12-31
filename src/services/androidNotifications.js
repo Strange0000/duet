@@ -36,7 +36,7 @@ export const NOTIFICATION_TOGGLES = [
 ];
 
 export const NOTIFICATION_PREF_KEYS = [
-  'all', 'sound', 'vibration',
+  'all', 'sound', 'vibration', 'updates',
   ...NOTIFICATION_TOGGLES.map(({ key }) => key),
   // Legacy keys kept for older payloads/prefs migration.
   'social',
@@ -44,7 +44,7 @@ export const NOTIFICATION_PREF_KEYS = [
 
 const PREFS_KEY = 'duet-notification-prefs';
 const DEFAULT_PREFS = {
-  all: true, sound: true, vibration: true,
+  all: true, sound: true, vibration: true, updates: true,
   chat: true, join: true, karaoke: true, invites: true, messages: true,
   followers: true, likes: true, comments: true, events: true, social: true,
 };
