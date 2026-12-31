@@ -12,7 +12,8 @@ import rateLimit from 'express-rate-limit';
 import { Server as SocketIOServer } from 'socket.io';
 import { env, isJiosaavnEnabled } from './config/env.js';
 import { createLyricsService, lyricsQuery } from './services/lyricsService.js';
-import { createListeningHistory, isHistoryKey } from './services/listeningHistory.js';
+import { createListeningHistory, isHistoryKey, HISTORY_PAGE_DEFAULT, HISTORY_PAGE_MAX } from './services/listeningHistory.js';
+import { parsePage } from './services/pagination.js';
 import { createPlaylistImporter, parsePlaylistLink } from './services/playlistImport.js';
 import { createAutoDj } from './services/autoDj.js';
 import { createJiosaavnProxy } from './services/jiosaavnProxy.js';
@@ -218,8 +219,16 @@ export function createApp({ store: customStore, persistence, getLyrics, history,
       res.set('Cache-Control', 'no-store');
       const key = req.get('Authorization')?.match(/^Bearer (.+)$/)?.[1];
       if (!isHistoryKey(key)) return res.status(401).json({ error: 'Device history key required' });
+      // D6: capped page (default 50, max 100). Older clients that send
+      // no paging params still get { sessions } plus hasMore/offset/limit.
+      const page = parsePage(req.query, HISTORY_PAGE_DEFAULT, HISTORY_PAGE_MAX);
+      if (!page) return res.status(400).json({ error: 'Invalid history page.' });
       try {
-        return res.json({ sessions: history ? await history.list(key) : [] });
+        if (!history) return res.json({ sessions: [], hasMore: false, offset: page.offset, limit: page.limit });
+        const result = history.listPage
+          ? await history.listPage(key, page)
+          : { sessions: (await history.list(key)).slice(page.offset, page.offset + page.limit), hasMore: false, ...page };
+        return res.json(result);
       } catch {
         return res.status(503).json({ error: 'History is unavailable right now' });
       }

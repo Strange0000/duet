@@ -5,6 +5,7 @@ import { useFeature } from '../services/features';
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Bell, CalendarDays, Disc3, Headphones, Heart, MessageCircle, Radio, RefreshCw, Search, Send, UserPlus, X } from 'lucide-react';
 import { communityRequest, useCommunityData, useCommunitySession, useCommunitySessionLoad } from '../services/communityClient';
+import { clearIntentKey, intentKey } from '../services/idempotency';
 import { LoadMore, mergePage } from './LoadMore';
 import { CommunityAvatar, displayHandle, postLink, profilePath } from './CommunityIdentity';
 import './Community.css';
@@ -71,6 +72,7 @@ function Thread({ handle, token, change }) {
   const seen = useRef(null);
   const [sending, setSending] = useState(null);
   const list = useRef(null);
+  const sendKey = useRef(null); // D3: same key on retry of this draft
   const followBottom = useRef(true);
   const messages = resource.data?.messages;
   // Retain every seen message: merging only older+latest dropped the
@@ -126,7 +128,10 @@ function Thread({ handle, token, change }) {
     edit('');
     setError('');
     try {
-      const { message } = await communityRequest(path, token, { method: 'POST', body: { text: draft } });
+      const { message } = await communityRequest(path, token, {
+        method: 'POST', body: { text: draft }, clientKey: intentKey(sendKey, path + '\n' + draft),
+      });
+      clearIntentKey(sendKey);
       resource.update(current => current.messages.some(item => item.id === message.id)
         ? current : { ...current, messages: [...current.messages, message] });
     } catch (failure) {

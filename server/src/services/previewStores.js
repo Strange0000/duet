@@ -18,9 +18,21 @@ export function createPreviewHistory() {
         sessions.set(id, row);
       }
     },
-    async list(key) {
-      return [...(devices.get(hashHistoryKey(key))?.values() ?? [])]
+    async listPage(key, { offset = 0, limit = 50 } = {}) {
+      const all = [...(devices.get(hashHistoryKey(key))?.values() ?? [])]
         .sort((a, b) => new Date(b.startedAt) - new Date(a.startedAt));
+      const safeLimit = Math.max(1, Math.min(100, Math.floor(limit) || 50));
+      const safeOffset = Math.max(0, Math.floor(offset) || 0);
+      return {
+        sessions: all.slice(safeOffset, safeOffset + safeLimit)
+          .map((row) => ({ ...row, plays: row.plays.slice(0, 200) })),
+        hasMore: all.length > safeOffset + safeLimit,
+        offset: safeOffset,
+        limit: safeLimit,
+      };
+    },
+    async list(key, page) {
+      return (await this.listPage(key, page)).sessions;
     },
     async clear(key) { devices.delete(hashHistoryKey(key)); },
     async recap(key, start, end) {

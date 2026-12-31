@@ -9,8 +9,14 @@
 //   composers stay above the keyboard (see android1023.css).
 // - Battery saver / background: a `duet-hidden` class pauses CSS
 //   animation while the app is backgrounded/locked.
-const MUTATION_TIMEOUT_MS = 25000;
-const READ_TIMEOUT_MS = 20000;
+// Batch D (D4): Render cold starts take 30-60s, so the old 25s
+// mutation timeout fired while the server was still waking up — the
+// user retried and the (landed) first attempt duplicated. Mutations
+// now wait out a cold start; DM/post/comment/playlist/room-chat
+// retries also carry an idempotency key (services/idempotency.js),
+// so even a retry after this timeout cannot duplicate.
+export const MUTATION_TIMEOUT_MS = 75000;
+export const READ_TIMEOUT_MS = 45000;
 
 export function isMutation(method) {
   return ['POST', 'PUT', 'PATCH', 'DELETE'].includes(String(method || 'GET').toUpperCase());
@@ -58,7 +64,9 @@ export function initEdgeCases(win = globalThis.window) {
           // Caller aborts stay aborts; our timeout becomes a clear error.
           if (init.signal?.aborted) throw error;
           throw Object.assign(
-            new Error('Connection is too slow — check your network and try again.'),
+            new Error(isMutation(method)
+              ? 'Duet took too long to answer — it may have been waking up. Trying again is safe; it will not send twice.'
+              : 'Connection is too slow — check your network and try again.'),
             { code: 'TIMEOUT' },
           );
         }

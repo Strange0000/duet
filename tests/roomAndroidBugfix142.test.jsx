@@ -288,7 +288,8 @@ describe('RoomView Android fixes', () => {
         .find((b) => b.textContent.trim() === 'Say hi');
       expect(sayHi).toBeTruthy();
       await act(async () => sayHi.click());
-      expect(ctx.sendCommand).toHaveBeenCalledWith('chat:send', { text: 'Hi everyone 👋' });
+      expect(ctx.sendCommand).toHaveBeenCalledWith('chat:send',
+        expect.objectContaining({ text: 'Hi everyone 👋', clientMsgId: expect.any(String) }));
       expect(window.DuetNative.hapticTap).toHaveBeenCalled();
     } finally {
       await act(async () => root.unmount());

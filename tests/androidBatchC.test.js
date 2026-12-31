@@ -155,9 +155,9 @@ describe('suspected guest saved + own profile cache', () => {
 });
 
 describe('batch C version', () => {
-  it('ships 1.0.27 / 426', () => {
+  it('ships 1.0.28 / 427 (batch D superseded 1.0.27 / 426)', () => {
     const gradle = read('android/app/build.gradle');
-    expect(gradle).toContain("appVersionName = '1.0.27'");
-    expect(gradle).toContain('appVersionCode = 426');
+    expect(gradle).toContain("appVersionName = '1.0.28'");
+    expect(gradle).toContain('appVersionCode = 427');
   });
 });

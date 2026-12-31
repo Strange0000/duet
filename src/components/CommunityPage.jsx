@@ -1,4 +1,5 @@
 import { CommunityScope } from '../services/communityScope';
+import { clearIntentKey, intentKey } from '../services/idempotency';
 import { feedViewer } from '../services/startup';
 import { useScreenReady } from '../services/useScreenReady';
 import { useDestinationEnabled, useFeature } from '../services/features';
@@ -81,6 +82,7 @@ function CommunityPost({ post, token, viewer, onFollow, onUpdate, onDelete, onLi
   const postingEnabled = useFeature('posting');
   const commentId = useId();
   const likeIcon = useRef(null);
+  const commentKey = useRef(null); // D3 retry key for this comment draft
   const saveIcon = useRef(null);
   function accent(icon, frames) {
     if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
@@ -169,9 +171,13 @@ function CommunityPost({ post, token, viewer, onFollow, onUpdate, onDelete, onLi
         event.preventDefault();
         if (!comment.trim() || busy) return;
         void run('comment', async () => {
-          const { comment: entry } = await communityRequest(postPath(post.id) + '/comments', token, { method: 'POST', body: { text: comment } });
-          comments.update((previous) => ({ ...previous, comments: [entry, ...previous.comments] }));
-          onUpdate({ ...post, commentCount: post.commentCount + 1 });
+          const { comment: entry, deduplicated } = await communityRequest(postPath(post.id) + '/comments', token, {
+            method: 'POST', body: { text: comment }, clientKey: intentKey(commentKey, post.id + '\n' + comment.trim()),
+          });
+          clearIntentKey(commentKey);
+          comments.update((previous) => previous.comments.some((item) => item.id === entry.id)
+            ? previous : { ...previous, comments: [entry, ...previous.comments] });
+          if (!deduplicated) onUpdate({ ...post, commentCount: post.commentCount + 1 });
           setComment('');
         });
       }}>
@@ -241,6 +247,7 @@ function Composer({ viewer, token, onPost, draftRef }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const fileInput = useRef(null);
+  const postKey = useRef(null); // D3 retry key for this post draft
   const videoInput = useRef(null);
   const reason = busy ? 'Publishing your post…' : !text.trim() && !photo && !song ? 'Add a song, photo, video, or caption to post.' : '';
 
@@ -290,7 +297,9 @@ function Composer({ viewer, token, onPost, draftRef }) {
         if (song) body.append('song', JSON.stringify(song));
         body.append(photo.type === 'video/mp4' ? 'video' : 'photo', photo);
       }
-      await communityRequest('/posts', token, { method: 'POST', body });
+      const fingerprint = [text, song?.id ?? '', photo ? `${photo.name}:${photo.size}:${photo.lastModified}` : ''].join('\n');
+      await communityRequest('/posts', token, { method: 'POST', body, clientKey: intentKey(postKey, fingerprint) });
+      clearIntentKey(postKey);
       setText('');
       setPhoto(null);
       setSong(null);

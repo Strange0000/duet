@@ -58,8 +58,9 @@ export function onAccountProfileSaved(listener, { includeCurrentTab = true } = {
   };
 }
 
-export async function requestAccount(token, path, { body, method = 'GET', signal } = {}) {
+export async function requestAccount(token, path, { body, method = 'GET', signal, clientKey } = {}) {
   const headers = { Authorization: `Bearer ${token}` };
+  if (clientKey) headers['Idempotency-Key'] = clientKey;
   if (body instanceof Blob) headers['Content-Type'] = body.type;
   else if (body) headers['Content-Type'] = 'application/json';
   let response;

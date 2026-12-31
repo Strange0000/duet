@@ -16,9 +16,11 @@ const playlistTrackInput = trackSchema.omit({ dedication: true }).refine(
     && PLAYABLE_IDS.filter((field) => track[field]).length === 1,
   'Choose one reusable recording source.',
 );
+export const clientKeyInput = z.string().regex(/^[A-Za-z0-9_-]{8,80}$/).optional();
 export const playlistInput = z.object({
   name: z.string().trim().min(1).max(60),
   tracks: z.array(playlistTrackInput).min(1).max(100),
+  clientKey: clientKeyInput,
 });
 export const MAX_SAVED_PLAYLISTS = 50;
 
@@ -179,19 +181,62 @@ export function createAccounts(prisma, config, fetcher = fetch) {
       return res.status(400).json({ error: 'Give the playlist a name and at least one reusable song.' });
     }
     const tracks = dedupePlaylistTracks(input.data.tracks);
+    const userId = req.accountUser.id;
+    const headerKey = clientKeyInput.safeParse(req.get('Idempotency-Key') ?? undefined);
+    if (!headerKey.success) return res.status(400).json({ error: 'Invalid playlist key. Try again.' });
+    const clientKey = input.data.clientKey ?? headerKey.data;
+    const select = { id: true, name: true, tracks: true, createdAt: true, updatedAt: true };
     // The playlist row references the account profile; create the
     // default profile for a signed-in listener who has not set one up
     // yet (same defaults as saving a profile).
-    await save(req.accountUser.id, {});
-    const count = await prisma.savedPlaylist.count({ where: { userId: req.accountUser.id } });
-    if (count >= MAX_SAVED_PLAYLISTS) {
+    await save(userId, {});
+    // Batch D (D10): the cap check and the insert used to be separate
+    // awaits, so parallel saves (double tap, retry after a timeout)
+    // could all pass the count check and exceed MAX_SAVED_PLAYLISTS,
+    // and a retry created a duplicate. Now: a per-user advisory lock
+    // serialises count+create in one transaction, and a clientKey
+    // retry returns the first playlist (unique [userId, clientKey]
+    // is the backstop if two requests still race past the lock).
+    const create = async (db) => {
+      if (clientKey && db.savedPlaylist.findUnique) {
+        const existing = await db.savedPlaylist.findUnique({
+          where: { userId_clientKey: { userId, clientKey } }, select,
+        });
+        if (existing) return { playlist: existing, deduplicated: true };
+      }
+      const count = await db.savedPlaylist.count({ where: { userId } });
+      if (count >= MAX_SAVED_PLAYLISTS) return { full: true };
+      const playlist = await db.savedPlaylist.create({
+        data: { userId, name: input.data.name, tracks, ...(clientKey && { clientKey }) },
+        select,
+      });
+      return { playlist };
+    };
+    let result;
+    try {
+      result = typeof prisma.$transaction === 'function'
+        ? await prisma.$transaction(async (tx) => {
+          if (tx.$executeRaw) {
+            await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'saved-playlists:' + userId}))`;
+          }
+          return create(tx);
+        }, { maxWait: 5000, timeout: 10000 })
+        : await create(prisma);
+    } catch (error) {
+      // Lost the unique-key race: the winner's row is the answer.
+      if (clientKey && error?.code === 'P2002' && prisma.savedPlaylist.findUnique) {
+        const existing = await prisma.savedPlaylist.findUnique({
+          where: { userId_clientKey: { userId, clientKey } }, select,
+        });
+        if (existing) result = { playlist: existing, deduplicated: true };
+      }
+      if (!result) throw error;
+    }
+    if (result.full) {
       return res.status(409).json({ error: `You already have ${MAX_SAVED_PLAYLISTS} saved playlists.` });
     }
-    const playlist = await prisma.savedPlaylist.create({
-      data: { userId: req.accountUser.id, name: input.data.name, tracks },
-      select: { id: true, name: true, tracks: true, createdAt: true, updatedAt: true },
-    });
-    return res.status(201).json({ playlist: playlistView(playlist) });
+    return res.status(result.deduplicated ? 200 : 201)
+      .json({ playlist: playlistView(result.playlist), ...(result.deduplicated && { deduplicated: true }) });
   }));
   const readImage = express.raw({ limit, inflate: false, type: ['image/jpeg', 'image/png', 'image/webp'] });
   router.put('/avatar', authorized((_req, _res, next) => next()), (req, res, next) => readImage(req, res, (error) => {
@@ -243,11 +288,18 @@ export function createAccounts(prisma, config, fetcher = fetch) {
       if (verifiedOnly && !user.email_confirmed_at) return null;
       return user.id === id && typeof user.email === 'string' ? user.email : null;
     },
+    // Server-internal only: callers must never serialise userId to a
+    // room/client. Batch D (D1): identity is returned whenever asked,
+    // even when the account has no profile row yet — previously a
+    // join (includeIdentity=false) or a profile-less account yielded
+    // no userId, so the acct ban key was missing and a banned account
+    // could rejoin under a fresh participant.
     async roomProfile(token, includeIdentity = false) {
       const user = await authenticate(token);
       if (!user) return null;
       const profile = await find(user.id);
-      return profile && includeIdentity ? { ...profile, userId: user.id } : profile;
+      if (!includeIdentity) return profile;
+      return profile ? { ...profile, userId: user.id } : { userId: user.id };
     },
     recordHostedRoom(userId, { code, name }) {
       return prisma.communityHostedRoom.upsert({

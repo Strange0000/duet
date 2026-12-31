@@ -35,6 +35,13 @@ export function summarizeRecap(sessions) {
   return { sharedPlayCount: songCount, recap: { songCount, seconds, longestSessionSeconds, topSong, topArtist: topArtist[0], listeners: [...names], listenerColors } };
 }
 
+// Batch D (D6): history reads are capped pages, never the whole
+// table. Default page matches what the client shows first; the cap
+// bounds both sessions and plays-per-session in one response.
+export const HISTORY_PAGE_DEFAULT = 50;
+export const HISTORY_PAGE_MAX = 100;
+export const HISTORY_PLAYS_PER_SESSION_MAX = 200;
+
 export function createListeningHistory(prisma) {
   return {
     async record(session, play) {
@@ -54,20 +61,36 @@ export function createListeningHistory(prisma) {
       });
     },
 
-    list(deviceKey) {
+    async listPage(deviceKey, { offset = 0, limit = HISTORY_PAGE_DEFAULT } = {}) {
       const key = hashHistoryKey(deviceKey);
-      return prisma.session.findMany({
+      const safeLimit = Math.max(1, Math.min(HISTORY_PAGE_MAX, Math.floor(limit) || HISTORY_PAGE_DEFAULT));
+      const safeOffset = Math.max(0, Math.min(10000, Math.floor(offset) || 0));
+      const rows = await prisma.session.findMany({
         where: { deviceKeys: { has: key }, plays: { some: { deviceKeys: { has: key } } } },
         orderBy: [{ startedAt: 'desc' }, { id: 'desc' }],
+        skip: safeOffset,
+        take: safeLimit + 1,
         select: {
           id: true, roomCode: true, roomName: true, startedAt: true, endedAt: true, memberNames: true, memberColors: true,
           plays: {
             where: { deviceKeys: { has: key } },
             orderBy: [{ playedAt: 'asc' }, { id: 'asc' }],
+            take: HISTORY_PLAYS_PER_SESSION_MAX,
             select: { id: true, title: true, artist: true, track: true, playedAt: true, secondsListened: true, finished: true },
           },
         },
       });
+      return {
+        sessions: rows.slice(0, safeLimit),
+        hasMore: rows.length > safeLimit,
+        offset: safeOffset,
+        limit: safeLimit,
+      };
+    },
+
+    // Back-compat: array of the first capped page.
+    async list(deviceKey, page) {
+      return (await this.listPage(deviceKey, page)).sessions;
     },
 
     async recap(deviceKey, start, end) {

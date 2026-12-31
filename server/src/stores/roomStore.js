@@ -327,7 +327,14 @@ export class RoomStore {
         skipVotes: new Set(),
         skipVoteTrackVersion: record.playback.trackVersion,
         pendingJoins: new Map(),
-        bannedKeys: new Set(),
+        // D2/D11: restored from the persisted snapshot (hashed keys
+        // only). Shape-checked so a legacy/corrupt row cannot crash
+        // restore or inject non-string keys.
+        bannedKeys: new Set(Array.isArray(record.bannedKeys)
+          ? record.bannedKeys.filter((key) => typeof key === 'string' && key.length <= 128).slice(0, 500)
+          : []),
+        creatorKey: typeof record.creatorKey === 'string' && record.creatorKey.length <= 128
+          ? record.creatorKey : null,
         participants: new Map(),
         queue: record.queue.filter(item => !item.trackDetails.uploadId).map((item) => ({
           queueItemId: item.id,
@@ -362,6 +369,9 @@ export class RoomStore {
         room.participants.set(member.id, {
           id: member.id,
           sessionHash: member.sessionHash,
+          banKeys: Array.isArray(member.banKeys)
+            ? member.banKeys.filter((key) => typeof key === 'string' && key.length <= 128).slice(0, 8)
+            : [],
           name: member.displayName,
           avatar: member.avatar ?? null,
           color,
@@ -490,7 +500,9 @@ export class RoomStore {
     const chat = (chatVisibleFromMs != null
       ? room.chat.filter((msg) => (msg.sentAtMs ?? 0) >= chatVisibleFromMs)
       : room.chat
-    ).slice(-MAX_CHAT_MESSAGES);
+    ).slice(-MAX_CHAT_MESSAGES)
+      // clientMsgId is a sender-scoped dedupe key, not room content.
+      .map(({ clientMsgId, ...msg }) => msg);
 
     return {
       roomCode: room.code,
@@ -1316,8 +1328,11 @@ export class RoomStore {
     const p = room.participants.get(participantId);
     if (!p) return { error: 'Participant not found', code: 'PARTICIPANT_NOT_FOUND' };
 
-    if (typeof status.ready === 'boolean') p.ready = status.ready;
-    if (typeof status.buffering === 'boolean') p.buffering = status.buffering;
+    // D9: `changed` = a state peers must see at once; position/drift
+    // reports alone are throttled by the socket layer.
+    let changed = false;
+    if (typeof status.ready === 'boolean' && p.ready !== status.ready) { p.ready = status.ready; changed = true; }
+    if (typeof status.buffering === 'boolean' && p.buffering !== status.buffering) { p.buffering = status.buffering; changed = true; }
     if (typeof status.reportedPositionMs === 'number') {
       p.reportedPositionMs = status.reportedPositionMs;
       // M6: clients age-compensate peer positions from this timestamp.
@@ -1328,6 +1343,7 @@ export class RoomStore {
     const driver = Array.from(room.participants.values()).find((member) =>
       !room.karaoke && room.currentDjId ? member.id === room.currentDjId : member.role === 'host');
     if (p === driver && p.connected && typeof status.sleepYield === 'boolean') {
+      if (p.sleepYield !== status.sleepYield) changed = true;
       p.sleepYield = status.sleepYield;
     }
 
@@ -1384,7 +1400,7 @@ export class RoomStore {
       autoAdvanced = this._advanceTrackInternal(room, 1, { stopAtEnd: true }).changed;
     }
 
-    return { room, participant: p, autoAdvanced };
+    return { room, participant: p, autoAdvanced, changed };
   }
 
   play(roomCode, participantId, { positionMs, exactPosition = false, scheduleLeadMs = 0, commandId, expectedRoomVersion } = {}) {
@@ -1863,13 +1879,22 @@ export class RoomStore {
     return { room };
   }
 
-  addChatMessage(roomCode, participantId, text) {
+  addChatMessage(roomCode, participantId, text, clientMsgId) {
     const room = this.getRoom(roomCode);
     if (!room) return { error: 'Room not found', code: 'ROOM_NOT_FOUND' };
     const p = room.participants.get(participantId);
     if (!p) return { error: 'Participant not found', code: 'PARTICIPANT_NOT_FOUND' };
 
+    // D3: same sender + clientMsgId = the same intent retried (ack
+    // lost / reconnect). Return the first message; retained chat is
+    // persisted, so this also holds across a restart. Scoped to the
+    // sender so nobody can suppress another listener's message.
+    if (clientMsgId) {
+      const existing = room.chat.find((msg) => msg.senderId === p.id && msg.clientMsgId === clientMsgId);
+      if (existing) return { room, message: existing, deduplicated: true };
+    }
     const msg = {
+      ...(clientMsgId && { clientMsgId }),
       id: generateId('msg'),
       senderId: p.id,
       senderName: p.name,

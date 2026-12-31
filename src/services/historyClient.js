@@ -17,18 +17,32 @@ export function getDeviceKey(storageKey) {
 
 export const getHistoryKey = () => getDeviceKey(STORAGE_KEY);
 
-export async function requestHistory({ method = 'GET', signal } = {}) {
+// Batch D (D6): the API returns a capped page ({ sessions, hasMore,
+// offset, limit }); requestHistory keeps returning just the sessions
+// array for existing callers, requestHistoryPage exposes paging.
+export async function requestHistoryPage({ offset = 0, limit = 50, signal } = {}) {
   const key = getHistoryKey();
-  if (!key) return [];
-  const response = await fetch(`${API_URL}/api/history`, {
-    method, signal, headers: { Authorization: `Bearer ${key}` },
+  if (!key) return { sessions: [], hasMore: false, offset, limit };
+  const response = await fetch(`${API_URL}/api/history?offset=${offset}&limit=${limit}`, {
+    signal, headers: { Authorization: `Bearer ${key}` },
   });
   if (!response.ok) throw new Error('History is unavailable right now.');
+  const data = await response.json();
+  return { sessions: data.sessions ?? [], hasMore: Boolean(data.hasMore), offset: data.offset ?? offset, limit: data.limit ?? limit };
+}
+
+export async function requestHistory({ method = 'GET', signal } = {}) {
   if (method === 'DELETE') {
+    const key = getHistoryKey();
+    if (!key) return [];
+    const response = await fetch(`${API_URL}/api/history`, {
+      method, signal, headers: { Authorization: `Bearer ${key}` },
+    });
+    if (!response.ok) throw new Error('History is unavailable right now.');
     try { localStorage.removeItem(STORAGE_KEY); } catch { /* Storage may be blocked. */ }
     return [];
   }
-  return (await response.json()).sessions;
+  return (await requestHistoryPage({ signal })).sessions;
 }
 
 export function groupHistory(sessions, now = new Date()) {

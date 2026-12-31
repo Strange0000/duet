@@ -33,6 +33,13 @@ import {
   voteSkipSchema,
 } from '../validators/events.js';
 
+// Batch D (D1/D2/D11): ban + creator keys are digests, never raw account
+// ids / IPs, so they can be persisted on the room row safely. The acct
+// digest is stable per account, which is what makes an account ban (and
+// the per-creator room cap) hold across rejoins and restarts.
+export const accountBanKey = (accountId) =>
+  `acct:${crypto.createHash('sha256').update(String(accountId)).digest('hex').slice(0, 32)}`;
+
 function reply(ack, payload) {
   if (typeof ack === 'function') {
     ack(payload);
@@ -97,16 +104,20 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
     const { accountToken } = data;
     delete data.accountToken;
     if (!accountToken || !accounts) return;
-    const account = await accounts.roomProfile(accountToken, creating).catch(() => null);
+    // D1: always resolve identity server-side (join included) so the
+    // acct ban key exists on every join path. userId is used only for
+    // ban/creator keys below and is never copied into `data` or any
+    // serialised room state.
+    const account = await accounts.roomProfile(accountToken, true).catch(() => null);
     if (!account) return;
-    if (creating || data.avatar === undefined) data.avatar = account.avatar;
+    if ((creating || data.avatar === undefined) && account.avatar !== undefined) data.avatar = account.avatar;
     if (creating) {
-      data.name = account.name;
-      data.color = account.color;
-    } else if (data.name === 'Guest') {
+      if (account.name) data.name = account.name;
+      if (account.color) data.color = account.color;
+    } else if (data.name === 'Guest' && account.name) {
       data.name = account.name;
       const room = store.getRoom(data.roomCode);
-      if (!data.color && room && store.availableListenerColors(room).includes(account.color)) data.color = account.color;
+      if (!data.color && room && account.color && store.availableListenerColors(room).includes(account.color)) data.color = account.color;
     }
     return account.userId;
   }
@@ -424,7 +435,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
       const startedAt = performance.now();
       const created = store.createRoom(v.data, {
         deferSave: Boolean(store.persistence),
-        creatorKey: accountId ? `acct:${accountId}` : ipBanKey,
+        creatorKey: accountId ? accountBanKey(accountId) : ipBanKey,
       });
       if (created.error) {
         return reply(ack, { ok: false, code: created.code, error: created.error });
@@ -488,7 +499,7 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
       if (!v.ok) return reply(ack, { ok: false, error: v.error });
       const accountId = v.data.accountToken ? await applyAccountProfile(v.data) : null;
       if (!socket.connected) return;
-      const banKeys = [ipBanKey, ...(accountId ? [`acct:${accountId}`] : [])];
+      const banKeys = [ipBanKey, ...(accountId ? [accountBanKey(accountId)] : [])];
 
       if ((v.data.source === 'spotify' || v.data.source === 'audio') && !env.ENABLE_SPOTIFY) {
         v.data.source = 'youtube';
@@ -897,7 +908,17 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
           currentQueueItemId: serialized.currentQueueItemId,
         });
       }
-      emitRoomState(res.room);
+      // D9: clients report position ~1/s; a full room:state broadcast
+      // per report was the room's hottest traffic. Broadcast at once
+      // on a meaningful change (ready/buffering/sleep-yield/advance),
+      // otherwise at most once per 5s per participant — peers
+      // age-compensate reportedPositionMs, so drift UI stays honest.
+      const nowMs = Date.now();
+      const lastBroadcast = ctx.participant.statusBroadcastAtMs ?? 0;
+      if (res.autoAdvanced || res.changed || nowMs - lastBroadcast >= 5000) {
+        ctx.participant.statusBroadcastAtMs = nowMs;
+        emitRoomState(res.room);
+      }
       reply(ack, { ok: true });
     });
 
@@ -1245,11 +1266,14 @@ export function registerSocketHandlers(io, store, env, { trustedHops = 0, search
       const v = validate(chatSendSchema, raw);
       if (!v.ok) return reply(ack, { ok: false, error: v.error });
 
-      const res = store.addChatMessage(ctx.room.code, ctx.participant.id, v.data.text);
+      const res = store.addChatMessage(ctx.room.code, ctx.participant.id, v.data.text, v.data.clientMsgId);
       if (res.error) return reply(ack, { ok: false, code: res.code, error: res.error });
 
-      io.to(ctx.room.code).emit('chat:message', res.message);
-      reply(ack, { ok: true, message: res.message });
+      // D3: a retry with the same clientMsgId returns the first
+      // message without rebroadcasting or re-running song requests.
+      if (!res.deduplicated) io.to(ctx.room.code).emit('chat:message', res.message);
+      reply(ack, { ok: true, message: res.message, ...(res.deduplicated && { deduplicated: true }) });
+      if (res.deduplicated) return;
       const query = /^(?:!song|\/request)\s+(.+)$/i.exec(res.message.text)?.[1]?.trim().slice(0, 120);
       if (!query || ctx.room.settings.allowSongRequests === false ||
           !checkParticipantLimit(ctx.participant.id, 'songRequest', 1, 60000) ||

@@ -214,9 +214,10 @@ export function useCommunitySession({ deferGuest = false } = {}) {
 
 export const communityPhoto = (id) => API_URL + '/api/community/posts/' + encodeURIComponent(id) + '/photo';
 
-export async function communityRequest(path, token, { method = 'GET', body, signal } = {}) {
+export async function communityRequest(path, token, { method = 'GET', body, signal, clientKey } = {}) {
   const headers = {};
   if (token) headers.Authorization = 'Bearer ' + token;
+  if (clientKey) headers['Idempotency-Key'] = clientKey;
   const upload = body instanceof FormData;
   if (body && !upload) headers['Content-Type'] = 'application/json';
   const response = await fetch(API_URL + '/api/community' + path, { method, headers, signal,
