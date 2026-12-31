@@ -38,7 +38,7 @@
 #root .studio-application[data-android-profile="true"] .studio-app-rail { display: none !important; }
 #root .studio-application[data-android-profile="true"] .studio-app-content {
   grid-area: 1 / 1;
-  padding: 0 0 calc(72px + env(safe-area-inset-bottom, 0px)) !important;
+  padding: 0 0 calc(6.5rem + env(safe-area-inset-bottom, 0px)) !important;
 }
 #root .studio-application[data-android-profile="true"] .social-page > p[role="status"] {
   min-height: 60dvh;
@@ -702,21 +702,21 @@
 }
 
 /* 1.0.14 Instagram-style post viewer: tap grid -> scroll posts */
-.duet-post-viewer{position:fixed;inset:0;z-index:9500;background:var(--dp-bg,#0f0d13);display:flex;flex-direction:column}
+.duet-post-viewer{position:fixed;inset:0;z-index:9600;width:100%;height:100dvh;background:var(--dp-bg,var(--studio-ground,#0f0d13));color:var(--dp-ink,var(--studio-ink,#f4f2f7));display:flex;flex-direction:column;contain:none}
 .duet-post-viewer header{display:flex;align-items:center;gap:.7rem;padding:calc(env(safe-area-inset-top,0px) + .6rem) 1rem .6rem;border-bottom:1px solid var(--dp-line)}
 .duet-post-viewer header button{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:var(--dp-surface-soft)!important;color:var(--dp-ink)!important;border:0!important}
-.duet-post-viewer-scroll{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:.8rem 1rem calc(1rem + env(safe-area-inset-bottom,0px))}
+.duet-post-viewer-scroll{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;-webkit-overflow-scrolling:touch;padding:.8rem 1rem calc(1rem + env(safe-area-inset-bottom,0px))}
 
 /* 1.0.15 Instagram people page: swipe Followers <-> Following */
-.duet-people-page{position:fixed;inset:0;z-index:9500;background:var(--dp-bg,#0f0d13);color:var(--dp-ink,#f4f2f7);display:flex;flex-direction:column}
+.duet-people-page{position:fixed;inset:0;z-index:9600;width:100%;height:100dvh;background:var(--dp-bg,var(--studio-ground,#0f0d13));color:var(--dp-ink,var(--studio-ink,#f4f2f7));display:flex;flex-direction:column;contain:none}
 .duet-people-page header{display:flex;align-items:center;gap:.7rem;padding:calc(env(safe-area-inset-top,0px) + .6rem) 1rem .4rem}
 .duet-people-page header button{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:var(--dp-surface-soft)!important;color:var(--dp-ink)!important;border:0!important}
 .duet-people-tabs{display:grid;grid-template-columns:1fr 1fr;border-bottom:1px solid var(--dp-line)}
 .duet-people-tabs button{min-height:46px;background:transparent!important;color:var(--dp-muted)!important;border:0!important;border-bottom:2px solid transparent!important;font:inherit;font-weight:800;box-shadow:none!important}
 .duet-people-tabs button[aria-pressed="true"]{color:var(--dp-ink)!important;border-bottom-color:var(--dp-accent)!important}
-.duet-people-track{flex:1;display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}
+.duet-people-track{flex:1;min-height:0;display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none;touch-action:pan-x pan-y;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch}
 .duet-people-track::-webkit-scrollbar{display:none}
-.duet-people-track>section{flex:0 0 100%;scroll-snap-align:start;overflow-y:auto;padding:.6rem 1rem calc(1rem + env(safe-area-inset-bottom,0px))}
+.duet-people-track>section{flex:0 0 100%;min-height:0;scroll-snap-align:start;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-x pan-y;-webkit-overflow-scrolling:touch;padding:.6rem 1rem calc(1rem + env(safe-area-inset-bottom,0px))}
 .duet-people-list{list-style:none;margin:0;padding:0;display:grid;gap:.35rem}
 .duet-people-list li{display:flex;align-items:center;gap:.7rem;padding:.45rem 0}
 .duet-people-list .social-person{flex:1;min-width:0;display:flex;align-items:center;gap:.7rem;color:inherit;text-decoration:none}
@@ -743,15 +743,16 @@
 }
 }
 
-/* 1.0.20 Edit profile + sidebar Appearance: opaque, inner scroll, no ghost/clip */
+/* Batch A (1.0.25) Edit profile + sidebar Appearance. Lazy chunk, so
+   no dark-only fills and no fixed-height second scroller: the shell
+   content is the one scroller, surfaces follow the theme vars. */
 @media (max-width:767px){
- .studio-app-content:has(.ig-edit-form){overflow:hidden !important;height:100dvh;max-height:100dvh;background:#17101f}
- .ig-edit-form{display:flex;flex-direction:column;min-height:0;height:calc(100dvh - 140px);overflow-y:auto !important;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y;background:#17101f;contain:layout paint;padding-bottom:6rem}
- .ig-edit-form :is(.ig-edit-photo-card,.ig-edit-fields,.ig-edit-actions){background:#241832 !important;animation:none !important;will-change:auto;transform:none !important;flex:none}
- .ig-edit-actions{position:sticky;bottom:0;z-index:3;background:#17101f !important;padding:.6rem 0}
- .studio-app-rail{overflow-y:auto !important;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;background:#1d1229 !important;contain:layout paint}
- .studio-sidebar-appearance{position:relative;overflow:visible !important;background:#241832;border-radius:16px;padding:.5rem}
- .studio-sidebar-appearance-row{background:#2e1d42 !important;animation:none !important;will-change:auto;transform:none !important;min-height:52px}
+ .ig-edit-form{display:grid;gap:1.25rem;min-height:0;height:auto;max-height:none;overflow:visible;background:transparent;color:var(--studio-ink);padding-bottom:1rem}
+ .ig-edit-form :is(.ig-edit-photo-card,.ig-edit-fields){background:var(--studio-panel) !important;color:var(--studio-ink) !important;animation:none !important;will-change:auto;transform:none !important}
+ .ig-edit-fields{padding:1rem;border-radius:20px}
+ .ig-edit-actions{position:sticky;bottom:calc(5.5rem + env(safe-area-inset-bottom));z-index:3;background:var(--studio-ground) !important;color:var(--studio-ink);padding:.6rem 0}
+ .studio-sidebar-appearance{position:relative;overflow:visible !important;background:var(--studio-panel);color:var(--studio-ink);border-radius:16px;padding:.5rem}
+ .studio-sidebar-appearance-row{background:var(--studio-raised) !important;color:var(--studio-ink) !important;animation:none !important;will-change:auto;transform:none !important;min-height:52px}
  .studio-sidebar-appearance .backdrop-picker{position:static !important}
- .studio-sidebar-appearance .backdrop-picker :is([role="listbox"],[role="menu"],.backdrop-menu,.backdrop-options){position:absolute !important;left:.5rem !important;right:.5rem !important;top:auto !important;bottom:calc(100% + .5rem) !important;max-height:46dvh;overflow-y:auto !important;z-index:90;background:#241832 !important;opacity:1 !important;box-shadow:0 18px 44px rgb(0 0 0 / 60%)}
+ .studio-sidebar-appearance .backdrop-picker :is([role="listbox"],[role="menu"],.backdrop-menu,.backdrop-options){position:absolute !important;left:.5rem !important;right:.5rem !important;top:auto !important;bottom:calc(100% + .5rem) !important;max-height:46dvh;overflow-y:auto !important;z-index:90;background:var(--studio-panel) !important;color:var(--studio-ink) !important;opacity:1 !important;box-shadow:0 18px 44px rgb(0 0 0 / 60%)}
 }

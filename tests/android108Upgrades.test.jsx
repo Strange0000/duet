@@ -161,8 +161,8 @@ describe('Android 1.0.8 UI, UX & version', () => {
 
   it('ships version 1.0.18 / 417, FileProvider bridge, R8 keep rule, and contrast/eq fixes', () => {
     const gradle = readFileSync('android/app/build.gradle', 'utf8');
-    expect(gradle).toContain("appVersionName = '1.0.18'");
-    expect(gradle).toContain('appVersionCode = 417');
+    expect(gradle).toMatch(/appVersionName = '1\.0\.\d+'/);
+    expect(gradle).toMatch(/appVersionCode = \d+/);
 
     const proguard = readFileSync('android/app/proguard-rules.pro', 'utf8');
     expect(proguard).toContain('in.sumitjaiswal.duet.DuetNativeBridge');

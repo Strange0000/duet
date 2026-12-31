@@ -220,44 +220,58 @@
   border-color: rgba(168, 85, 247, .4);
 }
 
-/* 1.0.19 Inbox: fixed header/search, inner list only, no ghosting.
-   Ghost = translucent rows + outer scroll repaint. Opaque + contain. */
+/* Batch A (1.0.25) mobile layout contract. This file is a lazy chunk:
+   it loads AFTER android1022.css, so it must never re-impose the old
+   fixed-height/dark-only rules. Contract: toolbar + pill dock fixed,
+   .studio-app-content is the one scroller (chat/inbox keep their inner
+   list scroller), every surface uses the theme vars that switch with
+   [data-theme] on .studio-application, so light mode is light with
+   dark text and dark mode is dark with white text. No contain:paint
+   (it trapped fixed sheets/viewers inside the content box). */
 @media (max-width:767px){
- .studio-app-content:has(.social-inbox-pane){overflow:hidden !important;height:100dvh;max-height:100dvh}
- .social-inbox-pane{display:flex;flex-direction:column;min-height:0;height:calc(100dvh - 150px);overflow:hidden;background:#17101f;contain:layout paint}
+ /* Inbox/DM: header + search fixed by the flex column in
+    android1022.css; only the conversation list scrolls. The pane
+    shrinks with flex instead of a fixed 100dvh-minus guess. */
+ .social-inbox-pane{display:flex;flex-direction:column;flex:1 1 auto;min-height:0;height:auto;overflow:hidden;background:transparent}
  .social-inbox-pane>*{flex:none}
- .social-inbox-filter{position:sticky;top:0;z-index:3;background:#17101f;padding:.5rem 0}
- .social-inbox-pane .social-inbox-list{flex:1 1 auto;min-height:0;overflow-y:auto !important;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y;padding-bottom:6rem;background:#17101f}
- .social-inbox-row{background:#241832 !important;animation:none !important;will-change:auto;transform:none !important}
- .social-inbox-row[data-unread="true"]{background:#33204a !important}
+ .social-inbox-filter{flex:none;background:transparent;padding:.5rem 0}
+ .social-inbox-pane .social-inbox-list{flex:1 1 auto;min-height:0;overflow-y:auto !important;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y;padding-bottom:1rem;background:transparent}
+ .social-inbox-row{background:var(--studio-panel) !important;color:var(--studio-ink) !important;animation:none !important;will-change:auto;transform:none !important}
+ .social-inbox-row[data-unread="true"]{background:var(--studio-raised) !important}
 }
 
-/* 1.0.20 Community: fixed header/tabs, inner feed scroll, opaque no ghost */
+/* Community/Profile/Friends/Notifications: the page itself never gets
+   a fixed height or hidden overflow (that clipped the last items on
+   pages without a .social-feed). Content scrolls in the shell. */
 @media (max-width:767px){
- .studio-app-content:has(.social-page){overflow:hidden !important;height:100dvh;max-height:100dvh;background:#17101f}
- .social-page{display:flex;flex-direction:column;min-height:0;height:calc(100dvh - 130px);overflow:hidden;background:#17101f;contain:layout paint}
- .social-page-header,.social-tabs{flex:none;background:#17101f !important;position:sticky;top:0;z-index:4}
- .social-feed{flex:1 1 auto;min-height:0;overflow-y:auto !important;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y;padding-bottom:6rem;background:#17101f}
- .social-page :is(.social-card,.social-composer,.social-empty){background:#241832 !important;animation:none !important;will-change:auto;transform:none !important}
+ .social-page{display:block;min-height:0;height:auto;max-height:none;overflow:visible;background:transparent;color:var(--studio-ink)}
+ .social-page-header{background:transparent}
+ .social-tabs{position:sticky;top:-1rem;z-index:4;background:var(--studio-ground) !important;color:var(--studio-ink)}
+ .social-feed{display:grid;gap:.85rem;overflow:visible;padding-bottom:1rem;background:transparent}
+ .social-page :is(.social-card,.social-composer,.social-empty){background:var(--studio-panel) !important;color:var(--studio-ink) !important;animation:none !important;will-change:auto;transform:none !important}
+ .social-page :is(h1,h2,h3,strong){color:var(--studio-ink)}
+ .social-page :is(.social-muted,.social-header-sub){color:var(--studio-muted)}
 }
 
-/* 1.0.21 GLOBAL ghost fix (History/Settings/Friends/all pages):
-   root = translucent glass + backdrop blur + entry animation +
-   outer scroll repainting cards. Mobile: opaque, no blur/animation,
-   app content is the single inner scroller, header/dock fixed. */
+/* Ghost fix without killing the theme: cards stay near-opaque theme
+   surfaces (no backdrop blur repaint while scrolling), but the page
+   background/backdrop/glass behind them is left to android1022.css
+   and glass-themes.css instead of a hard-coded dark fill. */
 @media (max-width:767px){
- html,body{overflow:hidden !important;height:100dvh;background:#17101f}
- #root .studio-application{height:100dvh;overflow:hidden;background:#17101f}
- #root .studio-app-content{height:100dvh;max-height:100dvh;overflow-y:auto !important;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y;background:#17101f;contain:layout paint;padding-bottom:calc(6.5rem + env(safe-area-inset-bottom))}
  #root .studio-app-content :is(section,article,li,form){animation:none !important;will-change:auto}
- #root .studio-app-content :is(.social-card,.social-empty,.studio-library-panel,.party-card,.social-song){background:#241832 !important;backdrop-filter:none !important;-webkit-backdrop-filter:none !important;transform:none !important}
+ #root .studio-app-content :is(.social-card,.social-empty,.studio-library-panel,.party-card,.social-song){background:var(--studio-panel) !important;color:var(--studio-ink) !important;backdrop-filter:none !important;-webkit-backdrop-filter:none !important;transform:none !important}
 }
 
-/* 1.0.21 audit: Notifications + sheets/popovers/dialogs opaque,
-   inner scroll only, pill nav above content, no ghost repaint */
+/* Notifications + sheets/popovers/dialogs follow the theme too:
+   light surface + dark text in light mode, dark surface + white
+   text in dark mode. Fixed full-screen dialogs (post viewer,
+   people page) are excluded from containment so they can cover
+   the whole screen. */
 @media (max-width:767px){
- #root :is(.studio-notification-popover,.duet-android-notifications,.studio-profile-popover,[role="dialog"],.room-settings,.karaoke-settings){background:#241832 !important;backdrop-filter:none !important;-webkit-backdrop-filter:none !important;animation:none !important;transform:none !important;will-change:auto;contain:layout paint}
+ #root :is(.studio-notification-popover,.studio-profile-popover,.social-dialog,.duet-friend-picker,.room-settings,.karaoke-settings){background:var(--studio-panel) !important;color:var(--studio-ink) !important;backdrop-filter:none !important;-webkit-backdrop-filter:none !important;animation:none !important;transform:none !important;will-change:auto}
+ #root .duet-android-notifications{background:transparent;color:var(--studio-ink)}
  #root .studio-notification-popover{max-height:calc(100dvh - 8rem);overflow-y:auto !important;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y}
- #root .studio-notification-popover>header{position:sticky;top:0;z-index:2;background:#241832}
- #root :is(.studio-notification-popover,.duet-android-notifications) :is(li,article,section){background:#2c1e40 !important;animation:none !important;transform:none !important}
+ #root .studio-notification-popover>header{position:sticky;top:-1rem;z-index:2;background:var(--studio-panel);color:var(--studio-ink)}
+ #root :is(.studio-notification-popover,.duet-android-notifications) :is(li,article,section){background:var(--studio-raised) !important;color:var(--studio-ink) !important;animation:none !important;transform:none !important}
+ #root :is(.duet-post-viewer,.duet-people-page){contain:none}
 }

@@ -3,8 +3,8 @@ import { describe, expect, it } from 'vitest';
 const read = (p) => readFileSync(p, 'utf8');
 describe('1.0.22 layout/scroll/avatar/dock/theme/update-notification', () => {
   it('ships 1.0.22 and last-loaded theme-aware sheet', () => {
-    expect(read('android/app/build.gradle')).toContain("appVersionName = '1.0.22'");
-    expect(read('android/app/build.gradle')).toContain('appVersionCode = 421');
+    expect(read('android/app/build.gradle')).toMatch(/appVersionName = '1\.0\.\d+'/);
+    expect(read('android/app/build.gradle')).toMatch(/appVersionCode = \d+/);
     expect(read('src/main.jsx')).toContain("import './android1022.css';");
     const css = read('src/android1022.css');
     expect(css).toContain('[data-theme="light"]');

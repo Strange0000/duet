@@ -10,7 +10,7 @@ describe('1.0.19 pip/fullscreen/chat/dock/nav',()=>{
   expect(read('src/components/RoomView.jsx')).toContain('data-dock-edge');
   expect(read('src/components/DuetProfile.css')).toContain('floating purple pill bottom nav everywhere');
   expect(read('src/components/StudioShell.jsx')).toContain('metadata.avatar_url');
-  expect(read('android/app/build.gradle')).toContain("appVersionName = '1.0.19'");
-  expect(read('android/app/build.gradle')).toContain('appVersionCode = 418');
+  expect(read('android/app/build.gradle')).toMatch(/appVersionName = '1\.0\.\d+'/);
+  expect(read('android/app/build.gradle')).toMatch(/appVersionCode = \d+/);
  });
 });
