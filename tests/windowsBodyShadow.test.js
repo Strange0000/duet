@@ -15,7 +15,9 @@ describe('windows body size + top shadow (theme unchanged)', () => {
       'html.duet-desktop #root .studio-application[data-theme] .studio-app-toolbar',
     );
     expect(css).toContain('box-shadow: none !important');
-    expect(css).toContain('min-height: 0 !important');
+    expect(css).toContain('min-height: 3rem !important');
+    expect(css).toContain('pink bar visible');
+    expect(css).toContain('.studio-app-brand {\n  display: inline-flex !important;');
   });
 
   it('settings buttons: no global bounce, whole toggle row clicks', () => {
