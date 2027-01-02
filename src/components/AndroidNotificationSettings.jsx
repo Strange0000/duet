@@ -7,6 +7,7 @@ import {
   openAndroidNotificationSettings,
   playDuetChime,
 } from '../services/androidNotifications';
+import { isAndroidApp } from '../utils/androidApp';
 import './AndroidNotifications.css';
 
 function Switch({ label, checked, disabled, onToggle }) {
@@ -72,7 +73,7 @@ export default function AndroidNotificationSettings({ tab, embedded = false } = 
         including when the app is closed.
       </p>
 
-      {permission === 'denied' && (
+      {isAndroidApp() && permission === 'denied' && (
         <div className="duet-notif-permission" role="alert">
           <p>Notifications are off for Duet in Android settings, so nothing will show on your lock screen or notification bar.</p>
           <button type="button" onClick={openAndroidNotificationSettings}>Open Android settings</button>
@@ -141,7 +142,7 @@ export default function AndroidNotificationSettings({ tab, embedded = false } = 
         </section>
       ))}
 
-      {(!tab || tab === 'general') && <section className="duet-notif-settings" aria-label="Android system">
+      {isAndroidApp() && (!tab || tab === 'general') && <section className="duet-notif-settings" aria-label="Android system">
         <h2 className="duet-notif-section-title">Android system</h2>
         <div className="duet-notif-toggle-row">
           <span className="duet-notif-row-copy">

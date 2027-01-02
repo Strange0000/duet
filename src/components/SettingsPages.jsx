@@ -344,7 +344,7 @@ export default function SettingsPages({
         {group.id === 'playback' && tab === 'autodj' && (
           <section className="ig-settings-group"><div className="ig-settings-card">
             <ToggleRow icon={Play} title="Auto-DJ in rooms I create"
-              detail="Keep similar songs playing when the queue ends. Hosts and DJs can change it in the room."
+              detail="Saved preference on this device. Hosts and DJs can change Auto-DJ in the room."
               checked={autoDjDefault} onChange={(on) => { setAutoDjDefault(on); writePref('duet-auto-dj-default', on ? '1' : '0'); }} />
           </div></section>
         )}

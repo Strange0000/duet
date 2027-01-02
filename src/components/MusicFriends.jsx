@@ -76,7 +76,7 @@ function Comparison({ handle, friend, token, onStart, messaging }) {
   }, [data, error]);
   if (!data) {
     if (error) return <p role="status">{error}</p>;
-    if (compareTimedOut) return null; // never stuck on "Comparing music…"
+    if (compareTimedOut) return <p role="status">Comparison is taking long — it will appear here when ready.</p>;
     return <p role="status">Comparing music…</p>;
   }
   const { peer, genres, artists, score, mix, tracks } = data;

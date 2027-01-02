@@ -422,7 +422,7 @@ function RoomTrackShelf({ onPlayTrack, roomLoading, roomError }) {
             <button type="button" data-tone="primary" onClick={() => onPlayTrack(selectedTrack)}>Retry</button>
           )}
           <button type="button" className="trending-launch-dismiss" onClick={() => setSelectedTrack(null)}>
-            {roomLoading ? 'Cancel' : 'Dismiss'}
+            Dismiss
           </button>
         </div>
       )}
@@ -524,7 +524,7 @@ function LobbyWelcome({ children }) {
       const seconds = sessions.flatMap(({ plays }) => plays).reduce((sum, play) => sum + play.secondsListened, 0);
       setHours(seconds / 3600);
       try { localStorage.setItem('duet-listening-hours', String(seconds / 3600)); } catch { /* cache is best-effort */ }
-    }).catch(() => { /* keep cached hours; never blank the chip */ });
+    }).catch(() => { setHours((prev) => (typeof prev === 'number' ? prev : false)); });
     return () => controller.abort();
   }, [historyEnabled]);
 
@@ -778,9 +778,6 @@ export default function LandingPage({
         </header>}
         {landing && <section className="studio-hero home-shell" aria-labelledby="home-headline">
           <LandingOpenIntro />
-          <div className="duet-hero-motion-bg" aria-hidden="true" data-paused={sleevePaused}>
-            <img src="/home/duet-hero-motion.jpg" alt="" decoding="async" />
-          </div>
           <VinylSyncCanvas paused={sleevePaused} />
           <div className="sleeve-pair" aria-hidden="true" data-paused={sleevePaused}>
             <img className="sleeve-crowd" src={heroManImage} alt="" />
@@ -825,15 +822,6 @@ export default function LandingPage({
               {enabled('/tracks') && <a href="/tracks"><Headphones size={20} aria-hidden="true" /><span><strong>Trending tracks</strong>Find your first song</span><ArrowRight size={17} aria-hidden="true" /></a>}
               <a href="/scheduled"><CalendarDays size={20} aria-hidden="true" /><span><strong>Scheduled rooms</strong>Plan a session for later</span><ArrowRight size={17} aria-hidden="true" /></a>
             </nav>
-            <div className="lobby-directory">
-              {[
-                ['Social activity', [[Users, 'Friends', '/friends'], [MessageCircle, 'Messages', '/messages'], [Bell, 'Notifications', '/notifications'], [UserRound, 'Profile', '/profile']].filter(([, , href]) => enabled(href))],
-                ['Your listening', [[History, 'Listening history', '/history'], [ChartNoAxesCombined, 'Monthly recap', '/recap'], [Settings, 'Settings', '/settings']].filter(([, , href]) => enabled(href))],
-              ].map(([group, links]) => <section key={group}>
-                <h2>{group}</h2>
-                {links.map(([Icon, label, href]) => <a key={href} href={href}><Icon size={19} aria-hidden="true" />{label}<ArrowRight size={16} aria-hidden="true" /></a>)}
-              </section>)}
-            </div>
             {enabled('/recap') && <RecapBanner />}
           </div>}
         </section>}

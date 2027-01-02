@@ -11,6 +11,8 @@ export default function LiveRooms({ onJoin, roomLoading }) {
   const [retry, setRetry] = useState(0);
   const [joiningCode, setJoiningCode] = useState(null);
 
+  useEffect(() => { if (!roomLoading) setJoiningCode(null); }, [roomLoading]);
+
   useEffect(() => {
     if (!directoryEnabled) return;
     const controller = new AbortController();

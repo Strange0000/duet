@@ -364,15 +364,7 @@ export function LandingOpenIntro() {
       aria-hidden="true"
       onClick={() => setPhase('leaving')}
     >
-      <img
-        className="duet-open-intro-art"
-        src="/home/duet-hero-motion.jpg"
-        alt=""
-        decoding="async"
-      />
       <div className="duet-open-intro-vignette" />
-      <div className="duet-open-intro-ring duet-open-intro-ring-a" />
-      <div className="duet-open-intro-ring duet-open-intro-ring-b" />
       <div className="duet-open-intro-copy">
         <span className="duet-open-intro-mark">Duet</span>
         <span className="duet-open-intro-line">One song. Same second.</span>
