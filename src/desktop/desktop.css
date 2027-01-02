@@ -965,3 +965,5 @@ html.duet-desktop #root .room-settings-inner {
 }
 html.duet-desktop #root .room-settings-group { align-items: flex-start; }
 html.duet-desktop #root .room-settings :is(button, label) { text-align: start; }
+
+html.duet-desktop #root .social-post-video { aspect-ratio: 16 / 9; object-fit: contain; width: 100%; }

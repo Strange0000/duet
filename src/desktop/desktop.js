@@ -506,6 +506,11 @@ function installDockDrag() {
     });
     bar.addEventListener('pointerup', endDrag);
     bar.addEventListener('pointercancel', endDrag);
+    // React root pointer-capture can retarget pointerup away from the
+    // bar; window cleanup guarantees frozen dock width never persists
+    // into the restored full-width room.
+    window.addEventListener('pointerup', endDrag);
+    window.addEventListener('pointercancel', endDrag);
     bar.addEventListener('dblclick', (event) => {
       if (event.target.closest('button, a, input, select, textarea')) return;
       try { localStorage.removeItem(DOCK_KEY); } catch { /* ignore */ }
