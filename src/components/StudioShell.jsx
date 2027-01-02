@@ -310,7 +310,7 @@ function ShellContent({ path, theme, onThemeChange, toolbar, children }) {
     <header className="studio-app-toolbar">
       <div className="studio-app-toolbar-start">
         <a className="studio-app-brand" href="/studio" aria-label="Duet lobby">
-          <img src="/duet-icon.svg" alt="" width="30" height="30" />{(!compact || menuOpen) && <span>Duet</span>}
+          <img src="/duet-512.png" alt="" width="30" height="30" />{(!compact || menuOpen) && <span>Duet</span>}
         </a>
         {compact && <button type="button" className="studio-app-icon studio-app-menu" aria-label={navigationLabel} data-tooltip={navigationLabel} data-tooltip-edge="start"
           aria-expanded={navigationOpen} aria-controls="studio-navigation" onClick={() => setMenuOpen(value => !value)}>

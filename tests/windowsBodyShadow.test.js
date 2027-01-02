@@ -20,6 +20,11 @@ describe('windows body size + top shadow (theme unchanged)', () => {
     expect(css).toContain('.studio-app-brand {\n  display: inline-flex !important;');
   });
 
+  it('bar brand uses the real app-icon logo', () => {
+    const shell = readFileSync('src/components/StudioShell.jsx', 'utf8');
+    expect(shell).toContain('<img src="/duet-512.png"');
+  });
+
   it('settings buttons: no global bounce, whole toggle row clicks', () => {
     const js = readFileSync('src/desktop/desktop.js', 'utf8');
     expect(js).toContain('.room-dock-bar, .ig-settings-list');
