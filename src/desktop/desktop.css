@@ -1008,3 +1008,38 @@ html.duet-desktop #root .ig-settings-row-toggle:active {
   transform: none !important;
 }
 html.duet-desktop #root .ig-settings-row-toggle { cursor: pointer; }
+
+/* ---- pink bar visible (theme unchanged) ----
+   The compacting above left the toolbar empty (brand hidden on desktop,
+   duplicate bell/palette/moon/avatar hidden in favour of the titlebar)
+   and its dark gradient faded to transparent, so the bar read as gone.
+   Keep it a visible, compact strip: brand back on the left, solid
+   existing-theme surface (pink in light, plum in dark), no shadow. */
+html.duet-desktop #root .studio-application[data-theme] .studio-app-toolbar {
+  display: flex !important;
+  align-items: center;
+  min-height: 3rem !important;
+  padding: .45rem 1.25rem !important;
+  border-bottom: 1px solid var(--liquid-border) !important;
+  box-shadow: none !important;
+}
+html.duet-desktop #root .studio-application[data-theme="light"] .studio-app-toolbar {
+  background: linear-gradient(90deg, rgb(255 214 232 / 94%), rgb(243 214 255 / 94%)) !important;
+  color: #241433;
+}
+html.duet-desktop #root .studio-application[data-theme="dark"] .studio-app-toolbar {
+  background: linear-gradient(90deg, #2b1b3d, #3a2148) !important;
+  color: #f5eef7;
+}
+html.duet-desktop #root .studio-application .studio-app-brand {
+  display: inline-flex !important;
+  align-items: center;
+  gap: .5rem;
+  color: inherit;
+}
+/* Rail sits below titlebar + the now 3rem bar. */
+html.duet-desktop #root .studio-application[data-sidebar-open] .studio-app-rail {
+  top: calc(var(--duet-titlebar-h) + 3rem) !important;
+  height: calc(100dvh - var(--duet-titlebar-h) - 3rem) !important;
+  max-height: calc(100dvh - var(--duet-titlebar-h) - 3rem) !important;
+}
