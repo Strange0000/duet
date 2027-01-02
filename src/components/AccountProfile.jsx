@@ -212,7 +212,7 @@ export default function AccountProfile({ startMode = 'login', page = false, acco
     setNotice('');
     try {
       const { auth } = await accountClient();
-      const { error, message, data } = await work(auth);
+      const { error, message, data } = await Promise.race([work(auth), new Promise((_, reject) => setTimeout(() => reject(new Error('Sign-in timed out. Check your connection and try again.')), 20000))]);
       if (error) throw error;
       if (data?.session) {
         blockStoredSession.current = false;

@@ -48,14 +48,22 @@ initEdgeCases();
 if (typeof document !== 'undefined') {
   const finePointer = window.matchMedia?.('(hover: hover) and (pointer: fine)');
   const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+  let hoverFrame = 0;
+  let hoverEvent = null;
   document.addEventListener('pointermove', (event) => {
     if (event.pointerType === 'touch' || reducedMotion?.matches || (finePointer && !finePointer.matches)) return;
-    const button = event.target?.closest?.('button, [role="button"]');
-    if (!button || button.disabled || button.getAttribute('aria-disabled') === 'true') return;
-    const rect = button.getBoundingClientRect();
-    if (!rect.width || !rect.height) return;
-    button.style.setProperty('--btn-mx', `${(((event.clientX - rect.left) / rect.width) * 100).toFixed(1)}%`);
-    button.style.setProperty('--btn-my', `${(((event.clientY - rect.top) / rect.height) * 100).toFixed(1)}%`);
+    hoverEvent = event;
+    if (hoverFrame) return;
+    hoverFrame = requestAnimationFrame(() => {
+      hoverFrame = 0;
+      const e = hoverEvent;
+      const button = e?.target?.closest?.('button, [role="button"]');
+      if (!button || button.disabled || button.getAttribute('aria-disabled') === 'true') return;
+      const rect = button.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      button.style.setProperty('--btn-mx', `${(((e.clientX - rect.left) / rect.width) * 100).toFixed(1)}%`);
+      button.style.setProperty('--btn-my', `${(((e.clientY - rect.top) / rect.height) * 100).toFixed(1)}%`);
+    });
   }, { passive: true });
 }
 

@@ -19,7 +19,7 @@ for (const [path, title, heading, description] of pages) {
   ].map(([attr, name, value]) => `<meta ${attr}="${name}" content="${escape(value)}">`).join('\n');
   const schema = { '@context': 'https://schema.org', '@type': 'WebSite', name: 'Duet', url: origin };
   const html = template.replace(/<title>.*?<\/title>/, `<title>${escape(title)}</title>\n${metadata}\n<link rel="canonical" href="${url}">\n<script type="application/ld+json">${JSON.stringify(schema)}</script>`)
-    .replace('<div id="root"></div>', `<div id="root"><main class="duet-entry"><h1>${heading}</h1><p>${description}</p><a href="/sign-in">Sign in</a> · <a href="/sign-up">Sign up</a> · <a href="/studio">Listening lobby</a></main></div>`);
+    .replace(/<div id="root">[\s\S]*?<\/div><\/div>/, `<div id="root"><main class="duet-entry"><h1>${heading}</h1><p>${description}</p><a href="/sign-in">Sign in</a> · <a href="/sign-up">Sign up</a> · <a href="/studio">Listening lobby</a></main></div>`);
   await writeFile(path === '/' ? 'dist/index.html' : 'dist' + path + '.html', html);
 }
 const paths = [...pages.map(([path]) => path), '/privacy', '/refund-policy'];

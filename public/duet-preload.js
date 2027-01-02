@@ -16,7 +16,7 @@ if (chunk && !navigator.connection?.saveData) {
 const api = document.querySelector('meta[name="duet-api"]')?.content;
 if (api && !window.duetFeaturesStarted) {
   const url = api + '/api/features';
-  window.duetFeatureLoad = { url, response: fetch(url, { cache: 'no-store' }).catch(() => null) };
+  window.duetFeatureLoad = { url, response: fetch(url, { cache: 'no-store', signal: AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined }).catch(() => null) };
 }
 
 if (location.pathname === '/') {

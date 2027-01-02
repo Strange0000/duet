@@ -1264,7 +1264,7 @@ body {
 }
 
 #root .studio-alert-count {
-  background: #e14d7c;
+  background: #c22e5f;
   color: #fff;
   box-shadow: 0 0 0 2px var(--studio-panel);
 }
@@ -2521,3 +2521,10 @@ body {
     text-align: center;
   }
 }
+
+/* Mouse-move perf: isolate hover repaints, skip off-screen lobby work. */
+#root :is(.studio-lobby-links, .lobby-dispatch, .lobby-trending-bento, .home-section) {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 600px;
+}
+#root :is(button, [role="button"], a) { contain: layout style; }

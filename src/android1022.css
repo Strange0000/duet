@@ -306,3 +306,36 @@
   #root .studio-room[data-docked="true"] .room-dock-bar { touch-action: none; }
   #root .studio-room[data-docked="true"] .dock-restore { touch-action: none; }
 }
+
+/* Website on a phone (not the Android app): the contract above locks
+   html/body/#root to 100dvh + overflow hidden for the app shell, whose
+   .studio-app-content is the scroller. Landing/auth/install/library
+   pages have no inner scroller, so on phone web they could not scroll
+   at all. Restore natural page scrolling outside the Android app;
+   the app (html[data-android-app="true"]) is untouched. */
+@media (max-width: 767px) {
+  html:not([data-android-app="true"]),
+  html:not([data-android-app="true"]) body,
+  html:not([data-android-app="true"]) #root {
+    height: auto;
+    min-height: 100dvh;
+    max-width: 100%;
+    overflow-x: clip !important;
+    overflow-y: visible !important;
+    overscroll-behavior-y: auto;
+    touch-action: pan-x pan-y;
+  }
+  html:not([data-android-app="true"]) #root .studio-application {
+    height: auto;
+    min-height: 100dvh;
+    overflow: visible !important;
+  }
+  html:not([data-android-app="true"]) #root .studio-application .studio-app-content {
+    overflow-y: visible !important;
+    overflow-x: clip !important;
+    overscroll-behavior: auto;
+  }
+}
+
+/* First swipe during the 1.55s intro should still scroll the page. */
+.duet-open-intro { touch-action: pan-y; }

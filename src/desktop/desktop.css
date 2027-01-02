@@ -851,15 +851,40 @@ html.duet-desktop #root .studio-room .room-activity input.room-search-input[type
   padding-left: 2.9rem !important;
 }
 html.duet-desktop .studio-room .room-activity .relative > svg { left: .9rem !important; }
-/* Top empty band: titlebar already carries brand/actions on Windows,
-   so the studio toolbar row must not reserve an empty gradient strip. */
+/* Pink top bar restored (rollback of toolbar removal): toolbar is an
+   in-flow row, content below is the one scroller, so touchpad scroll
+   cannot move the bar and no half pink strip remains. Theme unchanged. */
 html.duet-desktop #root .studio-application {
-  grid-template-rows: 0 minmax(0, 1fr) !important;
+  grid-template-rows: auto minmax(0, 1fr) !important;
 }
-html.duet-desktop #root .studio-app-toolbar { display: none !important; }
+html.duet-desktop #root .studio-app-toolbar {
+  position: relative; top: auto !important; display: flex !important;
+  border-bottom: 1px solid var(--studio-line) !important;
+}
+html.duet-desktop #root .studio-app-content {
+  grid-row: 2; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  padding-top: 1rem !important;
+}
 html.duet-desktop #root .studio-application[data-sidebar-open] .studio-app-rail {
-  top: var(--duet-titlebar-h, 40px) !important;
-  height: calc(100dvh - var(--duet-titlebar-h, 40px)) !important;
-  max-height: calc(100dvh - var(--duet-titlebar-h, 40px)) !important;
+  top: calc(var(--duet-titlebar-h) + 4.1rem) !important;
+  height: calc(100dvh - var(--duet-titlebar-h) - 4.1rem) !important;
+  max-height: calc(100dvh - var(--duet-titlebar-h) - 4.1rem) !important;
 }
-html.duet-desktop #root .studio-app-content { padding-top: 1rem !important; }
+/* Toolbar actions visible again on desktop (were hidden duplicates). */
+html.duet-desktop #root .studio-app-toolbar-actions :is(.studio-notifications, .backdrop-picker, .studio-app-theme) {
+  display: revert !important;
+}
+html.duet-desktop .studio-profile-menu { display: revert !important; }
+/* Room bars bottom-right, never middle. */
+.duet-last-room { left: auto; right: 16px; bottom: 16px; transform: none; }
+/* Light mode: join box + discover cards readable, not black/hidden. */
+html.duet-desktop #root .studio-application[data-theme="light"] .lobby-room-launcher .home-join > div {
+  background: var(--liquid-panel-strong, #fff) !important;
+}
+html.duet-desktop #root .studio-application[data-theme="light"] .lobby-room-launcher .home-join :is(label, input) {
+  color: var(--liquid-ink, #241432) !important;
+}
+html.duet-desktop #root .studio-application[data-theme="light"] .studio-lobby-discover a {
+  background: var(--liquid-panel, #fff) !important;
+  color: var(--liquid-ink, #241432) !important;
+}
