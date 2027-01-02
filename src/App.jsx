@@ -629,7 +629,9 @@ function DuetAppShell() {
       });
       if (initialTrack) await sendCommand('player:play', { positionMs: 0 });
     } catch (error) {
-      if (track && options.isPublic) throw error;
+      // Windows fix: let the caller show a readable error / auto-retry
+      // once on cold-start timeout instead of failing silently.
+      throw error;
     } finally {
       setRoomLoading(false);
     }
