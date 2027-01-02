@@ -454,10 +454,12 @@ function installDockDrag() {
       if (!drag || (event && event.pointerId !== drag.pointerId)) return;
       const el = drag.el;
       if (drag.moved) bar.dataset.duetDragMoved = 'true';
+      const wasMoved = drag.moved;
       drag = null;
       delete el.dataset.duetDragging;
       el.style.removeProperty('width');
       el.style.removeProperty('min-height');
+      if (!wasMoved) return; // plain click: leave geometry + click alone
       const rect = el.getBoundingClientRect();
       const clamped = placeDock(el, rect.left, rect.top);
       try { localStorage.setItem(DOCK_KEY, JSON.stringify(clamped)); } catch { /* ignore */ }
@@ -478,13 +480,17 @@ function installDockDrag() {
       el.dataset.duetDragging = 'true';
       el.style.width = `${elRect.width}px`;
       el.style.minHeight = `${elRect.height}px`;
-      try { bar.setPointerCapture(event.pointerId); } catch { /* ignore */ }
-      event.preventDefault();
+      // No pointer capture / preventDefault yet: capturing on the bar
+      // retargets the click away from Return, so a plain click never
+      // restored the room. Capture starts once it is a real drag.
     });
     bar.addEventListener('pointermove', (event) => {
       if (!drag || event.pointerId !== drag.pointerId) return;
-      if (Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) > 5) drag.moved = true;
-      if (drag.moved) placeDock(drag.el, event.clientX - drag.dx, event.clientY - drag.dy);
+      if (!drag.moved && Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) > 5) {
+        drag.moved = true;
+        try { bar.setPointerCapture(event.pointerId); } catch { /* ignore */ }
+      }
+      if (drag.moved) { event.preventDefault(); placeDock(drag.el, event.clientX - drag.dx, event.clientY - drag.dy); }
     });
     // After a drag, swallow the click so releasing over Return does
     // not also restore the room.

@@ -60,8 +60,23 @@ export default function LiveRooms({ onJoin, roomLoading }) {
                 <span className="live-count"><Users size={14} aria-hidden="true" />{room.listenerCount} listening</span>
               </div>
               <div className="live-room-card-body">
-                <strong>{room.roomName || room.roomCode}</strong>
-                <p><Headphones size={13} aria-hidden="true" />{room.track ? `${room.track.title} · ${room.track.artist}` : 'Waiting for first track'}</p>
+                {room.track?.coverImage && <img className="live-room-cover" src={room.track.coverImage} alt="" width="52" height="52" loading="lazy" onError={(e) => { e.currentTarget.hidden = true; }} />}
+                <div className="live-room-meta">
+                  <strong>{room.roomName || room.roomCode}</strong>
+                  <p><Headphones size={13} aria-hidden="true" />{room.track ? `${room.track.title} · ${room.track.artist}` : 'Waiting for first track'}</p>
+                  <p className="live-room-info">
+                    {room.hostName ? `Host ${room.hostName} · ` : ''}
+                    {room.track ? (room.playing ? 'Playing now' : 'Paused') : 'Not started'}
+                    {room.queueCount ? ` · ${room.queueCount} in queue` : ''}
+                    {room.karaoke ? ' · Karaoke on' : ''}
+                  </p>
+                  <p className="live-room-info">
+                    {room.spotsLeft != null ? (room.full ? 'No spots left' : `${room.spotsLeft} of ${room.maxParticipants || 6} spots left`) : ''}
+                    {room.theme ? ` · ${room.theme} theme` : ''}
+                    {room.startedAtMs ? ` · started ${new Date(room.startedAtMs).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : ''}
+                    {` · Code ${room.roomCode}`}
+                  </p>
+                </div>
               </div>
               <button type="button" className="home-primary live-join-btn" disabled={roomLoading || room.full || joiningCode === room.roomCode}
                 aria-busy={joiningCode === room.roomCode}

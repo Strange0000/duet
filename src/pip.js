@@ -56,7 +56,7 @@ toggle.addEventListener('click', () => command('toggle'));
 next.addEventListener('click', () => command('next'));
 document.getElementById('restore').addEventListener('click', async () => {
   const main = await WebviewWindow.getByLabel('main');
-  if (main) { await main.show(); await main.unminimize(); await main.setFocus(); }
+  if (main) { await main.show(); await main.unminimize(); try { await main.maximize(); } catch { /* keep size */ } await main.setFocus(); }
   await getCurrentWindow().hide();
 });
 document.getElementById('hide').addEventListener('click', () => getCurrentWindow().hide());
