@@ -29,4 +29,11 @@ describe('Windows layout + full theme 2027-01-02', () => {
     expect(room).not.toContain('duet-desktop-logo');
     expect(css).toContain('.duet-desktop-logo { display: none !important; }');
   });
+  it('Duet logo+name on top bar; sidebar/titlebar logo stays removed', () => {
+    expect(css).toContain('Duet logo+name back on top');
+    expect(css).toContain('.studio-application .studio-app-brand {\n  display: inline-flex !important;');
+    expect(css).not.toContain('#root .studio-app-brand { display: none !important; }');
+    expect(css).toContain('.duet-titlebar-brand { display: none !important; }');
+    expect(css).toContain('.duet-desktop-logo { display: none !important; }');
+  });
 });
