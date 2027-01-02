@@ -870,11 +870,6 @@ html.duet-desktop #root .studio-application[data-sidebar-open] .studio-app-rail 
   height: calc(100dvh - var(--duet-titlebar-h) - 4.1rem) !important;
   max-height: calc(100dvh - var(--duet-titlebar-h) - 4.1rem) !important;
 }
-/* Toolbar actions visible again on desktop (were hidden duplicates). */
-html.duet-desktop #root .studio-app-toolbar-actions :is(.studio-notifications, .backdrop-picker, .studio-app-theme) {
-  display: revert !important;
-}
-html.duet-desktop .studio-profile-menu { display: revert !important; }
 /* Room bars bottom-right, never middle. */
 .duet-last-room { left: auto; right: 16px; bottom: 16px; transform: none; }
 /* Light mode: join box + discover cards readable, not black/hidden. */
@@ -888,3 +883,85 @@ html.duet-desktop #root .studio-application[data-theme="light"] .studio-lobby-di
   background: var(--liquid-panel, #fff) !important;
   color: var(--liquid-ink, #241432) !important;
 }
+
+/* ---- 2027-01-02 Windows screenshot fixes (theme unchanged) ---- */
+/* Duplicate lower-bar icons: titlebar (top) keeps theme/bell/settings;
+   hide pink-toolbar bell/palette/moon/avatar duplicates. JSX stays so
+   titlebar buttons can still click/dispatch to them. */
+html.duet-desktop #root .studio-app-toolbar-actions :is(.studio-notifications, .backdrop-picker, .studio-app-theme, .studio-profile-menu) {
+  display: none !important;
+}
+/* Light buttons: reset dark-card button tokens inside light social cards
+   (Share profile, Like/Comment/Share/Save were white-on-pink). */
+html.duet-desktop #root .studio-application[data-theme="light"] .social-card {
+  --button-surface: rgb(255 253 255 / 88%);
+  --button-ink: #241433;
+  --button-edge: rgb(93 60 112 / 26%);
+  color: var(--liquid-ink, #241433);
+}
+html.duet-desktop #root .studio-application[data-theme="light"] .social-tabs button[aria-pressed="false"] {
+  background: rgb(255 253 255 / 88%) !important;
+  color: #241433 !important;
+  border-color: rgb(93 60 112 / 26%) !important;
+}
+html.duet-desktop #root .studio-application[data-theme="light"] :is(.social-post-actions, .social-profile-actions) button:not([data-tone="primary"]) {
+  background: rgb(255 253 255 / 88%);
+  color: #241433;
+  border: 1px solid rgb(93 60 112 / 26%);
+}
+/* Settings layout: left-aligned compact rows, not centred white pills. */
+html.duet-desktop #root .ig-settings-shell { max-width: 40rem; }
+html.duet-desktop #root .ig-settings-list { gap: 1rem; }
+html.duet-desktop #root .ig-settings-card { border-radius: 18px; }
+html.duet-desktop #root .ig-settings-row { min-height: 56px; padding: .65rem 1rem; text-align: start; }
+html.duet-desktop #root button.ig-settings-row {
+  width: 100%; background: transparent; border: 0; border-radius: 0;
+  border-bottom: 1px solid rgb(93 60 112 / 14%);
+  box-shadow: none; transform: none;
+}
+html.duet-desktop #root .duet-settings-tabs { display: flex; flex-wrap: wrap; gap: .4rem; }
+html.duet-desktop #root .duet-settings-tabs button[data-active="true"] {
+  background: linear-gradient(135deg, #8b5ca8, #6d4384); color: #fff;
+}
+/* Feed tabs must not stick over post buttons while scrolling. */
+html.duet-desktop #root .social-tabs { position: static !important; top: auto !important; }
+/* Room bar: in-flow at top, never sticky over title/names/cards. */
+html.duet-desktop #root .studio-room .room-header {
+  position: relative !important; top: auto !important; z-index: 2;
+  margin-top: 0 !important;
+}
+html.duet-desktop #root .room-console-listeners { padding-top: .25rem; }
+/* Return-to-room: click reaches button; restored room full width. */
+html.duet-desktop #root .studio-room[data-docked="true"] .dock-edge { pointer-events: none; }
+html.duet-desktop #root .studio-room[data-docked="true"] .room-dock-bar { z-index: 9; }
+html.duet-desktop #root .studio-room:not([data-docked="true"]) {
+  position: relative !important; left: auto !important; top: auto !important;
+  right: auto !important; bottom: auto !important;
+  width: 100% !important; max-width: none !important; margin-inline: 0 !important;
+}
+/* Shadow/glitch on mouse move: no lift/glow repaint on hover. */
+html.duet-desktop button:hover:not(:disabled),
+html.duet-desktop .studio-rail nav a:hover {
+  transform: none; filter: none; box-shadow: none;
+}
+html.duet-desktop button:hover svg { animation: none; }
+/* Lyrics black pill + add-note overlap (light room). */
+html.duet-desktop #root .studio-room[data-appearance="light"] .room-lyrics-panel :is(button, .room-button):not([data-tone="primary"]) {
+  background: rgb(255 253 255 / 92%); color: #241433;
+  border: 1px solid rgb(93 60 112 / 26%);
+}
+html.duet-desktop #root .room-lyrics-panel .room-lyrics-scroll { padding-bottom: 3.5rem; }
+html.duet-desktop #root .room-lyrics-panel :is(.room-lyrics-resume, .room-lyrics-romanise) {
+  position: static; margin: .5rem auto;
+}
+/* Room settings layout: tidy grid, left aligned, scrollable panel. */
+html.duet-desktop #root .room-settings {
+  max-height: calc(100dvh - var(--duet-titlebar-h) - 5rem);
+  overflow-y: auto; text-align: start;
+}
+html.duet-desktop #root .room-settings-inner {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  align-items: start; gap: 1rem; justify-content: stretch;
+}
+html.duet-desktop #root .room-settings-group { align-items: flex-start; }
+html.duet-desktop #root .room-settings :is(button, label) { text-align: start; }

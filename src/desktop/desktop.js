@@ -951,7 +951,12 @@ function installLastRoomPrompt() {
 
   const check = () => {
     const last = readJson('duet-last-room');
-    const eligible = Boolean(last?.code)
+    const inSameRoom = Boolean(last?.code) && (
+      window.history.state?.duetDock === last.code
+      || location.pathname === `/room/${last.code}`
+      || document.querySelector('.studio-room[data-docked="true"] .room-dock-bar')
+    );
+    const eligible = Boolean(last?.code) && !inSameRoom
       && ['/', '/studio'].includes(location.pathname)
       && Date.now() - (last.at || 0) <= 7 * 24 * 3600 * 1000;
     if (!eligible) { removeBanner(); return; }
