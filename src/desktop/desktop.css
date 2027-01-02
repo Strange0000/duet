@@ -1043,3 +1043,116 @@ html.duet-desktop #root .studio-application[data-sidebar-open] .studio-app-rail 
   height: calc(100dvh - var(--duet-titlebar-h) - 3rem) !important;
   max-height: calc(100dvh - var(--duet-titlebar-h) - 3rem) !important;
 }
+
+/* Theme choice in sidebar (and Settings > Appearance), not the pink bar.
+   Rail is icon-narrow until hover/focus expands it, so show the
+   Appearance section only while expanded. */
+html.duet-desktop #root .studio-application:not([data-sidebar-open="true"]) .studio-sidebar-appearance {
+  display: none !important;
+}
+html.duet-desktop #root .studio-sidebar-appearance {
+  display: grid; gap: .35rem; padding: .35rem .4rem;
+}
+html.duet-desktop #root .studio-sidebar-appearance-row {
+  display: flex; align-items: center; gap: .6rem; width: 100%;
+  padding: .45rem .6rem; border-radius: 11px; cursor: pointer;
+  color: inherit; background: transparent; border: 1px solid transparent;
+  font: inherit; font-size: .84rem; font-weight: 600; text-align: left;
+}
+html.duet-desktop #root .studio-sidebar-appearance-label {
+  display: grid; flex: 1; min-width: 0;
+}
+html.duet-desktop #root .studio-sidebar-appearance-label small { opacity: .72; font-weight: 500; }
+html.duet-desktop #root .studio-sidebar-theme-inline {
+  display: grid; gap: .4rem; padding: .45rem .6rem;
+}
+html.duet-desktop #root .studio-sidebar-theme-swatch {
+  width: 1.4rem; height: 1.4rem; border-radius: 8px;
+}
+html.duet-desktop #root .studio-sidebar-appearance .backdrop-picker-inline .room-theme-options {
+  display: flex; flex-wrap: wrap; gap: .35rem;
+}
+
+/* Theme popup (sidebar/Settings): select, then Confirm applies.
+   Centred so the scrolling sidebar cannot clip it. */
+html.duet-desktop #root .backdrop-choose-button {
+  display: inline-flex; align-items: center; gap: .5rem;
+  padding: .5rem .85rem; border-radius: 999px; cursor: pointer;
+  font: inherit; font-size: .85rem; font-weight: 700;
+  color: inherit; background: rgb(139 92 168 / 16%);
+  border: 1px solid rgb(139 92 168 / 38%);
+}
+html.duet-desktop #root .backdrop-picker-popup .room-theme-options:not([hidden]) {
+  position: fixed !important; z-index: 200;
+  left: 50% !important; top: 50% !important; right: auto !important; bottom: auto !important;
+  transform: translate(-50%, -50%);
+  width: min(30rem, calc(100vw - 2rem)) !important;
+  max-height: 80dvh; overflow-y: auto;
+  box-shadow: 0 24px 60px rgb(20 8 32 / 45%);
+}
+html.duet-desktop #root .backdrop-popup-title {
+  grid-column: 1 / -1; font-size: 1rem; font-weight: 800; margin: 0;
+}
+html.duet-desktop #root .backdrop-popup-actions {
+  grid-column: 1 / -1; display: flex; justify-content: flex-end; gap: .5rem;
+  padding-top: .4rem;
+}
+html.duet-desktop #root .backdrop-popup-actions button {
+  padding: .55rem 1.1rem; border-radius: 999px; cursor: pointer;
+  font: inherit; font-weight: 700;
+}
+html.duet-desktop #root .backdrop-popup-cancel {
+  background: transparent; color: inherit;
+  border: 1px solid rgb(139 92 168 / 45%);
+}
+html.duet-desktop #root .backdrop-popup-confirm {
+  background: linear-gradient(135deg, #8b5ca8, #6d4384); color: #fff; border: 0;
+}
+html.duet-desktop body > .backdrop-picker-popup-panel:not([hidden]) {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem;
+  position: fixed !important; z-index: 300;
+  left: 50% !important; top: 50% !important; right: auto !important; bottom: auto !important;
+  transform: translate(-50%, -50%);
+  width: min(32rem, calc(100vw - 2rem)); max-height: 82dvh; overflow-y: auto;
+  padding: 1rem; border-radius: 1rem;
+  background: #fff7fb; color: #241433;
+  border: 1px solid rgb(139 92 168 / 35%);
+  box-shadow: 0 24px 60px rgb(20 8 32 / 45%);
+}
+html.duet-desktop body > .backdrop-picker-popup-panel .backdrop-option {
+  display: grid; gap: .35rem; padding: .4rem; border-radius: .7rem;
+  background: transparent; border: 1px solid transparent; cursor: pointer;
+  font: inherit; font-size: .8rem; color: inherit; text-align: center;
+}
+html.duet-desktop body > .backdrop-picker-popup-panel .backdrop-option[aria-pressed="true"] {
+  border-color: #8b5ca8; background: rgb(139 92 168 / 14%);
+}
+html.duet-desktop body > .backdrop-picker-popup-panel .room-theme-swatch {
+  width: 100%; height: 2.65rem; object-fit: cover; border-radius: .45rem; display: block;
+}
+html.duet-desktop body > .backdrop-picker-popup-panel .backdrop-popup-title {
+  grid-column: 1 / -1; font-weight: 800; margin: 0;
+}
+html.duet-desktop body > .backdrop-picker-popup-panel .backdrop-popup-actions {
+  grid-column: 1 / -1; display: flex; justify-content: flex-end; gap: .5rem;
+}
+html.duet-desktop body > .backdrop-picker-popup-panel .backdrop-popup-actions button {
+  padding: .55rem 1.1rem; border-radius: 999px; cursor: pointer; font: inherit; font-weight: 700;
+}
+html.duet-desktop body > .backdrop-picker-popup-panel .backdrop-popup-cancel {
+  background: transparent; color: inherit; border: 1px solid rgb(139 92 168 / 45%);
+}
+html.duet-desktop body > .backdrop-picker-popup-panel .backdrop-popup-confirm {
+  background: linear-gradient(135deg, #8b5ca8, #6d4384); color: #fff; border: 0;
+}
+
+/* Lobby per-profile voice volume bar */
+html.duet-desktop #root .room-lobby-volume {
+  display: flex; align-items: center; gap: .5rem; margin-top: .45rem;
+  font-size: .78rem; font-weight: 600;
+}
+html.duet-desktop #root .room-lobby-volume input[type="range"] {
+  flex: 1; min-width: 7rem; accent-color: #8b5ca8; cursor: pointer;
+}
+html.duet-desktop #root .room-lobby-volume output { min-width: 2.6rem; text-align: right; }
+html.duet-desktop #root .room-lobby-volume span { white-space: nowrap; }

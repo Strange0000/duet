@@ -50,7 +50,7 @@ export default function ContinueListening({ lastRoomCode, busy, historyEnabled =
       <header>
         <div>
           <h2 id="continue-listening-title">Continue listening</h2>
-          <p>Jump back into a recent room, or start again from a song you played.</p>
+          <p>Rejoin a room or replay a song.</p>
         </div>
         {isAndroidApp() && rooms.length > 0 && <a className="continue-see-all" href="/history">See all</a>}
       </header>
@@ -61,8 +61,7 @@ export default function ContinueListening({ lastRoomCode, busy, historyEnabled =
 
       {empty && (
         <div className="continue-empty">
-          <p>No recent rooms or songs on this device yet.</p>
-          <p>Rooms you join and songs you play will show up here for a fast rejoin.</p>
+          <p>Nothing here yet.</p>
           <a href="/studio/create">Create your first room <ArrowRight size={15} aria-hidden="true" /></a>
         </div>
       )}

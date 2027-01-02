@@ -182,7 +182,7 @@ describe('continue listening data', () => {
     );
     try {
       await act(async () => {});
-      expect(empty.container.textContent).toContain('No recent rooms or songs on this device yet');
+      expect(empty.container.textContent).toContain('Nothing here yet.');
     } finally { empty.unmount(); }
 
     recordRecentRoom({ code: 'ABC234', name: 'Night room', trackTitle: 'Midnight City', at: Date.now() - 60_000 });

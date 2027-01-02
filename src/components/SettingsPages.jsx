@@ -327,12 +327,12 @@ export default function SettingsPages({
           <section className="ig-settings-group"><div className="ig-settings-card">
             <div className="ig-settings-row">
               <span className="ig-settings-row-text">
-                <strong>Theme</strong>
-                <small>Plum Velvet &amp; Lavender is Duet’s look. Pick a backdrop tint:</small>
+                <strong>Choose theme</strong>
+                <small>Tap a theme.</small>
               </span>
             </div>
             {chooseBackdrop
-              ? <BackdropPicker lobby inline theme={backdrop} onChange={chooseBackdrop} glass={glass} onGlassChange={onGlassChange} />
+              ? <BackdropPicker lobby popupConfirm theme={backdrop} onChange={chooseBackdrop} glass={glass} onGlassChange={onGlassChange} />
               : <p role="status">Theme picker is in the sidebar Appearance section.</p>}
           </div></section>
         )}

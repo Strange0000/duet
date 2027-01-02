@@ -380,7 +380,7 @@ function ShellContent({ path, theme, onThemeChange, toolbar, children }) {
           <Icon size={20} aria-hidden="true" /><span>{label}</span>
         </a>)}
       </nav>)}
-      {isAndroidApp() && (
+      {(
         <nav aria-label="Appearance" className="studio-sidebar-appearance">
           <h2>Appearance</h2>
           <button type="button" role="switch" aria-checked={appearance === 'dark'}
@@ -395,10 +395,10 @@ function ShellContent({ path, theme, onThemeChange, toolbar, children }) {
           <div className="studio-sidebar-theme-inline">
             <span className="studio-sidebar-theme-swatch" aria-hidden="true"
               style={{ background: backdropConfig.swatch }} />
-            <span className="studio-sidebar-appearance-label">Theme
+            <span className="studio-sidebar-appearance-label">Choose theme
               <small>{backdropConfig.name}</small>
             </span>
-            <BackdropPicker lobby inline theme={backdrop} onChange={chooseBackdrop} glass={glass} onGlassChange={chooseGlass} />
+            <BackdropPicker lobby popupConfirm theme={backdrop} onChange={chooseBackdrop} glass={glass} onGlassChange={chooseGlass} />
           </div>
         </nav>
       )}

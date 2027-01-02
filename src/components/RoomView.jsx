@@ -926,6 +926,19 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
   // M4: the room theme comes from roomState.settings.theme (server truth),
   // so it survives a refresh instead of reverting to the dark default.
   const theme = isDemo ? demoTheme : roomState?.settings?.theme || 'midnight';
+  // Same theme in the room until changed: the theme confirmed in
+  // Settings/sidebar is saved, and the host applies it to their room
+  // once per room. Changing it in the room saves the new choice.
+  const appliedSavedThemeFor = useRef(null);
+  useEffect(() => {
+    if (isDemo || !isHost || !roomConnected || !roomCode) return;
+    if (appliedSavedThemeFor.current === roomCode) return;
+    let saved = null;
+    try { saved = localStorage.getItem('duet_lobby_backdrop'); } catch { /* ignore */ }
+    if (!saved || !THEME_CONFIG[saved]) return;
+    appliedSavedThemeFor.current = roomCode;
+    if (saved !== theme) sendCommand('room:settings', { theme: saved });
+  }, [isDemo, isHost, roomConnected, roomCode, theme, sendCommand]);
   // R3: presence shown for the partner. Prefer the derived value from the
   // context (live socket state + recent partner traffic); the raw server
   // flag is only a fallback for contexts that do not provide it.
@@ -2055,6 +2068,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
   const reactionFloats = <RoomReactionFloats reactions={roomReactions} />;
 
   const changeTheme = (nextTheme) => {
+    try { localStorage.setItem('duet_lobby_backdrop', nextTheme); } catch { /* ignore */ }
     if (isDemo) setDemoTheme(nextTheme);
     else sendCommand('room:settings', { theme: nextTheme });
   };
