@@ -64,6 +64,22 @@ describe('windows body size + top shadow (theme unchanged)', () => {
     expect(css).toContain('html.duet-desktop .duet-install-banner { display: none !important; }');
   });
 
+  it('windows splash is v5: pair, real logo, tagline, 2.8s click-to-skip', () => {
+    const html = readFileSync('splash.html', 'utf8');
+    expect(html).toContain('id="pair-man"');
+    expect(html).toContain('id="pair-woman"');
+    expect(html).toContain('<img class="logo" src="/duet-512.png"');
+    expect(html).toContain('Music hits different <b>together.</b>');
+    expect(html).toContain('Checking for updates');
+    const js = readFileSync('src/splash.js', 'utf8');
+    expect(js).toContain("from './assets-splash-pair.js'");
+    expect(js).toContain('const SPLASH_MIN_MS = 2800;');
+    expect(js).toContain('splashRemainingMs()');
+    const conf = readFileSync('src-tauri/tauri.conf.json', 'utf8');
+    expect(conf).toContain('"width": 960');
+    expect(conf).toContain('"height": 600');
+  });
+
   it('settings buttons: no global bounce, whole toggle row clicks', () => {
     const js = readFileSync('src/desktop/desktop.js', 'utf8');
     expect(js).toContain('.room-dock-bar, .ig-settings-list');

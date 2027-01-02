@@ -3,6 +3,14 @@ import { relaunch } from '@tauri-apps/plugin-process';
 import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
+import { splashManImage, splashWomanImage } from './assets-splash-pair.js';
+
+// Splash v5 pair (same bundled cutouts as Android). Set before the
+// update check so the pair paints with the first frame.
+const pairMan = document.getElementById('pair-man');
+const pairWoman = document.getElementById('pair-woman');
+if (pairMan) pairMan.src = splashManImage;
+if (pairWoman) pairWoman.src = splashWomanImage;
 
 const status = document.getElementById('status');
 const bar = document.getElementById('bar');
@@ -10,6 +18,18 @@ const fill = document.getElementById('fill');
 const openAnyway = document.getElementById('open-anyway');
 
 const CHECK_TIMEOUT_MS = 8000;
+// Splash v5 minimum hold, matching Android: silent ~2.8s, click to
+// skip, short static hold for reduced motion. Autostart (minimized)
+// never waits — the window is hidden in the tray.
+const SPLASH_MIN_MS = 2800;
+const SPLASH_REDUCED_MS = 900;
+const splashStartedAt = Date.now();
+function splashRemainingMs() {
+  if (minimizedStart) return 0;
+  const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  const total = reduced ? SPLASH_REDUCED_MS : SPLASH_MIN_MS;
+  return Math.max(0, total - (Date.now() - splashStartedAt));
+}
 const OPEN_ANYWAY_AFTER_MS = 6000;
 const FALLBACK_OPEN_AFTER_MS = 25000;
 const DOWNLOAD_STALL_MS = 30000;
@@ -163,6 +183,15 @@ openAnyway?.addEventListener('click', () => {
   void openApp();
 });
 
+// Click anywhere to skip the splash (like tap-to-skip on Android),
+// except while an update is downloading/installing.
+document.body?.addEventListener('click', (event) => {
+  if (opened || installPhase) return;
+  if (installing && !downloadStalled) return;
+  if (event.target === openAnyway) return;
+  void openApp();
+});
+
 async function run() {
   // Clear last launch's handover flag first: the main window's deep-link
   // queue waits for 'duet-splash-done', and a stale value from a previous
@@ -187,7 +216,7 @@ async function run() {
     if (opened) return; // fallback/button already opened Duet
     if (!update) {
       status.textContent = 'You are up to date. Opening Duet…';
-      setTimeout(() => { void openApp(); }, 450);
+      setTimeout(() => { void openApp(); }, Math.max(450, splashRemainingMs()));
       return;
     }
 
@@ -257,7 +286,7 @@ async function run() {
     logError(error);
     if (opened) return;
     status.textContent = 'Update failed — opening Duet…';
-    setTimeout(() => { void openApp(); }, minimizedStart ? 0 : 900);
+    setTimeout(() => { void openApp(); }, minimizedStart ? 0 : Math.max(900, splashRemainingMs()));
   }
 }
 

@@ -5,23 +5,56 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Duet</title>
 <style>
+  /* Windows launch splash v5 (same approved design as Android,
+     2026-12-30): matching pair in the bottom corners facing each
+     other, real app-icon logo centre, "Duet / Music hits different
+     together." Silent, ~2.8s, click to skip. This window also runs
+     the update check, so the status / progress / escape button stay
+     as a small pill at the bottom centre. Theme unchanged (plum). */
   * { box-sizing: border-box; margin: 0; }
   body {
     font-family: Manrope, system-ui, sans-serif; color: #f5eef7;
-    background: radial-gradient(120% 120% at 50% 0%, #3a2749 0%, #21172c 55%, #17101f 100%);
-    height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px;
-    user-select: none; overflow: hidden;
+    background: radial-gradient(120% 90% at 50% 32%, #3d2149 0%, #2a1535 55%, #1d0e27 100%);
+    height: 100vh; user-select: none; overflow: hidden; position: relative;
+    animation: duet-splash-fade-in 380ms ease both;
   }
-  .logo { display: flex; align-items: flex-end; gap: 5px; height: 64px; }
-  .logo i { width: 9px; border-radius: 6px; background: linear-gradient(180deg,#dcb2e8,#8f5fa9); animation: dance .7s ease-in-out infinite alternate; }
-  .logo i:nth-child(1){height:26px}.logo i:nth-child(2){height:52px;animation-delay:.12s}
-  .logo i:nth-child(3){height:38px;animation-delay:.24s}.logo i:nth-child(4){height:18px;background:#d8709e;animation-delay:.36s}
-  @keyframes dance { from { transform: scaleY(.55);} to { transform: scaleY(1.15);} }
-  h1 { font-size: 26px; font-weight: 800; letter-spacing: .2px; }
-  #status { font-size: 14px; color: #cdbfd0; min-height: 20px; text-align: center; padding: 0 28px; }
-  .bar { width: 220px; height: 6px; border-radius: 99px; background: rgba(255,255,255,.14); overflow: hidden; opacity: 0; transition: opacity .3s; }
+  @keyframes duet-splash-fade-in { from { opacity: 0; } to { opacity: 1; } }
+  .pair { position: absolute; bottom: 0; height: min(80vh, 520px); width: auto;
+    pointer-events: none; filter: drop-shadow(0 18px 34px rgba(0,0,0,.45)); }
+  #pair-man { left: -2vw; animation: in-left 900ms cubic-bezier(.22,1,.36,1) both,
+    bob 3.6s ease-in-out 1s infinite; }
+  #pair-woman { right: -2vw; animation: in-right 900ms cubic-bezier(.22,1,.36,1) 180ms both,
+    bob 3.6s ease-in-out 1.35s infinite; }
+  @keyframes in-left { from { transform: translateX(-46%) translateY(4%); opacity: 0; }
+    to { transform: translateX(0) translateY(0); opacity: 1; } }
+  @keyframes in-right { from { transform: translateX(46%) translateY(4%); opacity: 0; }
+    to { transform: translateX(0) translateY(0); opacity: 1; } }
+  @keyframes bob { 0%,100% { translate: 0 0; } 50% { translate: 0 -7px; } }
+  .centre { position: absolute; inset: 0; display: flex; flex-direction: column;
+    align-items: center; padding-top: 8vh; pointer-events: none; text-align: center; }
+  .logo { width: 112px; height: 112px; border-radius: 28px;
+    box-shadow: 0 20px 44px rgba(0,0,0,.45);
+    animation: icon-in 320ms cubic-bezier(.22,1,.36,1) both; }
+  @keyframes icon-in { from { transform: scale(.92); opacity: .6; }
+    to { transform: scale(1); opacity: 1; } }
+  h1 { margin-top: 20px; font-family: 'Bricolage Grotesque', Manrope, system-ui, sans-serif;
+    font-size: 44px; font-weight: 700; letter-spacing: -.02em; color: #f4f2f7;
+    animation: rise 280ms ease both; }
+  .tagline { margin-top: 8px; font-size: 17px; font-weight: 500;
+    color: rgba(244,242,247,.78); animation: rise 260ms ease 90ms both; }
+  .tagline b { font-weight: 500; color: #d6c0ea; }
+  @keyframes rise { from { opacity: .4; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0); } }
+  .update { position: absolute; left: 50%; bottom: 26px; transform: translateX(-50%);
+    display: flex; flex-direction: column; align-items: center; gap: 10px; z-index: 2; }
+  #status { font-size: 13px; color: #e6d9f2; text-align: center; padding: 7px 16px;
+    background: rgba(29,14,39,.55); border: 1px solid rgba(255,255,255,.14);
+    border-radius: 99px; backdrop-filter: blur(6px); white-space: nowrap; }
+  .bar { width: 240px; height: 6px; border-radius: 99px; background: rgba(255,255,255,.16);
+    overflow: hidden; opacity: 0; transition: opacity .3s; }
   .bar.on { opacity: 1; }
-  .bar i { display: block; height: 100%; width: 0%; border-radius: 99px; background: linear-gradient(90deg,#8f5fa9,#d8709e); transition: width .25s ease; }
+  .bar i { display: block; height: 100%; width: 0%; border-radius: 99px;
+    background: linear-gradient(90deg,#8f5fa9,#d8709e); transition: width .25s ease; }
   #open-anyway {
     font: inherit; font-size: 13px; font-weight: 700; color: #f5eef7;
     background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.28);
@@ -31,14 +64,24 @@
   #open-anyway.on { opacity: 1; visibility: visible; pointer-events: auto; }
   #open-anyway.on:hover:not(:disabled) { background: rgba(255,255,255,.16); }
   #open-anyway:disabled { opacity: .45; cursor: default; }
+  @media (prefers-reduced-motion: reduce) {
+    body, .pair, .logo, h1, .tagline { animation: none; }
+  }
 </style>
 </head>
 <body>
-  <div class="logo" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
-  <h1>Duet</h1>
-  <p id="status">Checking for updates…</p>
-  <div class="bar" id="bar"><i id="fill"></i></div>
-  <button id="open-anyway" type="button">Open Duet anyway</button>
+  <img class="pair" id="pair-man" alt="" draggable="false" />
+  <img class="pair" id="pair-woman" alt="" draggable="false" />
+  <div class="centre">
+    <img class="logo" src="/duet-512.png" alt="" draggable="false" />
+    <h1>Duet</h1>
+    <p class="tagline">Music hits different <b>together.</b></p>
+  </div>
+  <div class="update">
+    <p id="status">Checking for updates…</p>
+    <div class="bar" id="bar"><i id="fill"></i></div>
+    <button id="open-anyway" type="button">Open Duet anyway</button>
+  </div>
   <script type="module" src="/src/splash.js"></script>
 </body>
 </html>
