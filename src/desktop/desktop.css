@@ -967,3 +967,44 @@ html.duet-desktop #root .room-settings-group { align-items: flex-start; }
 html.duet-desktop #root .room-settings :is(button, label) { text-align: start; }
 
 html.duet-desktop #root .social-post-video { aspect-ratio: 16 / 9; object-fit: contain; width: 100%; }
+
+/* ---- 2027-01-02 body too small + shadow at top (theme unchanged) ----
+   Body was capped at 80rem with 2.5rem padding inside a 1920px window,
+   and the empty pink toolbar row pushed it down. The light toolbar also
+   carried glass-themes' liquid-shadow (0 20px 46px) which outranked the
+   desktop no-shadow rule, drawing a shadow line under the pink bar. */
+html.duet-desktop #root .studio-application {
+  --studio-content-width: none;
+}
+html.duet-desktop #root .studio-app-content {
+  padding: .75rem clamp(1rem, 2vw, 2rem) 2rem !important;
+  box-shadow: none !important;
+}
+html.duet-desktop #root .studio-app-content > main {
+  max-inline-size: none !important; width: 100%;
+}
+html.duet-desktop #root .studio-lobby { max-width: none; width: 100%; }
+/* Compact pink bar, no shadow/border line under it. The [data-theme]
+   selector outranks glass-themes' light liquid-shadow !important. */
+html.duet-desktop #root .studio-application[data-theme] .studio-app-toolbar {
+  min-height: 0 !important;
+  padding-block: .35rem !important;
+  border-bottom: 0 !important;
+  box-shadow: none !important;
+}
+html.duet-desktop #root .studio-application[data-theme] .studio-app-rail {
+  box-shadow: none !important;
+}
+/* Settings click behaviour: calm pressed feedback, pointer cursor,
+   no bounce (desktop.js also skips the global bounce/sparkle here). */
+html.duet-desktop #root :is(.ig-settings-list, .duet-settings-page, .duet-settings-home)
+  :is(button, a.ig-settings-row) {
+  cursor: pointer;
+}
+html.duet-desktop #root button.ig-settings-row:active,
+html.duet-desktop #root .duet-settings-tabs button:active,
+html.duet-desktop #root .ig-settings-row-toggle:active {
+  background: rgb(139 92 168 / 14%) !important;
+  transform: none !important;
+}
+html.duet-desktop #root .ig-settings-row-toggle { cursor: pointer; }

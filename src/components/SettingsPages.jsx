@@ -96,8 +96,14 @@ function Row({ icon: Icon, title, detail, href, value, children, danger }) {
 }
 
 function ToggleRow({ icon, title, detail, checked, onChange, label }) {
+  // Whole row toggles, not just the small switch; clicks on the switch
+  // itself (or any inner button) keep their own single toggle.
+  const rowClick = (event) => {
+    if (event.target.closest('button, a, input, select, textarea')) return;
+    onChange(!checked);
+  };
   return (
-    <div className="ig-settings-row ig-settings-row-toggle">
+    <div className="ig-settings-row ig-settings-row-toggle" onClick={rowClick}>
       {icon && <span className="ig-settings-row-icon" aria-hidden="true">{React.createElement(icon, { size: 18 })}</span>}
       <span className="ig-settings-row-text"><strong>{title}</strong>{detail && <small>{detail}</small>}</span>
       <RoomSwitch className="ig-settings-switch" checked={checked} onChange={onChange}>

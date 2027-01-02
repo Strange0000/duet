@@ -636,7 +636,7 @@ export function initDesktopExperience() {
       hoverEvent = null;
       if (!e) return;
       const target = e.target.closest?.('button, a, .room-queue-row, .room-lobby-person, .studio-rail nav a');
-      if (!target || target.closest('.duet-titlebar, .duet-settings-overlay, .room-dock-bar')) return;
+      if (!target || target.closest('.duet-titlebar, .duet-settings-overlay, .room-dock-bar, .ig-settings-list')) return;
       const rect = target.getBoundingClientRect();
       target.style.setProperty('--duet-mx', `${e.clientX - rect.left}px`);
       target.style.setProperty('--duet-my', `${e.clientY - rect.top}px`);
@@ -645,8 +645,10 @@ export function initDesktopExperience() {
 
   document.addEventListener('click', (event) => {
     const button = event.target.closest?.('button');
+    // Settings rows/tabs/switches: no bounce or sparkle — full-width
+    // rows jumping on click read as broken. Calm :active feedback in CSS.
     if (!button || button.disabled
-      || button.closest('.room-desktop-tabs, dialog, .duet-titlebar, .duet-settings-overlay, .room-dock-bar')) return;
+      || button.closest('.room-desktop-tabs, dialog, .duet-titlebar, .duet-settings-overlay, .room-dock-bar, .ig-settings-list')) return;
     if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       button.animate([
         { transform: 'translateY(1px) scale(.96)' },
