@@ -9,6 +9,7 @@ import { loadListenerProfile } from '../utils/listenerProfile';
 import { ListenerAvatar, ListenerDot } from './ListenerProfile';
 import BackdropPicker from './BackdropPicker';
 import { isAndroidApp } from '../utils/androidApp';
+import { isDesktopApp } from '../desktop/desktop.js';
 import { triggerNativeHaptic } from '../services/nativePlatform';
 import { THEME_CONFIG } from './ThemeBackground';
 
@@ -310,7 +311,7 @@ function ShellContent({ path, theme, onThemeChange, toolbar, children }) {
     <header className="studio-app-toolbar">
       <div className="studio-app-toolbar-start">
         <a className="studio-app-brand" href="/studio" aria-label="Duet lobby">
-          <img src="/duet-icon.svg" alt="" width="30" height="30" />{(!compact || menuOpen) && <span>Duet</span>}
+          <img src="/duet-512.png" alt="" width="30" height="30" />{(!compact || menuOpen) && <span>Duet</span>}
         </a>
         {compact && <button type="button" className="studio-app-icon studio-app-menu" aria-label={navigationLabel} data-tooltip={navigationLabel} data-tooltip-edge="start"
           aria-expanded={navigationOpen} aria-controls="studio-navigation" onClick={() => setMenuOpen(value => !value)}>
@@ -320,8 +321,8 @@ function ShellContent({ path, theme, onThemeChange, toolbar, children }) {
       <div className="studio-app-toolbar-actions">
         {toolbar}
         <NotificationBell />
-        {!isAndroidApp() && <BackdropPicker lobby theme={backdrop} onChange={chooseBackdrop} glass={glass} onGlassChange={chooseGlass} />}
-        {!isAndroidApp() && <button type="button" className="studio-app-icon studio-app-theme" aria-label={`Switch to ${nextTheme} mode`}
+        {!isAndroidApp() && !isDesktopApp && <BackdropPicker lobby theme={backdrop} onChange={chooseBackdrop} glass={glass} onGlassChange={chooseGlass} />}
+        {!isAndroidApp() && !isDesktopApp && <button type="button" className="studio-app-icon studio-app-theme" aria-label={`Switch to ${nextTheme} mode`}
           data-tooltip={`${nextTheme === 'light' ? 'Light' : 'Dark'} mode`} data-tooltip-edge="end" onClick={onThemeChange || toggleUncontrolledTheme}>
           {nextTheme === 'light' ? <Sun size={18} aria-hidden="true" /> : <Moon size={18} aria-hidden="true" />}
         </button>}
@@ -380,7 +381,7 @@ function ShellContent({ path, theme, onThemeChange, toolbar, children }) {
           <Icon size={20} aria-hidden="true" /><span>{label}</span>
         </a>)}
       </nav>)}
-      {isAndroidApp() && (
+      {(
         <nav aria-label="Appearance" className="studio-sidebar-appearance">
           <h2>Appearance</h2>
           <button type="button" role="switch" aria-checked={appearance === 'dark'}
@@ -395,10 +396,10 @@ function ShellContent({ path, theme, onThemeChange, toolbar, children }) {
           <div className="studio-sidebar-theme-inline">
             <span className="studio-sidebar-theme-swatch" aria-hidden="true"
               style={{ background: backdropConfig.swatch }} />
-            <span className="studio-sidebar-appearance-label">Theme
+            <span className="studio-sidebar-appearance-label">Choose theme
               <small>{backdropConfig.name}</small>
             </span>
-            <BackdropPicker lobby inline theme={backdrop} onChange={chooseBackdrop} glass={glass} onGlassChange={chooseGlass} />
+            <BackdropPicker lobby popupConfirm theme={backdrop} onChange={chooseBackdrop} glass={glass} onGlassChange={chooseGlass} />
           </div>
         </nav>
       )}

@@ -3,6 +3,35 @@ import { relaunch } from '@tauri-apps/plugin-process';
 import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
+import { splashManImage, splashWomanImage } from './assets-splash-pair.js';
+
+// Splash v5 pair (same bundled cutouts as Android). Set before the
+// update check so the pair paints with the first frame.
+const pairMan = document.getElementById('pair-man');
+const pairWoman = document.getElementById('pair-woman');
+if (pairMan) pairMan.src = splashManImage;
+if (pairWoman) pairWoman.src = splashWomanImage;
+
+// Smooth start: animations are gated on body.ready (splash.html) and
+// only begin once the pair + logo are decoded, so the first frame is
+// the real first frame — no pop-in, no animation already half done
+// by the time the images paint. A short timeout keeps a slow decode
+// from ever holding the splash blank.
+async function markSplashReady() {
+  const imgs = [pairMan, pairWoman, document.querySelector('.logo')].filter(Boolean);
+  try {
+    await Promise.race([
+      Promise.all(imgs.map((img) => (img.decode ? img.decode().catch(() => {}) : Promise.resolve()))),
+      new Promise((resolve) => setTimeout(resolve, 350)),
+    ]);
+  } catch { /* decode is best-effort */ }
+  // Two frames so the browser has painted the hidden start state
+  // before the transitions/animations begin.
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    document.body?.classList.add('ready');
+  }));
+}
+void markSplashReady();
 
 const status = document.getElementById('status');
 const bar = document.getElementById('bar');
@@ -10,6 +39,18 @@ const fill = document.getElementById('fill');
 const openAnyway = document.getElementById('open-anyway');
 
 const CHECK_TIMEOUT_MS = 8000;
+// Splash v5 minimum hold, matching Android: silent ~2.8s, click to
+// skip, short static hold for reduced motion. Autostart (minimized)
+// never waits — the window is hidden in the tray.
+const SPLASH_MIN_MS = 2800;
+const SPLASH_REDUCED_MS = 900;
+const splashStartedAt = Date.now();
+function splashRemainingMs() {
+  if (minimizedStart) return 0;
+  const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  const total = reduced ? SPLASH_REDUCED_MS : SPLASH_MIN_MS;
+  return Math.max(0, total - (Date.now() - splashStartedAt));
+}
 const OPEN_ANYWAY_AFTER_MS = 6000;
 const FALLBACK_OPEN_AFTER_MS = 25000;
 const DOWNLOAD_STALL_MS = 30000;
@@ -84,6 +125,13 @@ async function openApp() {
       // Log it, but still close the splash: Duet stays reachable from the
       // tray / a second launch instead of trapping the user here.
       logError(error);
+    }
+    // Smooth exit: fade the splash out over the home window instead
+    // of vanishing in one frame. Reduced motion skips the wait.
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (!reduced) {
+      document.body?.classList.add('leaving');
+      await new Promise((resolve) => setTimeout(resolve, 340));
     }
   }
   try {
@@ -163,6 +211,15 @@ openAnyway?.addEventListener('click', () => {
   void openApp();
 });
 
+// Click anywhere to skip the splash (like tap-to-skip on Android),
+// except while an update is downloading/installing.
+document.body?.addEventListener('click', (event) => {
+  if (opened || installPhase) return;
+  if (installing && !downloadStalled) return;
+  if (event.target === openAnyway) return;
+  void openApp();
+});
+
 async function run() {
   // Clear last launch's handover flag first: the main window's deep-link
   // queue waits for 'duet-splash-done', and a stale value from a previous
@@ -187,7 +244,7 @@ async function run() {
     if (opened) return; // fallback/button already opened Duet
     if (!update) {
       status.textContent = 'You are up to date. Opening Duet…';
-      setTimeout(() => { void openApp(); }, 450);
+      setTimeout(() => { void openApp(); }, Math.max(450, splashRemainingMs()));
       return;
     }
 
@@ -213,7 +270,7 @@ async function run() {
         if (stallTimer) clearTimeout(stallTimer);
         stallTimer = null;
         if (openAnyway) openAnyway.disabled = true;
-        fill.style.width = '100%';
+        fill.style.transform = 'scaleX(1)';
         status.textContent = 'Installing update…';
         return;
       }
@@ -228,7 +285,7 @@ async function run() {
       if (event.event === 'Started') total = event.data.contentLength || 0;
       if (event.event === 'Progress') {
         downloaded += event.data.chunkLength;
-        if (total > 0) fill.style.width = `${Math.min(100, Math.round((downloaded / total) * 100))}%`;
+        if (total > 0) fill.style.transform = `scaleX(${Math.min(1, downloaded / total)})`;
       }
     });
     if (stallTimer) clearTimeout(stallTimer);
@@ -257,7 +314,7 @@ async function run() {
     logError(error);
     if (opened) return;
     status.textContent = 'Update failed — opening Duet…';
-    setTimeout(() => { void openApp(); }, minimizedStart ? 0 : 900);
+    setTimeout(() => { void openApp(); }, minimizedStart ? 0 : Math.max(900, splashRemainingMs()));
   }
 }
 

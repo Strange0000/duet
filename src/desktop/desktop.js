@@ -298,14 +298,12 @@ function installTitlebar() {
   bar.innerHTML = `
     <div class="duet-titlebar-drag">
       <button type="button" class="duet-titlebar-brand" data-action="home" aria-label="Duet home">
-        <span class="duet-titlebar-logo" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+        <img class="duet-titlebar-logo" src="/duet-512.png" alt="" width="22" height="22" aria-hidden="true" />
         <strong>Duet</strong><span class="duet-titlebar-tag">One song. Same second.</span>
       </button>
     </div>
     <div class="duet-titlebar-controls">
-      <button type="button" class="duet-titlebar-icon" data-action="theme" aria-label="Toggle light/dark theme" title="Light / dark theme"><span class="duet-titlebar-theme-icon" aria-hidden="true">☀</span></button>
       <button type="button" class="duet-titlebar-icon" data-action="notifications" aria-label="Notifications" title="Notifications"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span class="duet-titlebar-badge" hidden></span></button>
-      <button type="button" class="duet-titlebar-icon" data-action="settings" aria-label="Desktop settings" title="Desktop settings">⚙</button>
       <button type="button" data-action="minimize" aria-label="Minimize">−</button>
       <button type="button" data-action="maximize" aria-label="Maximize">▢</button>
       <button type="button" data-action="close" aria-label="Close to tray">×</button>
@@ -316,22 +314,9 @@ function installTitlebar() {
     // Brand goes to the Lobby (/studio), docked over the room when one is
     // live — never a reload, which would leave the room.
     if (action === 'home') { spaNavigate('/studio'); return; }
-    if (action === 'settings') { openDesktopSettings(); return; }
-    if (action === 'theme') {
-      const existing = document.querySelector('button[aria-label^="Switch to "][aria-label$=" mode"]');
-      if (existing) existing.click();
-      else {
-        try {
-          const cur = localStorage.getItem('duet_landing_theme') || localStorage.getItem('duet_home_theme') || 'dark';
-          const next = cur === 'light' ? 'dark' : 'light';
-          localStorage.setItem('duet_landing_theme', next);
-          localStorage.setItem('duet_home_theme', next);
-        } catch { /* ignore */ }
-        window.location.reload();
-      }
-      setTimeout(syncThemeIcon, 60);
-      return;
-    }
+    // No theme/settings buttons in the titlebar: light/dark lives in
+    // the room bar + Settings Appearance, Settings lives in the sidebar
+    // (one each, no duplicates).
     if (action === 'notifications') {
       // Always a popup, never the notifications page. Studio pages host
       // the popover; elsewhere (room/landing) go to the Lobby first —
@@ -379,14 +364,6 @@ function installTitlebar() {
     });
   });
 
-  const themeIcon = bar.querySelector('.duet-titlebar-theme-icon');
-  const syncThemeIcon = () => {
-    let cur = 'dark';
-    try { cur = localStorage.getItem('duet_landing_theme') || localStorage.getItem('duet_home_theme') || 'dark'; } catch { /* ignore */ }
-    if (themeIcon) themeIcon.textContent = cur === 'light' ? '☾' : '☀';
-  };
-  syncThemeIcon();
-  setInterval(syncThemeIcon, 1500);
   const badge = bar.querySelector('.duet-titlebar-badge');
   const syncBadge = () => {
     const count = document.querySelector('.studio-alert-count')?.textContent?.trim();
@@ -636,7 +613,7 @@ export function initDesktopExperience() {
       hoverEvent = null;
       if (!e) return;
       const target = e.target.closest?.('button, a, .room-queue-row, .room-lobby-person, .studio-rail nav a');
-      if (!target || target.closest('.duet-titlebar, .duet-settings-overlay, .room-dock-bar')) return;
+      if (!target || target.closest('.duet-titlebar, .duet-settings-overlay, .room-dock-bar, .ig-settings-list')) return;
       const rect = target.getBoundingClientRect();
       target.style.setProperty('--duet-mx', `${e.clientX - rect.left}px`);
       target.style.setProperty('--duet-my', `${e.clientY - rect.top}px`);
@@ -645,8 +622,10 @@ export function initDesktopExperience() {
 
   document.addEventListener('click', (event) => {
     const button = event.target.closest?.('button');
+    // Settings rows/tabs/switches: no bounce or sparkle — full-width
+    // rows jumping on click read as broken. Calm :active feedback in CSS.
     if (!button || button.disabled
-      || button.closest('.room-desktop-tabs, dialog, .duet-titlebar, .duet-settings-overlay, .room-dock-bar')) return;
+      || button.closest('.room-desktop-tabs, dialog, .duet-titlebar, .duet-settings-overlay, .room-dock-bar, .ig-settings-list')) return;
     if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       button.animate([
         { transform: 'translateY(1px) scale(.96)' },

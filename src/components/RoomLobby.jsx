@@ -1,6 +1,6 @@
 import { ListenerAvatar, ListenerDot } from './ListenerProfile';
 import React, { useState } from 'react';
-import { Copy, Crown, Mic, MicOff, Share2, UserRound } from 'lucide-react';
+import { Copy, Crown, Mic, MicOff, Share2, UserRound, Volume2 } from 'lucide-react';
 import RoomSwitch from './RoomSwitch';
 
 const SOURCE_LABELS = {
@@ -34,7 +34,6 @@ export default function RoomLobby({
   onApprovalChange,
   respondingToJoin,
   onRespondToJoin,
-  onSwitchDemoSource,
   onSelectHost,
   djId,
   onSelectDj,
@@ -45,6 +44,18 @@ export default function RoomLobby({
   // Remove = kick + ban, so it needs an explicit confirmation naming
   // the person — never an instant ban on one tap.
   const [confirmRemove, setConfirmRemove] = useState(null);
+  // Per-profile voice volume: saved on this device per person, applied
+  // to their voice track (VoiceAudio listens for the event).
+  const [profileVolumes, setProfileVolumes] = useState(() => {
+    try { return JSON.parse(localStorage.getItem('duet_profile_volumes') || '{}'); } catch { return {}; }
+  });
+  function setProfileVolume(participant, value) {
+    const key = participant.username || participant.name || participant.id;
+    const next = { ...profileVolumes, [key]: value };
+    setProfileVolumes(next);
+    try { localStorage.setItem('duet_profile_volumes', JSON.stringify(next)); } catch { /* ignore */ }
+    window.dispatchEvent(new CustomEvent('duet:profile-volume', { detail: { key, value } }));
+  }
   return (
     <div className="room-lobby">
 
@@ -121,7 +132,7 @@ export default function RoomLobby({
         </div>
         <ul className="room-lobby-list">
           {participants.map((participant) => (
-            <li key={participant.id} className="room-lobby-person" data-speaking={Boolean(participant.speaking)}>
+            <li key={participant.id} className="room-lobby-person" data-speaking={Boolean(participant.speaking)} data-self={Boolean(participant.isSelf)}>
               {onSelectHost && participant.canTransferHost ? (
                 <button
                   type="button"
@@ -137,8 +148,8 @@ export default function RoomLobby({
                   {participant.avatar ? <ListenerAvatar avatar={participant.avatar} /> : <UserRound size={18} aria-hidden="true" />}
                 </span>
               )}
-              <div>
-                <p>
+              <div className="room-lobby-person-main">
+                <p className="room-lobby-person-name">
                   <ListenerDot color={participant.color} />
                   {participant.isSelf && onEditProfile ? (
                     <button type="button" className="room-member-name" onClick={onEditProfile}>{participant.name} (you)</button>
@@ -147,7 +158,7 @@ export default function RoomLobby({
                     {participant.micOn ? <Mic size={15} aria-hidden="true" /> : <MicOff size={15} aria-hidden="true" />}
                   </span>
                 </p>
-                <span>
+                <span className="room-lobby-person-meta">
                   {participant.role === 'host' ? 'Host' : 'Guest'} · {sourceLabel(participant.source)}
                 </span>
                 <div className="room-lobby-status-line">
@@ -167,7 +178,18 @@ export default function RoomLobby({
                   <span><Crown size={13} className="inline-block" aria-hidden="true" /> DJ</span>
                 )}
                 </div>
-                {participant.detail && <span>{participant.detail}</span>}
+                {participant.detail && <span className="room-lobby-person-detail">{participant.detail}</span>}
+                {!participant.isSelf && (
+                  <label className="room-lobby-volume">
+                    <Volume2 size={15} aria-hidden="true" />
+                    <span>Voice</span>
+                    <input type="range" min="0" max="100" step="1"
+                      aria-label={`Voice volume for ${participant.name}`}
+                      value={Math.round((profileVolumes[participant.username || participant.name || participant.id] ?? 1) * 100)}
+                      onChange={(event) => setProfileVolume(participant, Number(event.target.value) / 100)} />
+                    <output>{Math.round((profileVolumes[participant.username || participant.name || participant.id] ?? 1) * 100)}%</output>
+                  </label>
+                )}
                 {onSelectDj && !participant.isSelf && participant.connected && participant.id !== djId && (
                   <button type="button" className="room-button min-h-12" aria-label={`Make DJ: ${participant.name}`}
                     onClick={() => onSelectDj(participant.id)}>
@@ -187,11 +209,6 @@ export default function RoomLobby({
         </ul>
         {participants.length === 1 && (
           <p className="room-lobby-muted">Waiting for your partner.</p>
-        )}
-        {onSwitchDemoSource && (
-          <button className="room-lobby-demo-source" type="button" onClick={onSwitchDemoSource}>
-            Switch partner source
-          </button>
         )}
       </section>
 

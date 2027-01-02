@@ -15,6 +15,7 @@ import {
 } from './AppSettingsSections';
 import { useCommunitySession } from '../services/communityClient';
 import { getNativeAppInfo } from '../services/nativePlatform';
+import { isDesktopApp, openDesktopSettings } from '../desktop/desktop.js';
 
 /**
  * Settings 1.0.33 (Sumit-approved plan): three short levels —
@@ -96,8 +97,14 @@ function Row({ icon: Icon, title, detail, href, value, children, danger }) {
 }
 
 function ToggleRow({ icon, title, detail, checked, onChange, label }) {
+  // Whole row toggles, not just the small switch; clicks on the switch
+  // itself (or any inner button) keep their own single toggle.
+  const rowClick = (event) => {
+    if (event.target.closest('button, a, input, select, textarea')) return;
+    onChange(!checked);
+  };
   return (
-    <div className="ig-settings-row ig-settings-row-toggle">
+    <div className="ig-settings-row ig-settings-row-toggle" onClick={rowClick}>
       {icon && <span className="ig-settings-row-icon" aria-hidden="true">{React.createElement(icon, { size: 18 })}</span>}
       <span className="ig-settings-row-text"><strong>{title}</strong>{detail && <small>{detail}</small>}</span>
       <RoomSwitch className="ig-settings-switch" checked={checked} onChange={onChange}>
@@ -321,12 +328,12 @@ export default function SettingsPages({
           <section className="ig-settings-group"><div className="ig-settings-card">
             <div className="ig-settings-row">
               <span className="ig-settings-row-text">
-                <strong>Theme</strong>
-                <small>Plum Velvet &amp; Lavender is Duet’s look. Pick a backdrop tint:</small>
+                <strong>Choose theme</strong>
+                <small>Tap a theme.</small>
               </span>
             </div>
             {chooseBackdrop
-              ? <BackdropPicker lobby inline theme={backdrop} onChange={chooseBackdrop} glass={glass} onGlassChange={onGlassChange} />
+              ? <BackdropPicker lobby popupConfirm theme={backdrop} onChange={chooseBackdrop} glass={glass} onGlassChange={onGlassChange} />
               : <p role="status">Theme picker is in the sidebar Appearance section.</p>}
           </div></section>
         )}
@@ -435,7 +442,20 @@ export default function SettingsPages({
           </div></section>
         )}
 
-        {group.id === 'app' && tab === 'updates' && <AppUpdateSettingsSection />}
+        {group.id === 'app' && tab === 'updates' && (<>
+          <AppUpdateSettingsSection />
+          {isDesktopApp && (
+            <section className="ig-settings-group"><div className="ig-settings-card">
+              <div className="ig-settings-row">
+                <span className="ig-settings-row-text">
+                  <strong>Desktop settings</strong>
+                  <small>Start with Windows, Windows notifications, chime and updates</small>
+                </span>
+                <button type="button" className="room-button" onClick={openDesktopSettings}>Open</button>
+              </div>
+            </div></section>
+          )}
+        </>)}
         {group.id === 'app' && tab === 'data' && (
           <section className="ig-settings-group"><div className="ig-settings-card">
             <ToggleRow icon={Wifi} title="Download updates over Wi-Fi only"

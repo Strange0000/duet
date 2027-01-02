@@ -465,7 +465,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
   // open. M6: a trending card passes demoTrack, which becomes the first track.
   const [demoRole, setDemoRole] = useState(demoState?.role || 'host');
   const [demoSource, setDemoSource] = useState(demoState?.source || 'local');
-  const [demoPartnerSource, setDemoPartnerSource] = useState(demoState?.partnerSource || 'youtube');
+  const [demoPartnerSource] = useState(demoState?.partnerSource || 'youtube');
   const [demoUnlocked, setDemoUnlocked] = useState(demoState?.unlocked ?? true);
   const [demoQueue, setDemoQueue] = useState(
     demoState?.queue ||
@@ -926,6 +926,19 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
   // M4: the room theme comes from roomState.settings.theme (server truth),
   // so it survives a refresh instead of reverting to the dark default.
   const theme = isDemo ? demoTheme : roomState?.settings?.theme || 'midnight';
+  // Same theme in the room until changed: the theme confirmed in
+  // Settings/sidebar is saved, and the host applies it to their room
+  // once per room. Changing it in the room saves the new choice.
+  const appliedSavedThemeFor = useRef(null);
+  useEffect(() => {
+    if (isDemo || !isHost || !roomConnected || !roomCode) return;
+    if (appliedSavedThemeFor.current === roomCode) return;
+    let saved = null;
+    try { saved = localStorage.getItem('duet_lobby_backdrop'); } catch { /* ignore */ }
+    if (!saved || !THEME_CONFIG[saved]) return;
+    appliedSavedThemeFor.current = roomCode;
+    if (saved !== theme) sendCommand('room:settings', { theme: saved });
+  }, [isDemo, isHost, roomConnected, roomCode, theme, sendCommand]);
   // R3: presence shown for the partner. Prefer the derived value from the
   // context (live socket state + recent partner traffic); the raw server
   // flag is only a fallback for contexts that do not provide it.
@@ -2055,6 +2068,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
   const reactionFloats = <RoomReactionFloats reactions={roomReactions} />;
 
   const changeTheme = (nextTheme) => {
+    try { localStorage.setItem('duet_lobby_backdrop', nextTheme); } catch { /* ignore */ }
     if (isDemo) setDemoTheme(nextTheme);
     else sendCommand('room:settings', { theme: nextTheme });
   };
@@ -2275,8 +2289,6 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
   );
   const pendingJoins = roomState?.pendingJoins || [];
   const badgeCount = { chat: unreadChatCount, lobby: pendingJoins.length };
-  const switchDemoPartnerSource = () => setDemoPartnerSource((source) => source === 'youtube' ? 'audio' : 'youtube');
-
   const respondToJoin = async (requestId, approve) => {
     if (respondingToJoin) return;
     setRespondingToJoin(true);
@@ -2346,7 +2358,6 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
       source: demoPartnerSource,
       connected: true,
       canTransferHost: isHost,
-      detail: `${isHost ? 'Following' : 'Leading'} at ${formatTime(currentSec)}`,
     });
   } else {
     for (const participant of roomState?.participants || (partnerParticipant ? [partnerParticipant] : [])) {
@@ -2528,7 +2539,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
     >
       {isDesktopApp && !docked && (
         <nav className="duet-desktop-rail" aria-label="Duet desktop navigation">
-          <div className="duet-desktop-logo" aria-hidden="true"><i /><i /><i /><i /></div>
+          <img className="duet-desktop-logo" src="/duet-512.png" alt="" width="42" height="42" aria-hidden="true" />
           {[
             ['/studio', 'Lobby', House],
             ['/live', 'Live', Radio],
@@ -2811,7 +2822,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                 <Minimize size={16} aria-hidden="true" />
               </button>
             )}
-            <div className="room-header-appearance" role="group" aria-label="Room appearance">
+            {!isDesktopApp && (<div className="room-header-appearance" role="group" aria-label="Room appearance">
               <button
                 type="button"
                 className="room-button grid min-h-11 min-w-11 place-items-center"
@@ -2822,7 +2833,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                 {activeAppearance === 'dark' ? <Sun size={18} aria-hidden="true" /> : <Moon size={18} aria-hidden="true" />}
               </button>
               <BackdropPicker theme={theme} canChoose={isDemo || (isHost && roomConnected)} onChange={changeTheme} />
-            </div>
+            </div>)}
             {!isDemo && (
               <button
                 onClick={handleShareInvite}
@@ -2949,7 +2960,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                   </div>
                 )}
 
-                <button
+                {!isDesktopApp && (<button
                   onClick={() => {
                     setShowSettings((s) => !s);
                     setShowNotifications(false);
@@ -2964,11 +2975,11 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                   aria-expanded={showSettings}
                 >
                   {androidRoom ? <MoreHorizontal className="h-3.5 w-3.5" /> : <Settings className="h-3.5 w-3.5" />}
-                </button>
+                </button>)}
               </div>
             )}
 
-            {isDemo && (
+            {isDemo && !isDesktopApp && (
               <button
                 type="button"
                 className="room-header-action room-menu-btn"
@@ -3685,10 +3696,6 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                             {demoPartnerSource}
                           </span>
                         </div>
-                        <p className="mt-0.5 text-xs text-zinc-500">
-                          {isHost ? 'Following at ' : 'Leading at '}
-                          <span className="font-mono font-semibold text-white">{formatTime(currentSec)}</span>
-                        </p>
                       </>
                     ) : partnerParticipant ? (
                       <>
@@ -3720,14 +3727,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                   </div>
                 </div>
 
-                {isDemo ? (
-                  <button
-                    onClick={switchDemoPartnerSource}
-                    className="rounded-full border border-white/10 bg-white/5 px-3.5 py-1.5 text-xs font-semibold text-zinc-300 hover:bg-white/10 cursor-pointer"
-                  >
-                    Switch Source
-                  </button>
-                ) : !partnerParticipant && (
+                {!isDemo && !partnerParticipant && (
                   <button
                     type="button"
                     onClick={handleShareInvite}
@@ -3804,7 +3804,14 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                   {lyrics}
                 </div>
               )}
-              {activeTab === 'lobby' && (
+              {activeTab === 'lobby' && (<>
+                {isDesktopApp && (
+                  <button type="button" className="room-button room-lobby-settings-btn"
+                    aria-expanded={showSettings}
+                    onClick={() => setShowSettings((open) => !open)}>
+                    Room settings
+                  </button>
+                )}
                 <RoomLobby
                   participants={lobbyParticipants}
                   onEditProfile={!isDemo && roomConnected ? openListenerProfile : undefined}
@@ -3825,7 +3832,6 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                   onApprovalChange={(requireApproval) => sendCommand('room:settings', { requireApproval })}
                   respondingToJoin={respondingToJoin}
                   onRespondToJoin={respondToJoin}
-                  onSwitchDemoSource={isDemo ? switchDemoPartnerSource : undefined}
                   invite={isDemo ? null : {
                     code: roomCode,
                     copiedCode: copied,
@@ -3833,7 +3839,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                     onShareLink: handleShareInvite,
                   }}
                 />
-              )}
+              </>)}
 
               {activeTab === 'search' && (
                 <div className="mt-4 flex flex-col gap-3">
