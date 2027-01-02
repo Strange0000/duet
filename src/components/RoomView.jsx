@@ -2145,7 +2145,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
       const [a, b] = [...dockPointersRef.current.values()];
       dockDragRef.current = null;
       dockPinchRef.current = { dist: Math.max(20, Math.hypot(b.x - a.x, b.y - a.y)), width: rect.width, height: rect.height, left: rect.left, top: rect.top };
-    } else if (!e.target.closest('.dock-end,.dock-mic,.dock-badge,button:not(.dock-restore)')) {
+    } else if (!e.target.closest('.dock-end,.dock-mic,.dock-badge,button')) {
       // Drag from anywhere incl. the wide restore/title area (it used
       // to block one-finger moves); click is suppressed after a drag.
       // Batch B: play/mute/fullscreen buttons are excluded — dragging
@@ -2562,7 +2562,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
         {currentTrack?.coverImage
           ? <img className="dock-cover" src={coverArt(currentTrack.coverImage, 96)} alt="" width="44" height="44" />
           : <span className="dock-cover dock-cover-fallback" aria-hidden="true"><Disc3 size={20} /></span>}
-        <button className="dock-restore" type="button" onClick={() => { if (Date.now() - dockMovedRef.current > 250) onRestoreRoom?.(); }}>
+        <button className="dock-restore" type="button" onClick={() => { setDockPos(null); setDockWidth(null); const el = dockRef.current; if (el) { delete el.dataset.duetDockMoved; el.style.removeProperty('--duet-dock-x'); el.style.removeProperty('--duet-dock-y'); el.style.removeProperty('width'); el.style.removeProperty('min-height'); } onRestoreRoom?.(); }}>
           <strong>{roomConnected ? 'Return' : 'Reconnecting…'}</strong>
           <span>{currentTrack?.title || 'Waiting for a song'}</span>
         </button>

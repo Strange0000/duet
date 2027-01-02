@@ -107,7 +107,7 @@ function CommunityPost({ post, token, viewer, onFollow, onUpdate, onDelete, onLi
       </a>
       {showFollow && <FollowControl subject={post.author} viewer={viewer} token={token} onChange={(state) => onFollow(post.author.handle, state)} />}
     </header>
-    {post.hasVideo && <video className="social-post-video" src={communityPhoto(post.id)} controls playsInline preload="none" aria-label={'Video shared by ' + post.author.name} />}
+    {post.hasVideo && <video className="social-post-video" src={communityPhoto(post.id) + '#t=0.1'} controls playsInline preload="metadata" aria-label={'Video shared by ' + post.author.name} />}
     {post.hasPhoto && <img className="social-post-photo" src={communityPhoto(post.id)} alt={'Photo shared by ' + post.author.name} loading="lazy" decoding="async" />}
     {post.song && <div className="social-song"><Music2 size={18} aria-hidden="true" /><span><strong>{post.song.title}</strong><small>{post.song.artist}</small></span></div>}
     {post.text && <p className="social-caption">{post.text}</p>}

@@ -506,6 +506,11 @@ function installDockDrag() {
     });
     bar.addEventListener('pointerup', endDrag);
     bar.addEventListener('pointercancel', endDrag);
+    // React root pointer-capture can retarget pointerup away from the
+    // bar; window cleanup guarantees frozen dock width never persists
+    // into the restored full-width room.
+    window.addEventListener('pointerup', endDrag);
+    window.addEventListener('pointercancel', endDrag);
     bar.addEventListener('dblclick', (event) => {
       if (event.target.closest('button, a, input, select, textarea')) return;
       try { localStorage.removeItem(DOCK_KEY); } catch { /* ignore */ }
@@ -951,7 +956,12 @@ function installLastRoomPrompt() {
 
   const check = () => {
     const last = readJson('duet-last-room');
-    const eligible = Boolean(last?.code)
+    const inSameRoom = Boolean(last?.code) && (
+      window.history.state?.duetDock === last.code
+      || location.pathname === `/room/${last.code}`
+      || document.querySelector('.studio-room[data-docked="true"] .room-dock-bar')
+    );
+    const eligible = Boolean(last?.code) && !inSameRoom
       && ['/', '/studio'].includes(location.pathname)
       && Date.now() - (last.at || 0) <= 7 * 24 * 3600 * 1000;
     if (!eligible) { removeBanner(); return; }

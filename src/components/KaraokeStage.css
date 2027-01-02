@@ -2791,3 +2791,12 @@ html[data-karaoke="true"] .duet-youtube-frame {
 .karaoke-android .karaoke-line-text {
   transition: color 160ms ease;
 }
+
+/* Hide bar: clean stage, floating Show bar brings controls back. */
+.karaoke-stage.karaoke-bars-hidden :is(.karaoke-topbar, .karaoke-footer-stack) { display: none !important; }
+.karaoke-show-bar-btn {
+  position: absolute; top: 14px; right: 14px; z-index: 60;
+  min-height: 40px; padding: .45rem .9rem; border-radius: 999px;
+  background: rgb(36 22 49 / 88%); color: #fff;
+  border: 1px solid rgb(255 255 255 / 28%); font-weight: 750; cursor: pointer;
+}

@@ -1428,7 +1428,7 @@ export function RoomProvider({ children }) {
       // Bug 6: the 2-sample stable check is part of the Android relaxed
       // set (Apple-mobile already had it). Website/Windows restore the
       // previous single advancing sample.
-      const relaxedSync = isAndroidApp();
+      const relaxedSync = isAndroidApp() || import.meta.env.VITE_DUET_DESKTOP === '1' || Boolean(window.__TAURI_INTERNALS__ || window.__TAURI__);
       const stablePlayback = youtube && (relaxedSync || appleMobile)
         ? advancingYoutubeSamplesRef.current >= 2
         : advancing;

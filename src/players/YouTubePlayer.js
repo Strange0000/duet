@@ -15,13 +15,15 @@ export function preferredPlaybackQuality() {
   }
 }
 
-// load/cue options; suggestedQuality is Android-only (the toggle only
-// exists there) so website/Windows loads are byte-identical to before.
+// Cap quality on Android + Windows desktop: uncapped HD in the small
+// stage stalls on "Buffering" (audio-first app). Website unchanged.
+const isDesktopBuild = () => import.meta.env.VITE_DUET_DESKTOP === '1'
+  || (typeof window !== 'undefined' && Boolean(window.__TAURI_INTERNALS__ || window.__TAURI__));
 function loadOptions(videoId, startSeconds) {
   return {
     videoId,
     startSeconds,
-    ...(isAndroidApp() ? { suggestedQuality: preferredPlaybackQuality() } : {}),
+    ...((isAndroidApp() || isDesktopBuild()) ? { suggestedQuality: preferredPlaybackQuality() } : {}),
   };
 }
 

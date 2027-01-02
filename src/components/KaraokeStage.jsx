@@ -212,6 +212,7 @@ export default function KaraokeStage({
   const androidKaraoke = isAndroidApp();
   const effectiveViewMode = androidKaraoke ? 'expanded' : viewMode;
   const [androidMenuOpen, setAndroidMenuOpen] = useState(false);
+  const [barsHidden, setBarsHidden] = useState(false);
   const [confirmEnd, setConfirmEnd] = useState(false);
   const [sheetTab, setSheetTab] = useState(() => {
     try { const saved = sessionStorage.getItem('duet-karaoke-sheet-tab'); return ['sing', 'sound', 'room'].includes(saved) ? saved : 'sing'; } catch { return 'sing'; }
@@ -1260,7 +1261,7 @@ export default function KaraokeStage({
   return (
     <div
       ref={dialogRef}
-      className={androidKaraoke ? "karaoke-stage karaoke-android" : "karaoke-stage"}
+      className={`${androidKaraoke ? "karaoke-stage karaoke-android" : "karaoke-stage"}${barsHidden ? " karaoke-bars-hidden" : ""}`}
       role="dialog"
       aria-modal={effectiveViewMode === "expanded"}
       aria-labelledby="karaoke-stage-title"
@@ -1362,6 +1363,16 @@ export default function KaraokeStage({
             )}
 
             <button
+              type="button"
+              className="karaoke-action-chip karaoke-hide-bar-btn"
+              aria-label={barsHidden ? 'Show karaoke bars' : 'Hide karaoke bars'}
+              aria-pressed={barsHidden}
+              title={barsHidden ? 'Show bars' : 'Hide bars'}
+              onClick={() => setBarsHidden((v) => !v)}
+            >
+              <span>{barsHidden ? 'Show bar' : 'Hide bar'}</span>
+            </button>
+            <button
               ref={closeRef}
               type="button"
               className="karaoke-close-btn"
@@ -1373,6 +1384,10 @@ export default function KaraokeStage({
           </div>
         </div>
       </header>
+      {barsHidden && (
+        <button type="button" className="karaoke-show-bar-btn" aria-label="Show karaoke bars"
+          onClick={() => setBarsHidden(false)}>Show bar</button>
+      )}
       {shortcutsOpen && (
         <div className="karaoke-shortcuts-popover" role="dialog" aria-label="Karaoke keyboard shortcuts">
           <div className="karaoke-paste-head">
