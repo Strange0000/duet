@@ -6,7 +6,7 @@ export const isDesktopApp = import.meta.env.VITE_DUET_DESKTOP === '1'
 
 // Fallback only — the real version comes from Tauri (getVersion) so the
 // settings panel / error log never drift from the installed build.
-export let DESKTOP_VERSION = '0.4.5';
+export let DESKTOP_VERSION = '0.4.6';
 export const DESKTOP_AUTH_REDIRECT = 'duet://auth-callback';
 
 // Origin for links shared outside the app (profile/post/party/room invites).
