@@ -11,50 +11,79 @@
      together." Silent, ~2.8s, click to skip. This window also runs
      the update check, so the status / progress / escape button stay
      as a small pill at the bottom centre. Theme unchanged (plum). */
+  /* Smoothness rules (Sumit, 2027-01-02): animate ONLY transform /
+     opacity (GPU compositor, no repaint per frame) — no shadow
+     filter or backdrop blur on moving layers, they were repainting
+     the big pair images every frame. Longer, gentler ease-out
+     curves, shorter travel, and everything waits for body.ready
+     (images decoded, set in splash.js) so nothing pops in or
+     starts mid-animation. Exit fades out instead of vanishing. */
   * { box-sizing: border-box; margin: 0; }
   body {
     font-family: Manrope, system-ui, sans-serif; color: #f5eef7;
     background: radial-gradient(120% 90% at 50% 32%, #3d2149 0%, #2a1535 55%, #1d0e27 100%);
     height: 100vh; user-select: none; overflow: hidden; position: relative;
-    animation: duet-splash-fade-in 380ms ease both;
+    opacity: 0; transition: opacity 520ms cubic-bezier(.22,1,.36,1);
   }
-  @keyframes duet-splash-fade-in { from { opacity: 0; } to { opacity: 1; } }
+  body.ready { opacity: 1; }
+  body.leaving { opacity: 0; transition-duration: 340ms; }
+  /* Soft plum glow drifting very slowly behind the logo. */
+  body::before { content: ''; position: absolute; left: 50%; top: 30%;
+    width: 560px; height: 560px; border-radius: 50%; pointer-events: none;
+    background: radial-gradient(circle, rgba(216,112,158,.20) 0%, rgba(143,95,169,.10) 45%, transparent 70%);
+    transform: translate3d(-50%,-50%,0) scale(.92); opacity: 0;
+    will-change: transform, opacity; }
+  body.ready::before { animation: glow 2800ms cubic-bezier(.22,1,.36,1) both; }
+  @keyframes glow { from { transform: translate3d(-50%,-50%,0) scale(.92); opacity: 0; }
+    to { transform: translate3d(-50%,-54%,0) scale(1.06); opacity: 1; } }
   .pair { position: absolute; bottom: 0; height: min(80vh, 520px); width: auto;
-    pointer-events: none; filter: drop-shadow(0 18px 34px rgba(0,0,0,.45)); }
-  #pair-man { left: -2vw; animation: in-left 900ms cubic-bezier(.22,1,.36,1) both,
-    bob 3.6s ease-in-out 1s infinite; }
-  #pair-woman { right: -2vw; animation: in-right 900ms cubic-bezier(.22,1,.36,1) 180ms both,
-    bob 3.6s ease-in-out 1.35s infinite; }
-  @keyframes in-left { from { transform: translateX(-46%) translateY(4%); opacity: 0; }
-    to { transform: translateX(0) translateY(0); opacity: 1; } }
-  @keyframes in-right { from { transform: translateX(46%) translateY(4%); opacity: 0; }
-    to { transform: translateX(0) translateY(0); opacity: 1; } }
-  @keyframes bob { 0%,100% { translate: 0 0; } 50% { translate: 0 -7px; } }
+    pointer-events: none; opacity: 0; will-change: transform, opacity;
+    backface-visibility: hidden; }
+  body.ready #pair-man { animation: in-left 1400ms cubic-bezier(.16,1,.3,1) both,
+    bob 4800ms cubic-bezier(.37,0,.63,1) 1500ms infinite; }
+  body.ready #pair-woman { animation: in-right 1400ms cubic-bezier(.16,1,.3,1) 160ms both,
+    bob 4800ms cubic-bezier(.37,0,.63,1) 1750ms infinite; }
+  @keyframes in-left { from { transform: translate3d(-30%,2.5%,0) scale(.985); opacity: 0; }
+    to { transform: translate3d(0,0,0) scale(1); opacity: 1; } }
+  @keyframes in-right { from { transform: translate3d(30%,2.5%,0) scale(.985); opacity: 0; }
+    to { transform: translate3d(0,0,0) scale(1); opacity: 1; } }
+  @keyframes bob { 0%,100% { translate: 0 0; } 50% { translate: 0 -5px; } }
+  #pair-man { left: -2vw; }
+  #pair-woman { right: -2vw; }
   .centre { position: absolute; inset: 0; display: flex; flex-direction: column;
     align-items: center; padding-top: 8vh; pointer-events: none; text-align: center; }
   .logo { width: 112px; height: 112px; border-radius: 28px;
-    box-shadow: 0 20px 44px rgba(0,0,0,.45);
-    animation: icon-in 320ms cubic-bezier(.22,1,.36,1) both; }
-  @keyframes icon-in { from { transform: scale(.92); opacity: .6; }
-    to { transform: scale(1); opacity: 1; } }
+    box-shadow: 0 20px 44px rgba(0,0,0,.45); opacity: 0;
+    will-change: transform, opacity; backface-visibility: hidden; }
+  body.ready .logo { animation: icon-in 950ms cubic-bezier(.16,1,.3,1) 120ms both; }
+  @keyframes icon-in { from { transform: translate3d(0,12px,0) scale(.94); opacity: 0; }
+    to { transform: translate3d(0,0,0) scale(1); opacity: 1; } }
   h1 { margin-top: 20px; font-family: 'Bricolage Grotesque', Manrope, system-ui, sans-serif;
-    font-size: 44px; font-weight: 700; letter-spacing: -.02em; color: #f4f2f7;
-    animation: rise 280ms ease both; }
+    font-size: 44px; font-weight: 700; letter-spacing: -.02em; color: #f4f2f7; opacity: 0;
+    will-change: transform, opacity; }
+  body.ready h1 { animation: rise 850ms cubic-bezier(.16,1,.3,1) 340ms both; }
   .tagline { margin-top: 8px; font-size: 17px; font-weight: 500;
-    color: rgba(244,242,247,.78); animation: rise 260ms ease 90ms both; }
+    color: rgba(244,242,247,.78); opacity: 0; will-change: transform, opacity; }
+  body.ready .tagline { animation: rise 850ms cubic-bezier(.16,1,.3,1) 500ms both; }
   .tagline b { font-weight: 500; color: #d6c0ea; }
-  @keyframes rise { from { opacity: .4; transform: translateY(6px); }
-    to { opacity: 1; transform: translateY(0); } }
-  .update { position: absolute; left: 50%; bottom: 26px; transform: translateX(-50%);
-    display: flex; flex-direction: column; align-items: center; gap: 10px; z-index: 2; }
+  @keyframes rise { from { opacity: 0; transform: translate3d(0,12px,0); }
+    to { opacity: 1; transform: translate3d(0,0,0); } }
+  .update { position: absolute; left: 50%; bottom: 26px; z-index: 2;
+    display: flex; flex-direction: column; align-items: center; gap: 10px;
+    transform: translate3d(-50%,10px,0); opacity: 0; will-change: transform, opacity; }
+  body.ready .update { animation: update-in 800ms cubic-bezier(.16,1,.3,1) 720ms both; }
+  @keyframes update-in { from { transform: translate3d(-50%,10px,0); opacity: 0; }
+    to { transform: translate3d(-50%,0,0); opacity: 1; } }
   #status { font-size: 13px; color: #e6d9f2; text-align: center; padding: 7px 16px;
-    background: rgba(29,14,39,.55); border: 1px solid rgba(255,255,255,.14);
-    border-radius: 99px; backdrop-filter: blur(6px); white-space: nowrap; }
+    background: rgba(29,14,39,.72); border: 1px solid rgba(255,255,255,.14);
+    border-radius: 99px; white-space: nowrap; }
   .bar { width: 240px; height: 6px; border-radius: 99px; background: rgba(255,255,255,.16);
-    overflow: hidden; opacity: 0; transition: opacity .3s; }
+    overflow: hidden; opacity: 0; transition: opacity .45s cubic-bezier(.22,1,.36,1); }
   .bar.on { opacity: 1; }
-  .bar i { display: block; height: 100%; width: 0%; border-radius: 99px;
-    background: linear-gradient(90deg,#8f5fa9,#d8709e); transition: width .25s ease; }
+  .bar i { display: block; height: 100%; width: 100%; border-radius: 99px;
+    background: linear-gradient(90deg,#8f5fa9,#d8709e);
+    transform: scaleX(0); transform-origin: left center;
+    transition: transform .45s cubic-bezier(.22,1,.36,1); will-change: transform; }
   #open-anyway {
     font: inherit; font-size: 13px; font-weight: 700; color: #f5eef7;
     background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.28);
@@ -65,7 +94,10 @@
   #open-anyway.on:hover:not(:disabled) { background: rgba(255,255,255,.16); }
   #open-anyway:disabled { opacity: .45; cursor: default; }
   @media (prefers-reduced-motion: reduce) {
-    body, .pair, .logo, h1, .tagline { animation: none; }
+    body { transition: none; }
+    body::before, .pair, .logo, h1, .tagline, .update { animation: none !important; }
+    .pair, .logo, h1, .tagline, .update { opacity: 1; }
+    .update { transform: translate3d(-50%,0,0); }
   }
 </style>
 </head>
@@ -82,6 +114,11 @@
     <div class="bar" id="bar"><i id="fill"></i></div>
     <button id="open-anyway" type="button">Open Duet anyway</button>
   </div>
+  <script>
+    // Safety net: if the module below ever fails to load, still show
+    // the splash (splash.js normally adds .ready once images decode).
+    setTimeout(function () { document.body.classList.add('ready'); }, 700);
+  </script>
   <script type="module" src="/src/splash.js"></script>
 </body>
 </html>

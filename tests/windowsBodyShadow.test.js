@@ -80,6 +80,25 @@ describe('windows body size + top shadow (theme unchanged)', () => {
     expect(conf).toContain('"height": 600');
   });
 
+  it('windows splash animation is smooth: compositor-only, decode-gated, fade exit', () => {
+    const html = readFileSync('splash.html', 'utf8');
+    // No per-frame repaint on moving layers.
+    expect(html).not.toContain('drop-shadow');
+    expect(html).not.toContain('backdrop-filter');
+    // Gentle long ease-out entrances, gated on decoded images.
+    expect(html).toContain('body.ready #pair-man');
+    expect(html).toContain('in-left 1400ms cubic-bezier(.16,1,.3,1)');
+    expect(html).toContain('will-change: transform, opacity');
+    expect(html).toContain('body.leaving');
+    const js = readFileSync('src/splash.js', 'utf8');
+    expect(js).toContain('markSplashReady');
+    expect(js).toContain("classList.add('ready')");
+    expect(js).toContain("classList.add('leaving')");
+    // Progress bar moves by transform, not layout width.
+    expect(js).toContain('fill.style.transform');
+    expect(js).not.toContain('fill.style.width');
+  });
+
   it('settings buttons: no global bounce, whole toggle row clicks', () => {
     const js = readFileSync('src/desktop/desktop.js', 'utf8');
     expect(js).toContain('.room-dock-bar, .ig-settings-list');

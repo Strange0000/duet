@@ -12,6 +12,27 @@ const pairWoman = document.getElementById('pair-woman');
 if (pairMan) pairMan.src = splashManImage;
 if (pairWoman) pairWoman.src = splashWomanImage;
 
+// Smooth start: animations are gated on body.ready (splash.html) and
+// only begin once the pair + logo are decoded, so the first frame is
+// the real first frame — no pop-in, no animation already half done
+// by the time the images paint. A short timeout keeps a slow decode
+// from ever holding the splash blank.
+async function markSplashReady() {
+  const imgs = [pairMan, pairWoman, document.querySelector('.logo')].filter(Boolean);
+  try {
+    await Promise.race([
+      Promise.all(imgs.map((img) => (img.decode ? img.decode().catch(() => {}) : Promise.resolve()))),
+      new Promise((resolve) => setTimeout(resolve, 350)),
+    ]);
+  } catch { /* decode is best-effort */ }
+  // Two frames so the browser has painted the hidden start state
+  // before the transitions/animations begin.
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    document.body?.classList.add('ready');
+  }));
+}
+void markSplashReady();
+
 const status = document.getElementById('status');
 const bar = document.getElementById('bar');
 const fill = document.getElementById('fill');
@@ -104,6 +125,13 @@ async function openApp() {
       // Log it, but still close the splash: Duet stays reachable from the
       // tray / a second launch instead of trapping the user here.
       logError(error);
+    }
+    // Smooth exit: fade the splash out over the home window instead
+    // of vanishing in one frame. Reduced motion skips the wait.
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (!reduced) {
+      document.body?.classList.add('leaving');
+      await new Promise((resolve) => setTimeout(resolve, 340));
     }
   }
   try {
@@ -242,7 +270,7 @@ async function run() {
         if (stallTimer) clearTimeout(stallTimer);
         stallTimer = null;
         if (openAnyway) openAnyway.disabled = true;
-        fill.style.width = '100%';
+        fill.style.transform = 'scaleX(1)';
         status.textContent = 'Installing update…';
         return;
       }
@@ -257,7 +285,7 @@ async function run() {
       if (event.event === 'Started') total = event.data.contentLength || 0;
       if (event.event === 'Progress') {
         downloaded += event.data.chunkLength;
-        if (total > 0) fill.style.width = `${Math.min(100, Math.round((downloaded / total) * 100))}%`;
+        if (total > 0) fill.style.transform = `scaleX(${Math.min(1, downloaded / total)})`;
       }
     });
     if (stallTimer) clearTimeout(stallTimer);
