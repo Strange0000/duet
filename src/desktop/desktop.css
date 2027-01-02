@@ -1022,13 +1022,38 @@ html.duet-desktop #root .studio-application[data-theme] .studio-app-toolbar {
   border-bottom: 1px solid var(--liquid-border) !important;
   box-shadow: none !important;
 }
+/* Slow moving gradient: the pink (light) / plum (dark) surface drifts
+   gently across the bar and back. Theme colours unchanged; only the
+   background position moves, so nothing shifts or reflows. Animating
+   background-position directly loses to the !important background
+   shorthands above (animations sit below !important), so animate a
+   registered custom property and feed it into background-position. */
+@property --duet-bar-x {
+  syntax: '<percentage>';
+  inherits: false;
+  initial-value: 0%;
+}
+@keyframes duet-pink-bar-drift {
+  from { --duet-bar-x: 0%; }
+  to { --duet-bar-x: 100%; }
+}
+html.duet-desktop #root .studio-application[data-theme] .studio-app-toolbar {
+  background-size: 200% 100% !important;
+  background-position: var(--duet-bar-x) 50% !important;
+  animation: duet-pink-bar-drift 18s ease-in-out infinite alternate;
+}
 html.duet-desktop #root .studio-application[data-theme="light"] .studio-app-toolbar {
-  background: linear-gradient(90deg, rgb(255 214 232 / 94%), rgb(243 214 255 / 94%)) !important;
+  background-image: linear-gradient(90deg, rgb(255 214 232 / 94%), rgb(243 214 255 / 94%), rgb(255 214 232 / 94%)) !important;
   color: #241433;
 }
 html.duet-desktop #root .studio-application[data-theme="dark"] .studio-app-toolbar {
-  background: linear-gradient(90deg, #2b1b3d, #3a2148) !important;
+  background-image: linear-gradient(90deg, #2b1b3d, #3a2148, #2b1b3d) !important;
   color: #f5eef7;
+}
+@media (prefers-reduced-motion: reduce) {
+  html.duet-desktop #root .studio-application[data-theme] .studio-app-toolbar {
+    animation: none;
+  }
 }
 html.duet-desktop #root .studio-application .studio-app-brand {
   display: inline-flex !important;

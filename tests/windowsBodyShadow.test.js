@@ -20,6 +20,13 @@ describe('windows body size + top shadow (theme unchanged)', () => {
     expect(css).toContain('.studio-app-brand {\n  display: inline-flex !important;');
   });
 
+  it('pink bar gradient moves slowly, still for reduced motion', () => {
+    expect(css).toContain('@keyframes duet-pink-bar-drift');
+    expect(css).toContain('animation: duet-pink-bar-drift 18s ease-in-out infinite alternate');
+    expect(css).toContain('background-size: 200% 100% !important');
+    expect(css).toContain('@media (prefers-reduced-motion: reduce)');
+  });
+
   it('bar brand uses the real app-icon logo', () => {
     const shell = readFileSync('src/components/StudioShell.jsx', 'utf8');
     expect(shell).toContain('<img src="/duet-512.png"');
