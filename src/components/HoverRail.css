@@ -20,7 +20,7 @@
     transition: width 220ms var(--rail-ease), box-shadow 220ms var(--rail-ease);
   }
   #root .studio-application[data-sidebar-open="true"][data-theme] .studio-app-rail {
-    width: 100%;
+    width: 14.5rem;
   }
   #root .studio-application[data-sidebar-open] .studio-app-rail h2 { display: none; }
   #root .studio-application[data-sidebar-open] .studio-app-rail nav,

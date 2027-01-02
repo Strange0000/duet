@@ -2058,7 +2058,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
     if (isDemo) setDemoTheme(nextTheme);
     else sendCommand('room:settings', { theme: nextTheme });
   };
-  const syncLabel = isDemo
+  const syncLabel = !currentTrack && !isDemo ? 'Waiting for a song' : isDemo
     ? 'Simulated'
     : playerError?.code === 'PLAY_STALLED'
       ? 'Playback stalled'
@@ -3654,7 +3654,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
               {!isDemo && skipVote && currentTrack && queue.length > 1 && skipVoters.length > 0 && (
                 <p className="min-w-0 break-words text-xs">Voted: {skipVoters.map((person, index) => <React.Fragment key={person.id}>{index > 0 && ', '}<ListenerDot color={person.color} />{person.name}</React.Fragment>)}</p>
               )}
-              {!androidRoom && playbackOptions}
+              {!androidRoom && currentTrack && playbackOptions}
             </div>
           </section>
 
