@@ -1219,3 +1219,191 @@ html.duet-desktop #root .room-lobby-settings-btn {
   width: 100%; margin-bottom: .65rem; padding: .55rem 1rem;
   border-radius: 999px; font-weight: 700; cursor: pointer;
 }
+
+/* ---- 2027-01-02 Windows room fixes (theme unchanged) ---- */
+/* Song card in feed: dark plum card must carry light text in every
+   mode (was dark title/artist on the dark card over the pink theme). */
+html.duet-desktop #root .social-song {
+  background: linear-gradient(145deg, #34234a, #241733) !important;
+  color: #fff !important;
+  border: 1px solid rgb(220 178 232 / 28%);
+}
+html.duet-desktop #root .social-song strong { color: #fff !important; }
+html.duet-desktop #root .social-song small { color: #dcb2e8 !important; }
+html.duet-desktop #root .social-song svg { color: #f0a6c8 !important; flex: none; }
+/* Dock cover: fallback disc behind the image, broken art hides itself
+   instead of showing the browser broken-image glyph. */
+html.duet-desktop .dock-cover-wrap {
+  position: relative; flex: none; width: 44px; height: 44px;
+  border-radius: 10px; overflow: hidden; display: grid; place-items: center;
+  background: linear-gradient(145deg, #8b5ca8, #5b3370); color: #fff;
+  cursor: grab;
+}
+html.duet-desktop .dock-cover-wrap .dock-cover {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  display: grid; place-items: center; object-fit: cover;
+}
+html.duet-desktop .dock-cover-wrap .dock-cover-img[hidden] { display: none; }
+html.duet-desktop .room-dock-bar .dock-restore { cursor: grab; }
+html.duet-desktop .room-dock-bar:active .dock-restore { cursor: grabbing; }
+/* Room rail theme picker: palette icon + label, same tile as rail
+   buttons; popup itself is the centred Choose-theme confirm dialog. */
+html.duet-desktop .duet-desktop-rail-theme {
+  width: 56px; min-height: 52px; flex: none;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  border-radius: 16px; background: rgba(255,255,255,.045);
+  border: 1px solid rgba(220,178,232,.13); color: #d9c6e6;
+}
+html.duet-desktop .duet-desktop-rail-theme > span { font-size: 8.5px; font-weight: 750; line-height: 1; }
+html.duet-desktop .duet-desktop-rail-theme .backdrop-choose-button {
+  width: 100%; min-height: 30px; padding: 0; border: 0; background: transparent;
+  color: #dcb2e8; display: grid; place-items: center; cursor: pointer; box-shadow: none;
+}
+html.duet-desktop .duet-desktop-rail-theme .backdrop-choose-button span { display: none; }
+html.duet-desktop .duet-desktop-rail-theme:hover {
+  background: rgba(220,178,232,.14); border-color: rgba(220,178,232,.34); color: #fff;
+}
+/* Karaoke hide bar, designed: bars glide out (top up, footer down,
+   strip/room-controls fade), lyrics take the full stage, and one
+   quiet floating pill brings them back. It rests translucent and
+   wakes on hover/focus so the stage stays clean while singing. */
+html.duet-desktop .karaoke-stage .karaoke-topbar,
+html.duet-desktop .karaoke-stage .karaoke-footer-stack,
+html.duet-desktop .karaoke-stage .karaoke-stage-strip,
+html.duet-desktop .karaoke-stage .karaoke-room-controls {
+  transition: opacity .38s ease, transform .38s cubic-bezier(.22,1,.36,1), visibility .38s;
+}
+html.duet-desktop .karaoke-stage.karaoke-bars-hidden {
+  grid-template-rows: minmax(0, 1fr) !important;
+}
+html.duet-desktop .karaoke-stage.karaoke-bars-hidden :is(
+  .karaoke-topbar, .karaoke-footer-stack, .karaoke-stage-strip, .karaoke-room-controls
+) {
+  display: none !important;
+}
+html.duet-desktop .karaoke-show-bar-btn {
+  position: absolute; left: 0; right: 0; top: auto;
+  bottom: max(1.1rem, env(safe-area-inset-bottom));
+  width: max-content; max-width: calc(100% - 2rem);
+  margin-inline: auto; justify-self: center;
+  z-index: 60; display: inline-flex; align-items: center; gap: .45rem;
+  min-height: 42px; padding: .5rem 1.05rem; border-radius: 999px;
+  background: rgb(36 22 49 / 72%); color: #fff;
+  border: 1px solid rgb(236 205 245 / 38%);
+  box-shadow: 0 14px 34px rgb(8 4 16 / 45%), inset 0 1px 0 rgb(255 255 255 / 16%);
+  backdrop-filter: blur(14px) saturate(1.2);
+  font-weight: 750; cursor: pointer; opacity: .55;
+  transition: opacity .25s ease, transform .25s ease, background-color .25s ease;
+  animation: duet-show-bar-in .38s cubic-bezier(.22,1,.36,1) both;
+}
+html.duet-desktop .karaoke-show-bar-btn:is(:hover, :focus-visible) {
+  opacity: 1; transform: translateY(-2px);
+  background: rgb(52 35 74 / 92%);
+}
+@keyframes duet-show-bar-in {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: .55; transform: translateY(0); }
+}
+html.duet-desktop .karaoke-hide-bar-btn {
+  display: inline-flex; align-items: center; gap: .4rem;
+}
+@media (prefers-reduced-motion: reduce) {
+  html.duet-desktop .karaoke-show-bar-btn { animation: none; transition: none; }
+  html.duet-desktop .karaoke-stage :is(.karaoke-topbar, .karaoke-footer-stack) { transition: none; }
+}
+html.duet-desktop .karaoke-stage.karaoke-bars-leaving .karaoke-topbar {
+  opacity: 0; transform: translateY(-110%); pointer-events: none;
+}
+html.duet-desktop .karaoke-stage.karaoke-bars-leaving .karaoke-footer-stack {
+  opacity: 0; transform: translateY(110%); pointer-events: none;
+}
+html.duet-desktop .karaoke-stage.karaoke-bars-leaving :is(.karaoke-stage-strip, .karaoke-room-controls) {
+  opacity: 0; pointer-events: none;
+}
+/* Proper back button: clear arrow + Back pill, arrow nudges on hover. */
+html.duet-desktop #root .room-back-btn {
+  width: auto !important; height: 40px !important; min-width: 92px;
+  padding: 0 16px 0 12px; gap: 7px; border-radius: 999px;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: rgb(255 255 255 / 8%) !important; color: #fff !important;
+  border: 1px solid rgb(220 178 232 / 32%) !important;
+  font-weight: 750; font-size: .9rem; cursor: pointer;
+}
+html.duet-desktop #root .room-back-label { display: inline; }
+html.duet-desktop #root .room-back-arrow {
+  width: 18px; height: 18px; transition: transform .2s ease;
+}
+html.duet-desktop #root .room-back-btn:hover { background: rgb(220 178 232 / 20%) !important; }
+html.duet-desktop #root .room-back-btn:hover .room-back-arrow { transform: translateX(-3px); }
+html.duet-desktop #root .room-back-btn:focus-visible {
+  outline: 2px solid #dcb2e8; outline-offset: 2px;
+}
+/* Show-bar pill: fixed to viewport bottom centre (grid abspos sizing
+   stretched/clipped it at the top). */
+html.duet-desktop .karaoke-show-bar-btn {
+  position: fixed !important;
+  left: 0 !important; right: 0 !important; top: auto !important;
+  bottom: 1.1rem !important; z-index: 10001;
+}
+html.duet-desktop .karaoke-show-bar-btn {
+  width: auto !important; min-width: 132px !important; white-space: nowrap;
+  justify-content: center;
+}
+/* Theme glass: upper titlebar + side rail share the theme glass.
+   Dark = plum glass (existing), light = pink/lavender glass with
+   dark ink, matching the pink top bar. Theme identity unchanged. */
+html.duet-desktop .duet-titlebar {
+  background: linear-gradient(90deg, rgb(33 23 44 / 88%), rgb(52 35 74 / 88%)) !important;
+  backdrop-filter: blur(18px) saturate(1.25);
+  -webkit-backdrop-filter: blur(18px) saturate(1.25);
+}
+html.duet-desktop body:has(
+  .studio-application[data-theme="light"],
+  .studio-room[data-appearance="light"]:not([data-docked="true"])
+) .duet-titlebar {
+  background: linear-gradient(90deg, rgb(249 214 232 / 88%), rgb(226 205 245 / 88%)) !important;
+  color: #341b47;
+  border-bottom: 1px solid rgb(139 92 168 / 22%);
+}
+html.duet-desktop body:has(
+  .studio-application[data-theme="light"],
+  .studio-room[data-appearance="light"]:not([data-docked="true"])
+) :is(.duet-titlebar-brand, .duet-titlebar-controls button) { color: #341b47; }
+html.duet-desktop body:has(
+  .studio-application[data-theme="light"],
+  .studio-room[data-appearance="light"]:not([data-docked="true"])
+) .duet-titlebar-tag { color: #6d4384; }
+html.duet-desktop body:has(
+  .studio-application[data-theme="light"],
+  .studio-room[data-appearance="light"]:not([data-docked="true"])
+) :is(.duet-desktop-rail, #root .studio-app-rail) {
+  background: linear-gradient(180deg, rgb(249 220 236 / 90%), rgb(230 214 248 / 90%)) !important;
+  border-right: 1px solid rgb(139 92 168 / 24%) !important;
+  color: #341b47 !important;
+  backdrop-filter: blur(22px) saturate(1.25);
+}
+html.duet-desktop body:has(
+  .studio-application[data-theme="light"],
+  .studio-room[data-appearance="light"]:not([data-docked="true"])
+) :is(.duet-desktop-rail button, #root .studio-app-rail nav a, .duet-desktop-rail-theme) {
+  background: rgb(255 255 255 / 55%) !important;
+  border-color: rgb(139 92 168 / 22%) !important;
+  color: #4a2a63 !important;
+}
+html.duet-desktop body:has(
+  .studio-application[data-theme="light"],
+  .studio-room[data-appearance="light"]:not([data-docked="true"])
+) :is(.duet-desktop-rail button svg, #root .studio-app-rail nav a svg,
+  .duet-desktop-rail-theme .backdrop-choose-button) { color: #8b5ca8 !important; }
+html.duet-desktop body:has(
+  .studio-application[data-theme="light"],
+  .studio-room[data-appearance="light"]:not([data-docked="true"])
+) :is(.duet-desktop-rail button.active, #root .studio-app-rail nav a[aria-current="page"]) {
+  background: linear-gradient(145deg, #c98bb8, #8b5ca8) !important;
+  color: #fff !important;
+}
+html.duet-desktop body:has(
+  .studio-application[data-theme="light"],
+  .studio-room[data-appearance="light"]:not([data-docked="true"])
+) :is(.duet-desktop-rail button.active svg,
+  #root .studio-app-rail nav a[aria-current="page"] svg) { color: #fff !important; }

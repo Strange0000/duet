@@ -1454,3 +1454,5 @@
     flex: none;
   }
 }
+
+.room-back-label { display: none; }

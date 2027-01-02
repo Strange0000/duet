@@ -318,10 +318,12 @@ function installTitlebar() {
     // the room bar + Settings Appearance, Settings lives in the sidebar
     // (one each, no duplicates).
     if (action === 'notifications') {
-      // Always a popup, never the notifications page. Studio pages host
-      // the popover; elsewhere (room/landing) go to the Lobby first —
-      // a live room stays docked — then open the popup there.
-      if (document.querySelector('.studio-notifications')) {
+      // Always a popup, never the notifications page, and never leave
+      // a room for the Lobby: in a full room the room panel opens in
+      // place; Studio pages host their own popover.
+      if (document.querySelector('.studio-room:not([data-docked="true"])')) {
+        document.dispatchEvent(new CustomEvent('duet:open-room-notifications'));
+      } else if (document.querySelector('.studio-notifications')) {
         document.dispatchEvent(new CustomEvent('duet:open-notifications'));
       } else {
         spaNavigate('/studio');
@@ -438,7 +440,7 @@ function installDockDrag() {
     bar.dataset.duetStandalone = target === bar ? 'true' : 'false';
     if (bar.dataset.dragReady) return;
     bar.dataset.dragReady = '1';
-    bar.title = bar.title || 'Drag the grip on the left to move the player. Double-click to reset.';
+    bar.title = 'Drag to move the player. Double-click to reset.';
     // Restore a saved position, clamped into the current viewport (the
     // window may be smaller than when the position was saved).
     try {
@@ -451,6 +453,7 @@ function installDockDrag() {
     const endDrag = (event) => {
       if (!drag || (event && event.pointerId !== drag.pointerId)) return;
       const el = drag.el;
+      if (drag.moved) bar.dataset.duetDragMoved = 'true';
       drag = null;
       delete el.dataset.duetDragging;
       el.style.removeProperty('width');
@@ -461,14 +464,15 @@ function installDockDrag() {
     };
     bar.addEventListener('pointerdown', (event) => {
       if (event.button !== 0) return;
-      // Grab area: the grip zone on the bar's left edge, or any non-button
-      // part of the bar/title. Buttons keep their normal click behaviour.
-      const rect = bar.getBoundingClientRect();
-      const inGripZone = event.clientX - rect.left <= 34;
-      if (!inGripZone && event.target.closest('button, a, input, select, textarea')) return;
+      // Grab area: grip, cover, and the wide Return/title button — that
+      // button fills most of the bar, so excluding it made the player
+      // feel unmovable. Play/mute/end/badge keep normal clicks; a real
+      // drag suppresses the Return click on release (below).
+      if (event.target.closest('button:not(.dock-restore), a, input, select, textarea')) return;
       const el = dockMoveTarget(bar);
       const elRect = el.getBoundingClientRect();
-      drag = { pointerId: event.pointerId, el, dx: event.clientX - elRect.left, dy: event.clientY - elRect.top };
+      drag = { pointerId: event.pointerId, el, dx: event.clientX - elRect.left, dy: event.clientY - elRect.top,
+        startX: event.clientX, startY: event.clientY, moved: false };
       // Freeze the panel's size while dragging so it cannot drop down /
       // leave a gap when its content reflows mid-drag.
       el.dataset.duetDragging = 'true';
@@ -479,8 +483,17 @@ function installDockDrag() {
     });
     bar.addEventListener('pointermove', (event) => {
       if (!drag || event.pointerId !== drag.pointerId) return;
-      placeDock(drag.el, event.clientX - drag.dx, event.clientY - drag.dy);
+      if (Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) > 5) drag.moved = true;
+      if (drag.moved) placeDock(drag.el, event.clientX - drag.dx, event.clientY - drag.dy);
     });
+    // After a drag, swallow the click so releasing over Return does
+    // not also restore the room.
+    bar.addEventListener('click', (event) => {
+      if (bar.dataset.duetDragMoved !== 'true') return;
+      delete bar.dataset.duetDragMoved;
+      event.preventDefault();
+      event.stopPropagation();
+    }, true);
     bar.addEventListener('pointerup', endDrag);
     bar.addEventListener('pointercancel', endDrag);
     // React root pointer-capture can retarget pointerup away from the

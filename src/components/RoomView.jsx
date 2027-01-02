@@ -57,6 +57,7 @@ import {
   Settings,
   Share2,
   Shield,
+  SlidersHorizontal,
   SkipBack,
   SkipForward,
   Smartphone,
@@ -1090,6 +1091,14 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
     document.addEventListener('mousedown', onDown);
     return () => document.removeEventListener('mousedown', onDown);
   }, [showNotifications]);
+
+  // Windows titlebar bell: open the room notifications panel in place.
+  // It must never route to the Lobby while a room is open.
+  useEffect(() => {
+    const open = () => { setShowNotifications(true); setShowSettings(false); setShowMetrics(false); };
+    document.addEventListener('duet:open-room-notifications', open);
+    return () => document.removeEventListener('duet:open-room-notifications', open);
+  }, []);
 
   useEffect(() => {
     if (!showSettings) return;
@@ -2527,10 +2536,10 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
       data-appearance={activeAppearance}
       data-glass={glass ? 'on' : 'off'}
       data-art-tint={artTintEnabled ? 'on' : 'off'}
-      onPointerDown={docked ? handleDockPointerDown : undefined}
-      onPointerMove={docked ? handleDockPointerMove : undefined}
-      onPointerUp={docked ? handleDockPointerUp : undefined}
-      onPointerCancel={docked ? handleDockPointerUp : undefined}
+      onPointerDown={docked && !isDesktopApp ? handleDockPointerDown : undefined}
+      onPointerMove={docked && !isDesktopApp ? handleDockPointerMove : undefined}
+      onPointerUp={docked && !isDesktopApp ? handleDockPointerUp : undefined}
+      onPointerCancel={docked && !isDesktopApp ? handleDockPointerUp : undefined}
       style={{
         ...(artTintEnabled ? { '--art-tint': tintCss(artTint), '--art-tint-soft': tintCss(artTint, 0.45) } : {}),
         ...(docked && dockPos ? { left: `${dockPos.x}px`, top: `${dockPos.y}px` } : {}),
@@ -2549,7 +2558,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
             ['/scheduled', 'Scheduled', CalendarDays],
             ['/tracks', 'Trending', Headphones],
             ['/history', 'History', History],
-            ['/settings', 'Settings', Settings],
+            ['/settings', 'App settings', Settings],
           ].map(([path, label, Icon]) => (
             <button key={path} type="button" className={path === '/studio' ? 'active' : undefined}
               onClick={() => onBrowseDuet ? onBrowseDuet(path) : window.location.assign(path)}>
@@ -2557,6 +2566,20 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
             </button>
           ))}
           <div className="duet-desktop-rail-spacer" />
+          <button type="button" aria-label={activeAppearance === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+            title={activeAppearance === 'dark' ? 'Light mode' : 'Dark mode'}
+            onClick={() => chooseRoomAppearance(activeAppearance === 'dark' ? 'light' : 'dark')}>
+            {activeAppearance === 'dark' ? <Sun size={20} aria-hidden="true" /> : <Moon size={20} aria-hidden="true" />}
+            <span>{activeAppearance === 'dark' ? 'Light' : 'Dark'}</span>
+          </button>
+          <div className="duet-desktop-rail-theme">
+            <BackdropPicker popupConfirm theme={theme} canChoose={isDemo || (isHost && roomConnected)} onChange={changeTheme} />
+            <span aria-hidden="true">Theme</span>
+          </div>
+          <button type="button" aria-label="Room settings" aria-expanded={showSettings}
+            title="Room settings" onClick={() => { setShowSettings((open) => !open); setShowNotifications(false); }}>
+            <SlidersHorizontal size={20} aria-hidden="true" /><span>Room set.</span>
+          </button>
           <button type="button" onClick={() => onBrowseDuet ? onBrowseDuet('/profile') : window.location.assign('/profile')}>
             <Users size={20} aria-hidden="true" /><span>Profile</span>
           </button>
@@ -2565,14 +2588,17 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
       {docked && <><div className="dock-catcher" aria-hidden="true" />{['n','s','e','w','nw','ne','sw','se'].map(edge => <div key={edge} className={`dock-edge dock-edge-${edge}`} data-dock-edge={edge} aria-hidden="true" />)}</>}
       {docked && <div
         className="room-dock-bar"
-        onPointerDown={handleDockBarPointerDown}
-        onPointerMove={handleDockBarPointerMove}
-        onPointerUp={handleDockBarPointerUp}
-        onPointerCancel={handleDockBarPointerUp}
+        onPointerDown={isDesktopApp ? undefined : handleDockBarPointerDown}
+        onPointerMove={isDesktopApp ? undefined : handleDockBarPointerMove}
+        onPointerUp={isDesktopApp ? undefined : handleDockBarPointerUp}
+        onPointerCancel={isDesktopApp ? undefined : handleDockBarPointerUp}
       >
-        {currentTrack?.coverImage
-          ? <img className="dock-cover" src={coverArt(currentTrack.coverImage, 96)} alt="" width="44" height="44" />
-          : <span className="dock-cover dock-cover-fallback" aria-hidden="true"><Disc3 size={20} /></span>}
+        <span className="dock-cover-wrap" aria-hidden="true">
+          <span className="dock-cover dock-cover-fallback"><Disc3 size={20} /></span>
+          {currentTrack?.coverImage && <img key={currentTrack.coverImage} className="dock-cover dock-cover-img"
+            src={coverArt(currentTrack.coverImage, 96)} alt="" width="44" height="44" draggable="false"
+            onError={(event) => { event.currentTarget.hidden = true; }} />}
+        </span>
         <button className="dock-restore" type="button" onClick={() => { setDockPos(null); setDockWidth(null); const el = dockRef.current; if (el) { delete el.dataset.duetDockMoved; el.style.removeProperty('--duet-dock-x'); el.style.removeProperty('--duet-dock-y'); el.style.removeProperty('width'); el.style.removeProperty('min-height'); } onRestoreRoom?.(); }}>
           <strong>{roomConnected ? 'Return' : 'Reconnecting…'}</strong>
           <span>{currentTrack?.title || 'Waiting for a song'}</span>
@@ -2770,10 +2796,11 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
           <div className="room-header-identity flex items-center gap-2">
             <button
               onClick={onBrowseDuet ? () => onBrowseDuet() : handleLeaveClick}
-              className="room-header-action inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/10 bg-white/5 text-zinc-300 transition hover:bg-white/10 cursor-pointer"
-              aria-label={onBrowseDuet ? 'Browse Duet while staying in the room' : 'Leave room'} title={onBrowseDuet ? 'Browse Duet while staying in the room' : 'Leave room'}
+              className="room-header-action room-back-btn inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/10 bg-white/5 text-zinc-300 transition hover:bg-white/10 cursor-pointer"
+              aria-label={onBrowseDuet ? 'Back — browse Duet while staying in the room' : 'Back — leave room'} title={onBrowseDuet ? 'Back (stay in room)' : 'Back'}
             >
-              <ArrowLeft className="h-3.5 w-3.5" />
+              <ArrowLeft className="room-back-arrow h-3.5 w-3.5" aria-hidden="true" />
+              <span className="room-back-label" aria-hidden="true">Back</span>
             </button>
             <div className="room-wordmark flex shrink-0 items-center gap-1.5 sm:gap-2" role="img" aria-label="Duet">
               <span className="room-brand-icon flex h-7 w-7 items-center justify-center rounded-lg bg-white text-zinc-950" aria-hidden="true">
@@ -2850,7 +2877,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
 
             {!isDemo && (
               <div className="room-header-menu relative flex items-center gap-1.5" data-notifications-menu>
-                <button
+                {!isDesktopApp && (<button
                   onClick={() => {
                     setShowNotifications((n) => !n);
                     setShowSettings(false);
@@ -2869,7 +2896,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                         : unreadChatCount + pendingJoins.length}
                     </span>
                   )}
-                </button>
+                </button>)}
 
                 {showNotifications && (
                   <div className="room-notifications absolute top-10 right-0 z-50 w-72 overflow-hidden rounded-2xl border border-white/10 bg-zinc-900 p-2 shadow-2xl backdrop-blur-xl sm:w-80">
