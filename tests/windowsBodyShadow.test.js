@@ -25,6 +25,31 @@ describe('windows body size + top shadow (theme unchanged)', () => {
     expect(shell).toContain('<img src="/duet-512.png"');
   });
 
+  it('lobby boxes are clean cards with no Switch partner source', () => {
+    const lobby = readFileSync('src/components/RoomLobby.jsx', 'utf8');
+    const room = readFileSync('src/components/RoomView.jsx', 'utf8');
+    expect(lobby).not.toContain('Switch partner source');
+    expect(lobby).not.toContain('onSwitchDemoSource');
+    expect(room).not.toContain('Switch Source');
+    expect(room).not.toContain('Following at');
+    expect(room).not.toContain('Leading at');
+    expect(lobby).toContain('room-lobby-person-main');
+    expect(css).toContain('Lobby people boxes: clean cards');
+    expect(css).toContain('.room-lobby-person[data-self="true"]');
+  });
+
+  it('one light/dark switch and one Settings entry (no titlebar duplicates)', () => {
+    const js = readFileSync('src/desktop/desktop.js', 'utf8');
+    expect(js).not.toContain('data-action="theme"');
+    expect(js).not.toContain('data-action="settings"');
+    const pages = readFileSync('src/components/SettingsPages.jsx', 'utf8');
+    expect(pages).toContain('openDesktopSettings');
+    expect(js).toContain('<img class="duet-titlebar-logo" src="/duet-512.png"');
+    const room = readFileSync('src/components/RoomView.jsx', 'utf8');
+    expect(room).toContain('room-lobby-settings-btn');
+    expect(room).toContain('!isDesktopApp && (<div className="room-header-appearance"');
+  });
+
   it('settings buttons: no global bounce, whole toggle row clicks', () => {
     const js = readFileSync('src/desktop/desktop.js', 'utf8');
     expect(js).toContain('.room-dock-bar, .ig-settings-list');

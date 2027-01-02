@@ -212,8 +212,7 @@ html.duet-desktop .duet-desktop-rail {
 }
 html.duet-desktop .duet-desktop-logo {
   width: 42px; height: 42px; margin-bottom: 8px; border-radius: 14px;
-  display: flex; align-items: end; justify-content: center; gap: 3px; padding-bottom: 10px;
-  background: linear-gradient(145deg,#8f5fa9,#5d3b72); box-shadow: 0 12px 28px rgba(121,80,143,.42);
+  object-fit: cover; box-shadow: 0 12px 28px rgba(121,80,143,.42);
   transition: transform .35s cubic-bezier(.34,1.56,.64,1), box-shadow .35s ease;
 }
 html.duet-desktop .duet-desktop-logo:hover { transform: scale(1.08) rotate(-3deg); box-shadow: 0 16px 36px rgba(216,112,158,.42); }
@@ -263,7 +262,7 @@ html.duet-desktop body { padding-top: 40px; }
 }
 .duet-titlebar-drag { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 0 14px; cursor: grab; }
 .duet-titlebar-drag:active { cursor: grabbing; }
-.duet-titlebar-logo { display: inline-flex; align-items: flex-end; gap: 2.5px; height: 18px; pointer-events: none; }
+.duet-titlebar-logo { width: 22px; height: 22px; border-radius: 6px; object-fit: cover; pointer-events: none; }
 .duet-titlebar-logo i { width: 4px; border-radius: 3px; background: linear-gradient(180deg,#dcb2e8,#8f5fa9); }
 .duet-titlebar-logo i:nth-child(1){height:8px}.duet-titlebar-logo i:nth-child(2){height:16px}
 .duet-titlebar-logo i:nth-child(3){height:12px}.duet-titlebar-logo i:nth-child(4){height:6px;background:#d8709e}
@@ -1146,13 +1145,50 @@ html.duet-desktop body > .backdrop-picker-popup-panel .backdrop-popup-confirm {
   background: linear-gradient(135deg, #8b5ca8, #6d4384); color: #fff; border: 0;
 }
 
+/* Lobby people boxes: clean cards, avatar, status pill, voice bar.
+   No Switch partner source button. Theme unchanged. */
+html.duet-desktop #root .studio-room .room-lobby-list { gap: .65rem; }
+html.duet-desktop #root .studio-room .room-lobby-person {
+  align-items: flex-start; gap: .8rem; padding: .85rem .95rem;
+  border-radius: 1rem !important;
+  border: 1px solid rgb(139 92 168 / 24%) !important;
+  box-shadow: none !important;
+}
+html.duet-desktop #root .studio-room .room-lobby-person[data-self="true"] {
+  border-color: rgb(139 92 168 / 50%) !important;
+}
+html.duet-desktop #root .studio-room[data-appearance="light"] .room-lobby-person {
+  background: rgb(255 255 255 / 78%) !important;
+}
+html.duet-desktop #root .room-lobby-person-main { display: grid; gap: .22rem; min-width: 0; flex: 1; }
+html.duet-desktop #root .room-lobby-person-name { font-size: .95rem; }
+html.duet-desktop #root .room-lobby-avatar {
+  width: 46px; height: 46px; border-radius: 50%;
+  border: 2px solid rgb(139 92 168 / 40%);
+}
+html.duet-desktop #root .room-lobby-status-line { margin-top: .15rem; }
+html.duet-desktop #root .studio-room:not([data-appearance="light"]) .room-lobby-presence { color: #fcd34d; }
+html.duet-desktop #root .studio-room:not([data-appearance="light"]) .room-lobby-presence[data-connected="true"] { color: #6ee7b7; }
+
 /* Lobby per-profile voice volume bar */
 html.duet-desktop #root .room-lobby-volume {
-  display: flex; align-items: center; gap: .5rem; margin-top: .45rem;
-  font-size: .78rem; font-weight: 600;
+  display: flex; align-items: center; gap: .45rem; margin-top: .55rem;
+  width: 100%; min-width: 0; box-sizing: border-box;
+  padding: .5rem .65rem; border-radius: 999px;
+  border: 1px solid rgb(139 92 168 / 20%);
+  background: rgb(139 92 168 / 9%);
+  font-size: .78rem; font-weight: 650;
 }
 html.duet-desktop #root .room-lobby-volume input[type="range"] {
-  flex: 1; min-width: 7rem; accent-color: #8b5ca8; cursor: pointer;
+  flex: 1 1 0; width: 0; min-width: 2.5rem; accent-color: #8b5ca8; cursor: pointer;
 }
-html.duet-desktop #root .room-lobby-volume output { min-width: 2.6rem; text-align: right; }
+html.duet-desktop #root .room-lobby-volume output {
+  min-width: 2.6rem; text-align: center; padding: .1rem .4rem;
+  border-radius: 999px; background: rgb(139 92 168 / 16%);
+  font-variant-numeric: tabular-nums;
+}
 html.duet-desktop #root .room-lobby-volume span { white-space: nowrap; }
+html.duet-desktop #root .room-lobby-settings-btn {
+  width: 100%; margin-bottom: .65rem; padding: .55rem 1rem;
+  border-radius: 999px; font-weight: 700; cursor: pointer;
+}

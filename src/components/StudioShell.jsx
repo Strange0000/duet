@@ -9,6 +9,7 @@ import { loadListenerProfile } from '../utils/listenerProfile';
 import { ListenerAvatar, ListenerDot } from './ListenerProfile';
 import BackdropPicker from './BackdropPicker';
 import { isAndroidApp } from '../utils/androidApp';
+import { isDesktopApp } from '../desktop/desktop.js';
 import { triggerNativeHaptic } from '../services/nativePlatform';
 import { THEME_CONFIG } from './ThemeBackground';
 
@@ -320,8 +321,8 @@ function ShellContent({ path, theme, onThemeChange, toolbar, children }) {
       <div className="studio-app-toolbar-actions">
         {toolbar}
         <NotificationBell />
-        {!isAndroidApp() && <BackdropPicker lobby theme={backdrop} onChange={chooseBackdrop} glass={glass} onGlassChange={chooseGlass} />}
-        {!isAndroidApp() && <button type="button" className="studio-app-icon studio-app-theme" aria-label={`Switch to ${nextTheme} mode`}
+        {!isAndroidApp() && !isDesktopApp && <BackdropPicker lobby theme={backdrop} onChange={chooseBackdrop} glass={glass} onGlassChange={chooseGlass} />}
+        {!isAndroidApp() && !isDesktopApp && <button type="button" className="studio-app-icon studio-app-theme" aria-label={`Switch to ${nextTheme} mode`}
           data-tooltip={`${nextTheme === 'light' ? 'Light' : 'Dark'} mode`} data-tooltip-edge="end" onClick={onThemeChange || toggleUncontrolledTheme}>
           {nextTheme === 'light' ? <Sun size={18} aria-hidden="true" /> : <Moon size={18} aria-hidden="true" />}
         </button>}

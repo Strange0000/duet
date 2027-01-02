@@ -15,6 +15,7 @@ import {
 } from './AppSettingsSections';
 import { useCommunitySession } from '../services/communityClient';
 import { getNativeAppInfo } from '../services/nativePlatform';
+import { isDesktopApp, openDesktopSettings } from '../desktop/desktop.js';
 
 /**
  * Settings 1.0.33 (Sumit-approved plan): three short levels —
@@ -441,7 +442,20 @@ export default function SettingsPages({
           </div></section>
         )}
 
-        {group.id === 'app' && tab === 'updates' && <AppUpdateSettingsSection />}
+        {group.id === 'app' && tab === 'updates' && (<>
+          <AppUpdateSettingsSection />
+          {isDesktopApp && (
+            <section className="ig-settings-group"><div className="ig-settings-card">
+              <div className="ig-settings-row">
+                <span className="ig-settings-row-text">
+                  <strong>Desktop settings</strong>
+                  <small>Start with Windows, Windows notifications, chime and updates</small>
+                </span>
+                <button type="button" className="room-button" onClick={openDesktopSettings}>Open</button>
+              </div>
+            </div></section>
+          )}
+        </>)}
         {group.id === 'app' && tab === 'data' && (
           <section className="ig-settings-group"><div className="ig-settings-card">
             <ToggleRow icon={Wifi} title="Download updates over Wi-Fi only"

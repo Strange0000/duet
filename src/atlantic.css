@@ -533,7 +533,7 @@
 .listener-profile[data-setup="photo"] .listener-picture-field { display:flex; flex-direction:column; align-items:center; gap:.65rem; }
 .listener-profile[data-setup="photo"] .listener-upload { order:-1; }
 
-#root .room-lobby-person { display:grid; grid-template-columns:2.4rem minmax(0,1fr); align-items:start; gap:.65rem; padding:.7rem; }
+#root .room-lobby-person { display:grid; grid-template-columns:46px minmax(0,1fr); align-items:start; gap:.8rem; padding:.85rem .95rem; }
 #root .room-lobby-person > div { display:grid; gap:.18rem; }
 #root .room-lobby-person p { display:flex; align-items:center; flex-wrap:wrap; gap:.25rem; margin:0; }
 #root .room-lobby-person .room-member-name { background:transparent; border:0; padding:0 .12rem; color:inherit; min-height:44px; font-weight:700; overflow-wrap:anywhere; }
