@@ -57,6 +57,13 @@ describe('windows body size + top shadow (theme unchanged)', () => {
     expect(room).toContain('!isDesktopApp && (<div className="room-header-appearance"');
   });
 
+  it('no Install Duet PWA popup in the Windows app', () => {
+    const app = readFileSync('src/App.jsx', 'utf8');
+    expect(app).toContain('{!isDesktopApp && !Capacitor.isNativePlatform() && <PWAInstallBanner />}');
+    expect(app).toContain('if (isDesktopApp || !deferredPrompt || dismissed) return null;');
+    expect(css).toContain('html.duet-desktop .duet-install-banner { display: none !important; }');
+  });
+
   it('settings buttons: no global bounce, whole toggle row clicks', () => {
     const js = readFileSync('src/desktop/desktop.js', 'utf8');
     expect(js).toContain('.room-dock-bar, .ig-settings-list');

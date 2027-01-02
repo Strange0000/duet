@@ -45,6 +45,8 @@ html.duet-desktop .studio-rail nav a:hover {
   box-shadow: 0 12px 28px rgba(0,0,0,.36), 0 0 30px rgba(216,112,158,.26);
 }
 html.duet-desktop .studio-app-site-link { display: none !important; }
+/* Already installed: never show the website "Install Duet" PWA popup. */
+html.duet-desktop .duet-install-banner { display: none !important; }
 
 /* Room: activity | player | lyrics/listeners, matching the approved design */
 @media (min-width: 1180px) {

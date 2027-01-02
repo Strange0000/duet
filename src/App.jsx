@@ -130,12 +130,14 @@ function LoadingFallback({ message = 'Loading…', appearance = getHomeTheme() }
   );
 }
 
-/* ——— PWA Install Prompt ——— */
+/* ——— PWA Install Prompt (website only — never in the Windows app,
+   where Duet is already installed) ——— */
 function PWAInstallBanner() {
   const [deferredPrompt, setDeferredPrompt] = useState(null);
   const [dismissed, setDismissed] = useState(false);
 
   useEffect(() => {
+    if (isDesktopApp) return undefined;
     const handler = (e) => {
       e.preventDefault();
       setDeferredPrompt(e);
@@ -144,7 +146,7 @@ function PWAInstallBanner() {
     return () => window.removeEventListener('beforeinstallprompt', handler);
   }, []);
 
-  if (!deferredPrompt || dismissed) return null;
+  if (isDesktopApp || !deferredPrompt || dismissed) return null;
 
   const handleInstall = async () => {
     deferredPrompt.prompt();
@@ -973,7 +975,7 @@ function DuetAppShell() {
             />
           </Suspense>
         )}
-        {!Capacitor.isNativePlatform() && <PWAInstallBanner />}
+        {!isDesktopApp && !Capacitor.isNativePlatform() && <PWAInstallBanner />}
       </>
     );
   }
