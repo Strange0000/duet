@@ -1600,3 +1600,7 @@ html.duet-desktop #root .live-join-btn {
 html.duet-desktop body:has(.studio-application[data-theme="light"]) :is(.duet-titlebar, .duet-titlebar-brand, .duet-titlebar-controls button) {
   color: #341b47 !important;
 }
+/* No Duet logo+name in top bar (pink toolbar brand hidden, Windows) */
+html.duet-desktop #root .studio-app-brand { display: none !important; }
+html.duet-desktop .duet-titlebar-brand { display: none !important; }
+html.duet-desktop #root .studio-application .studio-app-brand { display: none !important; }
