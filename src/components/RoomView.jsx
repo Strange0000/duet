@@ -92,7 +92,7 @@ import { RoomReactionBar, RoomReactionFloats } from './RoomReactions';
 import RoomSwitch from './RoomSwitch';
 import RoomQrCode from './RoomQrCode';
 import GlassSlider from './GlassSlider';
-import ThemeBackground, { THEME_CONFIG } from './ThemeBackground';
+import ThemeBackground, { THEME_CONFIG, themeConfig } from './ThemeBackground';
 import BackdropPicker from './BackdropPicker';
 import './RoomView.css';
 import './RoomDesktop.css';
@@ -2544,11 +2544,14 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
         ...(artTintEnabled ? { '--art-tint': tintCss(artTint), '--art-tint-soft': tintCss(artTint, 0.45) } : {}),
         ...(docked && dockPos ? { left: `${dockPos.x}px`, top: `${dockPos.y}px` } : {}),
         ...(docked && dockWidth ? { '--dock-w': `${dockWidth}px` } : {}),
+        '--theme-accent': themeConfig(theme).accent,
+        '--theme-secondary': themeConfig(theme).secondary,
+        '--theme-canvas': themeConfig(theme).canvas,
+        '--theme-paper': themeConfig(theme).paper,
       }}
     >
       {isDesktopApp && !docked && (
         <nav className="duet-desktop-rail" aria-label="Duet desktop navigation">
-          <img className="duet-desktop-logo" src="/duet-512.png" alt="" width="42" height="42" aria-hidden="true" />
           {[
             ['/studio', 'Lobby', House],
             ['/live', 'Live', Radio],

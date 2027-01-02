@@ -1407,3 +1407,200 @@ html.duet-desktop body:has(
   .studio-room[data-appearance="light"]:not([data-docked="true"])
 ) :is(.duet-desktop-rail button.active svg,
   #root .studio-app-rail nav a[aria-current="page"] svg) { color: #fff !important; }
+
+/* ---- 2027-01-02 layout redesign + full theme (Windows only) ----
+   Theme is FULL, not just background: --theme-accent/secondary/canvas/
+   paper (set from the chosen theme in StudioShell + RoomView) drive the
+   top bar, titlebar, side rails, cards, buttons, dock, popovers, room
+   panels and karaoke. Picking Aurora/Ocean/Ember recolours everything. */
+html.duet-desktop #root :is(.studio-application, .studio-room) {
+  --duet-accent: var(--theme-accent, #c084fc);
+  --duet-accent-2: var(--theme-secondary, #e879a9);
+  --duet-canvas: var(--theme-canvas, #1d1226);
+  --duet-paper: var(--theme-paper, #f6edfb);
+  --duet-accent-deep: color-mix(in srgb, var(--duet-accent) 68%, #160a20);
+  --duet-card: color-mix(in srgb, var(--duet-canvas) 72%, var(--duet-accent) 28%);
+  --duet-card-soft: color-mix(in srgb, var(--duet-canvas) 86%, var(--duet-accent) 14%);
+  --duet-line: color-mix(in srgb, var(--duet-accent) 38%, transparent);
+}
+/* Top bar: moving theme gradient (was fixed pink/plum) */
+html.duet-desktop #root .studio-application[data-theme="dark"] .studio-app-toolbar {
+  background-image: linear-gradient(90deg,
+    color-mix(in srgb, var(--duet-canvas) 82%, var(--duet-accent) 18%),
+    color-mix(in srgb, var(--duet-canvas) 62%, var(--duet-accent-2) 38%),
+    color-mix(in srgb, var(--duet-canvas) 82%, var(--duet-accent) 18%)) !important;
+  color: var(--duet-paper);
+}
+html.duet-desktop #root .studio-application[data-theme="light"] .studio-app-toolbar {
+  background-image: linear-gradient(90deg,
+    color-mix(in srgb, var(--duet-paper) 72%, var(--duet-accent) 28%),
+    color-mix(in srgb, var(--duet-paper) 66%, var(--duet-accent-2) 34%),
+    color-mix(in srgb, var(--duet-paper) 72%, var(--duet-accent) 28%)) !important;
+}
+/* Titlebar + rails follow theme glass */
+html.duet-desktop .duet-titlebar {
+  background: linear-gradient(90deg,
+    color-mix(in srgb, var(--duet-canvas, #21172c) 86%, var(--duet-accent, #c084fc) 14%),
+    color-mix(in srgb, var(--duet-canvas, #21172c) 74%, var(--duet-accent-2, #e879a9) 26%)) !important;
+}
+html.duet-desktop :is(.duet-desktop-rail, #root .studio-app-rail) {
+  background: linear-gradient(180deg,
+    color-mix(in srgb, var(--duet-canvas, #1d1226) 84%, var(--duet-accent, #c084fc) 16%),
+    color-mix(in srgb, var(--duet-canvas, #1d1226) 90%, var(--duet-accent-2, #e879a9) 10%)) !important;
+  border-right: 1px solid var(--duet-line, rgb(192 132 252 / 30%)) !important;
+}
+html.duet-desktop body:has(.studio-application[data-theme="light"],
+  .studio-room[data-appearance="light"]:not([data-docked="true"]))
+  :is(.duet-desktop-rail, #root .studio-app-rail) {
+  background: linear-gradient(180deg,
+    color-mix(in srgb, var(--duet-paper, #f6edfb) 76%, var(--duet-accent, #c084fc) 24%),
+    color-mix(in srgb, var(--duet-paper, #f6edfb) 82%, var(--duet-accent-2, #e879a9) 18%)) !important;
+}
+html.duet-desktop :is(.duet-desktop-rail button.active,
+  #root .studio-app-rail nav a[aria-current="page"]) {
+  background: linear-gradient(145deg, var(--duet-accent, #c084fc), var(--duet-accent-2, #e879a9)) !important;
+  color: #fff !important; border-color: transparent !important;
+}
+html.duet-desktop :is(.duet-desktop-rail button, #root .studio-app-rail nav a) svg {
+  color: var(--duet-accent, #c084fc);
+}
+html.duet-desktop :is(.duet-desktop-rail button.active,
+  #root .studio-app-rail nav a[aria-current="page"]) svg { color: #fff !important; }
+/* No logo in sidebar rail */
+html.duet-desktop .duet-desktop-logo { display: none !important; }
+/* Cards + primary buttons in theme */
+html.duet-desktop #root .studio-application[data-theme="dark"] :is(
+  .continue-listening, .studio-lobby-discover a, .social-card, .ig-settings-card) {
+  background: linear-gradient(150deg, var(--duet-card), var(--duet-card-soft)) !important;
+  border: 1px solid var(--duet-line) !important; color: var(--duet-paper);
+}
+html.duet-desktop #root :is(.studio-application, .studio-room)
+  :is(button[data-variant="primary"], button[data-tone="primary"],
+      .home-create, .continue-action, .backdrop-popup-confirm) {
+  background: linear-gradient(135deg, var(--duet-accent-deep), color-mix(in srgb, var(--duet-accent-2) 70%, #160a20)) !important;
+  color: #fff !important; border: 0 !important;
+}
+html.duet-desktop #root :is(.studio-application, .studio-room) :is(input, select, textarea):focus-visible {
+  outline: 2px solid var(--duet-accent) !important; outline-offset: 1px;
+}
+html.duet-desktop #root :is(.studio-application, .studio-room) input[type="range"] {
+  accent-color: var(--duet-accent);
+}
+/* Room panels/tabs/buttons in theme */
+html.duet-desktop #root .studio-room:not([data-docked="true"]) :is(
+  .room-activity, .room-player, .room-lobby-person, .room-settings) {
+  border-color: var(--duet-line) !important;
+}
+html.duet-desktop #root .studio-room .room-desktop-tabs button[aria-selected="true"],
+html.duet-desktop #root .studio-room .room-nav button[aria-current="location"] {
+  background: linear-gradient(135deg, var(--duet-accent-deep), var(--duet-accent-2)) !important;
+  color: #fff !important;
+}
+/* Dock / Return player: themed, video always visible 16:9 */
+html.duet-desktop #root .studio-room[data-docked="true"] {
+  background: var(--duet-canvas) !important;
+  border: 1px solid var(--duet-line) !important;
+  border-radius: 18px !important;
+  box-shadow: 0 22px 54px rgb(0 0 0 / 55%), 0 0 0 1px var(--duet-line) !important;
+}
+html.duet-desktop #root .studio-room[data-docked="true"] .room-dock-bar {
+  background: linear-gradient(90deg, var(--duet-card), var(--duet-card-soft)) !important;
+  color: var(--duet-paper) !important;
+}
+html.duet-desktop #root .studio-room[data-docked="true"] .room-video {
+  display: block !important; visibility: visible !important; opacity: 1 !important;
+  aspect-ratio: 16 / 9 !important; width: 100% !important;
+}
+html.duet-desktop #root .studio-room[data-docked="true"] .room-video :is(iframe, video) {
+  display: block !important; visibility: visible !important; opacity: 1 !important;
+  width: 100% !important; height: 100% !important;
+}
+/* Karaoke never half-panel: full stage when open, hidden while docked
+   (clicking mini/Return restores room first, layout cannot break) */
+html.duet-desktop #root .studio-room[data-docked="true"] .karaoke-stage { display: none !important; }
+html.duet-desktop .karaoke-stage {
+  inset: var(--duet-titlebar-h, 40px) 0 0 0 !important;
+  width: 100vw !important; max-width: none !important;
+  background: radial-gradient(ellipse 70% 60% at 50% 30%,
+    color-mix(in srgb, var(--duet-accent, #c084fc) 34%, transparent), transparent 70%),
+    var(--duet-canvas, #1d1226) !important;
+}
+/* Notifications on top of everything (was hidden behind Waiting card) */
+html.duet-desktop #root .room-notifications,
+html.duet-desktop #root .studio-notification-popover {
+  position: fixed !important; top: calc(var(--duet-titlebar-h, 40px) + 12px) !important;
+  right: 14px !important; left: auto !important; z-index: 100080 !important;
+  width: min(24rem, calc(100vw - 28px)) !important;
+  max-height: calc(100dvh - var(--duet-titlebar-h, 40px) - 24px) !important;
+  overflow-y: auto !important;
+  background: linear-gradient(160deg, var(--duet-card, #2b1b3d), var(--duet-card-soft, #241733)) !important;
+  color: var(--duet-paper, #f6edfb) !important;
+  border: 1px solid var(--duet-line, rgb(192 132 252 / 35%)) !important;
+  border-radius: 18px !important;
+  box-shadow: 0 26px 60px rgb(0 0 0 / 55%) !important;
+}
+html.duet-desktop #root .room-waiting-invite,
+html.duet-desktop #root .room-incoming { z-index: 40 !important; }
+/* Dark/Light + Theme always in sidebar, even narrow rail (icon tiles) */
+html.duet-desktop #root .studio-application:not([data-sidebar-open="true"]) .studio-sidebar-appearance {
+  display: grid !important; gap: .35rem; justify-items: center; padding: .35rem 0;
+}
+html.duet-desktop #root .studio-application:not([data-sidebar-open="true"]) .studio-sidebar-appearance h2,
+html.duet-desktop #root .studio-application:not([data-sidebar-open="true"]) .studio-sidebar-appearance-label,
+html.duet-desktop #root .studio-application:not([data-sidebar-open="true"]) .studio-switch,
+html.duet-desktop #root .studio-application:not([data-sidebar-open="true"]) .studio-sidebar-theme-swatch {
+  display: none !important;
+}
+html.duet-desktop #root .studio-application:not([data-sidebar-open="true"])
+  :is(.studio-sidebar-darkmode-row, .studio-sidebar-theme-inline) {
+  width: 52px; min-height: 52px; padding: 4px 0; margin: 0 auto;
+  display: flex !important; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  border-radius: 16px; background: color-mix(in srgb, var(--duet-accent) 14%, transparent);
+  border: 1px solid var(--duet-line); color: inherit; cursor: pointer;
+}
+html.duet-desktop #root .studio-application:not([data-sidebar-open="true"]) .studio-sidebar-darkmode-row::after {
+  content: "Dark"; font-size: 8.5px; font-weight: 750; line-height: 1;
+}
+html.duet-desktop #root .studio-application:not([data-sidebar-open="true"]) .studio-sidebar-theme-inline::after {
+  content: "Theme"; font-size: 8.5px; font-weight: 750; line-height: 1;
+}
+html.duet-desktop #root .studio-application:not([data-sidebar-open="true"]) .backdrop-choose-button {
+  padding: 2px; border: 0; background: transparent; color: var(--duet-accent);
+}
+html.duet-desktop #root .studio-application:not([data-sidebar-open="true"]) .backdrop-choose-button span {
+  display: none !important;
+}
+/* Layout redesign: room = rail | activity | player, clean gaps, no squeeze */
+html.duet-desktop #root .studio-room:not([data-docked="true"]) .room-layout {
+  gap: clamp(.75rem, 1.4vw, 1.25rem) !important;
+  padding: clamp(.75rem, 1.4vw, 1.25rem) !important;
+  align-items: start !important;
+}
+html.duet-desktop #root .studio-room:not([data-docked="true"]) :is(.room-activity, .room-player) {
+  border-radius: 20px !important;
+  box-shadow: 0 18px 44px rgb(0 0 0 / 28%) !important;
+  min-width: 0 !important;
+}
+html.duet-desktop #root .studio-app-content { scrollbar-gutter: stable; }
+/* Live room cards: more info, themed */
+html.duet-desktop #root .live-room-card {
+  background: linear-gradient(150deg, var(--duet-card, #2b1b3d), var(--duet-card-soft, #241733)) !important;
+  border: 1px solid var(--duet-line, rgb(192 132 252 / 30%)) !important;
+  border-radius: 20px !important; color: var(--duet-paper, #f6edfb);
+}
+html.duet-desktop #root .live-room-card-body { display: flex; gap: .8rem; align-items: flex-start; min-width: 0; }
+html.duet-desktop #root .live-room-cover { width: 52px; height: 52px; border-radius: 14px; object-fit: cover; flex: none; }
+html.duet-desktop #root .live-room-meta { min-width: 0; display: grid; gap: .2rem; }
+html.duet-desktop #root .live-room-info { opacity: .82; font-size: .8rem; margin: 0; }
+html.duet-desktop #root .live-join-btn {
+  background: linear-gradient(135deg, var(--duet-accent-deep, #6b3a8c), var(--duet-accent-2, #e879a9)) !important;
+  color: #fff !important;
+}
+/* Titlebar ink readable on light theme glass */
+html.duet-desktop body:has(.studio-application[data-theme="light"]) :is(.duet-titlebar, .duet-titlebar-brand, .duet-titlebar-controls button) {
+  color: #341b47 !important;
+}
+/* No Duet logo+name in top bar (pink toolbar brand hidden, Windows) */
+html.duet-desktop #root .studio-app-brand { display: none !important; }
+html.duet-desktop .duet-titlebar-brand { display: none !important; }
+html.duet-desktop #root .studio-application .studio-app-brand { display: none !important; }

@@ -675,13 +675,23 @@ export class RoomStore {
         const listenerCount = [...room.participants.values()].filter(({ connected }) => connected).length;
         if (listenerCount === 0) return [];
         const track = room.queue.find(({ queueItemId }) => queueItemId === room.currentQueueItemId)?.track;
+        const host = [...room.participants.values()].find(({ role }) => role === 'host');
         return [{
           roomCode: room.code,
           roomName: room.name,
           requireApproval: Boolean(room.settings.requireApproval),
-          track: track ? { title: track.title, artist: track.artist } : null,
+          track: track ? { title: track.title, artist: track.artist, coverImage: track.coverImage || null, source: track.source || null } : null,
           listenerCount,
           full: room.participants.size >= this.maxParticipants,
+          // More info for Live cards (Windows redesign).
+          hostName: host?.name || null,
+          theme: room.settings.theme || null,
+          playing: room.playback?.playbackState === 'playing',
+          queueCount: room.queue.length,
+          spotsLeft: Math.max(0, this.maxParticipants - room.participants.size),
+          maxParticipants: this.maxParticipants,
+          startedAtMs: room.createdAtMs,
+          karaoke: Boolean(room.karaoke),
         }];
       });
   }
