@@ -208,7 +208,7 @@ function friendlyRoomError(err) {
     return 'Room not found or expired. Check the code, ask the host for a new link, or start your own room.';
   }
   if (/Request timed out \(room:(create|join)\)/i.test(text)) {
-    return 'Duet couldn’t reach the room server in time. Check your connection and try again.';
+    return 'The room server was waking up and took too long. Tap Create a Room again — it usually works on the second try.';
   }
   if (/full|ROOM_FULL/i.test(text)) {
     // The server error carries the real limit ("maximum 6 participants");
@@ -673,7 +673,16 @@ export default function LandingPage({
     setRoomBusy(true);
     setRoomToast('');
     try {
-      await action();
+      try {
+        await action();
+      } catch (failure) {
+        // Windows fix: cold-start timeout auto-retries once before
+        // showing an error (second attempt worked in the video).
+        if (!/timed out|timeout/i.test(failure?.message || '')) throw failure;
+        setRoomToast('Server was waking up — trying again…');
+        await action();
+        setRoomToast('');
+      }
     } catch (failure) {
       setRoomToast(friendlyRoomError(failure?.message || failure) || 'Could not open the room. Try again.');
     } finally {

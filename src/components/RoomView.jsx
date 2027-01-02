@@ -2058,7 +2058,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
     if (isDemo) setDemoTheme(nextTheme);
     else sendCommand('room:settings', { theme: nextTheme });
   };
-  const syncLabel = isDemo
+  const syncLabel = !currentTrack && !isDemo ? 'Waiting for a song' : isDemo
     ? 'Simulated'
     : playerError?.code === 'PLAY_STALLED'
       ? 'Playback stalled'
@@ -2068,7 +2068,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
       ? { waiting: 'Waiting for partner', buffering: 'Buffering', 'in-sync': 'In sync', paused: 'Paused', syncing: 'Syncing', error: 'Playback error' }[ctxSyncStatus] || ctxSyncStatus
       : partnerParticipant ? roomState?.lifecycleState || connectionStatus : 'Waiting for partner';
   const activityTitle = { queue: 'Queue', search: 'Add a song', chat: 'Chat', lobby: 'Lobby', lyrics: 'Lyrics' }[activeTab];
-  const showDesktopLyrics = !isMobileLayout;
+  const showDesktopLyrics = !isMobileLayout && Boolean(currentTrack);
   const noteVersion = roomState?.playback?.trackVersion;
   const notes = useSongNotes(isDemo ? null : session, noteVersion);
   const profileDialog = useRef(null);
@@ -2269,8 +2269,8 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
         playback={isDemo ? { playbackState: demoPlaying ? 'playing' : 'paused', anchorPositionMs: currentSec * 1000 } : roomState?.playback}
         getSyncedPositionMs={isDemo ? (playback) => playback.anchorPositionMs : getSyncedPositionMs}
       />
-      <SongNoteComposer session={isDemo ? null : session} version={noteVersion} getSecond={() => Math.floor((isDemo ? currentSec * 1000 : getSyncedPositionMs()) / 1000)} />
-      <SongNoteList notes={notes} session={session} isHost={isHost} version={noteVersion} />
+      {currentTrack && <SongNoteComposer session={isDemo ? null : session} version={noteVersion} getSecond={() => Math.floor((isDemo ? currentSec * 1000 : getSyncedPositionMs()) / 1000)} />}
+      {currentTrack && <SongNoteList notes={notes} session={session} isHost={isHost} version={noteVersion} />}
     </>
   );
   const pendingJoins = roomState?.pendingJoins || [];
@@ -2392,7 +2392,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
 
   // Android redesign: volume + playback source live in the ••• menu;
   // everywhere else they stay under the player, exactly as before.
-  const volumeControl = (
+  const volumeControl = !currentTrack ? null : (
     <>
               {/* M3: Duet volume control (works for host and guest) + m3 loading note */}
               <div className="room-volume mt-4 flex items-center gap-3">
@@ -3540,7 +3540,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                   <Disc3 size={32} aria-hidden="true" />
                   <h2>Add the first song</h2>
                   {reactionFloats}
-                  <button type="button" className="room-button" disabled={!canAddTracks} onClick={() => navigateRoom('search')}>Add</button>
+                  <button type="button" className="room-button room-player-empty-add" disabled={!canAddTracks} onClick={() => navigateRoom('search')}>Add</button>
                 </div>
               )}
 
@@ -3588,7 +3588,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
 
                 <div className="room-transport">
                   <div className="room-transport-buttons" role="group" aria-label="Track controls">
-                    {showTransport && <>
+                    {showTransport && currentTrack && <>
                     <button type="button" className="room-button" onClick={() => handleStep(-1)} disabled={!canStep} aria-label="Previous">
                       <SkipBack size={22} aria-hidden="true" />
                     </button>
@@ -3600,7 +3600,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                     </button>
                     </>}
 
-                    {showTransport && <button type="button" className="room-button" onClick={() => handleStep(1)} disabled={!canStep} aria-label="Next">
+                    {showTransport && currentTrack && <button type="button" className="room-button" onClick={() => handleStep(1)} disabled={!canStep} aria-label="Next">
                       <SkipForward size={22} aria-hidden="true" />
                     </button>}
                   </div>
@@ -3627,9 +3627,9 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                         {muted ? <VolumeX size={18} aria-hidden="true" /> : <Volume2 size={18} aria-hidden="true" />}
                       </button>
                     )}
-                    <button type="button" onClick={handleResync} className="room-button room-resync" aria-label="Resync" title="Resync">
+                    {currentTrack && <button type="button" onClick={handleResync} className="room-button room-resync" aria-label="Resync" title="Resync">
                       <RefreshCw size={18} aria-hidden="true" />
-                    </button>
+                    </button>}
                   </div>
                   <div className="room-icon-toolbar" role="group" aria-label="Player tools">
                     {currentTrack && <RoomReactionBar disabled={!roomConnected} onReaction={(r) => { haptic(); (isDemo ? sendDemoReaction : sendReaction)(r); }}
@@ -3654,7 +3654,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
               {!isDemo && skipVote && currentTrack && queue.length > 1 && skipVoters.length > 0 && (
                 <p className="min-w-0 break-words text-xs">Voted: {skipVoters.map((person, index) => <React.Fragment key={person.id}>{index > 0 && ', '}<ListenerDot color={person.color} />{person.name}</React.Fragment>)}</p>
               )}
-              {!androidRoom && playbackOptions}
+              {!androidRoom && currentTrack && playbackOptions}
             </div>
           </section>
 
@@ -3731,7 +3731,7 @@ export default function RoomView({ docked = false, onBrowseDuet, onRestoreRoom, 
                   <button
                     type="button"
                     onClick={handleShareInvite}
-                    className="room-button shrink-0 text-xs"
+                    className="room-button room-waiting-invite shrink-0 text-xs"
                   >
                     <Share2 size={14} aria-hidden="true" />
                     <span>Invite</span>

@@ -2,8 +2,12 @@
 #root .studio-application .studio-app-rail[hidden] { display: none; }
 @media (min-width: 768px) {
   #root .studio-application[data-sidebar-open][data-theme] {
+    /* Windows fix: expanded rail pushes content, never overlays/clips it. */
     grid-template-columns: 4.5rem minmax(0, 1fr);
-    transition: none;
+    transition: grid-template-columns 220ms cubic-bezier(.22, .8, .25, 1);
+  }
+  #root .studio-application[data-sidebar-open="true"][data-theme] {
+    grid-template-columns: 14.5rem minmax(0, 1fr);
   }
   #root .studio-application[data-sidebar-open][data-theme] .studio-app-rail {
     --rail-ease: cubic-bezier(.22, .8, .25, 1);
@@ -17,7 +21,6 @@
   }
   #root .studio-application[data-sidebar-open="true"][data-theme] .studio-app-rail {
     width: 14.5rem;
-    box-shadow: 12px 10px 30px rgb(0 0 0 / 16%);
   }
   #root .studio-application[data-sidebar-open] .studio-app-rail h2 { display: none; }
   #root .studio-application[data-sidebar-open] .studio-app-rail nav,

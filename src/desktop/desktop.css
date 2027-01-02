@@ -760,3 +760,106 @@ html.duet-desktop #root .studio-notification-popover {
   padding: 13px 20px; border-radius: 999px; color: #fff; font-family: Manrope, system-ui, sans-serif;
   font-weight: 750; background: linear-gradient(145deg, #5d3a73, #34234a);
   border: 1px solid rgba(220,178,232,.45); box-shadow: 0 18px 44px rgba(0,0,0,.5); }
+
+
+/* Windows visibility fixes (0.4.1) — existing theme unchanged.
+   Only contrast, overlap and empty-state visibility within the
+   current plum/lavender theme. */
+/* Create/join error: readable on both light and dark surfaces. */
+html.duet-desktop .home-form-error {
+  background: var(--home-surface, #fffcf2);
+  color: var(--home-red, #982849);
+  border: 1px solid currentColor;
+  border-radius: 10px;
+  padding: .65rem .8rem;
+  font-weight: 700;
+  max-width: 52ch;
+}
+html.duet-desktop .studio-room-actions .home-form-error { margin-top: 1rem; }
+/* Rejoin / continue bar: text must not be white-on-light. */
+html.duet-desktop .home-rejoin,
+html.duet-desktop .continue-room,
+html.duet-desktop .continue-song { color: var(--studio-ink, inherit); }
+html.duet-desktop .continue-copy :is(strong, small),
+html.duet-desktop .continue-action { color: inherit; opacity: 1; }
+html.duet-desktop .continue-action { font-weight: 800; }
+/* Profile tabs/labels: no black-on-black, no white-on-pink. */
+html.duet-desktop .social-tabs button {
+  background: var(--button-surface, #fff);
+  color: var(--button-ink, #211b25);
+  border: 1px solid var(--button-edge, #211b25);
+}
+html.duet-desktop .social-tabs button[aria-pressed="true"] {
+  background: var(--action, #79508f);
+  color: #fff;
+}
+html.duet-desktop .social-profile :is(.social-stats button, .social-stats span, .social-muted),
+html.duet-desktop .social-profile-actions :is(button, a) { color: inherit; }
+html.duet-desktop .social-profile .social-share > button,
+html.duet-desktop .social-profile-actions .studio-app-button:not([data-variant="primary"]) {
+  background: var(--button-surface, #fff);
+  color: var(--button-ink, #211b25);
+  border: 1px solid var(--button-edge, #211b25);
+}
+/* Profile loading: centred skeleton, not tiny text on blank page. */
+html.duet-desktop .social-page > [role="status"],
+html.duet-desktop .social-page .loading-state {
+  display: grid; place-items: center; min-height: 40dvh;
+  text-align: center; font-weight: 700; color: var(--studio-ink, inherit);
+}
+/* Search icon must not sit on placeholder text. */
+html.duet-desktop .room-search input,
+html.duet-desktop input[placeholder*="Song, artist"] { padding-left: 2.75rem !important; }
+/* Stray playback-source pill does not belong on create/join form. */
+html.duet-desktop .studio-application:has(.studio-room-actions) .home-source { display: none; }
+/* Return-to-room dock: reserve space on every page so it never
+   covers hero/community/content/buttons. Dock stays bottom-right;
+   page scroll area gets bottom clearance taller than the dock. */
+html.duet-desktop body:has(.studio-room[data-docked="true"]) :is(
+  .studio-application main, .social-page, .duet-library, .home-studio-main
+) { padding-bottom: 19rem !important; scroll-padding-bottom: 19rem; }
+html.duet-desktop .dock-warning {
+  top: auto; left: 16px; right: auto; transform: none;
+  bottom: 16px; width: min(92vw, 380px);
+}
+html.duet-desktop body:has(.dock-warning) :is(
+  .studio-application main, .social-page, .duet-library, .home-studio-main
+) { padding-bottom: 19rem !important; }
+/* Top empty pink band: toolbar/hero must not leave a blank strip.
+   Collapse empty header spacers; keep existing colours. */
+html.duet-desktop .studio-application > :is(header, .studio-app-toolbar):empty { display: none; }
+html.duet-desktop .home-studio-main > :first-child { margin-top: 0; }
+/* Empty room: disabled controls look disabled, lyrics/note hidden
+   by JSX gating; this keeps any leftover control readable. */
+html.duet-desktop .studio-room button:disabled { opacity: .45; cursor: not-allowed; }
+/* Radio options + back link contrast on create form. */
+html.duet-desktop .room-setup fieldset label { color: inherit; }
+html.duet-desktop .room-setup input[type="radio"] { accent-color: var(--action, #79508f); width: 1.15rem; height: 1.15rem; }
+html.duet-desktop .studio-back { color: var(--studio-ink, inherit); font-weight: 750; }
+
+/* Room screenshot fixes: black top band, duplicates, search icon. */
+html.duet-desktop .studio-room .room-header {
+  background: var(--canvas) !important;
+  color: var(--studio-ink, inherit);
+  border-bottom: 1px solid var(--studio-line, transparent);
+  margin-top: 0 !important; padding-top: 0 !important;
+}
+html.duet-desktop .studio-room .room-header-row { min-height: 0; }
+html.duet-desktop .room-player-empty-add { display: none; }
+html.duet-desktop .room-waiting-invite { display: none; }
+html.duet-desktop #root .studio-room .room-activity input.room-search-input[type="text"] {
+  padding-left: 2.9rem !important;
+}
+html.duet-desktop .studio-room .room-activity .relative > svg { left: .9rem !important; }
+/* Top empty band: titlebar already carries brand/actions on Windows,
+   so the studio toolbar row must not reserve an empty gradient strip. */
+html.duet-desktop #root .studio-application {
+  grid-template-rows: 0 minmax(0, 1fr) !important;
+}
+html.duet-desktop #root .studio-app-toolbar { display: none !important; }
+html.duet-desktop #root .studio-application[data-sidebar-open] .studio-app-rail {
+  top: var(--duet-titlebar-h, 40px) !important;
+  height: calc(100dvh - var(--duet-titlebar-h, 40px)) !important;
+  max-height: calc(100dvh - var(--duet-titlebar-h, 40px)) !important;
+}
+html.duet-desktop #root .studio-app-content { padding-top: 1rem !important; }
