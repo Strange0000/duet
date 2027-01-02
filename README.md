@@ -9,7 +9,7 @@ Duet is a synchronized listen-together music app. Create a room, share the 6-cha
 - 🖥️ **Windows desktop:** download from the Install page (served from the Duet website itself)
 - 📦 **Releases:** https://github.com/Strange0000/duet/releases
 
-> **Current version: v0.4.2** (code merged on `main`). Check the [latest release](https://github.com/Strange0000/duet/releases/latest) for the published desktop build.
+> **Current version: v0.4.3** (code merged on `main`). Check the [latest release](https://github.com/Strange0000/duet/releases/latest) for the published desktop build.
 
 ## Highlights
 
