@@ -6,6 +6,8 @@ import {
   ClipboardPaste,
   Download,
   ExternalLink,
+  Eye,
+  EyeOff,
   Flame,
   HelpCircle,
   ListMusic,
@@ -213,6 +215,26 @@ export default function KaraokeStage({
   const effectiveViewMode = androidKaraoke ? 'expanded' : viewMode;
   const [androidMenuOpen, setAndroidMenuOpen] = useState(false);
   const [barsHidden, setBarsHidden] = useState(false);
+  const [barsLeaving, setBarsLeaving] = useState(false);
+  const barsTimerRef = useRef(null);
+  const toggleBars = () => {
+    if (barsHidden) { setBarsHidden(false); return; }
+    // Glide out first, then leave the layout so lyrics expand smoothly.
+    setBarsLeaving(true);
+    clearTimeout(barsTimerRef.current);
+    barsTimerRef.current = setTimeout(() => { setBarsHidden(true); setBarsLeaving(false); }, 320);
+  };
+  useEffect(() => () => clearTimeout(barsTimerRef.current), []);
+  useEffect(() => {
+    const onKey = (event) => {
+      if (event.key?.toLowerCase() !== 'h' || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (event.target.closest?.('input, textarea, select, [contenteditable="true"]')) return;
+      toggleBars();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [barsHidden]);
   const [confirmEnd, setConfirmEnd] = useState(false);
   const [sheetTab, setSheetTab] = useState(() => {
     try { const saved = sessionStorage.getItem('duet-karaoke-sheet-tab'); return ['sing', 'sound', 'room'].includes(saved) ? saved : 'sing'; } catch { return 'sing'; }
@@ -1261,7 +1283,7 @@ export default function KaraokeStage({
   return (
     <div
       ref={dialogRef}
-      className={`${androidKaraoke ? "karaoke-stage karaoke-android" : "karaoke-stage"}${barsHidden ? " karaoke-bars-hidden" : ""}`}
+      className={`${androidKaraoke ? "karaoke-stage karaoke-android" : "karaoke-stage"}${barsHidden ? " karaoke-bars-hidden" : ""}${barsLeaving ? " karaoke-bars-leaving" : ""}`}
       role="dialog"
       aria-modal={effectiveViewMode === "expanded"}
       aria-labelledby="karaoke-stage-title"
@@ -1368,8 +1390,9 @@ export default function KaraokeStage({
               aria-label={barsHidden ? 'Show karaoke bars' : 'Hide karaoke bars'}
               aria-pressed={barsHidden}
               title={barsHidden ? 'Show bars' : 'Hide bars'}
-              onClick={() => setBarsHidden((v) => !v)}
+              onClick={toggleBars}
             >
+              {barsHidden ? <Eye size={15} aria-hidden="true" /> : <EyeOff size={15} aria-hidden="true" />}
               <span>{barsHidden ? 'Show bar' : 'Hide bar'}</span>
             </button>
             <button
@@ -1386,7 +1409,9 @@ export default function KaraokeStage({
       </header>
       {barsHidden && (
         <button type="button" className="karaoke-show-bar-btn" aria-label="Show karaoke bars"
-          onClick={() => setBarsHidden(false)}>Show bar</button>
+          title="Show bars (H)" onClick={() => setBarsHidden(false)}>
+          <Eye size={16} aria-hidden="true" /><span>Show bar</span>
+        </button>
       )}
       {shortcutsOpen && (
         <div className="karaoke-shortcuts-popover" role="dialog" aria-label="Karaoke keyboard shortcuts">
